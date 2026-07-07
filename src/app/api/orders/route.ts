@@ -1,0 +1,161 @@
+import { NextResponse } from "next/server";
+import { adminDb, verifyBearer } from "@/lib/firebase/admin";
+import { stripe } from "@/lib/stripe";
+import { CATALOG_BY_ID } from "@/lib/catalog";
+import { isPickupDateValid } from "@/lib/format";
+import type { OrderItem, PaymentMethod } from "@/lib/types";
+
+export const runtime = "nodejs";
+
+interface PostBody {
+  items: { productId: string; qty: number }[];
+  fulfillment: "pickup" | "delivery";
+  pickupDate: string | null;
+  paymentMethod: PaymentMethod;
+  notes?: string | null;
+}
+
+const ONLINE_METHODS: PaymentMethod[] = ["card", "apple", "google"];
+
+/** Atomically increment the order-number counter (starts at 42 to match the prototype). */
+async function nextOrderNum(): Promise<string> {
+  const db = adminDb();
+  const ref = db.doc("counters/orders");
+  const num = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const current = snap.exists ? (snap.data()!.next as number) : 42;
+    tx.set(ref, { next: current + 1 }, { merge: true });
+    return current;
+  });
+  return "#" + String(num).padStart(4, "0");
+}
+
+export async function POST(req: Request) {
+  const decoded = await verifyBearer(req.headers.get("authorization"));
+  if (!decoded) {
+    return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+  }
+
+  let body: PostBody;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
+  }
+
+  const { items, fulfillment, pickupDate, paymentMethod, notes } = body;
+
+  if (!Array.isArray(items) || items.length === 0) {
+    return NextResponse.json({ error: "El carrito está vacío" }, { status: 400 });
+  }
+
+  // Recompute the cart server-side from the trusted catalog — never trust client prices.
+  const orderItems: OrderItem[] = [];
+  let totalCents = 0;
+  let dozens = 0;
+  for (const it of items) {
+    const product = CATALOG_BY_ID[it.productId];
+    const qty = Math.floor(Number(it.qty));
+    if (!product || !product.active || !Number.isFinite(qty) || qty <= 0) continue;
+    const lineTotal = product.priceCents * qty;
+    totalCents += lineTotal;
+    dozens += qty * product.dozenFactor;
+    orderItems.push({
+      productId: product.id,
+      name: product.nameEs,
+      emoji: product.emoji,
+      unit: product.unit,
+      qty,
+      unitPriceCents: product.priceCents,
+      lineTotalCents: lineTotal,
+    });
+  }
+
+  if (orderItems.length === 0 || totalCents <= 0) {
+    return NextResponse.json({ error: "No hay productos válidos en el carrito" }, { status: 400 });
+  }
+
+  // Enforce the 72-hour rule for pickup orders.
+  if (fulfillment === "pickup" && pickupDate && !isPickupDateValid(pickupDate)) {
+    return NextResponse.json(
+      { error: "La fecha de pickup debe ser con al menos 72 horas de anticipación" },
+      { status: 400 }
+    );
+  }
+
+  const isOnline = ONLINE_METHODS.includes(paymentMethod);
+  const orderNum = await nextOrderNum();
+  const orderRef = adminDb().collection("orders").doc();
+
+  const orderData = {
+    orderNum,
+    userId: decoded.uid,
+    customerName: decoded.name ?? decoded.email ?? "Cliente",
+    customerEmail: decoded.email ?? "",
+    items: orderItems,
+    status: 0,
+    fulfillment,
+    pickupDate: pickupDate ?? null,
+    totalCents,
+    dozens: Math.round(dozens * 100) / 100,
+    paymentMethod,
+    paymentStatus: "pending" as const,
+    stripePaymentIntentId: null as string | null,
+    notes: notes ?? null,
+    createdAt: Date.now(),
+  };
+
+  let clientSecret: string | null = null;
+
+  if (isOnline) {
+    try {
+      const intent = await stripe.paymentIntents.create({
+        amount: totalCents,
+        currency: "usd",
+        automatic_payment_methods: { enabled: true },
+        metadata: { orderId: orderRef.id, orderNum, userId: decoded.uid },
+        receipt_email: decoded.email ?? undefined,
+        description: `Not a Croissant ${orderNum}`,
+      });
+      orderData.stripePaymentIntentId = intent.id;
+      clientSecret = intent.client_secret;
+    } catch (e) {
+      console.error("[orders] Stripe PaymentIntent failed", e);
+      return NextResponse.json({ error: "No se pudo iniciar el pago" }, { status: 502 });
+    }
+  }
+
+  await orderRef.set(orderData);
+
+  // Best-effort confirmation email (no-op if Resend isn't configured).
+  void sendOrderConfirmationEmail(orderData.customerEmail, orderNum, totalCents);
+
+  return NextResponse.json({
+    orderId: orderRef.id,
+    orderNum,
+    totalCents,
+    clientSecret,
+    requiresPayment: isOnline,
+  });
+}
+
+// ── Optional email (Resend). Silently skips when not configured. ──
+async function sendOrderConfirmationEmail(to: string, orderNum: string, totalCents: number) {
+  const key = process.env.RESEND_API_KEY;
+  const from = process.env.RESEND_FROM;
+  if (!key || !from || !to) return;
+  try {
+    await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from,
+        to,
+        subject: `Pedido ${orderNum} recibido — Not a Croissant`,
+        html: `<p>¡Gracias por tu pedido!</p><p>Pedido <b>${orderNum}</b> · Total $${(totalCents / 100).toFixed(2)}.</p><p>Te confirmamos personalmente en pocas horas. Tu medialuna empieza su proceso de 72 horas — sin atajos.</p>`,
+      }),
+    });
+  } catch (e) {
+    console.error("[orders] confirmation email failed", e);
+  }
+}

@@ -1,0 +1,131 @@
+"use client";
+
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  GoogleAuthProvider,
+  OAuthProvider,
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  onIdTokenChanged,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+  type User,
+} from "firebase/auth";
+import { doc, getDoc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
+import { auth, db } from "@/lib/firebase/client";
+import type { UserProfile } from "@/lib/types";
+
+interface AuthContextValue {
+  user: User | null;
+  profile: UserProfile | null;
+  loading: boolean;
+  isAdmin: boolean;
+  signInEmail: (email: string, password: string) => Promise<void>;
+  signUpEmail: (name: string, email: string, password: string) => Promise<void>;
+  signInGoogle: () => Promise<void>;
+  signInApple: () => Promise<void>;
+  logout: () => Promise<void>;
+  getToken: () => Promise<string | null>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+/** Create the Firestore user profile doc on first sign-in if it doesn't exist. */
+async function ensureProfile(user: User) {
+  const ref = doc(db, "users", user.uid);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) {
+    await setDoc(ref, {
+      uid: user.uid,
+      name: user.displayName ?? "",
+      email: user.email ?? "",
+      phone: user.phoneNumber ?? null,
+      defaultPickup: null,
+      notifyBatches: true,
+      role: "customer",
+      createdAt: serverTimestamp(),
+    });
+  }
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (u) => {
+      setUser(u);
+      if (u) {
+        try {
+          await ensureProfile(u);
+          // Ask the server to promote this account if its email is in ADMIN_EMAILS.
+          const token = await u.getIdToken();
+          void fetch("/api/ensure-admin", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` },
+          }).catch(() => {});
+        } catch (e) {
+          console.error("ensureProfile failed", e);
+        }
+      } else {
+        setProfile(null);
+      }
+      setLoading(false);
+    });
+    return unsub;
+  }, []);
+
+  // Live-subscribe to the profile doc so role/pickup changes reflect immediately.
+  useEffect(() => {
+    if (!user) return;
+    const unsub = onSnapshot(doc(db, "users", user.uid), (snap) => {
+      if (snap.exists()) setProfile(snap.data() as UserProfile);
+    });
+    return unsub;
+  }, [user]);
+
+  // Keep a fresh token (custom claims for admin may update).
+  useEffect(() => onIdTokenChanged(auth, () => {}), []);
+
+  const value: AuthContextValue = {
+    user,
+    profile,
+    loading,
+    isAdmin: profile?.role === "admin",
+    signInEmail: async (email, password) => {
+      await signInWithEmailAndPassword(auth, email, password);
+    },
+    signUpEmail: async (name, email, password) => {
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      if (name) await updateProfile(cred.user, { displayName: name });
+      await ensureProfile(cred.user);
+    },
+    signInGoogle: async () => {
+      await signInWithPopup(auth, new GoogleAuthProvider());
+    },
+    signInApple: async () => {
+      await signInWithPopup(auth, new OAuthProvider("apple.com"));
+    },
+    logout: async () => {
+      await signOut(auth);
+    },
+    getToken: async () => (auth.currentUser ? auth.currentUser.getIdToken() : null),
+  };
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be used within <AuthProvider>");
+  return ctx;
+}

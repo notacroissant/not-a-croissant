@@ -1,0 +1,62 @@
+import "server-only";
+import { getApps, initializeApp, cert, type App } from "firebase-admin/app";
+import { getAuth, type Auth } from "firebase-admin/auth";
+import { getFirestore, type Firestore } from "firebase-admin/firestore";
+
+/**
+ * Firebase Admin SDK — server-only, lazily initialized so that importing this
+ * module during `next build` doesn't require credentials. Routes call
+ * adminDb()/adminAuth() at request time, when env vars are present.
+ */
+let cachedApp: App | null = null;
+
+function getAdminApp(): App {
+  if (cachedApp) return cachedApp;
+  if (getApps().length) {
+    cachedApp = getApps()[0]!;
+    return cachedApp;
+  }
+
+  const projectId = process.env.FIREBASE_ADMIN_PROJECT_ID;
+  const clientEmail = process.env.FIREBASE_ADMIN_CLIENT_EMAIL;
+  // Support keys pasted with literal "\n" in the env var.
+  const privateKey = process.env.FIREBASE_ADMIN_PRIVATE_KEY?.replace(/\\n/g, "\n");
+
+  if (!projectId || !clientEmail || !privateKey) {
+    throw new Error(
+      "Missing Firebase Admin credentials. Set FIREBASE_ADMIN_PROJECT_ID, FIREBASE_ADMIN_CLIENT_EMAIL, FIREBASE_ADMIN_PRIVATE_KEY."
+    );
+  }
+
+  cachedApp = initializeApp({ credential: cert({ projectId, clientEmail, privateKey }) });
+  return cachedApp;
+}
+
+export function adminAuth(): Auth {
+  return getAuth(getAdminApp());
+}
+
+export function adminDb(): Firestore {
+  return getFirestore(getAdminApp());
+}
+
+/** Verify a Bearer ID token from the Authorization header; returns the decoded token or null. */
+export async function verifyBearer(authHeader: string | null) {
+  if (!authHeader?.startsWith("Bearer ")) return null;
+  const token = authHeader.slice("Bearer ".length).trim();
+  try {
+    return await adminAuth().verifyIdToken(token);
+  } catch {
+    return null;
+  }
+}
+
+/** Admin emails allowed to bootstrap the obrador role. */
+export function isAdminEmail(email: string | undefined | null): boolean {
+  if (!email) return false;
+  const list = (process.env.ADMIN_EMAILS ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return list.includes(email.toLowerCase());
+}

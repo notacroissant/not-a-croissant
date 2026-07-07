@@ -1,0 +1,57 @@
+import { CATALOG_BY_ID, MIN_LEAD_HOURS } from "./catalog";
+import type { OrderItem } from "./types";
+
+/** cents → "$25.00" */
+export function fmtCents(cents: number): string {
+  return "$" + (cents / 100).toFixed(2);
+}
+
+/** cents → "$25" when whole, else "$24.50" */
+export function fmtCentsShort(cents: number): string {
+  const v = cents / 100;
+  return "$" + (Number.isInteger(v) ? v.toString() : v.toFixed(2));
+}
+
+/** Build the short human description used across orders, e.g. "1 doz clásicas fresh · 2× dulce de leche". */
+export function describeItems(items: OrderItem[]): string {
+  return items
+    .filter((i) => i.qty > 0)
+    .map((i) => {
+      const p = CATALOG_BY_ID[i.productId];
+      const noun = (p?.nameEs ?? i.name).toLowerCase().replace("rellenas ", "");
+      return i.qty + (i.unit === "dozen" ? " doz " : "× ") + noun;
+    })
+    .join(" · ");
+}
+
+/** The earliest valid pickup date given the 72-hour rule (yyyy-mm-dd, local). */
+export function minPickupDate(now: Date = new Date()): string {
+  const d = new Date(now.getTime() + MIN_LEAD_HOURS * 60 * 60 * 1000);
+  return toDateInput(d);
+}
+
+export function toDateInput(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+/** True when the chosen pickup date satisfies the 72h minimum. */
+export function isPickupDateValid(dateStr: string, now: Date = new Date()): boolean {
+  if (!dateStr) return false;
+  const chosen = new Date(dateStr + "T00:00:00");
+  const min = new Date(now.getTime() + MIN_LEAD_HOURS * 60 * 60 * 1000);
+  // Compare on the day boundary — a same-day pickup 72h out counts.
+  const chosenDay = new Date(chosen.getFullYear(), chosen.getMonth(), chosen.getDate());
+  const minDay = new Date(min.getFullYear(), min.getMonth(), min.getDate());
+  return chosenDay.getTime() >= minDay.getTime();
+}
+
+export function formatOrderDate(epochMs: number): string {
+  return new Date(epochMs).toLocaleDateString("es-AR", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+}

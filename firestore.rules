@@ -1,0 +1,63 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // ── Users ──
+    // A user may read/create/update their OWN profile, but may never set the admin role
+    // themselves (that only happens server-side via the Admin SDK, which bypasses rules).
+    match /users/{uid} {
+      allow read: if request.auth.uid == uid || isAdmin();
+      allow create: if request.auth.uid == uid
+        && request.resource.data.role == 'customer';
+      allow update: if request.auth.uid == uid
+        && request.resource.data.role == resource.data.role; // role is immutable client-side
+      allow delete: if false;
+    }
+
+    // ── Products ── public read; writes are server/console only.
+    match /products/{id} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // ── Orders ──
+    // Customers read their own; admins read all. Orders are CREATED server-side only
+    // (Admin SDK) so totals can't be forged. Admins may only advance the status field.
+    match /orders/{id} {
+      allow read: if isSignedIn()
+        && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if false;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status is int
+        && request.resource.data.status >= 0
+        && request.resource.data.status <= 3;
+      allow delete: if false;
+    }
+
+    // ── Newsletter subscribers & pre-orders ── written server-side only.
+    match /subscribers/{id} {
+      allow read, write: if false;
+    }
+    match /preorders/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // ── Counters ── server-side only.
+    match /counters/{id} {
+      allow read, write: if false;
+    }
+  }
+}
