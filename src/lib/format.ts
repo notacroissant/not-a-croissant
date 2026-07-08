@@ -1,5 +1,5 @@
 import { CATALOG_BY_ID, MIN_LEAD_HOURS } from "./catalog";
-import type { OrderItem } from "./types";
+import type { DeliveryAddress, OrderItem } from "./types";
 
 /** cents → "$25.00" */
 export function fmtCents(cents: number): string {
@@ -46,6 +46,18 @@ export function isPickupDateValid(dateStr: string, now: Date = new Date()): bool
   const chosenDay = new Date(chosen.getFullYear(), chosen.getMonth(), chosen.getDate());
   const minDay = new Date(min.getFullYear(), min.getMonth(), min.getDate());
   return chosenDay.getTime() >= minDay.getTime();
+}
+
+/** One-line address string, e.g. "123 Bedford Ave, Apt 4 · Brooklyn 11211". */
+export function formatAddress(a: DeliveryAddress): string {
+  const parts = [a.line1, a.line2].filter(Boolean).join(", ");
+  return `${parts} · ${a.city} ${a.zip}`.trim();
+}
+
+/** A Google Maps directions link for an address — no API key required. */
+export function mapsUrl(a: DeliveryAddress): string {
+  const q = [a.line1, a.line2, a.city, a.zip].filter(Boolean).join(", ");
+  return "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(q);
 }
 
 export function formatOrderDate(epochMs: number): string {

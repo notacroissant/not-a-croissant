@@ -7,10 +7,20 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isAdmin() {
+    function roleOf() {
       return isSignedIn()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+        : 'customer';
+    }
+
+    function isAdmin() {
+      return roleOf() == 'admin';
+    }
+
+    // Admins can also drive.
+    function isDriver() {
+      return roleOf() == 'admin' || roleOf() == 'driver';
     }
 
     // ── Users ──
@@ -32,18 +42,13 @@ service cloud.firestore {
     }
 
     // ── Orders ──
-    // Customers read their own; admins read all. Orders are CREATED server-side only
-    // (Admin SDK) so totals can't be forged. Admins may only advance the status field.
+    // Customers read their own; admins and drivers read all (drivers need delivery
+    // details). Orders are CREATED and their status ADVANCED server-side only
+    // (Admin SDK via /api/orders*), so totals and transitions can't be forged.
     match /orders/{id} {
       allow read: if isSignedIn()
-        && (resource.data.userId == request.auth.uid || isAdmin());
-      allow create: if false;
-      allow update: if isAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
-        && request.resource.data.status is int
-        && request.resource.data.status >= 0
-        && request.resource.data.status <= 3;
-      allow delete: if false;
+        && (resource.data.userId == request.auth.uid || isDriver());
+      allow create, update, delete: if false;
     }
 
     // ── Newsletter subscribers & pre-orders ── written server-side only.

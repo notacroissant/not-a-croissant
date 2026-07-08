@@ -23,8 +23,20 @@ export type PaymentMethod = "card" | "apple" | "google" | "venmo";
 
 export type PaymentStatus = "pending" | "paid" | "refunded" | "failed";
 
-/** 0 received → 1 baking → 2 ready → 3 delivered */
-export type OrderStatus = 0 | 1 | 2 | 3;
+/**
+ * 0 received → 1 baking → 2 ready → 3 out-for-delivery → 4 delivered.
+ * Pickup orders skip 3 (ready → delivered/picked-up).
+ */
+export type OrderStatus = 0 | 1 | 2 | 3 | 4;
+
+/** Structured delivery address, captured at checkout when fulfillment = delivery. */
+export interface DeliveryAddress {
+  line1: string; // street + number
+  line2: string | null; // apt / floor / buzzer
+  city: string;
+  zip: string;
+  instructions: string | null; // "timbre roto, llamar al llegar"
+}
 
 export interface OrderItem {
   productId: string;
@@ -46,6 +58,8 @@ export interface Order {
   status: OrderStatus;
   fulfillment: Fulfillment;
   pickupDate: string | null; // ISO date (yyyy-mm-dd)
+  address: DeliveryAddress | null; // set when fulfillment = delivery
+  customerPhone: string | null; // for the driver to call
   totalCents: number;
   dozens: number;
   paymentMethod: PaymentMethod;
@@ -62,6 +76,6 @@ export interface UserProfile {
   phone: string | null;
   defaultPickup: string | null;
   notifyBatches: boolean;
-  role: "customer" | "admin";
+  role: "customer" | "driver" | "admin";
   createdAt: number;
 }

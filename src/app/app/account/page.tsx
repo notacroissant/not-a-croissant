@@ -7,7 +7,7 @@ import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 
 export default function AccountPage() {
-  const { user, profile, isAdmin, logout } = useAuth();
+  const { user, profile, isAdmin, isDriver, logout } = useAuth();
   const router = useRouter();
 
   const name = profile?.name || user?.displayName || "Cliente";
@@ -79,6 +79,15 @@ export default function AccountPage() {
             style={{ textAlign: "center", padding: 14, fontSize: 13.5 }}
           >
             🔥 Ir al panel del obrador
+          </Link>
+        )}
+        {isDriver && (
+          <Link
+            href="/app/driver"
+            className="btn"
+            style={{ textAlign: "center", padding: 14, fontSize: 13.5, background: "var(--terracotta)", color: "#fff" }}
+          >
+            🚗 Panel de reparto
           </Link>
         )}
 

@@ -28,6 +28,7 @@ interface AuthContextValue {
   profile: UserProfile | null;
   loading: boolean;
   isAdmin: boolean;
+  isDriver: boolean; // admins can drive too
   signInEmail: (email: string, password: string) => Promise<void>;
   signUpEmail: (name: string, email: string, password: string) => Promise<void>;
   signInGoogle: () => Promise<void>;
@@ -101,6 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     profile,
     loading,
     isAdmin: profile?.role === "admin",
+    isDriver: profile?.role === "admin" || profile?.role === "driver",
     signInEmail: async (email, password) => {
       await signInWithEmailAndPassword(auth, email, password);
     },

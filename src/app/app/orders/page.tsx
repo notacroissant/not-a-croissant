@@ -6,9 +6,9 @@ import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useCart, type CartQty } from "@/context/CartContext";
-import { STATUS_NOTES, progressWidth } from "@/lib/catalog";
-import { describeItems, fmtCents, formatOrderDate } from "@/lib/format";
-import type { Order } from "@/lib/types";
+import { customerSteps, progressPercent, statusNote } from "@/lib/catalog";
+import { describeItems, fmtCents, formatAddress, formatOrderDate } from "@/lib/format";
+import type { Fulfillment, Order } from "@/lib/types";
 
 export default function OrdersPage() {
   const { user } = useAuth();
@@ -31,8 +31,8 @@ export default function OrdersPage() {
     return unsub;
   }, [user]);
 
-  const active = orders.filter((o) => o.status < 3);
-  const past = orders.filter((o) => o.status === 3);
+  const active = orders.filter((o) => o.status < 4);
+  const past = orders.filter((o) => o.status === 4);
 
   function repeat(o: Order) {
     const qty: CartQty = { cf: 0, cz: 0, dl: 0, jq: 0 };
@@ -101,27 +101,35 @@ export default function OrdersPage() {
 function ActiveOrderCard({ order: o }: { order: Order }) {
   const gold = "var(--gold)";
   const dim = "rgba(246,239,228,.5)";
+  const fulfillment = o.fulfillment as Fulfillment;
+  const steps = customerSteps(fulfillment);
+  const note = statusNote(o.status, fulfillment);
   return (
     <div style={{ background: "var(--ink)", color: "var(--cream)", borderRadius: 20, padding: "18px 20px", flex: "none" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
         <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--gold)" }}>
-          Pedido {o.orderNum} · activo
+          Pedido {o.orderNum} · {fulfillment === "delivery" ? "delivery" : "pickup"}
         </span>
         <span style={{ fontSize: 11.5, opacity: 0.7 }}>{formatOrderDate(o.createdAt)}</span>
       </div>
       <div style={{ fontWeight: 700, fontSize: 14.5, margin: "9px 0 16px" }}>{describeItems(o.items)}</div>
       <div style={{ height: 5, background: "rgba(246,239,228,.2)", borderRadius: 99, overflow: "hidden" }}>
-        <div style={{ height: "100%", background: "var(--gold)", borderRadius: 99, width: progressWidth(o.status), transition: "width .4s ease" }} />
+        <div style={{ height: "100%", background: "var(--gold)", borderRadius: 99, width: progressPercent(o.status, fulfillment) + "%", transition: "width .4s ease" }} />
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10.5, fontWeight: 700, marginTop: 7 }}>
-        <span style={{ color: gold }}>Recibido</span>
-        <span style={{ color: o.status >= 1 ? gold : dim }}>Horneando</span>
-        <span style={{ color: o.status >= 2 ? gold : dim }}>Listo</span>
+        {steps.map((s) => (
+          <span key={s.status} style={{ color: o.status >= s.status ? gold : dim }}>
+            {s.label}
+          </span>
+        ))}
       </div>
-      {STATUS_NOTES[o.status] && (
+      {note && (
         <div className="serif-italic" style={{ fontSize: 13.5, color: "var(--gold)", marginTop: 12 }}>
-          {STATUS_NOTES[o.status]}
+          {note}
         </div>
+      )}
+      {fulfillment === "delivery" && o.address && (
+        <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>📍 {formatAddress(o.address)}</div>
       )}
       {o.paymentStatus === "pending" && o.paymentMethod === "venmo" && (
         <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>💬 Pago pendiente — coordinamos por DM</div>

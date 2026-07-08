@@ -3,12 +3,12 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { collection, doc, onSnapshot, updateDoc } from "firebase/firestore";
+import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { STATUS_LABELS, statusActionLabel } from "@/lib/catalog";
-import { describeItems, fmtCents, fmtCentsShort } from "@/lib/format";
-import type { Order, OrderStatus } from "@/lib/types";
+import { describeItems, fmtCents, fmtCentsShort, formatAddress, mapsUrl } from "@/lib/format";
+import type { Fulfillment, Order } from "@/lib/types";
 
 const PAY_LABEL: Record<string, string> = {
   apple: "Apple Pay",
@@ -18,12 +18,11 @@ const PAY_LABEL: Record<string, string> = {
 };
 
 export default function AdminPage() {
-  const { user, profile, loading, isAdmin } = useAuth();
+  const { user, profile, loading, isAdmin, getToken } = useAuth();
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
   const [ready, setReady] = useState(false);
 
-  // Redirect non-admins once the profile has resolved.
   useEffect(() => {
     if (!loading && profile && !isAdmin) router.replace("/app");
   }, [loading, profile, isAdmin, router]);
@@ -44,13 +43,19 @@ export default function AdminPage() {
     return <div style={{ flex: 1, display: "grid", placeItems: "center" }}><div className="spinner" /></div>;
   }
 
-  const activeOrders = orders.filter((o) => o.status < 3);
+  const activeOrders = orders.filter((o) => o.status < 4);
   const dozens = Math.ceil(activeOrders.reduce((a, o) => a + (o.dozens || 0), 0));
   const revenueCents = orders.reduce((a, o) => a + o.totalCents, 0);
 
   async function advance(o: Order) {
-    if (o.status >= 3) return;
-    await updateDoc(doc(db, "orders", o.id), { status: (o.status + 1) as OrderStatus });
+    const token = await getToken();
+    if (!token) return;
+    await fetch("/api/orders/advance", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ orderId: o.id }),
+    });
+    // The onSnapshot listener reflects the new status live.
   }
 
   return (
@@ -65,7 +70,6 @@ export default function AdminPage() {
       </div>
 
       <div style={{ padding: "6px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
-        {/* stats */}
         <div style={{ display: "flex", gap: 10, flex: "none" }}>
           <Stat value={String(activeOrders.length)} label="Activos" dark />
           <Stat value={String(dozens)} label="Docenas" />
@@ -124,10 +128,12 @@ function Stat({ value, label, dark }: { value: string; label: string; dark?: boo
   );
 }
 
+// Chip background/text per status 0..4.
+const CHIP_BG = ["var(--cream-alt)", "var(--terracotta)", "var(--ink)", "var(--gold)", "rgba(59,10,10,.08)"];
+const CHIP_C = ["var(--terracotta)", "var(--cream)", "var(--cream)", "var(--maroon)", "rgba(59,10,10,.5)"];
+
 function AdminOrderCard({ order: o, onAdvance }: { order: Order; onAdvance: () => void }) {
-  const chipBg =
-    o.status === 0 ? "var(--cream-alt)" : o.status === 1 ? "var(--terracotta)" : o.status === 2 ? "var(--ink)" : "rgba(59,10,10,.08)";
-  const chipC = o.status === 0 ? "var(--terracotta)" : o.status === 3 ? "rgba(59,10,10,.5)" : "var(--cream)";
+  const fulfillment = o.fulfillment as Fulfillment;
   const [busy, setBusy] = useState(false);
 
   async function go() {
@@ -145,22 +151,47 @@ function AdminOrderCard({ order: o, onAdvance }: { order: Order; onAdvance: () =
         <div style={{ fontWeight: 700, fontSize: 14 }}>
           {o.orderNum} · {o.customerName}
         </div>
-        <div style={{ background: chipBg, color: chipC, borderRadius: 999, padding: "4px 12px", fontSize: 11, fontWeight: 700, letterSpacing: ".04em" }}>
+        <div style={{ background: CHIP_BG[o.status], color: CHIP_C[o.status], borderRadius: 999, padding: "4px 12px", fontSize: 11, fontWeight: 700, letterSpacing: ".04em" }}>
           {STATUS_LABELS[o.status].toUpperCase()}
         </div>
       </div>
-      <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.65)", margin: "6px 0 12px" }}>
+      <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.65)", margin: "6px 0 10px" }}>
         {describeItems(o.items)} · <b>{fmtCents(o.totalCents)}</b> · {PAY_LABEL[o.paymentMethod] ?? o.paymentMethod}
         {o.paymentStatus === "paid" ? " ✓" : o.paymentStatus === "pending" ? " · pendiente" : ""}
-        {o.fulfillment === "delivery" ? " · 🚗 delivery" : ""}
       </div>
-      {o.status < 3 ? (
+
+      {/* Fulfillment detail */}
+      {fulfillment === "delivery" && o.address ? (
+        <div style={{ background: "var(--cream-alt)", borderRadius: 12, padding: "10px 12px", marginBottom: 12, fontSize: 12.5 }}>
+          <div style={{ fontWeight: 700 }}>🚗 Delivery</div>
+          <div style={{ color: "rgba(59,10,10,.75)", marginTop: 2 }}>{formatAddress(o.address)}</div>
+          {o.address.instructions && (
+            <div style={{ color: "rgba(59,10,10,.6)", fontStyle: "italic", marginTop: 2 }}>“{o.address.instructions}”</div>
+          )}
+          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+            <a href={mapsUrl(o.address)} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "var(--ink)", color: "var(--cream)", padding: "8px 10px", fontSize: 12 }}>
+              🗺️ Mapa
+            </a>
+            {o.customerPhone && (
+              <a href={`tel:${o.customerPhone}`} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 10px", fontSize: 12 }}>
+                📞 Llamar
+              </a>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div style={{ fontSize: 12, color: "rgba(59,10,10,.55)", marginBottom: 12 }}>
+          📍 Pickup{o.pickupDate ? ` · ${o.pickupDate}` : ""}
+        </div>
+      )}
+
+      {o.status < 4 ? (
         <button onClick={go} className="btn btn-primary" disabled={busy} style={{ width: "100%", padding: 11, fontSize: 12.5 }}>
-          {busy ? "..." : statusActionLabel(o.status)}
+          {busy ? "..." : statusActionLabel(o.status, fulfillment)}
         </button>
       ) : (
         <div style={{ textAlign: "center", fontSize: 12, color: "rgba(59,10,10,.5)", padding: 4 }}>
-          ✓ Entregado — ¡a disfrutar!
+          ✓ {fulfillment === "delivery" ? "Entregado" : "Retirado"} — ¡a disfrutar!
         </div>
       )}
     </div>

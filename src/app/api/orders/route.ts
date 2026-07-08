@@ -3,7 +3,7 @@ import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { stripe } from "@/lib/stripe";
 import { CATALOG_BY_ID } from "@/lib/catalog";
 import { isPickupDateValid } from "@/lib/format";
-import type { OrderItem, PaymentMethod } from "@/lib/types";
+import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
 
 export const runtime = "nodejs";
 
@@ -11,8 +11,14 @@ interface PostBody {
   items: { productId: string; qty: number }[];
   fulfillment: "pickup" | "delivery";
   pickupDate: string | null;
+  address?: Partial<DeliveryAddress> | null;
+  customerPhone?: string | null;
   paymentMethod: PaymentMethod;
   notes?: string | null;
+}
+
+function cleanStr(v: unknown): string {
+  return typeof v === "string" ? v.trim() : "";
 }
 
 const ONLINE_METHODS: PaymentMethod[] = ["card", "apple", "google"];
@@ -47,6 +53,34 @@ export async function POST(req: Request) {
 
   if (!Array.isArray(items) || items.length === 0) {
     return NextResponse.json({ error: "El carrito está vacío" }, { status: 400 });
+  }
+
+  // Validate delivery details: a full address + phone are required to deliver.
+  let address: DeliveryAddress | null = null;
+  let customerPhone: string | null = cleanStr(body.customerPhone) || null;
+  if (fulfillment === "delivery") {
+    const line1 = cleanStr(body.address?.line1);
+    const city = cleanStr(body.address?.city);
+    const zip = cleanStr(body.address?.zip);
+    if (!line1 || !city || !zip) {
+      return NextResponse.json(
+        { error: "Para delivery necesitamos calle, ciudad y código postal" },
+        { status: 400 }
+      );
+    }
+    if (!customerPhone) {
+      return NextResponse.json(
+        { error: "Para delivery necesitamos un teléfono de contacto" },
+        { status: 400 }
+      );
+    }
+    address = {
+      line1,
+      line2: cleanStr(body.address?.line2) || null,
+      city,
+      zip,
+      instructions: cleanStr(body.address?.instructions) || null,
+    };
   }
 
   // Recompute the cart server-side from the trusted catalog — never trust client prices.
@@ -95,7 +129,9 @@ export async function POST(req: Request) {
     items: orderItems,
     status: 0,
     fulfillment,
-    pickupDate: pickupDate ?? null,
+    pickupDate: fulfillment === "pickup" ? pickupDate ?? null : null,
+    address,
+    customerPhone,
     totalCents,
     dozens: Math.round(dozens * 100) / 100,
     paymentMethod,

@@ -51,12 +51,21 @@ export async function verifyBearer(authHeader: string | null) {
   }
 }
 
-/** Admin emails allowed to bootstrap the obrador role. */
-export function isAdminEmail(email: string | undefined | null): boolean {
+function emailInList(email: string | undefined | null, envVar: string | undefined): boolean {
   if (!email) return false;
-  const list = (process.env.ADMIN_EMAILS ?? "")
+  const list = (envVar ?? "")
     .split(",")
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
   return list.includes(email.toLowerCase());
+}
+
+/** Admin (obrador) emails — full access, and can drive. */
+export function isAdminEmail(email: string | undefined | null): boolean {
+  return emailInList(email, process.env.ADMIN_EMAILS);
+}
+
+/** Driver emails — access the delivery panel only. */
+export function isDriverEmail(email: string | undefined | null): boolean {
+  return emailInList(email, process.env.DRIVER_EMAILS);
 }
