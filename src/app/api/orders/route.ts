@@ -74,16 +74,21 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
-    const lat = Number(body.address?.lat);
-    const lng = Number(body.address?.lng);
+    // Guard against Number(null) === 0, which would place the pin at "Null Island"
+    // off the coast of Africa. Only accept a real, in-range coordinate pair.
+    const rawLat = body.address?.lat;
+    const rawLng = body.address?.lng;
+    const lat = typeof rawLat === "number" && Number.isFinite(rawLat) ? rawLat : null;
+    const lng = typeof rawLng === "number" && Number.isFinite(rawLng) ? rawLng : null;
+    const validCoords = lat !== null && lng !== null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0);
     address = {
       line1,
       line2: cleanStr(body.address?.line2) || null,
       city,
       zip,
       instructions: cleanStr(body.address?.instructions) || null,
-      lat: Number.isFinite(lat) ? lat : null,
-      lng: Number.isFinite(lng) ? lng : null,
+      lat: validCoords ? lat : null,
+      lng: validCoords ? lng : null,
     };
   }
 

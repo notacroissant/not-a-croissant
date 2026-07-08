@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ensureMaps, mapsEnabled } from "@/lib/maps";
+import { ensureMaps, geocodeAddress, mapsEnabled } from "@/lib/maps";
+import AddressMapPicker from "./AddressMapPicker";
 
 export interface AddrState {
   line1: string;
@@ -42,7 +43,13 @@ export default function DeliveryFields({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [autocompleteOn, setAutocompleteOn] = useState(false);
+  const [geocoding, setGeocoding] = useState(false);
+  const [notFound, setNotFound] = useState(false);
 
+  const confirmed = addr.lat != null && addr.lng != null;
+  const hasText = addr.line1.trim() !== "" && addr.city.trim() !== "" && addr.zip.trim() !== "";
+
+  // Places autocomplete on the street field — a selection fills everything + coords.
   useEffect(() => {
     if (!mapsEnabled() || !inputRef.current) return;
     let ac: google.maps.places.Autocomplete | null = null;
@@ -68,6 +75,7 @@ export default function DeliveryFields({
           "";
         const zip = pick(comps, "postal_code")?.long_name ?? "";
         const loc = place.geometry?.location;
+        setNotFound(false);
         setAddr((a) => ({
           ...a,
           line1: [streetNo, route].filter(Boolean).join(" ") || a.line1,
@@ -86,10 +94,31 @@ export default function DeliveryFields({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const upd = (k: keyof AddrState) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setAddr((a) => ({ ...a, [k]: e.target.value }));
+  // When the address isn't confirmed yet but the fields are filled (e.g. typed by hand),
+  // geocode it with Google after a short debounce so we always get real coordinates.
+  useEffect(() => {
+    if (!mapsEnabled() || confirmed || !hasText) return;
+    const q = `${addr.line1}, ${addr.city} ${addr.zip}`;
+    setGeocoding(true);
+    const t = setTimeout(async () => {
+      const res = await geocodeAddress(q);
+      setGeocoding(false);
+      if (res) {
+        setNotFound(false);
+        setAddr((a) => ({ ...a, lat: res.lat, lng: res.lng }));
+      } else {
+        setNotFound(true);
+      }
+    }, 700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addr.line1, addr.city, addr.zip, confirmed, hasText]);
 
-  const ok = addr.line1.trim() && addr.city.trim() && addr.zip.trim() && phone.trim();
+  // Editing an address text field un-confirms the location so it re-geocodes.
+  const updText = (k: "line1" | "city" | "zip") => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setAddr((a) => ({ ...a, [k]: e.target.value, lat: null, lng: null }));
+  const upd = (k: "line2" | "instructions") => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setAddr((a) => ({ ...a, [k]: e.target.value }));
 
   return (
     <div style={{ flex: "none", display: "flex", flexDirection: "column", gap: 8 }}>
@@ -99,21 +128,48 @@ export default function DeliveryFields({
       <input
         ref={inputRef}
         className="field"
-        placeholder={autocompleteOn ? "Buscá tu dirección…" : "Calle y número"}
+        placeholder={autocompleteOn ? "Buscá tu dirección en Google…" : "Calle y número"}
         value={addr.line1}
-        onChange={upd("line1")}
+        onChange={updText("line1")}
         autoComplete="off"
       />
       <input className="field" placeholder="Depto / piso / timbre (opcional)" value={addr.line2} onChange={upd("line2")} />
       <div style={{ display: "flex", gap: 8 }}>
-        <input className="field" style={{ flex: 2 }} placeholder="Ciudad" value={addr.city} onChange={upd("city")} />
-        <input className="field" style={{ flex: 1 }} placeholder="ZIP" value={addr.zip} onChange={upd("zip")} inputMode="numeric" />
+        <input className="field" style={{ flex: 2 }} placeholder="Ciudad" value={addr.city} onChange={updText("city")} />
+        <input className="field" style={{ flex: 1 }} placeholder="ZIP" value={addr.zip} onChange={updText("zip")} inputMode="numeric" />
       </div>
       <input className="field" type="tel" placeholder="Teléfono de contacto" value={phone} onChange={(e) => setPhone(e.target.value)} />
       <input className="field" placeholder="Instrucciones para el repartidor (opcional)" value={addr.instructions} onChange={upd("instructions")} />
-      {showError && !ok && (
+
+      {/* Location confirmation */}
+      {mapsEnabled() && hasText && (
+        <>
+          {confirmed ? (
+            <div style={{ fontSize: 12, color: "#2e7d32", fontWeight: 600 }}>
+              ✓ Ubicación confirmada — arrastrá el pin si no es exacta
+            </div>
+          ) : geocoding ? (
+            <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)" }}>🔎 Buscando la ubicación…</div>
+          ) : notFound ? (
+            <div style={{ fontSize: 12, color: "var(--terracotta)" }}>
+              No encontramos esa dirección. Revisá calle, ciudad y ZIP, o elegila de la lista de Google.
+            </div>
+          ) : null}
+          {confirmed && addr.lat != null && addr.lng != null && (
+            <AddressMapPicker
+              lat={addr.lat}
+              lng={addr.lng}
+              onChange={(lat, lng) => setAddr((a) => ({ ...a, lat, lng }))}
+            />
+          )}
+        </>
+      )}
+
+      {showError && (
         <div style={{ fontSize: 11.5, color: "var(--terracotta)" }}>
-          Completá calle, ciudad, ZIP y teléfono para el delivery.
+          {!hasText || !phone.trim()
+            ? "Completá calle, ciudad, ZIP y teléfono para el delivery."
+            : "Confirmá tu dirección en el mapa antes de continuar."}
         </div>
       )}
     </div>

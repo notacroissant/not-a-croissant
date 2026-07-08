@@ -8,6 +8,7 @@ import { fmtCents, isPickupDateValid, minPickupDate } from "@/lib/format";
 import type { PaymentMethod } from "@/lib/types";
 import StripePayment from "@/components/portal/StripePayment";
 import DeliveryFields, { EMPTY_ADDR, type AddrState } from "@/components/portal/DeliveryFields";
+import { mapsEnabled } from "@/lib/maps";
 
 type Payment = "apple" | "card" | "venmo";
 
@@ -32,9 +33,11 @@ export default function CheckoutPage() {
 
   const minDate = useMemo(() => minPickupDate(), []);
   const dateOk = fulfillment === "delivery" || isPickupDateValid(pickupDate);
+  const fieldsOk =
+    addr.line1.trim() !== "" && addr.city.trim() !== "" && addr.zip.trim() !== "" && phone.trim() !== "";
+  // When Maps is on, also require a confirmed location so the pin can't land on Null Island.
   const addressOk =
-    fulfillment === "pickup" ||
-    (addr.line1.trim() !== "" && addr.city.trim() !== "" && addr.zip.trim() !== "" && phone.trim() !== "");
+    fulfillment === "pickup" || (fieldsOk && (!mapsEnabled() || (addr.lat != null && addr.lng != null)));
   const canSubmit = dateOk && addressOk;
   const isOnline = payment === "apple" || payment === "card";
 

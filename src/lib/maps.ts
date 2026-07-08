@@ -27,7 +27,23 @@ export async function ensureMaps(): Promise<typeof google | null> {
       importLibrary("maps"),
       importLibrary("marker"),
       importLibrary("places"),
+      importLibrary("geocoding"),
     ]).then(() => google);
   }
   return ready;
+}
+
+/** Geocode a free-form address to coordinates. Returns null if Maps is off or nothing matches. */
+export async function geocodeAddress(query: string): Promise<{ lat: number; lng: number } | null> {
+  const g = await ensureMaps();
+  if (!g || !query.trim()) return null;
+  try {
+    const geocoder = new g.maps.Geocoder();
+    const { results } = await geocoder.geocode({ address: query });
+    const loc = results?.[0]?.geometry?.location;
+    if (loc) return { lat: loc.lat(), lng: loc.lng() };
+  } catch {
+    // Geocoding API may be disabled — caller falls back to autocomplete / the draggable pin.
+  }
+  return null;
 }
