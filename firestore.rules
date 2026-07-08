@@ -60,6 +60,16 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ── Driver live locations (one doc per in-transit order) ──
+    // Drivers write their GPS; the order's own customer (or any driver) may read it.
+    match /driverLocations/{orderId} {
+      allow read: if isDriver()
+        || (isSignedIn()
+            && exists(/databases/$(database)/documents/orders/$(orderId))
+            && get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid);
+      allow write: if isDriver();
+    }
+
     // ── Counters ── server-side only.
     match /counters/{id} {
       allow read, write: if false;

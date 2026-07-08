@@ -10,6 +10,7 @@
     "seed": "node --env-file=.env.local scripts/seed.mjs"
   },
   "dependencies": {
+    "@googlemaps/js-api-loader": "^2.1.1",
     "@stripe/react-stripe-js": "^3.7.0",
     "@stripe/stripe-js": "^7.4.0",
     "firebase": "^11.10.0",
@@ -20,6 +21,7 @@
     "stripe": "^18.3.0"
   },
   "devDependencies": {
+    "@types/google.maps": "^3.65.2",
     "@types/node": "^20.19.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

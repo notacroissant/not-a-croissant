@@ -7,6 +7,7 @@ import { useAuth } from "@/context/AuthContext";
 import { fmtCents, isPickupDateValid, minPickupDate } from "@/lib/format";
 import type { PaymentMethod } from "@/lib/types";
 import StripePayment from "@/components/portal/StripePayment";
+import DeliveryFields, { EMPTY_ADDR, type AddrState } from "@/components/portal/DeliveryFields";
 
 type Payment = "apple" | "card" | "venmo";
 
@@ -21,10 +22,8 @@ export default function CheckoutPage() {
   const [notes] = useState<string>("");
 
   // Delivery details
-  const [addr, setAddr] = useState({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
+  const [addr, setAddr] = useState<AddrState>(EMPTY_ADDR);
   const [phone, setPhone] = useState("");
-  const updAddr = (k: keyof typeof addr) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setAddr((a) => ({ ...a, [k]: e.target.value }));
 
   const [phase, setPhase] = useState<"form" | "pay">("form");
   const [order, setOrder] = useState<{ orderId: string; clientSecret: string } | null>(null);
@@ -179,24 +178,7 @@ export default function CheckoutPage() {
             )}
 
             {fulfillment === "delivery" && (
-              <div style={{ flex: "none", display: "flex", flexDirection: "column", gap: 8 }}>
-                <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)" }}>
-                  Dirección de entrega
-                </div>
-                <input className="field" placeholder="Calle y número" value={addr.line1} onChange={updAddr("line1")} />
-                <input className="field" placeholder="Depto / piso / timbre (opcional)" value={addr.line2} onChange={updAddr("line2")} />
-                <div style={{ display: "flex", gap: 8 }}>
-                  <input className="field" style={{ flex: 2 }} placeholder="Ciudad" value={addr.city} onChange={updAddr("city")} />
-                  <input className="field" style={{ flex: 1 }} placeholder="ZIP" value={addr.zip} onChange={updAddr("zip")} inputMode="numeric" />
-                </div>
-                <input className="field" type="tel" placeholder="Teléfono de contacto" value={phone} onChange={(e) => setPhone(e.target.value)} />
-                <input className="field" placeholder="Instrucciones para el repartidor (opcional)" value={addr.instructions} onChange={updAddr("instructions")} />
-                {!addressOk && (
-                  <div style={{ fontSize: 11.5, color: "var(--terracotta)" }}>
-                    Completá calle, ciudad, ZIP y teléfono para el delivery.
-                  </div>
-                )}
-              </div>
+              <DeliveryFields addr={addr} setAddr={setAddr} phone={phone} setPhone={setPhone} showError={!addressOk} />
             )}
 
             {/* Payment method */}

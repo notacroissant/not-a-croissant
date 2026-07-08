@@ -36,6 +36,17 @@ export interface DeliveryAddress {
   city: string;
   zip: string;
   instructions: string | null; // "timbre roto, llamar al llegar"
+  lat: number | null; // from Places autocomplete — used as the live-map destination
+  lng: number | null;
+}
+
+/** A driver's live position for an in-transit order (Firestore `driverLocations/{orderId}`). */
+export interface DriverLocation {
+  orderId: string;
+  lat: number;
+  lng: number;
+  updatedAt: number; // epoch ms
+  active: boolean;
 }
 
 export interface OrderItem {

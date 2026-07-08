@@ -1,0 +1,121 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { ensureMaps, mapsEnabled } from "@/lib/maps";
+
+export interface AddrState {
+  line1: string;
+  line2: string;
+  city: string;
+  zip: string;
+  instructions: string;
+  lat: number | null;
+  lng: number | null;
+}
+
+export const EMPTY_ADDR: AddrState = {
+  line1: "",
+  line2: "",
+  city: "New York",
+  zip: "",
+  instructions: "",
+  lat: null,
+  lng: null,
+};
+
+function pick(components: google.maps.GeocoderAddressComponent[], type: string) {
+  return components.find((c) => c.types.includes(type));
+}
+
+export default function DeliveryFields({
+  addr,
+  setAddr,
+  phone,
+  setPhone,
+  showError,
+}: {
+  addr: AddrState;
+  setAddr: (updater: (a: AddrState) => AddrState) => void;
+  phone: string;
+  setPhone: (v: string) => void;
+  showError: boolean;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [autocompleteOn, setAutocompleteOn] = useState(false);
+
+  useEffect(() => {
+    if (!mapsEnabled() || !inputRef.current) return;
+    let ac: google.maps.places.Autocomplete | null = null;
+    let cancelled = false;
+
+    ensureMaps().then((g) => {
+      if (!g || cancelled || !inputRef.current) return;
+      ac = new g.maps.places.Autocomplete(inputRef.current, {
+        fields: ["address_components", "geometry"],
+        types: ["address"],
+        componentRestrictions: { country: ["us"] },
+      });
+      setAutocompleteOn(true);
+      ac.addListener("place_changed", () => {
+        const place = ac!.getPlace();
+        const comps = place.address_components ?? [];
+        const streetNo = pick(comps, "street_number")?.long_name ?? "";
+        const route = pick(comps, "route")?.long_name ?? "";
+        const city =
+          pick(comps, "locality")?.long_name ??
+          pick(comps, "sublocality")?.long_name ??
+          pick(comps, "postal_town")?.long_name ??
+          "";
+        const zip = pick(comps, "postal_code")?.long_name ?? "";
+        const loc = place.geometry?.location;
+        setAddr((a) => ({
+          ...a,
+          line1: [streetNo, route].filter(Boolean).join(" ") || a.line1,
+          city: city || a.city,
+          zip: zip || a.zip,
+          lat: loc ? loc.lat() : a.lat,
+          lng: loc ? loc.lng() : a.lng,
+        }));
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      if (ac) google.maps.event.clearInstanceListeners(ac);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const upd = (k: keyof AddrState) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setAddr((a) => ({ ...a, [k]: e.target.value }));
+
+  const ok = addr.line1.trim() && addr.city.trim() && addr.zip.trim() && phone.trim();
+
+  return (
+    <div style={{ flex: "none", display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)" }}>
+        Dirección de entrega
+      </div>
+      <input
+        ref={inputRef}
+        className="field"
+        placeholder={autocompleteOn ? "Buscá tu dirección…" : "Calle y número"}
+        value={addr.line1}
+        onChange={upd("line1")}
+        autoComplete="off"
+      />
+      <input className="field" placeholder="Depto / piso / timbre (opcional)" value={addr.line2} onChange={upd("line2")} />
+      <div style={{ display: "flex", gap: 8 }}>
+        <input className="field" style={{ flex: 2 }} placeholder="Ciudad" value={addr.city} onChange={upd("city")} />
+        <input className="field" style={{ flex: 1 }} placeholder="ZIP" value={addr.zip} onChange={upd("zip")} inputMode="numeric" />
+      </div>
+      <input className="field" type="tel" placeholder="Teléfono de contacto" value={phone} onChange={(e) => setPhone(e.target.value)} />
+      <input className="field" placeholder="Instrucciones para el repartidor (opcional)" value={addr.instructions} onChange={upd("instructions")} />
+      {showError && !ok && (
+        <div style={{ fontSize: 11.5, color: "var(--terracotta)" }}>
+          Completá calle, ciudad, ZIP y teléfono para el delivery.
+        </div>
+      )}
+    </div>
+  );
+}

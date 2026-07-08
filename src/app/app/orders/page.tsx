@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useCart, type CartQty } from "@/context/CartContext";
 import { customerSteps, progressPercent, statusNote } from "@/lib/catalog";
 import { describeItems, fmtCents, formatAddress, formatOrderDate } from "@/lib/format";
+import { mapsEnabled } from "@/lib/maps";
+import LiveDeliveryMap from "@/components/portal/LiveDeliveryMap";
 import type { Fulfillment, Order } from "@/lib/types";
 
 export default function OrdersPage() {
@@ -98,6 +100,37 @@ export default function OrdersPage() {
   );
 }
 
+/** Live driver tracking shown to the customer while an order is "En camino". */
+function DeliveryTracker({ order }: { order: Order }) {
+  const [driver, setDriver] = useState<{ lat: number; lng: number } | null>(null);
+
+  useEffect(() => {
+    const unsub = onSnapshot(doc(db, "driverLocations", order.id), (snap) => {
+      const d = snap.data();
+      if (d && d.active && typeof d.lat === "number" && typeof d.lng === "number") {
+        setDriver({ lat: d.lat, lng: d.lng });
+      } else {
+        setDriver(null);
+      }
+    });
+    return unsub;
+  }, [order.id]);
+
+  if (!mapsEnabled()) return null;
+
+  const a = order.address;
+  const dest = a && a.lat != null && a.lng != null ? { lat: a.lat, lng: a.lng } : null;
+
+  return (
+    <>
+      <LiveDeliveryMap driver={driver} destination={dest} />
+      <div style={{ fontSize: 11, opacity: 0.75, marginTop: 6 }}>
+        {driver ? "🚗 Seguí a tu repartidor en vivo" : "Esperando la ubicación del repartidor…"}
+      </div>
+    </>
+  );
+}
+
 function ActiveOrderCard({ order: o }: { order: Order }) {
   const gold = "var(--gold)";
   const dim = "rgba(246,239,228,.5)";
@@ -131,6 +164,7 @@ function ActiveOrderCard({ order: o }: { order: Order }) {
       {fulfillment === "delivery" && o.address && (
         <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>📍 {formatAddress(o.address)}</div>
       )}
+      {fulfillment === "delivery" && o.status === 3 && <DeliveryTracker order={o} />}
       {o.paymentStatus === "pending" && o.paymentMethod === "venmo" && (
         <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>💬 Pago pendiente — coordinamos por DM</div>
       )}

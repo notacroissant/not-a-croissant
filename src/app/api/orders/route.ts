@@ -74,12 +74,16 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
+    const lat = Number(body.address?.lat);
+    const lng = Number(body.address?.lng);
     address = {
       line1,
       line2: cleanStr(body.address?.line2) || null,
       city,
       zip,
       instructions: cleanStr(body.address?.instructions) || null,
+      lat: Number.isFinite(lat) ? lat : null,
+      lng: Number.isFinite(lng) ? lng : null,
     };
   }
 
