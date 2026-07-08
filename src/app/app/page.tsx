@@ -6,6 +6,7 @@ import { CATALOG } from "@/lib/catalog";
 import { fmtCents } from "@/lib/format";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
+import Mascot from "@/components/Mascot";
 
 export default function ShopPage() {
   const { qty, setQty, count, totalCents, hasItems } = useCart();
@@ -26,20 +27,19 @@ export default function ShopPage() {
           onClick={(e) => {
             if (!hasItems) e.preventDefault();
           }}
+          aria-label="Ir al checkout"
           style={{
             position: "relative",
-            width: 40,
-            height: 40,
-            border: "1px solid rgba(59,10,10,.25)",
-            borderRadius: "50%",
+            width: 46,
+            height: 46,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            fontSize: 16,
-            opacity: hasItems ? 1 : 0.6,
+            opacity: hasItems ? 1 : 0.55,
+            transition: "opacity .2s, transform .2s",
           }}
         >
-          🛍️
+          <Mascot size={38} />
           {hasItems && (
             <span
               style={{
