@@ -17,11 +17,18 @@ export function useZelleUpload() {
     if (file.size > 5 * 1024 * 1024) throw new Error("La imagen es muy grande (máx. 5 MB).");
     const token = await getToken();
     if (!token) throw new Error("Sesión expirada, iniciá sesión de nuevo.");
-    const ext = file.name.split(".").pop() || "jpg";
-    const snap = await uploadBytes(storageRef(storage, `zelle-proofs/${orderId}/comprobante.${ext}`), file, {
-      contentType: file.type,
-    });
-    const url = await getDownloadURL(snap.ref);
+
+    const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+    let url: string;
+    try {
+      const snap = await uploadBytes(storageRef(storage, `zelle-proofs/${orderId}/comprobante.${ext}`), file, {
+        contentType: file.type,
+      });
+      url = await getDownloadURL(snap.ref);
+    } catch (e) {
+      throw new Error(storageErrorMessage(e));
+    }
+
     const res = await fetch("/api/orders/zelle-proof", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -32,4 +39,24 @@ export function useZelleUpload() {
       throw new Error(d.error || "No se pudo registrar el comprobante.");
     }
   };
+}
+
+/** Turn a Firebase Storage error into a clear, actionable message. */
+function storageErrorMessage(e: unknown): string {
+  const code = (e as { code?: string })?.code || "";
+  switch (code) {
+    case "storage/unauthorized":
+      return "No se pudo subir: revisá las reglas de Storage (deploy pendiente).";
+    case "storage/unauthenticated":
+      return "Sesión expirada. Iniciá sesión de nuevo e intentá otra vez.";
+    case "storage/retry-limit-exceeded":
+    case "storage/unknown":
+      return "No se pudo subir el comprobante. Revisá tu conexión o que Firebase Storage esté activo, e intentá de nuevo.";
+    case "storage/quota-exceeded":
+      return "El almacenamiento está lleno. Avisanos por favor.";
+    default:
+      return code
+        ? `No se pudo subir el comprobante (${code}).`
+        : "No se pudo subir el comprobante. Intentá de nuevo.";
+  }
 }

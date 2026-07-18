@@ -23,3 +23,8 @@ export const firebaseApp = app;
 export const auth: Auth = getAuth(app);
 export const db: Firestore = getFirestore(app);
 export const storage: FirebaseStorage = getStorage(app);
+
+// Fail fast instead of the default 2-minute silent retry loop, so a
+// misconfigured bucket / missing rules surfaces a real error quickly.
+storage.maxUploadRetryTime = 15000;
+storage.maxOperationRetryTime = 15000;
