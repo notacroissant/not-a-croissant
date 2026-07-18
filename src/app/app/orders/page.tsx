@@ -19,18 +19,28 @@ export default function OrdersPage() {
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     if (!user) return;
     // No orderBy → avoids a composite index; we sort client-side by createdAt.
     const q = query(collection(db, "orders"), where("userId", "==", user.uid));
-    const unsub = onSnapshot(q, (snap) => {
-      const list = snap.docs
-        .map((d) => ({ id: d.id, ...(d.data() as Omit<Order, "id">) }))
-        .sort((a, b) => b.createdAt - a.createdAt);
-      setOrders(list);
-      setLoading(false);
-    });
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<Order, "id">) }))
+          .sort((a, b) => b.createdAt - a.createdAt);
+        setOrders(list);
+        setError("");
+        setLoading(false);
+      },
+      (err) => {
+        console.error("[orders] listener failed", err);
+        setError("No pudimos cargar tus pedidos. Revisá tu conexión y recargá.");
+        setLoading(false);
+      }
+    );
     return unsub;
   }, [user]);
 
@@ -52,6 +62,11 @@ export default function OrdersPage() {
         </div>
       </div>
       <div style={{ padding: "6px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
+        {error && (
+          <div className="card" style={{ padding: "12px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 13, color: "var(--terracotta)" }}>
+            ⚠ {error}
+          </div>
+        )}
         {loading ? (
           <div style={{ display: "grid", placeItems: "center", padding: 40 }}>
             <div className="spinner" />

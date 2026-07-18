@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { collection, onSnapshot } from "firebase/firestore";
+import { collection, limit, onSnapshot, orderBy, query } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { CATALOG, STATUS_LABELS, statusActionLabel } from "@/lib/catalog";
@@ -26,6 +26,7 @@ export default function AdminPage() {
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
   const [ready, setReady] = useState(false);
+  const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("horneada");
 
   useEffect(() => {
@@ -34,13 +35,25 @@ export default function AdminPage() {
 
   useEffect(() => {
     if (!user || !isAdmin) return;
-    const unsub = onSnapshot(collection(db, "orders"), (snap) => {
-      const list = snap.docs
-        .map((d) => ({ id: d.id, ...(d.data() as Omit<Order, "id">) }))
-        .sort((a, b) => b.createdAt - a.createdAt);
-      setOrders(list);
-      setReady(true);
-    });
+    // Server-side order + cap keeps reads bounded as volume grows (createdAt is
+    // auto-indexed). Client re-sort is a no-op safety net.
+    const q = query(collection(db, "orders"), orderBy("createdAt", "desc"), limit(400));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<Order, "id">) }))
+          .sort((a, b) => b.createdAt - a.createdAt);
+        setOrders(list);
+        setError("");
+        setReady(true);
+      },
+      (err) => {
+        console.error("[admin] orders listener failed", err);
+        setError("No pudimos cargar los pedidos. Revisá tu conexión y recargá.");
+        setReady(true);
+      }
+    );
     return unsub;
   }, [user, isAdmin]);
 
@@ -99,6 +112,11 @@ export default function AdminPage() {
       </div>
 
       <div style={{ padding: "12px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
+        {error && (
+          <div className="card" style={{ padding: "12px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 13, color: "var(--terracotta)" }}>
+            ⚠ {error}
+          </div>
+        )}
         {!ready ? (
           <div style={{ display: "grid", placeItems: "center", padding: 30 }}><div className="spinner" /></div>
         ) : tab === "horneada" ? (
@@ -165,6 +183,38 @@ function HorneadaTab({ orders, onAdvance }: { orders: Order[]; onAdvance: (o: Or
   );
 }
 
+// Build a CSV of every order for accounting/export.
+function ordersToCsv(orders: Order[]): string {
+  const esc = (v: string | number) => {
+    const s = String(v ?? "");
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const header = ["Pedido", "Fecha", "Cliente", "Email", "Items", "Total USD", "Pago", "Estado pago", "Entrega", "Estado"];
+  const rows = orders.map((o) => [
+    o.orderNum,
+    new Date(o.createdAt).toISOString(),
+    o.customerName,
+    o.customerEmail,
+    describeItems(o.items),
+    (o.totalCents / 100).toFixed(2),
+    o.paymentMethod,
+    o.paymentStatus,
+    o.fulfillment,
+    STATUS_LABELS[o.status],
+  ]);
+  return [header, ...rows].map((r) => r.map(esc).join(",")).join("\n");
+}
+
+function downloadCsv(orders: Order[]) {
+  const blob = new Blob(["﻿" + ordersToCsv(orders)], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `not-a-croissant-ventas-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 // ── Ventas (revenue by period) ───────────────────────────────────────
 function VentasTab({ orders }: { orders: Order[] }) {
   const now = Date.now();
@@ -205,6 +255,15 @@ function VentasTab({ orders }: { orders: Order[] }) {
           ⏳ <b>{fmtCents(pendingCents)}</b> en pagos pendientes de confirmar (mirá la pestaña Pagos).
         </div>
       )}
+
+      <button
+        onClick={() => downloadCsv(orders)}
+        className="btn"
+        disabled={orders.length === 0}
+        style={{ flex: "none", background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: 12, fontSize: 13, fontWeight: 700 }}
+      >
+        ⬇︎ Descargar ventas (CSV)
+      </button>
 
       <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
         Pagos recientes
@@ -332,11 +391,15 @@ function CatalogoTab({ onSave }: { onSave: (id: string, patch: { priceCents?: nu
   const [overrides, setOverrides] = useState<Record<string, Partial<Product>>>({});
 
   useEffect(() => {
-    const unsub = onSnapshot(collection(db, "products"), (snap) => {
-      const next: Record<string, Partial<Product>> = {};
-      snap.forEach((d) => (next[d.id] = d.data() as Partial<Product>));
-      setOverrides(next);
-    });
+    const unsub = onSnapshot(
+      collection(db, "products"),
+      (snap) => {
+        const next: Record<string, Partial<Product>> = {};
+        snap.forEach((d) => (next[d.id] = d.data() as Partial<Product>));
+        setOverrides(next);
+      },
+      () => setOverrides({}) // fall back to code-catalog defaults on error
+    );
     return unsub;
   }, []);
 

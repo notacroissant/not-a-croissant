@@ -31,13 +31,20 @@ export default function DriverPage() {
   useEffect(() => {
     if (!user || !isDriver) return;
     const q = query(collection(db, "orders"), where("fulfillment", "==", "delivery"));
-    const unsub = onSnapshot(q, (snap) => {
-      const list = snap.docs
-        .map((d) => ({ id: d.id, ...(d.data() as Omit<Order, "id">) }))
-        .sort((a, b) => b.createdAt - a.createdAt);
-      setOrders(list);
-      setReady(true);
-    });
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<Order, "id">) }))
+          .sort((a, b) => b.createdAt - a.createdAt);
+        setOrders(list);
+        setReady(true);
+      },
+      (err) => {
+        console.error("[driver] listener failed", err);
+        setReady(true);
+      }
+    );
     return unsub;
   }, [user, isDriver]);
 

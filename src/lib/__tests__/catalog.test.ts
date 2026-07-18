@@ -1,0 +1,71 @@
+import { describe, it, expect } from "vitest";
+import {
+  CATALOG,
+  CATALOG_BY_ID,
+  customerSteps,
+  nextStatus,
+  progressPercent,
+  statusActionLabel,
+  statusNote,
+  MIN_LEAD_HOURS,
+} from "../catalog";
+
+describe("catalog data", () => {
+  it("has the four canonical products with positive prices", () => {
+    expect(CATALOG).toHaveLength(4);
+    for (const p of CATALOG) {
+      expect(p.priceCents).toBeGreaterThan(0);
+      expect(["dozen", "unit"]).toContain(p.unit);
+    }
+    expect(Object.keys(CATALOG_BY_ID).sort()).toEqual(["cf", "cz", "dl", "jq"]);
+  });
+
+  it("requires 72h lead time", () => {
+    expect(MIN_LEAD_HOURS).toBe(72);
+  });
+});
+
+describe("nextStatus", () => {
+  it("advances delivery orders through all five states", () => {
+    expect(nextStatus(0, "delivery")).toBe(1);
+    expect(nextStatus(1, "delivery")).toBe(2);
+    expect(nextStatus(2, "delivery")).toBe(3);
+    expect(nextStatus(3, "delivery")).toBe(4);
+    expect(nextStatus(4, "delivery")).toBeNull();
+  });
+
+  it("skips 'out for delivery' (3) for pickup orders", () => {
+    expect(nextStatus(2, "pickup")).toBe(4); // ready → picked up
+    expect(nextStatus(4, "pickup")).toBeNull();
+  });
+});
+
+describe("customerSteps", () => {
+  it("gives 5 steps for delivery and 4 for pickup", () => {
+    expect(customerSteps("delivery")).toHaveLength(5);
+    expect(customerSteps("pickup")).toHaveLength(4);
+  });
+});
+
+describe("progressPercent", () => {
+  it("is 100% once delivered", () => {
+    expect(progressPercent(4, "delivery")).toBe(100);
+    expect(progressPercent(4, "pickup")).toBe(100);
+  });
+
+  it("never falls below the 6% floor at the first step", () => {
+    expect(progressPercent(0, "delivery")).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe("labels", () => {
+  it("uses the right action label per status/fulfillment", () => {
+    expect(statusActionLabel(2, "delivery")).toContain("reparto");
+    expect(statusActionLabel(2, "pickup")).toContain("retirado");
+    expect(statusActionLabel(4, "pickup")).toBe("");
+  });
+
+  it("varies the 'ready' note by fulfillment", () => {
+    expect(statusNote(2, "delivery")).not.toBe(statusNote(2, "pickup"));
+  });
+});
