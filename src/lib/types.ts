@@ -19,7 +19,7 @@ export interface Product {
 
 export type Fulfillment = "pickup" | "delivery";
 
-export type PaymentMethod = "card" | "apple" | "google" | "venmo";
+export type PaymentMethod = "card" | "apple" | "google" | "zelle";
 
 export type PaymentStatus = "pending" | "paid" | "refunded" | "failed";
 
@@ -76,6 +76,10 @@ export interface Order {
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
   stripePaymentIntentId: string | null;
+  /** URL of the Zelle receipt photo the customer uploaded (offline payment proof). */
+  zelleProofUrl: string | null;
+  /** When the customer marked the Zelle payment as sent (epoch ms). */
+  zelleMarkedSentAt: number | null;
   notes: string | null;
   createdAt: number; // epoch ms
 }

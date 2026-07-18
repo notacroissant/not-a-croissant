@@ -1,16 +1,18 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { fmtCents, isPickupDateValid, minPickupDate } from "@/lib/format";
+import { ZELLE } from "@/lib/zelle";
 import type { PaymentMethod } from "@/lib/types";
 import StripePayment from "@/components/portal/StripePayment";
 import DeliveryFields, { EMPTY_ADDR, type AddrState } from "@/components/portal/DeliveryFields";
+import { useZelleUpload } from "@/components/portal/useZelleUpload";
 import { mapsEnabled } from "@/lib/maps";
 
-type Payment = "apple" | "card" | "venmo";
+type Payment = "apple" | "card" | "zelle";
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -26,8 +28,8 @@ export default function CheckoutPage() {
   const [addr, setAddr] = useState<AddrState>(EMPTY_ADDR);
   const [phone, setPhone] = useState("");
 
-  const [phase, setPhase] = useState<"form" | "pay">("form");
-  const [order, setOrder] = useState<{ orderId: string; clientSecret: string } | null>(null);
+  const [phase, setPhase] = useState<"form" | "pay" | "zelle">("form");
+  const [order, setOrder] = useState<{ orderId: string; orderNum: string; clientSecret: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -56,7 +58,7 @@ export default function CheckoutPage() {
         router.replace("/login?next=/app/checkout");
         return;
       }
-      const method: PaymentMethod = payment; // 'apple' | 'card' | 'venmo'
+      const method: PaymentMethod = payment; // 'apple' | 'card' | 'zelle'
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -74,12 +76,12 @@ export default function CheckoutPage() {
       if (!res.ok) throw new Error(data.error || "No se pudo crear el pedido");
 
       if (data.requiresPayment && data.clientSecret) {
-        setOrder({ orderId: data.orderId, clientSecret: data.clientSecret });
+        setOrder({ orderId: data.orderId, orderNum: data.orderNum, clientSecret: data.clientSecret });
         setPhase("pay");
       } else {
-        // Venmo / Zelle — offline. Order created as pending.
-        clear();
-        router.push(`/app/confirm?order=${data.orderId}`);
+        // Zelle — offline. Order created as pending; collect the receipt photo next.
+        setOrder({ orderId: data.orderId, orderNum: data.orderNum, clientSecret: null });
+        setPhase("zelle");
       }
     } catch (e) {
       setError((e as Error).message);
@@ -96,7 +98,13 @@ export default function CheckoutPage() {
     <>
       <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 20px 6px" }}>
         <button
-          onClick={() => (phase === "pay" ? setPhase("form") : router.push("/app"))}
+          onClick={() =>
+            phase === "pay"
+              ? setPhase("form")
+              : phase === "zelle"
+              ? router.push(`/app/confirm?order=${order?.orderId ?? ""}`)
+              : router.push("/app")
+          }
           className="btn"
           style={{
             width: 36,
@@ -111,7 +119,7 @@ export default function CheckoutPage() {
           ←
         </button>
         <div className="display" style={{ fontSize: 20 }}>
-          {phase === "pay" ? "Pago" : "Checkout"}
+          {phase === "pay" ? "Pago" : phase === "zelle" ? "Pago con Zelle" : "Checkout"}
         </div>
       </div>
 
@@ -196,7 +204,17 @@ export default function CheckoutPage() {
                Pay / Google Pay
             </button>
             <PaymentRow active={payment === "card"} onClick={() => setPayment("card")} icon="💳" label="Tarjeta" hint="Stripe" />
-            <PaymentRow active={payment === "venmo"} onClick={() => setPayment("venmo")} icon="💬" label="Venmo / Zelle" hint="coordinamos por DM" />
+            <PaymentRow active={payment === "zelle"} onClick={() => setPayment("zelle")} icon="🏦" label="Zelle" hint="subís el comprobante" />
+            {payment === "zelle" && (
+              <div className="card" style={{ padding: "12px 14px", fontSize: 12.5, lineHeight: 1.5, background: "var(--cream-alt)", flex: "none" }}>
+                <div style={{ fontWeight: 700, marginBottom: 4 }}>Pagá por Zelle a:</div>
+                <div>📧 <b>{ZELLE.recipient}</b></div>
+                <div style={{ color: "rgba(59,10,10,.65)" }}>Titular: {ZELLE.name}</div>
+                <div style={{ marginTop: 6, color: "rgba(59,10,10,.65)" }}>
+                  Al confirmar te damos el número de pedido para usar como referencia, y subís la foto del comprobante.
+                </div>
+              </div>
+            )}
 
             {error && <div style={{ fontSize: 13, color: "var(--terracotta)", flex: "none" }}>{error}</div>}
 
@@ -209,8 +227,8 @@ export default function CheckoutPage() {
               >
                 {busy
                   ? "..."
-                  : payment === "venmo"
-                  ? "Enviar pedido — pago por DM"
+                  : payment === "zelle"
+                  ? "Continuar con Zelle →"
                   : `Pagar ${fmtCents(totalCents)}`}
               </button>
               <div style={{ textAlign: "center", fontSize: 11, color: "rgba(59,10,10,.55)", marginTop: 7 }}>
@@ -218,8 +236,8 @@ export default function CheckoutPage() {
               </div>
             </div>
           </>
-        ) : (
-          order && (
+        ) : phase === "pay" ? (
+          order && order.clientSecret && (
             <div style={{ flex: "none", marginTop: 4 }}>
               <StripePayment
                 clientSecret={order.clientSecret}
@@ -231,6 +249,18 @@ export default function CheckoutPage() {
                 }}
               />
             </div>
+          )
+        ) : (
+          order && (
+            <ZelleProof
+              orderId={order.orderId}
+              orderNum={order.orderNum}
+              totalCents={totalCents}
+              onDone={() => {
+                clear();
+                router.push(`/app/confirm?order=${order.orderId}`);
+              }}
+            />
           )
         )}
       </div>
@@ -272,6 +302,120 @@ function FulfillmentButton({ active, onClick, title, sub }: { active: boolean; o
       {title}
       <div style={{ fontWeight: 400, fontSize: 10.5, opacity: 0.75, marginTop: 2 }}>{sub}</div>
     </button>
+  );
+}
+
+function ZelleProof({
+  orderId,
+  orderNum,
+  totalCents,
+  onDone,
+}: {
+  orderId: string;
+  orderNum: string;
+  totalCents: number;
+  onDone: () => void;
+}) {
+  const uploadProof = useZelleUpload();
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  function pick(f: File | null) {
+    setError("");
+    if (!f) return;
+    if (!f.type.startsWith("image/")) {
+      setError("Subí una imagen (foto o captura del comprobante).");
+      return;
+    }
+    if (f.size > 5 * 1024 * 1024) {
+      setError("La imagen es muy grande (máx. 5 MB).");
+      return;
+    }
+    setFile(f);
+    setPreview(URL.createObjectURL(f));
+  }
+
+  async function upload() {
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    try {
+      await uploadProof(orderId, file);
+      onDone();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
+      <div className="card" style={{ padding: "16px 18px", background: "var(--cream-alt)", flex: "none" }}>
+        <div style={{ fontWeight: 700, fontSize: 14.5, marginBottom: 8 }}>Pagá {fmtCents(totalCents)} por Zelle</div>
+        <div style={{ fontSize: 13, lineHeight: 1.6 }}>
+          <div>📧 Destinatario: <b>{ZELLE.recipient}</b></div>
+          <div>👤 Titular: {ZELLE.name}</div>
+          <div>🔖 Referencia: <b>{orderNum}</b></div>
+        </div>
+        <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.6)", marginTop: 8 }}>
+          Poné el número de pedido como nota/referencia en Zelle para que lo identifiquemos rápido.
+        </div>
+      </div>
+
+      <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
+        Subí la foto del comprobante
+      </div>
+
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        style={{ display: "none" }}
+        onChange={(e) => pick(e.target.files?.[0] ?? null)}
+      />
+
+      {preview ? (
+        <div style={{ flex: "none" }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={preview} alt="Comprobante" style={{ width: "100%", borderRadius: 14, maxHeight: 260, objectFit: "cover", border: "1px solid rgba(59,10,10,.15)" }} />
+          <button onClick={() => inputRef.current?.click()} className="btn" style={{ marginTop: 8, background: "transparent", border: "1px solid rgba(59,10,10,.25)", padding: "8px 14px", fontSize: 12.5 }}>
+            Cambiar imagen
+          </button>
+        </div>
+      ) : (
+        <button
+          onClick={() => inputRef.current?.click()}
+          className="btn"
+          style={{ flex: "none", border: "2px dashed rgba(59,10,10,.3)", background: "#fff", borderRadius: 14, padding: 22, fontSize: 13.5, color: "rgba(59,10,10,.7)" }}
+        >
+          📎 Tocá para elegir una foto o captura
+        </button>
+      )}
+
+      {error && <div style={{ fontSize: 13, color: "var(--terracotta)", flex: "none" }}>{error}</div>}
+
+      <div style={{ marginTop: "auto", paddingTop: 6, flex: "none" }}>
+        <button
+          onClick={upload}
+          className="btn btn-terracotta"
+          disabled={busy || !file}
+          style={{ width: "100%", padding: 16, fontSize: 15 }}
+        >
+          {busy ? "Subiendo…" : "Enviar comprobante"}
+        </button>
+        <button
+          onClick={onDone}
+          className="btn"
+          style={{ width: "100%", padding: 12, fontSize: 12.5, background: "transparent", color: "rgba(59,10,10,.6)", marginTop: 6 }}
+        >
+          Subir después
+        </button>
+      </div>
+    </div>
   );
 }
 

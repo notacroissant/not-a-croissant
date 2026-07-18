@@ -8,6 +8,7 @@ import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { STATUS_LABELS, statusActionLabel } from "@/lib/catalog";
 import { describeItems, formatAddress, mapsUrl } from "@/lib/format";
+import { liveTrackingEnabled } from "@/lib/maps";
 import type { Order } from "@/lib/types";
 
 export default function DriverPage() {
@@ -116,8 +117,8 @@ export default function DriverPage() {
       </div>
 
       <div style={{ padding: "6px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
-        {/* Live-location sharing banner (only relevant while something is en route) */}
-        {enRoute.length > 0 && (
+        {/* Live-location sharing banner (only when live tracking is enabled and something is en route) */}
+        {liveTrackingEnabled() && enRoute.length > 0 && (
           <div style={{ background: sharing ? "var(--ink)" : "var(--cream-alt)", color: sharing ? "var(--cream)" : "var(--ink)", borderRadius: 14, padding: "12px 14px", flex: "none" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
               <div style={{ fontSize: 13, fontWeight: 700 }}>

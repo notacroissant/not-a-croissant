@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CATALOG } from "@/lib/catalog";
 import { fmtCents } from "@/lib/format";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import Mascot from "@/components/Mascot";
 
 export default function ShopPage() {
-  const { qty, setQty, count, totalCents, hasItems } = useCart();
+  const { qty, setQty, count, totalCents, hasItems, catalog } = useCart();
+  const products = catalog.filter((p) => p.active !== false);
   const { user, profile } = useAuth();
   const router = useRouter();
 
@@ -68,7 +68,7 @@ export default function ShopPage() {
           Horneada del viernes · pedidos hasta el jueves 12h
         </div>
 
-        {CATALOG.map((p) => (
+        {products.map((p) => (
           <div
             key={p.id}
             className="card"

@@ -63,15 +63,13 @@ function ConfirmInner() {
       )}
       <div style={{ fontSize: 13.5, lineHeight: 1.6, color: "rgba(59,10,10,.7)" }}>
         Te confirmamos personalmente en pocas horas. Tu medialuna empieza su proceso de 72 horas — sin atajos.
-        {order?.paymentMethod === "venmo" && (
+        {order?.paymentMethod === "zelle" && (
           <>
             <br />
             <br />
-            Coordinamos el pago por DM en Instagram{" "}
-            <a href="https://instagram.com/notacroissantnyc" style={{ color: "var(--terracotta)", fontWeight: 700 }}>
-              @notacroissantnyc
-            </a>
-            .
+            {order.zelleProofUrl
+              ? "Recibimos tu comprobante de Zelle. Lo verificamos y te confirmamos el pago a la brevedad. ✓"
+              : "Pago por Zelle pendiente. Cuando lo envíes, subí la foto del comprobante desde “Mis pedidos” para que lo verifiquemos."}
           </>
         )}
       </div>

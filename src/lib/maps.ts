@@ -9,6 +9,15 @@ export function mapsEnabled(): boolean {
   return KEY.length > 0;
 }
 
+/**
+ * Whether to show the live delivery tracking (customer map + driver GPS sharing).
+ * Off by default — set NEXT_PUBLIC_LIVE_TRACKING=1 to re-enable. Requires Maps too.
+ * The delivery option itself (address, admin/driver panels) stays available regardless.
+ */
+export function liveTrackingEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_LIVE_TRACKING === "1" && mapsEnabled();
+}
+
 let configured = false;
 let ready: Promise<typeof google> | null = null;
 

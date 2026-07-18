@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { stripe } from "@/lib/stripe";
-import { CATALOG_BY_ID } from "@/lib/catalog";
+import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { isPickupDateValid } from "@/lib/format";
+import { sendEmail, orderConfirmationEmail } from "@/lib/email";
 import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -93,11 +94,13 @@ export async function POST(req: Request) {
   }
 
   // Recompute the cart server-side from the trusted catalog — never trust client prices.
+  // Catalog = code defaults + admin overrides (price/active) from Firestore.
+  const catalogById = await getCatalogById();
   const orderItems: OrderItem[] = [];
   let totalCents = 0;
   let dozens = 0;
   for (const it of items) {
-    const product = CATALOG_BY_ID[it.productId];
+    const product = catalogById[it.productId];
     const qty = Math.floor(Number(it.qty));
     if (!product || !product.active || !Number.isFinite(qty) || qty <= 0) continue;
     const lineTotal = product.priceCents * qty;
@@ -146,6 +149,8 @@ export async function POST(req: Request) {
     paymentMethod,
     paymentStatus: "pending" as const,
     stripePaymentIntentId: null as string | null,
+    zelleProofUrl: null as string | null,
+    zelleMarkedSentAt: null as number | null,
     notes: notes ?? null,
     createdAt: Date.now(),
   };
@@ -173,7 +178,8 @@ export async function POST(req: Request) {
   await orderRef.set(orderData);
 
   // Best-effort confirmation email (no-op if Resend isn't configured).
-  void sendOrderConfirmationEmail(orderData.customerEmail, orderNum, totalCents);
+  const mail = orderConfirmationEmail(orderNum, totalCents, paymentMethod === "zelle");
+  void sendEmail({ to: orderData.customerEmail, ...mail });
 
   return NextResponse.json({
     orderId: orderRef.id,
@@ -182,25 +188,4 @@ export async function POST(req: Request) {
     clientSecret,
     requiresPayment: isOnline,
   });
-}
-
-// ── Optional email (Resend). Silently skips when not configured. ──
-async function sendOrderConfirmationEmail(to: string, orderNum: string, totalCents: number) {
-  const key = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM;
-  if (!key || !from || !to) return;
-  try {
-    await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from,
-        to,
-        subject: `Pedido ${orderNum} recibido — Not a Croissant`,
-        html: `<p>¡Gracias por tu pedido!</p><p>Pedido <b>${orderNum}</b> · Total $${(totalCents / 100).toFixed(2)}.</p><p>Te confirmamos personalmente en pocas horas. Tu medialuna empieza su proceso de 72 horas — sin atajos.</p>`,
-      }),
-    });
-  } catch (e) {
-    console.error("[orders] confirmation email failed", e);
-  }
 }

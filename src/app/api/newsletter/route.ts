@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
+import { sendEmail, newsletterWelcomeEmail } from "@/lib/email";
 
 export const runtime = "nodejs";
 
@@ -19,11 +20,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Email inválido" }, { status: 400 });
   }
 
-  // Use the email as the doc id to dedupe subscriptions.
-  await adminDb().doc(`subscribers/${encodeURIComponent(email)}`).set(
-    { email, createdAt: FieldValue.serverTimestamp() },
-    { merge: true }
-  );
+  // Use the email as the doc id to dedupe subscriptions. Only welcome brand-new
+  // subscribers (don't re-email on a repeat submit).
+  const ref = adminDb().doc(`subscribers/${encodeURIComponent(email)}`);
+  const existing = await ref.get();
+  await ref.set({ email, createdAt: FieldValue.serverTimestamp() }, { merge: true });
+
+  if (!existing.exists) {
+    const mail = newsletterWelcomeEmail();
+    void sendEmail({ to: email, ...mail });
+  }
 
   return NextResponse.json({ ok: true });
 }

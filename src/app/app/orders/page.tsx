@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
@@ -8,8 +8,9 @@ import { useAuth } from "@/context/AuthContext";
 import { useCart, type CartQty } from "@/context/CartContext";
 import { customerSteps, progressPercent, statusNote } from "@/lib/catalog";
 import { describeItems, fmtCents, formatAddress, formatOrderDate } from "@/lib/format";
-import { mapsEnabled } from "@/lib/maps";
+import { liveTrackingEnabled } from "@/lib/maps";
 import LiveDeliveryMap from "@/components/portal/LiveDeliveryMap";
+import { useZelleUpload } from "@/components/portal/useZelleUpload";
 import type { Fulfillment, Order } from "@/lib/types";
 
 export default function OrdersPage() {
@@ -116,7 +117,7 @@ function DeliveryTracker({ order }: { order: Order }) {
     return unsub;
   }, [order.id]);
 
-  if (!mapsEnabled()) return null;
+  if (!liveTrackingEnabled()) return null;
 
   const a = order.address;
   const dest = a && a.lat != null && a.lng != null ? { lat: a.lat, lng: a.lng } : null;
@@ -165,9 +166,55 @@ function ActiveOrderCard({ order: o }: { order: Order }) {
         <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>📍 {formatAddress(o.address)}</div>
       )}
       {fulfillment === "delivery" && o.status === 3 && <DeliveryTracker order={o} />}
-      {o.paymentStatus === "pending" && o.paymentMethod === "venmo" && (
-        <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>💬 Pago pendiente — coordinamos por DM</div>
+      {o.paymentMethod === "zelle" && o.paymentStatus === "pending" && <ZellePending order={o} />}
+      {o.paymentMethod === "zelle" && o.paymentStatus === "paid" && (
+        <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>🏦 Pago por Zelle confirmado ✓</div>
       )}
+    </div>
+  );
+}
+
+/** Zelle payment status + inline receipt upload for a pending order. */
+function ZellePending({ order: o }: { order: Order }) {
+  const uploadProof = useZelleUpload();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  async function onFile(f: File | null) {
+    if (!f) return;
+    setBusy(true);
+    setError("");
+    try {
+      await uploadProof(o.id, f);
+      // onSnapshot refreshes the card with zelleProofUrl set.
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (o.zelleProofUrl) {
+    return (
+      <div style={{ fontSize: 11.5, opacity: 0.8, marginTop: 8 }}>
+        🏦 Comprobante recibido — verificando tu pago por Zelle.
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ marginTop: 10 }}>
+      <input ref={inputRef} type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => onFile(e.target.files?.[0] ?? null)} />
+      <button
+        onClick={() => inputRef.current?.click()}
+        className="btn"
+        disabled={busy}
+        style={{ width: "100%", background: "var(--gold)", color: "var(--maroon)", padding: "10px", fontSize: 12.5, fontWeight: 700 }}
+      >
+        {busy ? "Subiendo…" : "🏦 Subir comprobante de Zelle"}
+      </button>
+      {error && <div style={{ fontSize: 11, color: "var(--gold)", marginTop: 6 }}>{error}</div>}
     </div>
   );
 }

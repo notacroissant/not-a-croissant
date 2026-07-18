@@ -16,8 +16,8 @@ order flow.
 | Auth | **Firebase Auth** — email/password, Google, Apple |
 | Database | **Firebase Firestore** — `users`, `products`, `orders` (+ `subscribers`, `preorders`, `counters`) |
 | Realtime | Firestore `onSnapshot` — admin advances status → customer sees it live |
-| Payments | **Stripe** Payment Element (card + Apple Pay + Google Pay) + webhook; Venmo/Zelle = offline |
-| Email (optional) | **Resend** — order confirmation |
+| Payments | **Stripe** Payment Element (card + Apple Pay + Google Pay) + webhook; **Zelle** = offline, customer uploads a receipt photo and the admin verifies |
+| Email (optional) | **Resend** — order confirmation, status changes, payment confirmed, newsletter welcome |
 
 ## Project layout
 
@@ -29,11 +29,11 @@ src/
     app/                     Protected portal  (/app/*)
       layout.tsx             Auth guard + mobile app shell + tab bar
       page.tsx               Shop (catalog + cart steppers)
-      checkout/page.tsx      Fulfillment + 72h rule + Stripe / Venmo
+      checkout/page.tsx      Fulfillment + 72h rule + Stripe / Zelle (receipt upload)
       confirm/page.tsx       Success screen
-      orders/page.tsx        My orders — live progress + "Repetir"
-      account/page.tsx       Profile, notices, subscription teaser
-      admin/page.tsx         Obrador panel (role-gated) — stats + advance status
+      orders/page.tsx        My orders — live progress + "Repetir" + Zelle receipt upload
+      account/page.tsx       Editable profile (name/phone/pickup) + notices
+      admin/page.tsx         Obrador panel (role-gated) — tabs: Horneada · Ventas · Pagos · Catálogo
     api/
       orders/route.ts        Create order (server-computed total) + Stripe PaymentIntent
       stripe-webhook/route.ts  payment_intent.succeeded → mark order paid
@@ -114,7 +114,7 @@ stripe listen --forward-to localhost:3000/api/stripe-webhook
    card/Apple/Google — a Stripe **PaymentIntent**. The `orderId` rides in the PI metadata.
 4. Card/wallet payment is confirmed with the **Payment Element**. `payment_intent.succeeded`
    hits the **webhook**, which flips `paymentStatus → paid`.
-   Venmo/Zelle skips online payment (`pending`, coordinated by DM).
+   Zelle skips online payment (`pending`); the customer uploads a receipt photo (Firebase Storage) and the admin verifies it in the Pagos tab to mark it paid.
 5. **Orders** subscribes via `onSnapshot`; the **admin** advances `status`
    (`received → baking → ready → delivered`) and the customer's progress bar updates **live**.
 

@@ -4,6 +4,8 @@ import NewsletterForm from "@/components/NewsletterForm";
 import PreorderForm from "@/components/PreorderForm";
 
 const PREORDERS_OPEN = true;
+// Optional hero background video (mp4/webm URL). Falls back to the still image.
+const HERO_VIDEO = process.env.NEXT_PUBLIC_HERO_VIDEO || "";
 
 export default function HomePage() {
   return (
@@ -62,12 +64,25 @@ export default function HomePage() {
           overflow: "hidden",
         }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="https://www.notacroissant.com/hero.jpg"
-          alt="Medialuna"
-          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
-        />
+        {HERO_VIDEO ? (
+          <video
+            autoPlay
+            muted
+            loop
+            playsInline
+            poster="https://www.notacroissant.com/hero.jpg"
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
+          >
+            <source src={HERO_VIDEO} />
+          </video>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src="https://www.notacroissant.com/hero.jpg"
+            alt="Medialuna"
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
+          />
+        )}
         <div
           style={{
             position: "absolute",

@@ -1,27 +1,32 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
-import { STATUS_LABELS, statusActionLabel } from "@/lib/catalog";
-import { describeItems, fmtCents, fmtCentsShort, formatAddress, mapsUrl } from "@/lib/format";
-import type { Fulfillment, Order } from "@/lib/types";
+import { CATALOG, STATUS_LABELS, statusActionLabel } from "@/lib/catalog";
+import { describeItems, fmtCents, fmtCentsShort, formatAddress, formatOrderDate, mapsUrl } from "@/lib/format";
+import type { Fulfillment, Order, Product } from "@/lib/types";
 
 const PAY_LABEL: Record<string, string> = {
   apple: "Apple Pay",
   google: "Google Pay",
   card: "Tarjeta",
-  venmo: "Venmo/Zelle",
+  zelle: "Zelle",
 };
+
+const DAY = 24 * 60 * 60 * 1000;
+
+type Tab = "horneada" | "ventas" | "pagos" | "catalogo";
 
 export default function AdminPage() {
   const { user, profile, loading, isAdmin, getToken } = useAuth();
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
   const [ready, setReady] = useState(false);
+  const [tab, setTab] = useState<Tab>("horneada");
 
   useEffect(() => {
     if (!loading && profile && !isAdmin) router.replace("/app");
@@ -43,10 +48,6 @@ export default function AdminPage() {
     return <div style={{ flex: 1, display: "grid", placeItems: "center" }}><div className="spinner" /></div>;
   }
 
-  const activeOrders = orders.filter((o) => o.status < 4);
-  const dozens = Math.ceil(activeOrders.reduce((a, o) => a + (o.dozens || 0), 0));
-  const revenueCents = orders.reduce((a, o) => a + o.totalCents, 0);
-
   async function advance(o: Order) {
     const token = await getToken();
     if (!token) return;
@@ -55,7 +56,27 @@ export default function AdminPage() {
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({ orderId: o.id }),
     });
-    // The onSnapshot listener reflects the new status live.
+  }
+
+  async function verifyPayment(o: Order) {
+    const token = await getToken();
+    if (!token) return;
+    await fetch("/api/orders/verify-payment", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ orderId: o.id }),
+    });
+  }
+
+  async function saveProduct(id: string, patch: { priceCents?: number; active?: boolean }) {
+    const token = await getToken();
+    if (!token) return false;
+    const res = await fetch("/api/admin/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ id, ...patch }),
+    });
+    return res.ok;
   }
 
   return (
@@ -69,28 +90,348 @@ export default function AdminPage() {
         </Link>
       </div>
 
-      <div style={{ padding: "6px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
-        <div style={{ display: "flex", gap: 10, flex: "none" }}>
-          <Stat value={String(activeOrders.length)} label="Activos" dark />
-          <Stat value={String(dozens)} label="Docenas" />
-          <Stat value={fmtCentsShort(revenueCents)} label="Semana" />
-        </div>
+      {/* Tabs */}
+      <div style={{ display: "flex", gap: 6, padding: "8px 20px 0", flex: "none" }}>
+        <TabButton active={tab === "horneada"} onClick={() => setTab("horneada")} label="Horneada" />
+        <TabButton active={tab === "ventas"} onClick={() => setTab("ventas")} label="Ventas" />
+        <TabButton active={tab === "pagos"} onClick={() => setTab("pagos")} label="Pagos" />
+        <TabButton active={tab === "catalogo"} onClick={() => setTab("catalogo")} label="Catálogo" />
+      </div>
 
-        <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
-          Pedidos de la horneada
-        </div>
-
+      <div style={{ padding: "12px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
         {!ready ? (
           <div style={{ display: "grid", placeItems: "center", padding: 30 }}><div className="spinner" /></div>
-        ) : orders.length === 0 ? (
-          <div style={{ textAlign: "center", color: "rgba(59,10,10,.55)", fontSize: 13.5, padding: 24 }}>
-            Todavía no hay pedidos.
-          </div>
+        ) : tab === "horneada" ? (
+          <HorneadaTab orders={orders} onAdvance={advance} />
+        ) : tab === "ventas" ? (
+          <VentasTab orders={orders} />
+        ) : tab === "pagos" ? (
+          <PagosTab orders={orders} onVerify={verifyPayment} />
         ) : (
-          orders.map((o) => <AdminOrderCard key={o.id} order={o} onAdvance={() => advance(o)} />)
+          <CatalogoTab onSave={saveProduct} />
         )}
       </div>
     </>
+  );
+}
+
+function TabButton({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {
+  return (
+    <button
+      onClick={onClick}
+      className="btn"
+      style={{
+        flex: 1,
+        padding: "9px 6px",
+        fontSize: 12.5,
+        fontWeight: 700,
+        borderRadius: 999,
+        background: active ? "var(--ink)" : "#fff",
+        color: active ? "var(--cream)" : "rgba(59,10,10,.6)",
+        border: "1px solid rgba(59,10,10,.15)",
+      }}
+    >
+      {label}
+    </button>
+  );
+}
+
+// ── Horneada (baking queue) ──────────────────────────────────────────
+function HorneadaTab({ orders, onAdvance }: { orders: Order[]; onAdvance: (o: Order) => Promise<void> }) {
+  const activeOrders = orders.filter((o) => o.status < 4);
+  const dozens = Math.ceil(activeOrders.reduce((a, o) => a + (o.dozens || 0), 0));
+  const pendingPay = orders.filter((o) => o.paymentStatus === "pending").length;
+
+  return (
+    <>
+      <div style={{ display: "flex", gap: 10, flex: "none" }}>
+        <Stat value={String(activeOrders.length)} label="Activos" dark />
+        <Stat value={String(dozens)} label="Docenas" />
+        <Stat value={String(pendingPay)} label="Pagos pend." />
+      </div>
+
+      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
+        Pedidos de la horneada
+      </div>
+
+      {orders.length === 0 ? (
+        <div style={{ textAlign: "center", color: "rgba(59,10,10,.55)", fontSize: 13.5, padding: 24 }}>
+          Todavía no hay pedidos.
+        </div>
+      ) : (
+        orders.map((o) => <AdminOrderCard key={o.id} order={o} onAdvance={() => onAdvance(o)} />)
+      )}
+    </>
+  );
+}
+
+// ── Ventas (revenue by period) ───────────────────────────────────────
+function VentasTab({ orders }: { orders: Order[] }) {
+  const now = Date.now();
+  const paid = useMemo(() => orders.filter((o) => o.paymentStatus === "paid"), [orders]);
+
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const sum = (sinceMs: number) =>
+    paid.filter((o) => o.createdAt >= sinceMs).reduce((a, o) => a + o.totalCents, 0);
+  const count = (sinceMs: number) => paid.filter((o) => o.createdAt >= sinceMs).length;
+
+  const periods = [
+    { label: "Hoy", since: startOfToday.getTime() },
+    { label: "7 días", since: now - 7 * DAY },
+    { label: "30 días", since: now - 30 * DAY },
+    { label: "Total", since: 0 },
+  ];
+
+  const pendingCents = orders
+    .filter((o) => o.paymentStatus === "pending")
+    .reduce((a, o) => a + o.totalCents, 0);
+
+  return (
+    <>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, flex: "none" }}>
+        {periods.map((p) => (
+          <div key={p.label} className="card" style={{ padding: 14, borderRadius: 16 }}>
+            <div className="display" style={{ fontSize: 22, color: "var(--terracotta)" }}>{fmtCentsShort(sum(p.since))}</div>
+            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.6)", marginTop: 2 }}>
+              {p.label} · {count(p.since)} {count(p.since) === 1 ? "pago" : "pagos"}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {pendingCents > 0 && (
+        <div className="card" style={{ padding: "12px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 13 }}>
+          ⏳ <b>{fmtCents(pendingCents)}</b> en pagos pendientes de confirmar (mirá la pestaña Pagos).
+        </div>
+      )}
+
+      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
+        Pagos recientes
+      </div>
+      {paid.length === 0 ? (
+        <div style={{ textAlign: "center", color: "rgba(59,10,10,.55)", fontSize: 13.5, padding: 20 }}>
+          Todavía no hay pagos confirmados.
+        </div>
+      ) : (
+        paid.slice(0, 25).map((o) => (
+          <div key={o.id} className="card" style={{ padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none" }}>
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 13.5 }}>{o.orderNum} · {o.customerName}</div>
+              <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.6)", marginTop: 2 }}>
+                {formatOrderDate(o.createdAt)} · {PAY_LABEL[o.paymentMethod] ?? o.paymentMethod}
+              </div>
+            </div>
+            <div style={{ fontWeight: 700, color: "var(--terracotta)" }}>{fmtCents(o.totalCents)}</div>
+          </div>
+        ))
+      )}
+    </>
+  );
+}
+
+// ── Pagos (Zelle verification + per-customer) ────────────────────────
+interface CustomerAgg {
+  userId: string;
+  name: string;
+  email: string;
+  count: number;
+  paidCents: number;
+  pending: number;
+  lastAt: number;
+}
+
+function PagosTab({ orders, onVerify }: { orders: Order[]; onVerify: (o: Order) => Promise<void> }) {
+  const zellePending = orders.filter((o) => o.paymentMethod === "zelle" && o.paymentStatus === "pending");
+
+  const customers = useMemo(() => {
+    const by: Record<string, CustomerAgg> = {};
+    for (const o of orders) {
+      const k = o.userId || o.customerEmail || "—";
+      if (!by[k]) by[k] = { userId: k, name: o.customerName, email: o.customerEmail, count: 0, paidCents: 0, pending: 0, lastAt: 0 };
+      const u = by[k];
+      u.count++;
+      if (o.paymentStatus === "paid") u.paidCents += o.totalCents;
+      if (o.paymentStatus === "pending") u.pending++;
+      u.lastAt = Math.max(u.lastAt, o.createdAt);
+    }
+    return Object.values(by).sort((a, b) => b.paidCents - a.paidCents);
+  }, [orders]);
+
+  return (
+    <>
+      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
+        Zelle por verificar {zellePending.length > 0 ? `(${zellePending.length})` : ""}
+      </div>
+      {zellePending.length === 0 ? (
+        <div style={{ textAlign: "center", color: "rgba(59,10,10,.55)", fontSize: 13, padding: "14px 20px", flex: "none" }}>
+          No hay pagos por Zelle pendientes. ✓
+        </div>
+      ) : (
+        zellePending.map((o) => <ZelleVerifyCard key={o.id} order={o} onVerify={() => onVerify(o)} />)
+      )}
+
+      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none", marginTop: 6 }}>
+        Clientes
+      </div>
+      {customers.map((c) => (
+        <div key={c.userId} className="card" style={{ padding: "12px 16px", flex: "none" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+            <div style={{ fontWeight: 700, fontSize: 13.5 }}>{c.name}</div>
+            <div style={{ fontWeight: 700, color: "var(--terracotta)" }}>{fmtCents(c.paidCents)}</div>
+          </div>
+          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.6)", marginTop: 2 }}>
+            {c.email || "sin email"} · {c.count} {c.count === 1 ? "pedido" : "pedidos"}
+            {c.pending > 0 ? ` · ${c.pending} pend.` : ""} · últ. {formatOrderDate(c.lastAt)}
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  async function go() {
+    setBusy(true);
+    try {
+      await onVerify();
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="card" style={{ padding: "14px 16px", flex: "none", borderLeft: "4px solid var(--gold)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+        <div style={{ fontWeight: 700, fontSize: 13.5 }}>{o.orderNum} · {o.customerName}</div>
+        <div style={{ fontWeight: 700, color: "var(--terracotta)" }}>{fmtCents(o.totalCents)}</div>
+      </div>
+      <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.6)", margin: "3px 0 10px" }}>
+        {o.customerEmail} · {formatOrderDate(o.createdAt)}
+      </div>
+      {o.zelleProofUrl ? (
+        <a href={o.zelleProofUrl} target="_blank" rel="noreferrer" style={{ display: "block" }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={o.zelleProofUrl} alt="Comprobante Zelle" style={{ width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: 12, border: "1px solid rgba(59,10,10,.15)" }} />
+          <div style={{ fontSize: 11, color: "var(--terracotta)", marginTop: 4, fontWeight: 700 }}>Ver comprobante en grande →</div>
+        </a>
+      ) : (
+        <div style={{ fontSize: 12, color: "rgba(59,10,10,.55)", fontStyle: "italic", marginBottom: 4 }}>
+          El cliente todavía no subió el comprobante.
+        </div>
+      )}
+      <button onClick={go} className="btn btn-primary" disabled={busy} style={{ width: "100%", padding: 11, fontSize: 12.5, marginTop: 10 }}>
+        {busy ? "..." : "✓ Marcar como pagado"}
+      </button>
+    </div>
+  );
+}
+
+// ── Catálogo (edit price / availability) ─────────────────────────────
+function CatalogoTab({ onSave }: { onSave: (id: string, patch: { priceCents?: number; active?: boolean }) => Promise<boolean> }) {
+  const [overrides, setOverrides] = useState<Record<string, Partial<Product>>>({});
+
+  useEffect(() => {
+    const unsub = onSnapshot(collection(db, "products"), (snap) => {
+      const next: Record<string, Partial<Product>> = {};
+      snap.forEach((d) => (next[d.id] = d.data() as Partial<Product>));
+      setOverrides(next);
+    });
+    return unsub;
+  }, []);
+
+  return (
+    <>
+      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
+        Productos
+      </div>
+      <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)", flex: "none", marginTop: -4 }}>
+        Cambiá el precio o desactivá un producto. Se aplica al instante en la tienda y en el cobro.
+      </div>
+      {CATALOG.map((p) => {
+        const o = overrides[p.id] || {};
+        const effective: Product = {
+          ...p,
+          priceCents: typeof o.priceCents === "number" && o.priceCents > 0 ? o.priceCents : p.priceCents,
+          active: typeof o.active === "boolean" ? o.active : p.active,
+        };
+        return <ProductRow key={p.id} product={effective} onSave={onSave} />;
+      })}
+    </>
+  );
+}
+
+function ProductRow({ product, onSave }: { product: Product; onSave: (id: string, patch: { priceCents?: number; active?: boolean }) => Promise<boolean> }) {
+  const [dollars, setDollars] = useState((product.priceCents / 100).toString());
+  const [active, setActive] = useState(product.active);
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  // Re-sync from the live value when it changes and we're not mid-edit.
+  useEffect(() => {
+    setDollars((product.priceCents / 100).toString());
+    setActive(product.active);
+  }, [product.priceCents, product.active]);
+
+  const dirty = Math.round(parseFloat(dollars) * 100) !== product.priceCents || active !== product.active;
+  const validPrice = Number.isFinite(parseFloat(dollars)) && parseFloat(dollars) > 0;
+
+  async function save() {
+    if (!validPrice) return;
+    setBusy(true);
+    setSaved(false);
+    try {
+      const ok = await onSave(product.id, { priceCents: Math.round(parseFloat(dollars) * 100), active });
+      if (ok) {
+        setSaved(true);
+        setTimeout(() => setSaved(false), 2000);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="card" style={{ padding: "14px 16px", flex: "none", opacity: active ? 1 : 0.6 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <span style={{ fontSize: 24 }}>{product.emoji}</span>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontWeight: 700, fontSize: 14 }}>{product.nameEs}</div>
+          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>por {product.unit === "dozen" ? "docena" : "unidad"}</div>
+        </div>
+        <button
+          onClick={() => setActive((a) => !a)}
+          className="btn"
+          style={{
+            background: active ? "var(--terracotta)" : "rgba(59,10,10,.12)",
+            color: active ? "#fff" : "rgba(59,10,10,.6)",
+            padding: "6px 12px",
+            fontSize: 12,
+            fontWeight: 700,
+          }}
+        >
+          {active ? "Activo" : "Oculto"}
+        </button>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
+        <span style={{ fontSize: 15, fontWeight: 700 }}>$</span>
+        <input
+          className="field"
+          inputMode="decimal"
+          value={dollars}
+          onChange={(e) => setDollars(e.target.value)}
+          style={{ maxWidth: 110 }}
+        />
+        <button
+          onClick={save}
+          className="btn btn-primary"
+          disabled={busy || !dirty || !validPrice}
+          style={{ marginLeft: "auto", padding: "9px 16px", fontSize: 12.5 }}
+        >
+          {busy ? "..." : saved ? "✓ Guardado" : "Guardar"}
+        </button>
+      </div>
+    </div>
   );
 }
 

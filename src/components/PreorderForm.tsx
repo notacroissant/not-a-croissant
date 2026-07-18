@@ -38,22 +38,33 @@ export default function PreorderForm() {
     name: "",
     email: "",
     phone: "",
-    product: "",
     date: "",
     notes: "",
   });
+  // One or more products (the "+ add another product" repeater).
+  const [products, setProducts] = useState<string[]>([""]);
 
   const upd = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
 
+  const setProduct = (i: number, v: string) =>
+    setProducts((ps) => ps.map((p, idx) => (idx === i ? v : p)));
+  const addProduct = () => setProducts((ps) => [...ps, ""]);
+  const removeProduct = (i: number) => setProducts((ps) => ps.filter((_, idx) => idx !== i));
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const chosen = products.map((p) => p.trim()).filter(Boolean);
+    if (chosen.length === 0) {
+      setState("error");
+      return;
+    }
     setState("loading");
     try {
       const res = await fetch("/api/preorder", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, fulfillment }),
+        body: JSON.stringify({ ...form, fulfillment, products: chosen, product: chosen.join(" · ") }),
       });
       setState(res.ok ? "done" : "error");
     } catch {
@@ -119,13 +130,62 @@ export default function PreorderForm() {
           <input type="tel" style={inputStyle} value={form.phone} onChange={upd("phone")} />
         </div>
         <div>
-          <div style={labelStyle}>Product / Producto</div>
-          <select required style={inputStyle} value={form.product} onChange={upd("product")}>
-            <option value="">Select / Elegí un producto...</option>
-            {PRODUCTS.map((p) => (
-              <option key={p}>{p}</option>
+          <div style={labelStyle}>Products / Productos</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {products.map((p, i) => (
+              <div key={i} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <select
+                  required
+                  style={{ ...inputStyle, flex: 1 }}
+                  value={p}
+                  onChange={(e) => setProduct(i, e.target.value)}
+                >
+                  <option value="">Select / Elegí un producto...</option>
+                  {PRODUCTS.map((opt) => (
+                    <option key={opt}>{opt}</option>
+                  ))}
+                </select>
+                {products.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => removeProduct(i)}
+                    aria-label="Quitar producto"
+                    style={{
+                      flex: "none",
+                      width: 40,
+                      height: 44,
+                      borderRadius: 10,
+                      border: "1px solid rgba(246,239,228,.3)",
+                      background: "transparent",
+                      color: "var(--cream)",
+                      cursor: "pointer",
+                      fontSize: 18,
+                    }}
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
             ))}
-          </select>
+          </div>
+          <button
+            type="button"
+            onClick={addProduct}
+            style={{
+              marginTop: 10,
+              background: "transparent",
+              border: "1px dashed rgba(246,239,228,.4)",
+              color: "var(--gold)",
+              borderRadius: 10,
+              padding: "10px 14px",
+              fontSize: 13,
+              fontWeight: 700,
+              cursor: "pointer",
+              width: "100%",
+            }}
+          >
+            + Add another product / Añadir otro
+          </button>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <div>

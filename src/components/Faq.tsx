@@ -38,6 +38,16 @@ const FAQ_DATA = [
     a: "Absolutely. We do corporate orders, brunches, pop-ups, and gifting. Use the notes field at checkout or DM us directly.",
     aEs: "Sí. Hacemos pedidos corporativos, brunches, pop-ups y regalos. Usá el campo de notas o escribinos directamente.",
   },
+  {
+    q: "How much do they cost? / ¿Cuánto cuestan?",
+    a: "🥐 Clásicas: Fresh $25/dozen · Frozen $20/dozen. 🍫 Rellenas dulce de leche and 🧀 rellenas jamón & queso: $4/unit or $42/dozen. Delivery depends on date and order size; pickup in NYC is free.",
+    aEs: "🥐 Clásicas: fresh $25/docena · frozen $20/docena. 🍫 Rellenas de dulce de leche y 🧀 jamón & queso: $4/unidad o $42/docena. El delivery depende de la fecha y la cantidad; el pickup en NYC es gratis.",
+  },
+  {
+    q: "How do I pay? / ¿Cómo pago?",
+    a: "Online with card, Apple Pay, or Google Pay (secure checkout via Stripe), or by Zelle. If you pay by Zelle, just upload a photo of the receipt at checkout and we'll confirm your payment.",
+    aEs: "Online con tarjeta, Apple Pay o Google Pay (checkout seguro con Stripe), o por Zelle. Si pagás por Zelle, subís una foto del comprobante en el checkout y te confirmamos el pago.",
+  },
 ];
 
 export default function Faq() {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { nextStatus } from "@/lib/catalog";
+import { sendEmail, statusChangeEmail } from "@/lib/email";
 import type { Fulfillment, Order, OrderStatus } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -52,42 +53,8 @@ export async function POST(req: Request) {
 
 // ── Customer notification on status change (Resend email; no-op if unconfigured). ──
 async function notifyCustomer(order: Order, status: OrderStatus) {
-  const key = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM;
-  if (!key || !from || !order.customerEmail) return;
-
-  const messages: Partial<Record<OrderStatus, { subject: string; body: string }>> = {
-    2: {
-      subject: `Tu pedido ${order.orderNum} está listo 🥐`,
-      body:
-        order.fulfillment === "delivery"
-          ? "¡Tus medialunas están listas! Salen a reparto en breve."
-          : "¡Tus medialunas están listas para pickup! Te esperamos.",
-    },
-    3: {
-      subject: `Tu pedido ${order.orderNum} va en camino 🚗`,
-      body: "Tu pedido salió a reparto — llega pronto a tu puerta.",
-    },
-    4: {
-      subject: `Tu pedido ${order.orderNum} fue entregado ✓`,
-      body: "¡Entregado! Gracias por elegir Not a Croissant. A disfrutar 🥐",
-    },
-  };
-  const msg = messages[status];
-  if (!msg) return;
-
-  try {
-    await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from,
-        to: order.customerEmail,
-        subject: msg.subject,
-        html: `<p>${msg.body}</p><p>Pedido <b>${order.orderNum}</b>.</p>`,
-      }),
-    });
-  } catch (e) {
-    console.error("[advance] notification failed", e);
-  }
+  if (!order.customerEmail) return;
+  if (status !== 2 && status !== 3 && status !== 4) return;
+  const mail = statusChangeEmail(order.orderNum, status, order.fulfillment as Fulfillment);
+  await sendEmail({ to: order.customerEmail, ...mail });
 }
