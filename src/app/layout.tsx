@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
+import { siteBaseUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Not a Croissant™ — Medialunas, made in New York",
   description:
     "Our own medialuna, made in New York. 72 hours. By hand. No shortcuts. Pre-order fresh & frozen clásicas and rellenas.",
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(siteBaseUrl()),
   openGraph: {
     title: "Not a Croissant™",
     description: "Medialunas, made in New York. 72 hours. By hand. No shortcuts.",

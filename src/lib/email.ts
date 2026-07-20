@@ -1,4 +1,5 @@
 import "server-only";
+import { siteBaseUrl } from "./site";
 
 /**
  * Centralized transactional email via Resend. All sends are best-effort and
@@ -66,7 +67,7 @@ function cta(href: string, label: string): string {
   return `<a href="${href}" style="display:inline-block;background:#c65d3b;color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 22px;border-radius:999px;margin-top:6px">${label}</a>`;
 }
 
-const siteUrl = () => process.env.NEXT_PUBLIC_SITE_URL || "https://notacroissant.com";
+const siteUrl = () => siteBaseUrl();
 
 // ── Ready-made templates ─────────────────────────────────────────────
 
