@@ -51,6 +51,15 @@ export async function verifyBearer(authHeader: string | null) {
   }
 }
 
+/** Verify the Bearer token AND that the caller is an admin. Returns the decoded token or null. */
+export async function verifyAdmin(authHeader: string | null) {
+  const decoded = await verifyBearer(authHeader);
+  if (!decoded) return null;
+  const snap = await adminDb().doc(`users/${decoded.uid}`).get();
+  const role = snap.exists ? (snap.data()?.role as string) : "customer";
+  return role === "admin" ? decoded : null;
+}
+
 function emailInList(email: string | undefined | null, envVar: string | undefined): boolean {
   if (!email) return false;
   const list = (envVar ?? "")

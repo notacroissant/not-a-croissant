@@ -80,6 +80,10 @@ export interface Order {
   zelleProofUrl: string | null;
   /** When the customer marked the Zelle payment as sent (epoch ms). */
   zelleMarkedSentAt: number | null;
+  /** Internal note written by the obrador (not shown to the customer). */
+  adminNote: string | null;
+  /** When the order was cancelled by the obrador (epoch ms), or null. */
+  cancelledAt: number | null;
   notes: string | null;
   createdAt: number; // epoch ms
 }

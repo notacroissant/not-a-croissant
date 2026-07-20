@@ -151,6 +151,8 @@ export async function POST(req: Request) {
     stripePaymentIntentId: null as string | null,
     zelleProofUrl: null as string | null,
     zelleMarkedSentAt: null as number | null,
+    adminNote: null as string | null,
+    cancelledAt: null as number | null,
     notes: notes ?? null,
     createdAt: Date.now(),
   };

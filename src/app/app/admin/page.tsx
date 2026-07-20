@@ -92,6 +92,23 @@ export default function AdminPage() {
     return res.ok;
   }
 
+  async function orderAction(path: string, orderId: string, extra?: Record<string, unknown>) {
+    const token = await getToken();
+    if (!token) return false;
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ orderId, ...extra }),
+    });
+    return res.ok;
+  }
+  const orderActions = {
+    advance: (o: Order) => advance(o),
+    saveNote: (o: Order, note: string) => orderAction("/api/orders/note", o.id, { note }),
+    cancel: (o: Order) => orderAction("/api/orders/cancel", o.id),
+    refund: (o: Order) => orderAction("/api/orders/refund", o.id),
+  };
+
   return (
     <>
       <div style={{ padding: "14px 20px 4px", display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
@@ -120,7 +137,7 @@ export default function AdminPage() {
         {!ready ? (
           <div style={{ display: "grid", placeItems: "center", padding: 30 }}><div className="spinner" /></div>
         ) : tab === "horneada" ? (
-          <HorneadaTab orders={orders} onAdvance={advance} />
+          <HorneadaTab orders={orders} actions={orderActions} />
         ) : tab === "ventas" ? (
           <VentasTab orders={orders} />
         ) : tab === "pagos" ? (
@@ -154,11 +171,44 @@ function TabButton({ active, onClick, label }: { active: boolean; onClick: () =>
   );
 }
 
+// Actions the obrador can run on an order.
+interface OrderActions {
+  advance: (o: Order) => Promise<void>;
+  saveNote: (o: Order, note: string) => Promise<boolean>;
+  cancel: (o: Order) => Promise<boolean>;
+  refund: (o: Order) => Promise<boolean>;
+}
+
+type StatusFilter = "all" | "active" | "pending" | "cancelled";
+
 // ── Horneada (baking queue) ──────────────────────────────────────────
-function HorneadaTab({ orders, onAdvance }: { orders: Order[]; onAdvance: (o: Order) => Promise<void> }) {
-  const activeOrders = orders.filter((o) => o.status < 4);
+function HorneadaTab({ orders, actions }: { orders: Order[]; actions: OrderActions }) {
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<StatusFilter>("all");
+
+  const activeOrders = orders.filter((o) => o.status < 4 && !o.cancelledAt);
   const dozens = Math.ceil(activeOrders.reduce((a, o) => a + (o.dozens || 0), 0));
-  const pendingPay = orders.filter((o) => o.paymentStatus === "pending").length;
+  const pendingPay = orders.filter((o) => o.paymentStatus === "pending" && !o.cancelledAt).length;
+
+  const q = search.trim().toLowerCase();
+  const shown = orders.filter((o) => {
+    if (filter === "active" && (o.status >= 4 || o.cancelledAt)) return false;
+    if (filter === "pending" && (o.paymentStatus !== "pending" || o.cancelledAt)) return false;
+    if (filter === "cancelled" && !o.cancelledAt) return false;
+    if (!q) return true;
+    return (
+      o.orderNum.toLowerCase().includes(q) ||
+      o.customerName.toLowerCase().includes(q) ||
+      o.customerEmail.toLowerCase().includes(q)
+    );
+  });
+
+  const FILTERS: { key: StatusFilter; label: string }[] = [
+    { key: "all", label: "Todos" },
+    { key: "active", label: "Activos" },
+    { key: "pending", label: "Pago pend." },
+    { key: "cancelled", label: "Cancelados" },
+  ];
 
   return (
     <>
@@ -168,16 +218,40 @@ function HorneadaTab({ orders, onAdvance }: { orders: Order[]; onAdvance: (o: Or
         <Stat value={String(pendingPay)} label="Pagos pend." />
       </div>
 
-      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
-        Pedidos de la horneada
+      <input
+        className="field"
+        placeholder="Buscar por nº pedido, nombre o email…"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        style={{ flex: "none" }}
+      />
+      <div style={{ display: "flex", gap: 6, flex: "none", flexWrap: "wrap" }}>
+        {FILTERS.map((f) => (
+          <button
+            key={f.key}
+            onClick={() => setFilter(f.key)}
+            className="btn"
+            style={{
+              padding: "6px 12px",
+              fontSize: 12,
+              fontWeight: 700,
+              borderRadius: 999,
+              background: filter === f.key ? "var(--terracotta)" : "#fff",
+              color: filter === f.key ? "#fff" : "rgba(59,10,10,.6)",
+              border: "1px solid rgba(59,10,10,.15)",
+            }}
+          >
+            {f.label}
+          </button>
+        ))}
       </div>
 
-      {orders.length === 0 ? (
+      {shown.length === 0 ? (
         <div style={{ textAlign: "center", color: "rgba(59,10,10,.55)", fontSize: 13.5, padding: 24 }}>
-          Todavía no hay pedidos.
+          {orders.length === 0 ? "Todavía no hay pedidos." : "Ningún pedido coincide."}
         </div>
       ) : (
-        orders.map((o) => <AdminOrderCard key={o.id} order={o} onAdvance={() => onAdvance(o)} />)
+        shown.map((o) => <AdminOrderCard key={o.id} order={o} actions={actions} />)
       )}
     </>
   );
@@ -536,32 +610,76 @@ function Stat({ value, label, dark }: { value: string; label: string; dark?: boo
 const CHIP_BG = ["var(--cream-alt)", "var(--terracotta)", "var(--ink)", "var(--gold)", "rgba(59,10,10,.08)"];
 const CHIP_C = ["var(--terracotta)", "var(--cream)", "var(--cream)", "var(--maroon)", "rgba(59,10,10,.5)"];
 
-function AdminOrderCard({ order: o, onAdvance }: { order: Order; onAdvance: () => void }) {
+function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderActions }) {
   const fulfillment = o.fulfillment as Fulfillment;
+  const cancelled = !!o.cancelledAt;
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState(o.adminNote ?? "");
+  const [noteSaved, setNoteSaved] = useState(false);
+  const [actionBusy, setActionBusy] = useState<"note" | "cancel" | "refund" | null>(null);
+
+  useEffect(() => setNote(o.adminNote ?? ""), [o.adminNote]);
 
   async function go() {
     setBusy(true);
     try {
-      await onAdvance();
+      await actions.advance(o);
     } finally {
       setBusy(false);
     }
   }
 
+  async function saveNote() {
+    setActionBusy("note");
+    setNoteSaved(false);
+    try {
+      if (await actions.saveNote(o, note)) {
+        setNoteSaved(true);
+        setTimeout(() => setNoteSaved(false), 2000);
+      }
+    } finally {
+      setActionBusy(null);
+    }
+  }
+
+  async function doCancel() {
+    if (!confirm(`¿Cancelar el pedido ${o.orderNum}? Se avisará al cliente.`)) return;
+    setActionBusy("cancel");
+    try {
+      await actions.cancel(o);
+    } finally {
+      setActionBusy(null);
+    }
+  }
+
+  async function doRefund() {
+    if (!confirm(`¿Reembolsar el pedido ${o.orderNum} (${fmtCents(o.totalCents)})?`)) return;
+    setActionBusy("refund");
+    try {
+      await actions.refund(o);
+    } finally {
+      setActionBusy(null);
+    }
+  }
+
   return (
-    <div className="card" style={{ padding: "16px 18px", flex: "none" }}>
+    <div className="card" style={{ padding: "16px 18px", flex: "none", opacity: cancelled ? 0.6 : 1 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ fontWeight: 700, fontSize: 14 }}>
+        <div style={{ fontWeight: 700, fontSize: 14, textDecoration: cancelled ? "line-through" : "none" }}>
           {o.orderNum} · {o.customerName}
         </div>
-        <div style={{ background: CHIP_BG[o.status], color: CHIP_C[o.status], borderRadius: 999, padding: "4px 12px", fontSize: 11, fontWeight: 700, letterSpacing: ".04em" }}>
-          {STATUS_LABELS[o.status].toUpperCase()}
-        </div>
+        {cancelled ? (
+          <div style={{ background: "rgba(59,10,10,.12)", color: "rgba(59,10,10,.7)", borderRadius: 999, padding: "4px 12px", fontSize: 11, fontWeight: 700 }}>CANCELADO</div>
+        ) : (
+          <div style={{ background: CHIP_BG[o.status], color: CHIP_C[o.status], borderRadius: 999, padding: "4px 12px", fontSize: 11, fontWeight: 700, letterSpacing: ".04em" }}>
+            {STATUS_LABELS[o.status].toUpperCase()}
+          </div>
+        )}
       </div>
       <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.65)", margin: "6px 0 10px" }}>
         {describeItems(o.items)} · <b>{fmtCents(o.totalCents)}</b> · {PAY_LABEL[o.paymentMethod] ?? o.paymentMethod}
-        {o.paymentStatus === "paid" ? " ✓" : o.paymentStatus === "pending" ? " · pendiente" : ""}
+        {o.paymentStatus === "paid" ? " ✓" : o.paymentStatus === "pending" ? " · pendiente" : o.paymentStatus === "refunded" ? " · reembolsado" : ""}
       </div>
 
       {/* Fulfillment detail */}
@@ -589,13 +707,60 @@ function AdminOrderCard({ order: o, onAdvance }: { order: Order; onAdvance: () =
         </div>
       )}
 
-      {o.status < 4 ? (
+      {o.adminNote && !open && (
+        <div style={{ fontSize: 12, color: "rgba(59,10,10,.7)", background: "var(--cream-alt)", borderRadius: 10, padding: "8px 10px", marginBottom: 10 }}>
+          📝 {o.adminNote}
+        </div>
+      )}
+
+      {!cancelled && o.status < 4 ? (
         <button onClick={go} className="btn btn-primary" disabled={busy} style={{ width: "100%", padding: 11, fontSize: 12.5 }}>
           {busy ? "..." : statusActionLabel(o.status, fulfillment)}
         </button>
-      ) : (
+      ) : !cancelled ? (
         <div style={{ textAlign: "center", fontSize: 12, color: "rgba(59,10,10,.5)", padding: 4 }}>
           ✓ {fulfillment === "delivery" ? "Entregado" : "Retirado"} — ¡a disfrutar!
+        </div>
+      ) : null}
+
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="btn"
+        style={{ width: "100%", padding: 8, fontSize: 12, background: "transparent", color: "rgba(59,10,10,.55)", marginTop: 8 }}
+      >
+        {open ? "Ocultar gestión ▲" : "Gestionar ▾"}
+      </button>
+
+      {open && (
+        <div style={{ borderTop: "1px solid rgba(59,10,10,.1)", marginTop: 8, paddingTop: 10, display: "flex", flexDirection: "column", gap: 10 }}>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>
+              Nota interna
+            </div>
+            <textarea
+              className="field"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              rows={2}
+              placeholder="Solo para el obrador…"
+              style={{ width: "100%", resize: "vertical" }}
+            />
+            <button onClick={saveNote} className="btn" disabled={actionBusy === "note"} style={{ marginTop: 6, padding: "7px 14px", fontSize: 12, background: "var(--ink)", color: "var(--cream)" }}>
+              {actionBusy === "note" ? "..." : noteSaved ? "✓ Guardada" : "Guardar nota"}
+            </button>
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            {o.paymentStatus !== "refunded" && (
+              <button onClick={doRefund} className="btn" disabled={actionBusy === "refund"} style={{ flex: 1, padding: 10, fontSize: 12, background: "#fff", border: "1px solid var(--terracotta)", color: "var(--terracotta)", fontWeight: 700 }}>
+                {actionBusy === "refund" ? "..." : "↩︎ Reembolsar"}
+              </button>
+            )}
+            {!cancelled && (
+              <button onClick={doCancel} className="btn" disabled={actionBusy === "cancel"} style={{ flex: 1, padding: 10, fontSize: 12, background: "#fff", border: "1px solid rgba(59,10,10,.3)", color: "rgba(59,10,10,.7)", fontWeight: 700 }}>
+                {actionBusy === "cancel" ? "..." : "✕ Cancelar"}
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>
