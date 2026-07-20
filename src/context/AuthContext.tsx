@@ -42,28 +42,18 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-/** Popup OAuth is unreliable on mobile browsers (iOS/Safari/in-app) — use redirect there. */
-function isMobile(): boolean {
-  if (typeof navigator === "undefined") return false;
-  return /Android|iPhone|iPad|iPod|Mobile|Silk|Kindle|BlackBerry|Opera Mini|IEMobile/i.test(navigator.userAgent);
-}
-
 const POPUP_FALLBACK_CODES = new Set([
   "auth/popup-blocked",
   "auth/cancelled-popup-request",
-  "auth/popup-closed-by-user",
   "auth/operation-not-supported-in-this-environment",
 ]);
 
 /**
- * OAuth sign-in that works on mobile: redirect on phones, popup on desktop with
- * an automatic fallback to redirect if the popup is blocked/unsupported.
+ * OAuth sign-in via popup (works on iOS Safari through postMessage, unlike
+ * signInWithRedirect which loses its session to Safari's cross-site storage
+ * blocking). Falls back to redirect only if the popup is truly blocked.
  */
 async function oauthSignIn(provider: FirebaseAuthProvider) {
-  if (isMobile()) {
-    await signInWithRedirect(auth, provider);
-    return; // page navigates away to the provider and back.
-  }
   try {
     await signInWithPopup(auth, provider);
   } catch (e) {
