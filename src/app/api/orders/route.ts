@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { adminDb, verifyBearer } from "@/lib/firebase/admin";
+import { adminDb, adminEmails, verifyBearer } from "@/lib/firebase/admin";
 import { stripe } from "@/lib/stripe";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
-import { isPickupDateValid } from "@/lib/format";
-import { sendEmail, orderConfirmationEmail } from "@/lib/email";
+import { describeItems, isPickupDateValid } from "@/lib/format";
+import { sendEmail, orderConfirmationEmail, newOrderAdminEmail } from "@/lib/email";
 import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -180,6 +180,20 @@ export async function POST(req: Request) {
   // Best-effort confirmation email (no-op if Resend isn't configured).
   const mail = orderConfirmationEmail(orderNum, totalCents, paymentMethod === "zelle");
   void sendEmail({ to: orderData.customerEmail, ...mail });
+
+  // Notify the obrador of the new order (best-effort, no-op without Resend).
+  const adminMail = newOrderAdminEmail({
+    orderNum,
+    customerName: orderData.customerName,
+    customerEmail: orderData.customerEmail,
+    itemsText: describeItems(orderItems),
+    totalCents,
+    paymentMethod,
+    fulfillment,
+    pickupDate: orderData.pickupDate,
+    isZellePending: paymentMethod === "zelle",
+  });
+  for (const to of adminEmails()) void sendEmail({ to, ...adminMail });
 
   return NextResponse.json({
     orderId: orderRef.id,

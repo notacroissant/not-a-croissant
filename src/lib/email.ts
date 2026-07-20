@@ -130,6 +130,33 @@ export function paymentConfirmedEmail(orderNum: string, totalCents: number) {
   };
 }
 
+export function newOrderAdminEmail(o: {
+  orderNum: string;
+  customerName: string;
+  customerEmail: string;
+  itemsText: string;
+  totalCents: number;
+  paymentMethod: string;
+  fulfillment: string;
+  pickupDate: string | null;
+  isZellePending: boolean;
+}) {
+  const payLabel: Record<string, string> = { card: "Tarjeta", apple: "Apple Pay", google: "Google Pay", zelle: "Zelle" };
+  return {
+    subject: `🥐 Nuevo pedido ${o.orderNum} · ${money(o.totalCents)}${o.isZellePending ? " · verificar Zelle" : ""}`,
+    preview: `${o.customerName} — ${o.itemsText}`,
+    body: `<p style="margin:0 0 12px"><b>Nuevo pedido ${o.orderNum}</b></p>
+      <table style="font-size:14px;line-height:1.7">
+        <tr><td style="color:#8a6a52;padding-right:12px">Cliente</td><td><b>${o.customerName}</b> · ${o.customerEmail}</td></tr>
+        <tr><td style="color:#8a6a52;padding-right:12px">Pedido</td><td>${o.itemsText}</td></tr>
+        <tr><td style="color:#8a6a52;padding-right:12px">Total</td><td><b>${money(o.totalCents)}</b></td></tr>
+        <tr><td style="color:#8a6a52;padding-right:12px">Pago</td><td>${payLabel[o.paymentMethod] ?? o.paymentMethod}${o.isZellePending ? " — <b>pendiente de verificar comprobante</b>" : ""}</td></tr>
+        <tr><td style="color:#8a6a52;padding-right:12px">Entrega</td><td>${o.fulfillment === "delivery" ? "Delivery" : "Pickup"}${o.pickupDate ? " · " + o.pickupDate : ""}</td></tr>
+      </table>
+      <p style="margin:16px 0 0">${cta(siteUrl() + "/app/admin", "Abrir el obrador")}</p>`,
+  };
+}
+
 export function newsletterWelcomeEmail() {
   return {
     subject: `Estás en la lista 🥐 — Not a Croissant`,

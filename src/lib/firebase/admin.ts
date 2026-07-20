@@ -65,6 +65,14 @@ export function isAdminEmail(email: string | undefined | null): boolean {
   return emailInList(email, process.env.ADMIN_EMAILS);
 }
 
+/** The configured admin emails (for notifications). */
+export function adminEmails(): string[] {
+  return (process.env.ADMIN_EMAILS ?? "")
+    .split(",")
+    .map((e) => e.trim())
+    .filter(Boolean);
+}
+
 /** Driver emails — access the delivery panel only. */
 export function isDriverEmail(email: string | undefined | null): boolean {
   return emailInList(email, process.env.DRIVER_EMAILS);
