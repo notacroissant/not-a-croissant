@@ -12,6 +12,12 @@ function friendlyError(code: string): string {
   if (code.includes("weak-password")) return "La contraseña debe tener al menos 6 caracteres.";
   if (code.includes("invalid-email")) return "Email inválido.";
   if (code.includes("popup-closed")) return "Se cerró la ventana antes de terminar.";
+  if (code.includes("unauthorized-domain"))
+    return "Este dominio no está autorizado en Firebase (Authentication → Settings → Authorized domains).";
+  if (code.includes("operation-not-allowed"))
+    return "Ese método de acceso no está habilitado en Firebase (Authentication → Sign-in method).";
+  if (code.includes("network-request-failed")) return "Problema de conexión. Probá de nuevo.";
+  if (code.includes("too-many-requests")) return "Demasiados intentos. Esperá un momento y probá de nuevo.";
   return "Algo salió mal. Probá de nuevo.";
 }
 
