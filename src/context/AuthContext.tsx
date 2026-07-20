@@ -11,12 +11,15 @@ import {
   GoogleAuthProvider,
   OAuthProvider,
   createUserWithEmailAndPassword,
+  getRedirectResult,
   onAuthStateChanged,
   onIdTokenChanged,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
+  type AuthProvider as FirebaseAuthProvider,
   type User,
 } from "firebase/auth";
 import { doc, getDoc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
@@ -38,6 +41,40 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+/** Popup OAuth is unreliable on mobile browsers (iOS/Safari/in-app) — use redirect there. */
+function isMobile(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /Android|iPhone|iPad|iPod|Mobile|Silk|Kindle|BlackBerry|Opera Mini|IEMobile/i.test(navigator.userAgent);
+}
+
+const POPUP_FALLBACK_CODES = new Set([
+  "auth/popup-blocked",
+  "auth/cancelled-popup-request",
+  "auth/popup-closed-by-user",
+  "auth/operation-not-supported-in-this-environment",
+]);
+
+/**
+ * OAuth sign-in that works on mobile: redirect on phones, popup on desktop with
+ * an automatic fallback to redirect if the popup is blocked/unsupported.
+ */
+async function oauthSignIn(provider: FirebaseAuthProvider) {
+  if (isMobile()) {
+    await signInWithRedirect(auth, provider);
+    return; // page navigates away to the provider and back.
+  }
+  try {
+    await signInWithPopup(auth, provider);
+  } catch (e) {
+    const code = (e as { code?: string })?.code || "";
+    if (POPUP_FALLBACK_CODES.has(code)) {
+      await signInWithRedirect(auth, provider);
+      return;
+    }
+    throw e;
+  }
+}
 
 /** Create the Firestore user profile doc on first sign-in if it doesn't exist. */
 async function ensureProfile(user: User) {
@@ -61,6 +98,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Complete a redirect-based sign-in when the page loads back from the provider.
+  // onAuthStateChanged handles the user/profile; this just surfaces any error.
+  useEffect(() => {
+    getRedirectResult(auth).catch((e) => console.error("[auth] redirect sign-in failed", e));
+  }, []);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
@@ -112,10 +155,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await ensureProfile(cred.user);
     },
     signInGoogle: async () => {
-      await signInWithPopup(auth, new GoogleAuthProvider());
+      await oauthSignIn(new GoogleAuthProvider());
     },
     signInApple: async () => {
-      await signInWithPopup(auth, new OAuthProvider("apple.com"));
+      await oauthSignIn(new OAuthProvider("apple.com"));
     },
     logout: async () => {
       await signOut(auth);
