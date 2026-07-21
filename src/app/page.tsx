@@ -218,8 +218,8 @@ export default function HomePage() {
               n: "02",
               en: "We confirm & get to work",
               es: "Confirmamos y nos ponemos a trabajar",
-              pEn: "We'll confirm your order personally — usually within a few hours. Every medialuna is made fresh from scratch. Allow at least 72 hours.",
-              pEs: "Te confirmamos el pedido personalmente, generalmente en pocas horas. Cada medialuna se hace desde cero. Necesitamos al menos 72 horas.",
+              pEn: "We'll confirm your order personally — usually within a few hours. Every medialuna is made fresh from scratch. Order at least 24 hours ahead.",
+              pEs: "Te confirmamos el pedido personalmente, generalmente en pocas horas. Cada medialuna se hace desde cero. Pedí con al menos 24 horas de anticipación.",
             },
             {
               n: "03",

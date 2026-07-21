@@ -177,6 +177,9 @@ function ActiveOrderCard({ order: o }: { order: Order }) {
           {note}
         </div>
       )}
+      {o.pickupDate && (
+        <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>📅 Fecha preferida (a coordinar): {o.pickupDate}</div>
+      )}
       {fulfillment === "delivery" && o.address && (
         <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>📍 {formatAddress(o.address)}</div>
       )}

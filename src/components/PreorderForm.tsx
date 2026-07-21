@@ -244,7 +244,7 @@ export default function PreorderForm() {
           <textarea rows={3} style={{ ...inputStyle, resize: "vertical" }} value={form.notes} onChange={upd("notes")} />
         </div>
         <div style={{ fontSize: 12.5, color: "var(--gold)" }}>
-          ⚠ We need at least 72 hours. / Necesitamos al menos 72 horas.
+          ⚠ We need at least 24 hours. / Necesitamos al menos 24 horas.
         </div>
         <button
           type="submit"

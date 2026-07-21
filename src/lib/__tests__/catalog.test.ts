@@ -20,8 +20,8 @@ describe("catalog data", () => {
     expect(Object.keys(CATALOG_BY_ID).sort()).toEqual(["cf", "cz", "dl", "jq"]);
   });
 
-  it("requires 72h lead time", () => {
-    expect(MIN_LEAD_HOURS).toBe(72);
+  it("requires 24h lead time", () => {
+    expect(MIN_LEAD_HOURS).toBe(24);
   });
 });
 

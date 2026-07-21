@@ -63,6 +63,13 @@ function ConfirmInner() {
       )}
       <div style={{ fontSize: 13.5, lineHeight: 1.6, color: "rgba(59,10,10,.7)" }}>
         Te confirmamos personalmente en pocas horas. Tu medialuna empieza su proceso de 72 horas — sin atajos.
+        {order?.pickupDate && (
+          <>
+            <br />
+            <br />
+            📅 Fecha preferida: <b>{order.pickupDate}</b> — coordinamos la fecha final por WhatsApp/DM.
+          </>
+        )}
         {order?.paymentMethod === "zelle" && (
           <>
             <br />

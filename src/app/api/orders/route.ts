@@ -121,10 +121,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "No hay productos válidos en el carrito" }, { status: 400 });
   }
 
-  // Enforce the 72-hour rule for pickup orders.
-  if (fulfillment === "pickup" && pickupDate && !isPickupDateValid(pickupDate)) {
+  // Enforce the minimum lead time whenever a preferred date is given (both flows).
+  if (pickupDate && !isPickupDateValid(pickupDate)) {
     return NextResponse.json(
-      { error: "La fecha de pickup debe ser con al menos 72 horas de anticipación" },
+      { error: "La fecha debe ser con al menos 24 horas de anticipación" },
       { status: 400 }
     );
   }
@@ -141,7 +141,7 @@ export async function POST(req: Request) {
     items: orderItems,
     status: 0,
     fulfillment,
-    pickupDate: fulfillment === "pickup" ? pickupDate ?? null : null,
+    pickupDate: pickupDate ?? null, // preferred date (final date coordinated by hand)
     address,
     customerPhone,
     totalCents,

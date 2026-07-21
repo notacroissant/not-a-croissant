@@ -830,6 +830,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
           {o.address.instructions && (
             <div style={{ color: "rgba(59,10,10,.6)", fontStyle: "italic", marginTop: 2 }}>“{o.address.instructions}”</div>
           )}
+          {o.pickupDate && <div style={{ color: "rgba(59,10,10,.7)", marginTop: 4 }}>📅 Fecha preferida: <b>{o.pickupDate}</b> (a coordinar)</div>}
           <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
             <a href={mapsUrl(o.address)} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "var(--ink)", color: "var(--cream)", padding: "8px 10px", fontSize: 12 }}>
               🗺️ Mapa
@@ -842,8 +843,14 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
           </div>
         </div>
       ) : (
-        <div style={{ fontSize: 12, color: "rgba(59,10,10,.55)", marginBottom: 12 }}>
-          📍 Pickup{o.pickupDate ? ` · ${o.pickupDate}` : ""}
+        <div style={{ background: "var(--cream-alt)", borderRadius: 12, padding: "10px 12px", marginBottom: 12, fontSize: 12.5 }}>
+          <div style={{ fontWeight: 700 }}>📍 Pickup</div>
+          {o.pickupDate && <div style={{ color: "rgba(59,10,10,.7)", marginTop: 2 }}>📅 Fecha preferida: <b>{o.pickupDate}</b> (a coordinar)</div>}
+          {o.customerPhone && (
+            <a href={`tel:${o.customerPhone}`} className="btn" style={{ display: "inline-block", marginTop: 8, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 14px", fontSize: 12 }}>
+              📞 {o.customerPhone}
+            </a>
+          )}
         </div>
       )}
 

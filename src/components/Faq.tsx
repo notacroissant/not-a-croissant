@@ -20,8 +20,8 @@ const FAQ_DATA = [
   },
   {
     q: "How far in advance do I need to order? / ¿Con cuánta anticipación tengo que ordenar?",
-    a: "At least 72 hours. That's not a policy — it's the actual time the dough needs. We don't rush it.",
-    aEs: "Al menos 72 horas. No es una política — es el tiempo real que necesita la masa. No la apuramos.",
+    a: "At least 24 hours ahead. Every medialuna is made by hand over a 72-hour process, so ordering a day early lets us plan your batch. We'll confirm the final date with you.",
+    aEs: "Al menos 24 horas antes. Cada medialuna se hace a mano en un proceso de 72 horas, así que pedir con un día de anticipación nos deja planificar tu horneada. Te confirmamos la fecha final.",
   },
   {
     q: "What's the difference between fresh and frozen? / ¿Cuál es la diferencia entre fresh y frozen?",

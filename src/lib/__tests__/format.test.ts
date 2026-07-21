@@ -15,14 +15,13 @@ describe("money formatting", () => {
   });
 });
 
-describe("isPickupDateValid (72h rule)", () => {
+describe("isPickupDateValid (24h rule)", () => {
   const now = new Date("2026-01-01T12:00:00");
-  it("rejects dates less than 72h out", () => {
+  it("rejects dates less than 24h out", () => {
     expect(isPickupDateValid("2026-01-01", now)).toBe(false);
-    expect(isPickupDateValid("2026-01-03", now)).toBe(false);
   });
-  it("accepts dates at least 72h out (by day boundary)", () => {
-    expect(isPickupDateValid("2026-01-04", now)).toBe(true);
+  it("accepts dates at least 24h out (by day boundary)", () => {
+    expect(isPickupDateValid("2026-01-02", now)).toBe(true);
     expect(isPickupDateValid("2026-01-10", now)).toBe(true);
   });
   it("rejects empty input", () => {

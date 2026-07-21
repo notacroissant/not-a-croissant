@@ -136,8 +136,8 @@ export function statusActionLabel(status: OrderStatus, fulfillment: Fulfillment)
   return "";
 }
 
-/** Minimum lead time for any order. */
-export const MIN_LEAD_HOURS = 72;
+/** Minimum lead time for any order (order-ahead rule, not the baking process). */
+export const MIN_LEAD_HOURS = 24;
 
 // ── Firestore-backed catalog helpers (shared by server + client) ──────
 // The code CATALOG above is the seed/fallback; the `products` collection can

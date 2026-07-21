@@ -34,13 +34,14 @@ export default function CheckoutPage() {
   const [error, setError] = useState("");
 
   const minDate = useMemo(() => minPickupDate(), []);
-  const dateOk = fulfillment === "delivery" || isPickupDateValid(pickupDate);
+  const dateOk = isPickupDateValid(pickupDate); // preferred date applies to both now
+  const phoneOk = phone.trim() !== ""; // needed to coordinate the final date
   const fieldsOk =
-    addr.line1.trim() !== "" && addr.city.trim() !== "" && addr.zip.trim() !== "" && phone.trim() !== "";
+    addr.line1.trim() !== "" && addr.city.trim() !== "" && addr.zip.trim() !== "" && phoneOk;
   // When Maps is on, also require a confirmed location so the pin can't land on Null Island.
   const addressOk =
     fulfillment === "pickup" || (fieldsOk && (!mapsEnabled() || (addr.lat != null && addr.lng != null)));
-  const canSubmit = dateOk && addressOk;
+  const canSubmit = dateOk && addressOk && phoneOk;
   const isOnline = payment === "apple" || payment === "card";
 
   if (!hasItems && phase === "form") {
@@ -65,9 +66,9 @@ export default function CheckoutPage() {
         body: JSON.stringify({
           items: lines.map((l) => ({ productId: l.productId, qty: l.qty })),
           fulfillment,
-          pickupDate: fulfillment === "pickup" ? pickupDate : null,
+          pickupDate: pickupDate || null, // preferred date (to be coordinated)
           address: fulfillment === "delivery" ? addr : null,
-          customerPhone: fulfillment === "delivery" ? phone : null,
+          customerPhone: phone || null,
           paymentMethod: method,
           notes: notes || null,
         }),
@@ -168,28 +169,48 @@ export default function CheckoutPage() {
               />
             </div>
 
-            {fulfillment === "pickup" && (
-              <div style={{ flex: "none" }}>
-                <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 6 }}>
-                  Fecha de pickup
-                </div>
-                <input
-                  type="date"
-                  className="field"
-                  value={pickupDate}
-                  min={minDate}
-                  onChange={(e) => setPickupDate(e.target.value)}
-                />
-                {!dateOk && (
-                  <div style={{ fontSize: 11.5, color: "var(--terracotta)", marginTop: 6 }}>
-                    ⚠ Necesitamos al menos 72 horas de anticipación.
-                  </div>
-                )}
+            {/* Preferred date — applies to pickup and delivery; the final date is coordinated by hand */}
+            <div style={{ flex: "none" }}>
+              <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 6 }}>
+                Fecha preferida
               </div>
-            )}
+              <input
+                type="date"
+                className="field"
+                value={pickupDate}
+                min={minDate}
+                onChange={(e) => setPickupDate(e.target.value)}
+              />
+              <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.6)", marginTop: 6 }}>
+                Es tentativa — te confirmamos la fecha final por WhatsApp/DM.
+              </div>
+              {!dateOk && (
+                <div style={{ fontSize: 11.5, color: "var(--terracotta)", marginTop: 4 }}>
+                  ⚠ Necesitamos al menos 24 horas de anticipación.
+                </div>
+              )}
+            </div>
 
             {fulfillment === "delivery" && (
               <DeliveryFields addr={addr} setAddr={setAddr} phone={phone} setPhone={setPhone} showError={!addressOk} />
+            )}
+
+            {fulfillment === "pickup" && (
+              <div style={{ flex: "none" }}>
+                <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 6 }}>
+                  Teléfono / WhatsApp
+                </div>
+                <input
+                  type="tel"
+                  className="field"
+                  placeholder="+1 555 123 4567"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+                <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.6)", marginTop: 6 }}>
+                  Para coordinar la fecha y avisarte cuando esté listo.
+                </div>
+              </div>
             )}
 
             {/* Payment method */}
@@ -232,7 +253,7 @@ export default function CheckoutPage() {
                   : `Pagar ${fmtCents(totalCents)}`}
               </button>
               <div style={{ textAlign: "center", fontSize: 11, color: "rgba(59,10,10,.55)", marginTop: 7 }}>
-                ⚠ Necesitamos al menos 72 horas
+                📅 Fecha tentativa · te confirmamos por WhatsApp/DM
               </div>
             </div>
           </>

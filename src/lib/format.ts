@@ -37,12 +37,12 @@ export function toDateInput(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-/** True when the chosen pickup date satisfies the 72h minimum. */
+/** True when the chosen date satisfies the minimum lead time. */
 export function isPickupDateValid(dateStr: string, now: Date = new Date()): boolean {
   if (!dateStr) return false;
   const chosen = new Date(dateStr + "T00:00:00");
   const min = new Date(now.getTime() + MIN_LEAD_HOURS * 60 * 60 * 1000);
-  // Compare on the day boundary — a same-day pickup 72h out counts.
+  // Compare on the day boundary — a date at least the min lead time out counts.
   const chosenDay = new Date(chosen.getFullYear(), chosen.getMonth(), chosen.getDate());
   const minDay = new Date(min.getFullYear(), min.getMonth(), min.getDate());
   return chosenDay.getTime() >= minDay.getTime();
