@@ -128,6 +128,7 @@ export default function AdminPage() {
     saveNote: (o: Order, note: string) => orderAction("/api/orders/note", o.id, { note }),
     cancel: (o: Order) => orderAction("/api/orders/cancel", o.id),
     refund: (o: Order) => orderAction("/api/orders/refund", o.id),
+    confirmDate: (o: Order, date: string) => orderAction("/api/orders/confirm-date", o.id, { date }),
   };
 
   return (
@@ -198,6 +199,7 @@ interface OrderActions {
   saveNote: (o: Order, note: string) => Promise<boolean>;
   cancel: (o: Order) => Promise<boolean>;
   refund: (o: Order) => Promise<boolean>;
+  confirmDate: (o: Order, date: string) => Promise<boolean>;
 }
 
 type StatusFilter = "all" | "active" | "pending" | "cancelled";
@@ -750,6 +752,17 @@ function Stat({ value, label, dark }: { value: string; label: string; dark?: boo
 const CHIP_BG = ["var(--cream-alt)", "var(--terracotta)", "var(--ink)", "var(--gold)", "rgba(59,10,10,.08)"];
 const CHIP_C = ["var(--terracotta)", "var(--cream)", "var(--cream)", "var(--maroon)", "rgba(59,10,10,.5)"];
 
+/** Shows the confirmed date (✅) if set, else the customer's preferred date (a coordinar). */
+function DateLine({ order: o, mt }: { order: Order; mt: number }) {
+  if (o.confirmedDate) {
+    return <div style={{ color: "var(--maroon)", fontWeight: 700, marginTop: mt }}>📅 {o.confirmedDate} ✅ (confirmada)</div>;
+  }
+  if (o.pickupDate) {
+    return <div style={{ color: "rgba(59,10,10,.7)", marginTop: mt }}>📅 Fecha preferida: <b>{o.pickupDate}</b> (a coordinar)</div>;
+  }
+  return null;
+}
+
 function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderActions }) {
   const fulfillment = o.fulfillment as Fulfillment;
   const cancelled = !!o.cancelledAt;
@@ -757,9 +770,26 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState(o.adminNote ?? "");
   const [noteSaved, setNoteSaved] = useState(false);
-  const [actionBusy, setActionBusy] = useState<"note" | "cancel" | "refund" | null>(null);
+  const [actionBusy, setActionBusy] = useState<"note" | "cancel" | "refund" | "date" | null>(null);
+  const [dateVal, setDateVal] = useState(o.confirmedDate ?? o.pickupDate ?? "");
+  const [dateSaved, setDateSaved] = useState(false);
 
   useEffect(() => setNote(o.adminNote ?? ""), [o.adminNote]);
+  useEffect(() => setDateVal(o.confirmedDate ?? o.pickupDate ?? ""), [o.confirmedDate, o.pickupDate]);
+
+  async function confirmDate() {
+    if (!dateVal) return;
+    setActionBusy("date");
+    setDateSaved(false);
+    try {
+      if (await actions.confirmDate(o, dateVal)) {
+        setDateSaved(true);
+        setTimeout(() => setDateSaved(false), 2000);
+      }
+    } finally {
+      setActionBusy(null);
+    }
+  }
 
   async function go() {
     setBusy(true);
@@ -830,7 +860,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
           {o.address.instructions && (
             <div style={{ color: "rgba(59,10,10,.6)", fontStyle: "italic", marginTop: 2 }}>“{o.address.instructions}”</div>
           )}
-          {o.pickupDate && <div style={{ color: "rgba(59,10,10,.7)", marginTop: 4 }}>📅 Fecha preferida: <b>{o.pickupDate}</b> (a coordinar)</div>}
+          <DateLine order={o} mt={4} />
           <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
             <a href={mapsUrl(o.address)} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "var(--ink)", color: "var(--cream)", padding: "8px 10px", fontSize: 12 }}>
               🗺️ Mapa
@@ -845,7 +875,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
       ) : (
         <div style={{ background: "var(--cream-alt)", borderRadius: 12, padding: "10px 12px", marginBottom: 12, fontSize: 12.5 }}>
           <div style={{ fontWeight: 700 }}>📍 Pickup</div>
-          {o.pickupDate && <div style={{ color: "rgba(59,10,10,.7)", marginTop: 2 }}>📅 Fecha preferida: <b>{o.pickupDate}</b> (a coordinar)</div>}
+          <DateLine order={o} mt={2} />
           {o.customerPhone && (
             <a href={`tel:${o.customerPhone}`} className="btn" style={{ display: "inline-block", marginTop: 8, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 14px", fontSize: 12 }}>
               📞 {o.customerPhone}
@@ -880,6 +910,20 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
 
       {open && (
         <div style={{ borderTop: "1px solid rgba(59,10,10,.1)", marginTop: 8, paddingTop: 10, display: "flex", flexDirection: "column", gap: 10 }}>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>
+              Confirmar fecha {o.confirmedDate ? "✅" : "· a coordinar"}
+            </div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <input type="date" className="field" value={dateVal} onChange={(e) => setDateVal(e.target.value)} style={{ flex: 1 }} />
+              <button onClick={confirmDate} className="btn btn-terracotta" disabled={actionBusy === "date" || !dateVal} style={{ padding: "9px 14px", fontSize: 12 }}>
+                {actionBusy === "date" ? "..." : dateSaved ? "✓" : o.confirmedDate ? "Actualizar" : "Confirmar"}
+              </button>
+            </div>
+            {o.pickupDate && !o.confirmedDate && (
+              <div style={{ fontSize: 11, color: "rgba(59,10,10,.55)", marginTop: 4 }}>Preferida del cliente: {o.pickupDate}</div>
+            )}
+          </div>
           <div>
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>
               Nota interna

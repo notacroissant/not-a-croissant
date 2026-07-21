@@ -177,9 +177,11 @@ function ActiveOrderCard({ order: o }: { order: Order }) {
           {note}
         </div>
       )}
-      {o.pickupDate && (
+      {o.confirmedDate ? (
+        <div style={{ fontSize: 11.5, opacity: 0.9, marginTop: 8, color: "var(--gold)", fontWeight: 700 }}>📅 Fecha confirmada: {o.confirmedDate} ✅</div>
+      ) : o.pickupDate ? (
         <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>📅 Fecha preferida (a coordinar): {o.pickupDate}</div>
-      )}
+      ) : null}
       {fulfillment === "delivery" && o.address && (
         <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>📍 {formatAddress(o.address)}</div>
       )}

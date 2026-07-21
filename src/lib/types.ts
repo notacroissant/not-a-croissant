@@ -70,7 +70,11 @@ export interface Order {
   items: OrderItem[];
   status: OrderStatus;
   fulfillment: Fulfillment;
-  pickupDate: string | null; // ISO date (yyyy-mm-dd)
+  pickupDate: string | null; // customer's PREFERRED date (yyyy-mm-dd)
+  /** Final date confirmed by the obrador (yyyy-mm-dd), or null while "a coordinar". */
+  confirmedDate: string | null;
+  /** When the obrador confirmed the date (epoch ms). */
+  dateConfirmedAt: number | null;
   address: DeliveryAddress | null; // set when fulfillment = delivery
   customerPhone: string | null; // for the driver to call
   totalCents: number;

@@ -142,6 +142,8 @@ export async function POST(req: Request) {
     status: 0,
     fulfillment,
     pickupDate: pickupDate ?? null, // preferred date (final date coordinated by hand)
+    confirmedDate: null as string | null,
+    dateConfirmedAt: null as number | null,
     address,
     customerPhone,
     totalCents,

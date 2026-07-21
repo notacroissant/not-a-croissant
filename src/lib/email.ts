@@ -157,6 +157,16 @@ export function newOrderAdminEmail(o: {
   };
 }
 
+export function dateConfirmedEmail(orderNum: string, date: string, fulfillment: "pickup" | "delivery") {
+  return {
+    subject: `Fecha confirmada para tu pedido ${orderNum} 📅`,
+    preview: `Confirmamos ${fulfillment === "delivery" ? "la entrega" : "el retiro"} para el ${date}.`,
+    body: `<p style="margin:0 0 12px">¡Listo! Confirmamos la fecha de tu pedido <b>${orderNum}</b>.</p>
+      <p style="margin:0 0 12px">📅 <b>${date}</b> — ${fulfillment === "delivery" ? "te lo entregamos ese día" : "te esperamos para el retiro"}.</p>
+      <p style="margin:16px 0 0">${cta(siteUrl() + "/app/orders", "Ver mi pedido")}</p>`,
+  };
+}
+
 export function newsletterWelcomeEmail() {
   return {
     subject: `Estás en la lista 🥐 — Not a Croissant`,
