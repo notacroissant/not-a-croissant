@@ -10,14 +10,11 @@ import {
 } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
-import { CATALOG } from "@/lib/catalog";
+import { buildCatalog } from "@/lib/catalog";
 import type { OrderItem, Product } from "@/lib/types";
 
 /** Quantities keyed by product id. */
 export type CartQty = Record<string, number>;
-
-/** Admin-editable fields overlaid on the code catalog. */
-type Override = Partial<Pick<Product, "priceCents" | "active" | "sub">>;
 
 const STORAGE_KEY = "nac_cart_v1";
 const EMPTY: CartQty = { cf: 0, cz: 0, dl: 0, jq: 0 };
@@ -40,7 +37,7 @@ const CartContext = createContext<CartContextValue | null>(null);
 export function CartProvider({ children }: { children: ReactNode }) {
   const [qty, setQtyState] = useState<CartQty>(EMPTY);
   const [hydrated, setHydrated] = useState(false);
-  const [overrides, setOverrides] = useState<Record<string, Override>>({});
+  const [productDocs, setProductDocs] = useState<Record<string, Record<string, unknown>>>({});
 
   // Load persisted cart once on mount.
   useEffect(() => {
@@ -53,33 +50,23 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setHydrated(true);
   }, []);
 
-  // Subscribe to admin catalog overrides (public read). Falls back silently to
-  // the code catalog if the collection is empty or unreachable.
+  // Subscribe to the products collection (public read): admin edits + new
+  // products. Falls back silently to the code catalog if empty/unreachable.
   useEffect(() => {
     const unsub = onSnapshot(
       collection(db, "products"),
       (snap) => {
-        const next: Record<string, Override> = {};
-        snap.forEach((d) => {
-          const data = d.data() as Override;
-          const o: Override = {};
-          if (typeof data.priceCents === "number" && data.priceCents > 0) o.priceCents = Math.round(data.priceCents);
-          if (typeof data.active === "boolean") o.active = data.active;
-          if (typeof data.sub === "string" && data.sub.trim()) o.sub = data.sub.trim();
-          next[d.id] = o;
-        });
-        setOverrides(next);
+        const next: Record<string, Record<string, unknown>> = {};
+        snap.forEach((d) => (next[d.id] = d.data()));
+        setProductDocs(next);
       },
-      () => setOverrides({})
+      () => setProductDocs({})
     );
     return unsub;
   }, []);
 
-  // Effective catalog = code catalog with live overrides layered on.
-  const catalog = useMemo<Product[]>(
-    () => CATALOG.map((p) => (overrides[p.id] ? { ...p, ...overrides[p.id] } : p)),
-    [overrides]
-  );
+  // Effective catalog = code catalog + live admin edits + new products.
+  const catalog = useMemo<Product[]>(() => buildCatalog(productDocs), [productDocs]);
 
   // Persist on change.
   useEffect(() => {

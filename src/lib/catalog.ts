@@ -1,4 +1,4 @@
-import type { Product, OrderStatus, Fulfillment } from "./types";
+import type { Product, ProductUnit, OrderStatus, Fulfillment } from "./types";
 
 /**
  * Canonical catalog (source of truth = the prototype `Portal Cliente.dc.html`).
@@ -138,3 +138,58 @@ export function statusActionLabel(status: OrderStatus, fulfillment: Fulfillment)
 
 /** Minimum lead time for any order. */
 export const MIN_LEAD_HOURS = 72;
+
+// ── Firestore-backed catalog helpers (shared by server + client) ──────
+// The code CATALOG above is the seed/fallback; the `products` collection can
+// override those and add new products. These pure helpers merge a raw doc.
+
+type DocData = Record<string, unknown>;
+
+/** Layer admin-editable fields from a Firestore doc onto a code product. */
+export function applyProductOverride(base: Product, data: DocData): Product {
+  const out = { ...base };
+  if (typeof data.priceCents === "number" && data.priceCents > 0) out.priceCents = Math.round(data.priceCents);
+  if (typeof data.active === "boolean") out.active = data.active;
+  if (typeof data.sub === "string" && data.sub.trim()) out.sub = data.sub.trim();
+  if (typeof data.nameEs === "string" && data.nameEs.trim()) out.nameEs = data.nameEs.trim();
+  if (typeof data.emoji === "string" && data.emoji.trim()) out.emoji = data.emoji.trim();
+  if (typeof data.imageUrl === "string") out.imageUrl = data.imageUrl || null;
+  if (typeof data.sortOrder === "number") out.sortOrder = data.sortOrder;
+  return out;
+}
+
+/** Build a full Product from a Firestore doc (a product NOT in the code catalog). Returns null if invalid. */
+export function productFromDoc(id: string, data: DocData): Product | null {
+  const nameEs = typeof data.nameEs === "string" ? data.nameEs.trim() : "";
+  const priceCents = Math.round(Number(data.priceCents));
+  const unit: ProductUnit | null = data.unit === "unit" ? "unit" : data.unit === "dozen" ? "dozen" : null;
+  if (!nameEs || !Number.isFinite(priceCents) || priceCents <= 0 || !unit) return null;
+  return {
+    id,
+    slug: typeof data.slug === "string" && data.slug ? data.slug : id,
+    emoji: typeof data.emoji === "string" && data.emoji ? data.emoji : "🥐",
+    nameEs,
+    nameEn: typeof data.nameEn === "string" && data.nameEn ? data.nameEn : nameEs,
+    sub: typeof data.sub === "string" ? data.sub : "",
+    priceCents,
+    unit,
+    dozenFactor: typeof data.dozenFactor === "number" ? data.dozenFactor : unit === "dozen" ? 1 : 1 / 12,
+    active: data.active !== false,
+    sortOrder: typeof data.sortOrder === "number" ? data.sortOrder : 100,
+    imageUrl: typeof data.imageUrl === "string" ? data.imageUrl || null : null,
+  };
+}
+
+/** Merge the code catalog with all Firestore product docs into an effective catalog map. */
+export function buildCatalog(docs: Record<string, DocData>): Product[] {
+  const byId: Record<string, Product> = {};
+  for (const p of CATALOG) byId[p.id] = { ...p };
+  for (const [id, data] of Object.entries(docs)) {
+    if (byId[id]) byId[id] = applyProductOverride(byId[id], data);
+    else {
+      const prod = productFromDoc(id, data);
+      if (prod) byId[id] = prod;
+    }
+  }
+  return Object.values(byId).sort((a, b) => a.sortOrder - b.sortOrder);
+}

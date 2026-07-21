@@ -15,6 +15,8 @@ export interface Product {
   dozenFactor: number;
   active: boolean;
   sortOrder: number;
+  /** Optional product photo URL (falls back to the emoji placeholder when null). */
+  imageUrl?: string | null;
 }
 
 export type Fulfillment = "pickup" | "delivery";

@@ -41,6 +41,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ── Store config (e.g. pre-orders open) ── public read; server-write only.
+    match /config/{doc} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     // ── Orders ──
     // Customers read their own; admins and drivers read all (drivers need delivery
     // details). Orders are CREATED and their status ADVANCED server-side only

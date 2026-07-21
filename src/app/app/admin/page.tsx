@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { collection, limit, onSnapshot, orderBy, query } from "firebase/firestore";
+import { collection, doc, limit, onSnapshot, orderBy, query } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
-import { CATALOG, STATUS_LABELS, statusActionLabel } from "@/lib/catalog";
+import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, statusActionLabel } from "@/lib/catalog";
 import { describeItems, fmtCents, fmtCentsShort, formatAddress, formatOrderDate, mapsUrl } from "@/lib/format";
+import { uploadImage } from "@/lib/uploadImage";
 import type { Fulfillment, Order, Product } from "@/lib/types";
 
 const PAY_LABEL: Record<string, string> = {
@@ -81,16 +82,36 @@ export default function AdminPage() {
     });
   }
 
-  async function saveProduct(id: string, patch: { priceCents?: number; active?: boolean }) {
+  async function saveProduct(patch: Record<string, unknown>) {
     const token = await getToken();
     if (!token) return false;
     const res = await fetch("/api/admin/products", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ id, ...patch }),
+      body: JSON.stringify(patch),
     });
     return res.ok;
   }
+  async function deleteProduct(id: string) {
+    const token = await getToken();
+    if (!token) return false;
+    const res = await fetch(`/api/admin/products?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return res.ok;
+  }
+  async function saveConfig(patch: { preordersOpen?: boolean }) {
+    const token = await getToken();
+    if (!token) return false;
+    const res = await fetch("/api/admin/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(patch),
+    });
+    return res.ok;
+  }
+  const productActions = { save: saveProduct, remove: deleteProduct, saveConfig };
 
   async function orderAction(path: string, orderId: string, extra?: Record<string, unknown>) {
     const token = await getToken();
@@ -143,7 +164,7 @@ export default function AdminPage() {
         ) : tab === "pagos" ? (
           <PagosTab orders={orders} onVerify={verifyPayment} />
         ) : (
-          <CatalogoTab onSave={saveProduct} />
+          <CatalogoTab actions={productActions} />
         )}
       </div>
     </>
@@ -461,50 +482,81 @@ function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () =>
 }
 
 // ── Catálogo (edit price / availability) ─────────────────────────────
-function CatalogoTab({ onSave }: { onSave: (id: string, patch: { priceCents?: number; active?: boolean }) => Promise<boolean> }) {
-  const [overrides, setOverrides] = useState<Record<string, Partial<Product>>>({});
+interface ProductActions {
+  save: (patch: Record<string, unknown>) => Promise<boolean>;
+  remove: (id: string) => Promise<boolean>;
+  saveConfig: (patch: { preordersOpen?: boolean }) => Promise<boolean>;
+}
+
+function CatalogoTab({ actions }: { actions: ProductActions }) {
+  const [docs, setDocs] = useState<Record<string, Record<string, unknown>>>({});
+  const [preordersOpen, setPreordersOpen] = useState(true);
 
   useEffect(() => {
     const unsub = onSnapshot(
       collection(db, "products"),
       (snap) => {
-        const next: Record<string, Partial<Product>> = {};
-        snap.forEach((d) => (next[d.id] = d.data() as Partial<Product>));
-        setOverrides(next);
+        const next: Record<string, Record<string, unknown>> = {};
+        snap.forEach((d) => (next[d.id] = d.data()));
+        setDocs(next);
       },
-      () => setOverrides({}) // fall back to code-catalog defaults on error
+      () => setDocs({})
     );
     return unsub;
   }, []);
 
+  useEffect(() => {
+    const unsub = onSnapshot(
+      doc(db, "config", "store"),
+      (snap) => setPreordersOpen(snap.exists() ? snap.data()?.preordersOpen !== false : true),
+      () => setPreordersOpen(true)
+    );
+    return unsub;
+  }, []);
+
+  const products = buildCatalog(docs);
+
   return (
     <>
+      {/* Pre-orders toggle */}
+      <div className="card" style={{ padding: "14px 16px", flex: "none", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div>
+          <div style={{ fontWeight: 700, fontSize: 14 }}>Pre-órdenes</div>
+          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>{preordersOpen ? "Abiertas en la web" : "Cerradas"}</div>
+        </div>
+        <button
+          onClick={() => actions.saveConfig({ preordersOpen: !preordersOpen })}
+          className="btn"
+          style={{ background: preordersOpen ? "var(--terracotta)" : "rgba(59,10,10,.12)", color: preordersOpen ? "#fff" : "rgba(59,10,10,.6)", padding: "8px 16px", fontSize: 12.5, fontWeight: 700 }}
+        >
+          {preordersOpen ? "Abiertas" : "Cerradas"}
+        </button>
+      </div>
+
       <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
         Productos
       </div>
       <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)", flex: "none", marginTop: -4 }}>
-        Cambiá el precio o desactivá un producto. Se aplica al instante en la tienda y en el cobro.
+        Cambiá precio, imagen o disponibilidad. Se aplica al instante en la tienda y en el cobro.
       </div>
-      {CATALOG.map((p) => {
-        const o = overrides[p.id] || {};
-        const effective: Product = {
-          ...p,
-          priceCents: typeof o.priceCents === "number" && o.priceCents > 0 ? o.priceCents : p.priceCents,
-          active: typeof o.active === "boolean" ? o.active : p.active,
-        };
-        return <ProductRow key={p.id} product={effective} onSave={onSave} />;
-      })}
+      {products.map((p) => (
+        <ProductRow key={p.id} product={p} actions={actions} isCore={!!CATALOG_BY_ID[p.id]} />
+      ))}
+
+      <AddProductForm onSave={actions.save} />
     </>
   );
 }
 
-function ProductRow({ product, onSave }: { product: Product; onSave: (id: string, patch: { priceCents?: number; active?: boolean }) => Promise<boolean> }) {
+function ProductRow({ product, actions, isCore }: { product: Product; actions: ProductActions; isCore: boolean }) {
   const [dollars, setDollars] = useState((product.priceCents / 100).toString());
   const [active, setActive] = useState(product.active);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [imgBusy, setImgBusy] = useState(false);
+  const [imgErr, setImgErr] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
 
-  // Re-sync from the live value when it changes and we're not mid-edit.
   useEffect(() => {
     setDollars((product.priceCents / 100).toString());
     setActive(product.active);
@@ -518,8 +570,7 @@ function ProductRow({ product, onSave }: { product: Product; onSave: (id: string
     setBusy(true);
     setSaved(false);
     try {
-      const ok = await onSave(product.id, { priceCents: Math.round(parseFloat(dollars) * 100), active });
-      if (ok) {
+      if (await actions.save({ id: product.id, priceCents: Math.round(parseFloat(dollars) * 100), active })) {
         setSaved(true);
         setTimeout(() => setSaved(false), 2000);
       }
@@ -528,46 +579,135 @@ function ProductRow({ product, onSave }: { product: Product; onSave: (id: string
     }
   }
 
+  async function onImage(f: File | null) {
+    if (!f) return;
+    setImgBusy(true);
+    setImgErr("");
+    try {
+      const ext = (f.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+      const url = await uploadImage(`product-images/${product.id}/photo.${ext}`, f);
+      await actions.save({ id: product.id, imageUrl: url });
+    } catch (e) {
+      setImgErr((e as Error).message);
+    } finally {
+      setImgBusy(false);
+    }
+  }
+
+  async function remove() {
+    if (!confirm(`¿Borrar "${product.nameEs}"?`)) return;
+    await actions.remove(product.id);
+  }
+
   return (
     <div className="card" style={{ padding: "14px 16px", flex: "none", opacity: active ? 1 : 0.6 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <span style={{ fontSize: 24 }}>{product.emoji}</span>
+        <button
+          onClick={() => fileRef.current?.click()}
+          title="Cambiar imagen"
+          style={{ width: 44, height: 44, borderRadius: 10, border: "1px solid rgba(59,10,10,.15)", background: "var(--cream-alt)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, overflow: "hidden", flex: "none", cursor: "pointer" }}
+        >
+          {imgBusy ? "…" : product.imageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={product.imageUrl} alt={product.nameEs} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          ) : (
+            product.emoji
+          )}
+        </button>
+        <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => onImage(e.target.files?.[0] ?? null)} />
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 700, fontSize: 14 }}>{product.nameEs}</div>
-          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>por {product.unit === "dozen" ? "docena" : "unidad"}</div>
+          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>por {product.unit === "dozen" ? "docena" : "unidad"} · tocá la imagen para cambiarla</div>
         </div>
         <button
           onClick={() => setActive((a) => !a)}
           className="btn"
-          style={{
-            background: active ? "var(--terracotta)" : "rgba(59,10,10,.12)",
-            color: active ? "#fff" : "rgba(59,10,10,.6)",
-            padding: "6px 12px",
-            fontSize: 12,
-            fontWeight: 700,
-          }}
+          style={{ background: active ? "var(--terracotta)" : "rgba(59,10,10,.12)", color: active ? "#fff" : "rgba(59,10,10,.6)", padding: "6px 12px", fontSize: 12, fontWeight: 700 }}
         >
           {active ? "Activo" : "Oculto"}
         </button>
       </div>
+      {imgErr && <div style={{ fontSize: 11, color: "var(--terracotta)", marginTop: 6 }}>{imgErr}</div>}
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
         <span style={{ fontSize: 15, fontWeight: 700 }}>$</span>
-        <input
-          className="field"
-          inputMode="decimal"
-          value={dollars}
-          onChange={(e) => setDollars(e.target.value)}
-          style={{ maxWidth: 110 }}
-        />
-        <button
-          onClick={save}
-          className="btn btn-primary"
-          disabled={busy || !dirty || !validPrice}
-          style={{ marginLeft: "auto", padding: "9px 16px", fontSize: 12.5 }}
-        >
-          {busy ? "..." : saved ? "✓ Guardado" : "Guardar"}
+        <input className="field" inputMode="decimal" value={dollars} onChange={(e) => setDollars(e.target.value)} style={{ maxWidth: 90 }} />
+        <button onClick={save} className="btn btn-primary" disabled={busy || !dirty || !validPrice} style={{ padding: "9px 14px", fontSize: 12.5 }}>
+          {busy ? "..." : saved ? "✓" : "Guardar"}
+        </button>
+        {!isCore && (
+          <button onClick={remove} className="btn" style={{ marginLeft: "auto", padding: "9px 12px", fontSize: 12, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "rgba(59,10,10,.7)" }}>
+            Borrar
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function AddProductForm({ onSave }: { onSave: (patch: Record<string, unknown>) => Promise<boolean> }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [emoji, setEmoji] = useState("🥐");
+  const [dollars, setDollars] = useState("");
+  const [unit, setUnit] = useState<"dozen" | "unit">("dozen");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  const validPrice = Number.isFinite(parseFloat(dollars)) && parseFloat(dollars) > 0;
+
+  async function add() {
+    if (!name.trim() || !validPrice) {
+      setErr("Poné nombre y un precio válido.");
+      return;
+    }
+    setBusy(true);
+    setErr("");
+    try {
+      const ok = await onSave({ nameEs: name.trim(), emoji: emoji.trim() || "🥐", priceCents: Math.round(parseFloat(dollars) * 100), unit, active: true });
+      if (ok) {
+        setName("");
+        setDollars("");
+        setEmoji("🥐");
+        setOpen(false);
+      } else setErr("No se pudo agregar.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <button onClick={() => setOpen(true)} className="btn" style={{ flex: "none", border: "2px dashed rgba(59,10,10,.3)", background: "transparent", color: "var(--terracotta)", borderRadius: 14, padding: 14, fontSize: 13.5, fontWeight: 700 }}>
+        + Agregar producto
+      </button>
+    );
+  }
+
+  return (
+    <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ fontWeight: 700, fontSize: 14 }}>Nuevo producto</div>
+      <div style={{ display: "flex", gap: 8 }}>
+        <input className="field" value={emoji} onChange={(e) => setEmoji(e.target.value)} placeholder="🥐" style={{ maxWidth: 60, textAlign: "center" }} />
+        <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre (ej. Rellenas de crema)" style={{ flex: 1 }} />
+      </div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <span style={{ fontSize: 15, fontWeight: 700 }}>$</span>
+        <input className="field" inputMode="decimal" value={dollars} onChange={(e) => setDollars(e.target.value)} placeholder="25" style={{ maxWidth: 90 }} />
+        <select className="field" value={unit} onChange={(e) => setUnit(e.target.value as "dozen" | "unit")} style={{ flex: 1 }}>
+          <option value="dozen">por docena</option>
+          <option value="unit">por unidad</option>
+        </select>
+      </div>
+      {err && <div style={{ fontSize: 12, color: "var(--terracotta)" }}>{err}</div>}
+      <div style={{ display: "flex", gap: 8 }}>
+        <button onClick={add} className="btn btn-terracotta" disabled={busy} style={{ flex: 1, padding: 12, fontSize: 13 }}>
+          {busy ? "Agregando…" : "Agregar"}
+        </button>
+        <button onClick={() => setOpen(false)} className="btn" style={{ padding: 12, fontSize: 13, background: "transparent", border: "1px solid rgba(59,10,10,.25)", color: "rgba(59,10,10,.7)" }}>
+          Cancelar
         </button>
       </div>
+      <div style={{ fontSize: 11, color: "rgba(59,10,10,.5)" }}>Después de crearlo podrás subirle una foto tocando su imagen.</div>
     </div>
   );
 }

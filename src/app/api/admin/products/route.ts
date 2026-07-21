@@ -1,47 +1,99 @@
 import { NextResponse } from "next/server";
-import { adminDb, verifyBearer } from "@/lib/firebase/admin";
+import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { CATALOG_BY_ID } from "@/lib/catalog";
 
 export const runtime = "nodejs";
 
+const CORE_IDS = new Set(Object.keys(CATALOG_BY_ID)); // cf/cz/dl/jq — can't be deleted, only hidden.
+
+function slugify(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "") // strip diacritics
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 /**
- * Admin edits a product's price / availability. Persists an override in the
- * Firestore `products` collection; the code catalog remains the schema and the
- * fallback. Admin-only (products are otherwise server/console-write only).
+ * Admin creates/edits a product. Core products (cf/cz/dl/jq) accept partial
+ * edits (price/active/sub/emoji/image); brand-new products require name, price
+ * and unit. Persists to the Firestore `products` collection.
  */
 export async function POST(req: Request) {
-  const decoded = await verifyBearer(req.headers.get("authorization"));
-  if (!decoded) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+  const decoded = await verifyAdmin(req.headers.get("authorization"));
+  if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
 
-  const db = adminDb();
-  const roleSnap = await db.doc(`users/${decoded.uid}`).get();
-  const role = roleSnap.exists ? (roleSnap.data()?.role as string) : "customer";
-  if (role !== "admin") return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
-
-  let body: { id?: string; priceCents?: number; active?: boolean; sub?: string };
+  let body: Record<string, unknown>;
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
   }
 
-  const id = String(body.id ?? "").trim();
-  if (!id || !CATALOG_BY_ID[id]) {
-    return NextResponse.json({ error: "Producto desconocido" }, { status: 400 });
-  }
+  let id = String(body.id ?? "").trim();
+  const isCore = CORE_IDS.has(id);
+  const isNew = !isCore && !id ? true : !isCore; // non-core = create/edit a custom product
 
   const update: Record<string, unknown> = { updatedAt: Date.now() };
+
+  // Price
   if (body.priceCents !== undefined) {
     const cents = Math.round(Number(body.priceCents));
-    if (!Number.isFinite(cents) || cents <= 0) {
-      return NextResponse.json({ error: "Precio inválido" }, { status: 400 });
-    }
+    if (!Number.isFinite(cents) || cents <= 0) return NextResponse.json({ error: "Precio inválido" }, { status: 400 });
     update.priceCents = cents;
   }
   if (typeof body.active === "boolean") update.active = body.active;
   if (typeof body.sub === "string") update.sub = body.sub.trim();
+  if (typeof body.emoji === "string") update.emoji = body.emoji.trim();
+  if (typeof body.nameEs === "string") update.nameEs = body.nameEs.trim();
+  if (typeof body.nameEn === "string") update.nameEn = body.nameEn.trim();
+  if (typeof body.imageUrl === "string") update.imageUrl = body.imageUrl.trim() || null;
+  if (body.unit === "dozen" || body.unit === "unit") update.unit = body.unit;
+  if (typeof body.dozenFactor === "number") update.dozenFactor = body.dozenFactor;
+  if (typeof body.sortOrder === "number") update.sortOrder = body.sortOrder;
 
-  await db.doc(`products/${id}`).set(update, { merge: true });
+  if (isCore) {
+    if (!id) return NextResponse.json({ error: "Producto desconocido" }, { status: 400 });
+    await adminDb().doc(`products/${id}`).set(update, { merge: true });
+    return NextResponse.json({ ok: true, id });
+  }
 
+  // Custom product — creating or editing.
+  if (!id) {
+    // Create: derive an id from the name.
+    const nameEs = String(body.nameEs ?? "").trim();
+    if (!nameEs) return NextResponse.json({ error: "El producto necesita un nombre" }, { status: 400 });
+    id = slugify(nameEs) || `prod-${Object.keys(CATALOG_BY_ID).length + 1}`;
+  }
+
+  // For a brand-new custom product, require the essentials.
+  const ref = adminDb().doc(`products/${id}`);
+  const existing = await ref.get();
+  if (!existing.exists && isNew) {
+    if (update.priceCents === undefined || !update.nameEs || !update.unit) {
+      return NextResponse.json({ error: "Faltan nombre, precio o unidad" }, { status: 400 });
+    }
+    if (update.dozenFactor === undefined) update.dozenFactor = update.unit === "dozen" ? 1 : 1 / 12;
+    if (update.active === undefined) update.active = true;
+    if (update.sortOrder === undefined) update.sortOrder = 100;
+    update.slug = slugify(String(update.nameEs));
+  }
+
+  await ref.set(update, { merge: true });
+  return NextResponse.json({ ok: true, id });
+}
+
+/** Delete a custom product (core products can only be hidden, not removed). */
+export async function DELETE(req: Request) {
+  const decoded = await verifyAdmin(req.headers.get("authorization"));
+  if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
+
+  const id = new URL(req.url).searchParams.get("id")?.trim() || "";
+  if (!id) return NextResponse.json({ error: "Falta id" }, { status: 400 });
+  if (CORE_IDS.has(id)) {
+    return NextResponse.json({ error: "Este producto no se puede borrar, solo ocultar." }, { status: 400 });
+  }
+  await adminDb().doc(`products/${id}`).delete();
   return NextResponse.json({ ok: true });
 }

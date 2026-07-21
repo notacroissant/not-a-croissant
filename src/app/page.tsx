@@ -2,8 +2,8 @@ import Link from "next/link";
 import Faq from "@/components/Faq";
 import NewsletterForm from "@/components/NewsletterForm";
 import PreorderForm from "@/components/PreorderForm";
+import PreorderBadge from "@/components/PreorderBadge";
 
-const PREORDERS_OPEN = true;
 // Optional hero background video (mp4/webm URL). Falls back to the still image.
 const HERO_VIDEO = process.env.NEXT_PUBLIC_HERO_VIDEO || "";
 
@@ -92,31 +92,7 @@ export default function HomePage() {
           }}
         />
         <div style={{ position: "relative", padding: "80px clamp(20px,5vw,56px)", maxWidth: 760, color: "var(--cream)" }}>
-          <div
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 8,
-              border: "1px solid rgba(246,239,228,.5)",
-              borderRadius: 999,
-              padding: "8px 18px",
-              fontSize: 13,
-              fontWeight: 600,
-              letterSpacing: ".12em",
-              textTransform: "uppercase",
-              marginBottom: 28,
-            }}
-          >
-            <span
-              style={{
-                width: 8,
-                height: 8,
-                borderRadius: "50%",
-                background: PREORDERS_OPEN ? "#7FD98A" : "var(--gold)",
-              }}
-            />
-            {PREORDERS_OPEN ? "Pre-orders open" : "Pre-orders paused"}
-          </div>
+          <PreorderBadge />
           <h1 className="display" style={{ margin: 0, fontSize: "clamp(48px,9vw,92px)", lineHeight: 0.95, letterSpacing: "-.01em" }}>
             Not a croissant.
             <br />

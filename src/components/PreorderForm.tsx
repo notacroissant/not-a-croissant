@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { usePreordersOpen } from "./usePreordersOpen";
 
 const PRODUCTS = [
   "🥐 Clásicas — fresh — $25/dozen",
@@ -32,6 +33,7 @@ const inputStyle: React.CSSProperties = {
 };
 
 export default function PreorderForm() {
+  const preordersOpen = usePreordersOpen();
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
   const [state, setState] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [form, setForm] = useState({
@@ -97,6 +99,22 @@ export default function PreorderForm() {
           style={{ background: "var(--gold)", color: "var(--maroon)", padding: "14px 28px", display: "inline-block" }}
         >
           Or order online now →
+        </Link>
+      </div>
+    );
+  }
+
+  if (!preordersOpen) {
+    return (
+      <div style={{ background: "var(--ink)", color: "var(--cream)", borderRadius: 24, padding: 44, textAlign: "center" }}>
+        <div className="display" style={{ fontSize: 24 }}>Pre-órdenes cerradas</div>
+        <p style={{ margin: "14px 0 20px", color: "rgba(246,239,228,.8)", lineHeight: 1.6 }}>
+          Por ahora no tomamos pre-órdenes. Suscribite y te avisamos cuando reabramos.
+          <br />
+          <span className="serif-italic">We&apos;re paused — subscribe to hear first.</span>
+        </p>
+        <Link href="/#faq" className="btn" style={{ background: "var(--gold)", color: "var(--maroon)", padding: "14px 28px", display: "inline-block" }}>
+          Ver la carta
         </Link>
       </div>
     );

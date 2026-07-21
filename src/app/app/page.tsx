@@ -85,9 +85,15 @@ export default function ShopPage() {
                 alignItems: "center",
                 justifyContent: "center",
                 fontSize: 24,
+                overflow: "hidden",
               }}
             >
-              {p.emoji}
+              {p.imageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={p.imageUrl} alt={p.nameEs} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+              ) : (
+                p.emoji
+              )}
             </div>
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 700, fontSize: 14.5 }}>{p.nameEs}</div>
