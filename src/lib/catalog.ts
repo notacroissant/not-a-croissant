@@ -68,11 +68,17 @@ export const CATALOG_BY_ID: Record<string, Product> = Object.fromEntries(
 /** Generic status labels, index = status (0..4). */
 export const STATUS_LABELS = ["Recibido", "Horneando", "Listo", "En camino", "Entregado"] as const;
 
-/** Editorial note the customer sees, per status. Depends on fulfillment for the "ready" step. */
-export function statusNote(status: OrderStatus, fulfillment: Fulfillment): string {
+/**
+ * Editorial note the customer sees, per status. Depends on fulfillment for the
+ * "ready" step and, at status 0, on whether the order is actually paid — so a
+ * reserved-but-unpaid order never claims "Pago confirmado".
+ */
+export function statusNote(status: OrderStatus, fulfillment: Fulfillment, paid = false): string {
   switch (status) {
     case 0:
-      return "Pago confirmado — entra al obrador pronto";
+      return paid
+        ? "Pago confirmado — entra al obrador pronto"
+        : "Pedido recibido — te confirmamos los detalles";
     case 1:
       return "En el horno · 72 horas, sin atajos 🔥";
     case 2:

@@ -163,7 +163,7 @@ function ActiveOrderCard({ order: o }: { order: Order }) {
   const dim = "rgba(246,239,228,.5)";
   const fulfillment = o.fulfillment as Fulfillment;
   const steps = customerSteps(fulfillment);
-  const note = statusNote(o.status, fulfillment);
+  const note = statusNote(o.status, fulfillment, o.paymentStatus === "paid");
   return (
     <div style={{ background: "var(--ink)", color: "var(--cream)", borderRadius: 20, padding: "18px 20px", flex: "none" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>

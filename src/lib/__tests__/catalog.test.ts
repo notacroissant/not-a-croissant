@@ -68,4 +68,14 @@ describe("labels", () => {
   it("varies the 'ready' note by fulfillment", () => {
     expect(statusNote(2, "delivery")).not.toBe(statusNote(2, "pickup"));
   });
+
+  it("only claims 'Pago confirmado' at status 0 when actually paid", () => {
+    const paid = statusNote(0, "delivery", true);
+    const unpaid = statusNote(0, "delivery", false);
+    expect(paid).toContain("Pago confirmado");
+    expect(unpaid).not.toContain("Pago confirmado");
+    expect(paid).not.toBe(unpaid);
+    // Default (no flag) must not claim payment either.
+    expect(statusNote(0, "pickup")).not.toContain("Pago confirmado");
+  });
 });
