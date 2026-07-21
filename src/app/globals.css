@@ -1,16 +1,38 @@
-/* ── Design tokens (exact values from HANDOFF.md) ── */
+/* ── Design tokens ── */
 :root {
   --cream: #f6efe4;
   --cream-alt: #f1e4d3;
-  --surface: #f0eee9;
+  --surface: #efe9df;
   --ink: #3b0a0a; /* text, primary buttons */
   --terracotta: #b4532a; /* accent, prices, active */
   --gold: #e0a374; /* accent on dark */
   --maroon: #2e0808;
   --white: #ffffff;
-  --card-shadow: 0 1px 4px rgba(59, 10, 10, 0.08);
+
+  /* Hairline borders + soft, warm elevation (premium, not boxy). */
+  --line: rgba(59, 10, 10, 0.1);
+  --line-strong: rgba(59, 10, 10, 0.18);
+  --card-shadow: 0 1px 3px rgba(59, 10, 10, 0.05);
+  --shadow-sm: 0 2px 10px rgba(59, 10, 10, 0.06);
+  --shadow-md: 0 8px 28px rgba(59, 10, 10, 0.1);
+  --shadow-lg: 0 18px 50px rgba(59, 10, 10, 0.14);
+
   --radius-card: 18px;
+  --radius-lg: 22px;
   --radius-pill: 999px;
+
+  /* Status colors (reserved / paid / verifying), used across portal + admin. */
+  --amber-bg: #fbe5cb;
+  --amber-fg: #8a5410;
+  --green-bg: #ddf1dd;
+  --green-fg: #2e7d32;
+  --blue-bg: #e5eefb;
+  --blue-fg: #2a5da8;
+
+  /* Font stacks (variables injected by next/font on <html>). */
+  --font-sans: "Archivo", system-ui, sans-serif;
+  --font-display: "Archivo Black", var(--font-sans);
+  --font-serif: "Instrument Serif", Georgia, serif;
 }
 
 * {
@@ -24,9 +46,10 @@ html {
 body {
   margin: 0;
   background: var(--cream);
-  font-family: "Archivo", system-ui, sans-serif;
+  font-family: var(--font-sans);
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 a {
@@ -40,16 +63,19 @@ a:hover {
 input:focus,
 textarea:focus,
 select:focus {
-  outline: 2px solid var(--terracotta);
+  outline: none;
+  border-color: var(--terracotta);
+  box-shadow: 0 0 0 3px rgba(180, 83, 42, 0.16);
 }
 
 .display {
-  font-family: "Archivo Black", "Archivo", sans-serif;
+  font-family: var(--font-display);
   text-transform: uppercase;
+  letter-spacing: -0.01em;
 }
 
 .serif-italic {
-  font-family: "Instrument Serif", Georgia, serif;
+  font-family: var(--font-serif);
   font-style: italic;
 }
 
@@ -60,7 +86,11 @@ select:focus {
   font-family: inherit;
   font-weight: 700;
   border-radius: var(--radius-pill);
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.08s ease, box-shadow 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.975);
 }
 .btn-primary {
   background: var(--ink);
@@ -72,30 +102,80 @@ select:focus {
 .btn-terracotta {
   background: var(--terracotta);
   color: #fff;
+  box-shadow: 0 6px 18px rgba(180, 83, 42, 0.28);
 }
 .btn-terracotta:hover {
   background: var(--ink);
+  box-shadow: 0 6px 18px rgba(59, 10, 10, 0.26);
 }
 .btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+  box-shadow: none;
 }
 
 .card {
   background: var(--white);
   border-radius: var(--radius-card);
+  border: 1px solid var(--line);
   box-shadow: var(--card-shadow);
 }
 
 .field {
   width: 100%;
   background: #fff;
-  border: 1px solid rgba(59, 10, 10, 0.25);
+  border: 1px solid var(--line-strong);
   border-radius: 14px;
   padding: 15px 16px;
   font-size: 15px;
   font-family: inherit;
   color: var(--ink);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.field::placeholder {
+  color: rgba(59, 10, 10, 0.4);
+}
+
+/* Small caps section label (editorial rhythm). */
+.section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(59, 10, 10, 0.5);
+}
+
+/* Status chip. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  line-height: 1;
+}
+
+/* Loading skeleton (shimmer). */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: rgba(59, 10, 10, 0.07);
+  border-radius: 12px;
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  animation: shimmer 1.3s ease-in-out infinite;
+}
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
 }
 
 /* Simple spinner */
