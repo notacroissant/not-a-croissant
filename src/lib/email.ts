@@ -161,14 +161,21 @@ export function newOrderAdminEmail(o: {
   };
 }
 
-export function dateConfirmedEmail(orderNum: string, date: string, fulfillment: "pickup" | "delivery", needsPayment = false) {
+export function dateConfirmedEmail(
+  orderNum: string,
+  date: string,
+  fulfillment: "pickup" | "delivery",
+  needsPayment = false,
+  orderId?: string
+) {
+  const payUrl = orderId ? `${siteUrl()}/app/pay?order=${encodeURIComponent(orderId)}` : `${siteUrl()}/app/orders`;
   return {
     subject: `Fecha confirmada para tu pedido ${orderNum} 📅`,
     preview: `Confirmamos ${fulfillment === "delivery" ? "la entrega" : "el retiro"} para el ${date}.`,
     body: `<p style="margin:0 0 12px">¡Listo! Confirmamos la fecha de tu pedido <b>${orderNum}</b>.</p>
       <p style="margin:0 0 12px">📅 <b>${date}</b> — ${fulfillment === "delivery" ? "te lo entregamos ese día" : "te esperamos para el retiro"}.</p>
       ${needsPayment ? `<p style="margin:0 0 12px">Ya podés <b>completar el pago</b> (tarjeta o Zelle) para que tu pedido entre a producción.</p>` : ""}
-      <p style="margin:16px 0 0">${cta(siteUrl() + "/app/orders", needsPayment ? "Pagar ahora" : "Ver mi pedido")}</p>`,
+      <p style="margin:16px 0 0">${cta(needsPayment ? payUrl : siteUrl() + "/app/orders", needsPayment ? "Pagar ahora" : "Ver mi pedido")}</p>`,
   };
 }
 
