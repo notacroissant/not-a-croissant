@@ -26,6 +26,11 @@ function cleanStr(v: unknown): string {
 
 const ONLINE_METHODS: PaymentMethod[] = ["card", "apple", "google"];
 
+// Abuse guards.
+const MAX_ITEMS = 40; // distinct cart lines
+const MAX_QTY = 500; // per line
+const MAX_NOTES = 1000; // chars
+
 // Unambiguous alphabet (no 0/O/1/I/L) for human-readable, non-guessable codes.
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
@@ -75,6 +80,9 @@ export async function POST(req: Request) {
   if (!Array.isArray(items) || items.length === 0) {
     return NextResponse.json({ error: "El carrito está vacío" }, { status: 400 });
   }
+  if (items.length > MAX_ITEMS) {
+    return NextResponse.json({ error: "Demasiados productos en el pedido" }, { status: 400 });
+  }
 
   // Validate delivery details: a full address + phone are required to deliver.
   let address: DeliveryAddress | null = null;
@@ -121,7 +129,7 @@ export async function POST(req: Request) {
   let dozens = 0;
   for (const it of items) {
     const product = catalogById[it.productId];
-    const qty = Math.floor(Number(it.qty));
+    const qty = Math.min(Math.floor(Number(it.qty)), MAX_QTY);
     if (!product || !product.active || !Number.isFinite(qty) || qty <= 0) continue;
     const lineTotal = product.priceCents * qty;
     totalCents += lineTotal;
@@ -178,7 +186,7 @@ export async function POST(req: Request) {
     zelleMarkedSentAt: null as number | null,
     adminNote: null as string | null,
     cancelledAt: null as number | null,
-    notes: notes ?? null,
+    notes: typeof notes === "string" ? notes.slice(0, MAX_NOTES) : null,
     createdAt: Date.now(),
   };
 

@@ -26,7 +26,14 @@ export async function POST(req: Request) {
   orderId = String(orderId ?? "").trim();
   url = String(url ?? "").trim();
   if (!orderId) return NextResponse.json({ error: "Falta orderId" }, { status: 400 });
-  if (!/^https:\/\//.test(url)) {
+  // Only accept a Firebase Storage URL (not an arbitrary link).
+  let host = "";
+  try {
+    host = new URL(url).host;
+  } catch {
+    return NextResponse.json({ error: "Comprobante inválido" }, { status: 400 });
+  }
+  if (!/(^|\.)firebasestorage\.googleapis\.com$|(^|\.)storage\.googleapis\.com$|(^|\.)firebasestorage\.app$/.test(host)) {
     return NextResponse.json({ error: "Comprobante inválido" }, { status: 400 });
   }
 

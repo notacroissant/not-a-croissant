@@ -15,8 +15,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
   }
 
-  const email = String(body.email ?? "").trim().toLowerCase();
-  const name = String(body.name ?? "").trim();
+  const cap = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
+  const email = cap(body.email, 200).toLowerCase();
+  const name = cap(body.name, 120);
   if (!EMAIL_RE.test(email) || !name) {
     return NextResponse.json({ error: "Nombre y email son requeridos" }, { status: 400 });
   }
@@ -24,11 +25,11 @@ export async function POST(req: Request) {
   await adminDb().collection("preorders").add({
     name,
     email,
-    phone: String(body.phone ?? "").trim() || null,
-    product: String(body.product ?? "").trim() || null,
-    date: String(body.date ?? "").trim() || null,
+    phone: cap(body.phone, 40) || null,
+    product: cap(body.product, 400) || null,
+    date: cap(body.date, 40) || null,
     fulfillment: body.fulfillment === "delivery" ? "delivery" : "pickup",
-    notes: String(body.notes ?? "").trim() || null,
+    notes: cap(body.notes, 1000) || null,
     status: "new",
     createdAt: FieldValue.serverTimestamp(),
   });

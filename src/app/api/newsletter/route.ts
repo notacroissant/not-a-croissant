@@ -15,7 +15,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
   }
 
-  email = String(email ?? "").trim().toLowerCase();
+  email = String(email ?? "").trim().toLowerCase().slice(0, 200);
   if (!EMAIL_RE.test(email)) {
     return NextResponse.json({ error: "Email inválido" }, { status: 400 });
   }
