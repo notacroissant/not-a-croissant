@@ -10,6 +10,7 @@ import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, statusActionLabel } from "@
 import { describeItems, fmtCents, fmtCentsShort, formatAddress, formatOrderDate, mapsUrl, toDateInput } from "@/lib/format";
 import { uploadImage } from "@/lib/uploadImage";
 import { waLink } from "@/lib/whatsapp";
+import PushToggle from "@/components/portal/PushToggle";
 import type { Fulfillment, Order, Product } from "@/lib/types";
 
 const PAY_LABEL: Record<string, string> = {
@@ -290,6 +291,7 @@ function HoyTab({ orders, go }: { orders: Order[]; go: (t: Tab) => void }) {
 
   return (
     <>
+      <PushToggle />
       <div style={{ display: "flex", gap: 10, flex: "none" }}>
         <Stat value={String(todayOrders.length)} label="Hoy" dark />
         <button onClick={() => go("pagos")} style={{ flex: 1, border: "none", padding: 0, background: "none", cursor: "pointer" }}>

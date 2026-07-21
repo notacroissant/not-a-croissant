@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { sendEmail, zelleProofReceivedEmail } from "@/lib/email";
+import { sendAdminPush } from "@/lib/push";
 import type { Order } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -47,6 +48,11 @@ export async function POST(req: Request) {
     const mail = zelleProofReceivedEmail(order.orderNum);
     void sendEmail({ to: order.customerEmail, ...mail });
   }
+
+  void sendAdminPush(`🏦 Zelle por verificar ${order.orderNum}`, `${order.customerName} subió el comprobante`, {
+    url: "/app/admin",
+    type: "zelle",
+  });
 
   return NextResponse.json({ ok: true });
 }

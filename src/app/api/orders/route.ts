@@ -4,6 +4,7 @@ import { stripe } from "@/lib/stripe";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { describeItems, isPickupDateValid } from "@/lib/format";
 import { sendEmail, orderConfirmationEmail, newOrderAdminEmail } from "@/lib/email";
+import { sendAdminPush } from "@/lib/push";
 import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -198,6 +199,13 @@ export async function POST(req: Request) {
     isZellePending: paymentMethod === "zelle",
   });
   for (const to of adminEmails()) void sendEmail({ to, ...adminMail });
+
+  // Push to the obrador's phone(s).
+  void sendAdminPush(
+    `🥐 Nuevo pedido ${orderNum}`,
+    `${orderData.customerName} · $${(totalCents / 100).toFixed(2)}${paymentMethod === "zelle" ? " · verificar Zelle" : ""}`,
+    { url: "/app/admin", type: "order" }
+  );
 
   return NextResponse.json({
     orderId: orderRef.id,

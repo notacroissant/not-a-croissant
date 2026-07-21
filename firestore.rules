@@ -80,5 +80,10 @@ service cloud.firestore {
     match /counters/{id} {
       allow read, write: if false;
     }
+
+    // ── Admin push notification tokens ── server-side only (registered via API).
+    match /adminPushTokens/{token} {
+      allow read, write: if false;
+    }
   }
 }

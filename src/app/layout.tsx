@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
@@ -9,11 +9,18 @@ export const metadata: Metadata = {
   description:
     "Our own medialuna, made in New York. 72 hours. By hand. No shortcuts. Pre-order fresh & frozen clásicas and rellenas.",
   metadataBase: new URL(siteBaseUrl()),
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "Not a Croissant", statusBarStyle: "default" },
+  icons: { apple: "/logo.png" },
   openGraph: {
     title: "Not a Croissant™",
     description: "Medialunas, made in New York. 72 hours. By hand. No shortcuts.",
     type: "website",
   },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#3b0a0a",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
