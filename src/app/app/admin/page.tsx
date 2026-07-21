@@ -225,6 +225,58 @@ function bakeTotals(orders: Order[]): { key: string; emoji: string; name: string
   return Object.entries(map).map(([key, v]) => ({ key, ...v }));
 }
 
+// ── Lista de horneada del día (fecha seleccionable + compartir) ──────
+function BakeList({ orders }: { orders: Order[] }) {
+  const [date, setDate] = useState(() => toDateInput(new Date()));
+  const [copied, setCopied] = useState(false);
+  const dayOrders = orders.filter((o) => !o.cancelledAt && o.status < 4 && effectiveDate(o) === date);
+  const bake = bakeTotals(dayOrders);
+  const shareText =
+    `🥐 Horneada ${date}\n` +
+    (bake.length ? bake.map((b) => `• ${b.name}: ${b.qty} ${b.unit === "dozen" ? "doc" : "u"}`).join("\n") : "Sin pedidos") +
+    `\n(${dayOrders.length} pedido${dayOrders.length === 1 ? "" : "s"})`;
+  const wa = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
+
+  function copy() {
+    navigator.clipboard?.writeText(shareText).then(
+      () => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      },
+      () => {}
+    );
+  }
+
+  return (
+    <div className="card" style={{ padding: "12px 16px", flex: "none", display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+        <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)" }}>Lista de horneada</span>
+        <input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} style={{ maxWidth: 150, padding: "6px 8px", fontSize: 12.5 }} />
+      </div>
+      {bake.length === 0 ? (
+        <div style={{ fontSize: 13, color: "rgba(59,10,10,.55)", textAlign: "center", padding: 8 }}>Nada agendado para esa fecha.</div>
+      ) : (
+        <>
+          {bake.map((b) => (
+            <div key={b.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
+              <span>{b.emoji} {b.name}</span>
+              <b>{b.qty} {b.unit === "dozen" ? "doc" : "u"}</b>
+            </div>
+          ))}
+          <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+            <a href={wa} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "#25D366", color: "#fff", padding: "9px 10px", fontSize: 12, fontWeight: 700 }}>
+              💬 Compartir
+            </a>
+            <button onClick={copy} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "9px 10px", fontSize: 12 }}>
+              {copied ? "✓ Copiado" : "Copiar"}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 // ── Hoy (dashboard) ──────────────────────────────────────────────────
 function HoyTab({ orders, go }: { orders: Order[]; go: (t: Tab) => void }) {
   const today = toDateInput(new Date());
@@ -235,7 +287,6 @@ function HoyTab({ orders, go }: { orders: Order[]; go: (t: Tab) => void }) {
   const todayRevenue = orders
     .filter((o) => o.paymentStatus === "paid" && toDateInput(new Date(o.createdAt)) === today)
     .reduce((a, o) => a + o.totalCents, 0);
-  const bake = bakeTotals(todayOrders);
 
   return (
     <>
@@ -254,21 +305,7 @@ function HoyTab({ orders, go }: { orders: Order[]; go: (t: Tab) => void }) {
         <span className="display" style={{ fontSize: 20, color: "var(--terracotta)" }}>{fmtCents(todayRevenue)}</span>
       </div>
 
-      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
-        A hornear hoy
-      </div>
-      {bake.length === 0 ? (
-        <div style={{ textAlign: "center", color: "rgba(59,10,10,.55)", fontSize: 13, padding: 16 }}>Nada agendado para hoy.</div>
-      ) : (
-        <div className="card" style={{ padding: "12px 16px", flex: "none", display: "flex", flexDirection: "column", gap: 6 }}>
-          {bake.map((b) => (
-            <div key={b.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
-              <span>{b.emoji} {b.name}</span>
-              <b>{b.qty} {b.unit === "dozen" ? "doc" : "u"}</b>
-            </div>
-          ))}
-        </div>
-      )}
+      <BakeList orders={orders} />
 
       <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
         Pedidos de hoy
