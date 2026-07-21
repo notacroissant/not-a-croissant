@@ -130,7 +130,10 @@ export async function POST(req: Request) {
     );
   }
 
-  const isOnline = ONLINE_METHODS.includes(paymentMethod);
+  // Delivery orders RESERVE without charging: the customer pays only after the
+  // obrador confirms the date (via /api/orders/pay). Pickup pays upfront as before.
+  const chargeUpfront = fulfillment === "pickup" && ONLINE_METHODS.includes(paymentMethod);
+  const isOnline = chargeUpfront;
   const orderNum = await nextOrderNum();
   const orderRef = adminDb().collection("orders").doc();
 
@@ -187,6 +190,7 @@ export async function POST(req: Request) {
   void sendEmail({ to: orderData.customerEmail, ...mail });
 
   // Notify the obrador of the new order (best-effort, no-op without Resend).
+  const isReservation = fulfillment === "delivery";
   const adminMail = newOrderAdminEmail({
     orderNum,
     customerName: orderData.customerName,
@@ -196,14 +200,15 @@ export async function POST(req: Request) {
     paymentMethod,
     fulfillment,
     pickupDate: orderData.pickupDate,
-    isZellePending: paymentMethod === "zelle",
+    isZellePending: !isReservation && paymentMethod === "zelle",
+    reservation: isReservation,
   });
   for (const to of adminEmails()) void sendEmail({ to, ...adminMail });
 
   // Push to the obrador's phone(s).
   void sendAdminPush(
     `🥐 Nuevo pedido ${orderNum}`,
-    `${orderData.customerName} · $${(totalCents / 100).toFixed(2)}${paymentMethod === "zelle" ? " · verificar Zelle" : ""}`,
+    `${orderData.customerName} · $${(totalCents / 100).toFixed(2)}${isReservation ? " · confirmar fecha" : paymentMethod === "zelle" ? " · verificar Zelle" : ""}`,
     { url: "/app/admin", type: "order" }
   );
 

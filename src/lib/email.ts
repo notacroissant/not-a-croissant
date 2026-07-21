@@ -140,30 +140,35 @@ export function newOrderAdminEmail(o: {
   fulfillment: string;
   pickupDate: string | null;
   isZellePending: boolean;
+  reservation?: boolean;
 }) {
   const payLabel: Record<string, string> = { card: "Tarjeta", apple: "Apple Pay", google: "Google Pay", zelle: "Zelle" };
+  const payValue = o.reservation
+    ? "Reserva — paga al confirmar la fecha"
+    : (payLabel[o.paymentMethod] ?? o.paymentMethod) + (o.isZellePending ? " — <b>pendiente de verificar comprobante</b>" : "");
   return {
-    subject: `🥐 Nuevo pedido ${o.orderNum} · ${money(o.totalCents)}${o.isZellePending ? " · verificar Zelle" : ""}`,
+    subject: `🥐 Nuevo pedido ${o.orderNum} · ${money(o.totalCents)}${o.reservation ? " · confirmar fecha" : o.isZellePending ? " · verificar Zelle" : ""}`,
     preview: `${o.customerName} — ${o.itemsText}`,
     body: `<p style="margin:0 0 12px"><b>Nuevo pedido ${o.orderNum}</b></p>
       <table style="font-size:14px;line-height:1.7">
         <tr><td style="color:#8a6a52;padding-right:12px">Cliente</td><td><b>${o.customerName}</b> · ${o.customerEmail}</td></tr>
         <tr><td style="color:#8a6a52;padding-right:12px">Pedido</td><td>${o.itemsText}</td></tr>
         <tr><td style="color:#8a6a52;padding-right:12px">Total</td><td><b>${money(o.totalCents)}</b></td></tr>
-        <tr><td style="color:#8a6a52;padding-right:12px">Pago</td><td>${payLabel[o.paymentMethod] ?? o.paymentMethod}${o.isZellePending ? " — <b>pendiente de verificar comprobante</b>" : ""}</td></tr>
+        <tr><td style="color:#8a6a52;padding-right:12px">Pago</td><td>${payValue}</td></tr>
         <tr><td style="color:#8a6a52;padding-right:12px">Entrega</td><td>${o.fulfillment === "delivery" ? "Delivery" : "Pickup"}${o.pickupDate ? " · " + o.pickupDate : ""}</td></tr>
       </table>
       <p style="margin:16px 0 0">${cta(siteUrl() + "/app/admin", "Abrir el obrador")}</p>`,
   };
 }
 
-export function dateConfirmedEmail(orderNum: string, date: string, fulfillment: "pickup" | "delivery") {
+export function dateConfirmedEmail(orderNum: string, date: string, fulfillment: "pickup" | "delivery", needsPayment = false) {
   return {
     subject: `Fecha confirmada para tu pedido ${orderNum} 📅`,
     preview: `Confirmamos ${fulfillment === "delivery" ? "la entrega" : "el retiro"} para el ${date}.`,
     body: `<p style="margin:0 0 12px">¡Listo! Confirmamos la fecha de tu pedido <b>${orderNum}</b>.</p>
       <p style="margin:0 0 12px">📅 <b>${date}</b> — ${fulfillment === "delivery" ? "te lo entregamos ese día" : "te esperamos para el retiro"}.</p>
-      <p style="margin:16px 0 0">${cta(siteUrl() + "/app/orders", "Ver mi pedido")}</p>`,
+      ${needsPayment ? `<p style="margin:0 0 12px">Ya podés <b>completar el pago</b> (tarjeta o Zelle) para que tu pedido entre a producción.</p>` : ""}
+      <p style="margin:16px 0 0">${cta(siteUrl() + "/app/orders", needsPayment ? "Pagar ahora" : "Ver mi pedido")}</p>`,
   };
 }
 

@@ -6,7 +6,7 @@ import { useAuth } from "@/context/AuthContext";
 import TabBar from "@/components/portal/TabBar";
 
 // Screens where the bottom tab bar is hidden (matches the prototype).
-const NO_TABS = ["/app/checkout", "/app/confirm"];
+const NO_TABS = ["/app/checkout", "/app/confirm", "/app/pay"];
 
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();

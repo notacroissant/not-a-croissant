@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
@@ -186,10 +187,26 @@ function ActiveOrderCard({ order: o }: { order: Order }) {
         <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>📍 {formatAddress(o.address)}</div>
       )}
       {fulfillment === "delivery" && o.status === 3 && <DeliveryTracker order={o} />}
-      {o.paymentMethod === "zelle" && o.paymentStatus === "pending" && <ZellePending order={o} />}
-      {o.paymentMethod === "zelle" && o.paymentStatus === "paid" && (
-        <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>🏦 Pago por Zelle confirmado ✓</div>
-      )}
+
+      {/* Payment status / action */}
+      {o.paymentStatus === "paid" ? (
+        <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>💳 Pago confirmado ✓</div>
+      ) : fulfillment === "delivery" ? (
+        !o.confirmedDate ? (
+          <div style={{ fontSize: 11.5, opacity: 0.8, marginTop: 8 }}>🚗 Reservado — esperando que confirmemos la fecha</div>
+        ) : o.paymentMethod === "zelle" && o.zelleProofUrl ? (
+          <div style={{ fontSize: 11.5, opacity: 0.85, marginTop: 8 }}>🏦 Comprobante recibido — verificando tu pago</div>
+        ) : (
+          <Link
+            href={`/app/pay?order=${o.id}`}
+            style={{ display: "block", textAlign: "center", background: "var(--gold)", color: "var(--maroon)", padding: "11px", fontSize: 13, fontWeight: 700, borderRadius: 12, marginTop: 10 }}
+          >
+            💳 Pagar ahora — {fmtCents(o.totalCents)}
+          </Link>
+        )
+      ) : o.paymentMethod === "zelle" ? (
+        <ZellePending order={o} />
+      ) : null}
     </div>
   );
 }

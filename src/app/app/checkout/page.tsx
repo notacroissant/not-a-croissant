@@ -60,7 +60,8 @@ export default function CheckoutPage() {
         router.replace("/login?next=/app/checkout");
         return;
       }
-      const method: PaymentMethod = payment; // 'apple' | 'card' | 'zelle'
+      // Delivery reserves without paying (pay after we confirm the date).
+      const method: PaymentMethod = fulfillment === "delivery" ? "card" : payment;
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -78,12 +79,17 @@ export default function CheckoutPage() {
       if (!res.ok) throw new Error(data.error || "No se pudo crear el pedido");
 
       if (data.requiresPayment && data.clientSecret) {
+        // Pickup, card/wallet → pay now.
         setOrder({ orderId: data.orderId, orderNum: data.orderNum, clientSecret: data.clientSecret });
         setPhase("pay");
-      } else {
-        // Zelle — offline. Order created as pending; collect the receipt photo next.
+      } else if (fulfillment === "pickup" && payment === "zelle") {
+        // Pickup, Zelle → upload the receipt now.
         setOrder({ orderId: data.orderId, orderNum: data.orderNum, clientSecret: null });
         setPhase("zelle");
+      } else {
+        // Delivery → reserved; pay later once we confirm the date.
+        clear();
+        router.push(`/app/confirm?order=${data.orderId}`);
       }
     } catch (e) {
       setError((e as Error).message);
@@ -219,27 +225,35 @@ export default function CheckoutPage() {
               </div>
             )}
 
-            {/* Payment method */}
-            <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
-              Pago
-            </div>
-            <button
-              onClick={() => setPayment("apple")}
-              className="btn"
-              style={{ background: "#000", color: "#fff", padding: 14, fontSize: 15, fontWeight: 600, border: `2px solid ${payment === "apple" ? "var(--terracotta)" : "transparent"}`, flex: "none" }}
-            >
-               Pay / Google Pay
-            </button>
-            <PaymentRow active={payment === "card"} onClick={() => setPayment("card")} icon="💳" label="Tarjeta" hint="Stripe" />
-            <PaymentRow active={payment === "zelle"} onClick={() => setPayment("zelle")} icon="🏦" label="Zelle" hint="subís el comprobante" />
-            {payment === "zelle" && (
-              <div className="card" style={{ padding: "12px 14px", fontSize: 12.5, lineHeight: 1.5, background: "var(--cream-alt)", flex: "none" }}>
-                <div style={{ fontWeight: 700, marginBottom: 4 }}>Pagá por Zelle a:</div>
-                <div>📧 <b>{store.zelleRecipient}</b></div>
-                <div style={{ color: "rgba(59,10,10,.65)" }}>Titular: {store.zelleName}</div>
-                <div style={{ marginTop: 6, color: "rgba(59,10,10,.65)" }}>
-                  Al confirmar te damos el número de pedido para usar como referencia, y subís la foto del comprobante.
+            {/* Payment — pickup pays now; delivery reserves and pays after we confirm the date */}
+            {fulfillment === "pickup" ? (
+              <>
+                <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
+                  Pago
                 </div>
+                <button
+                  onClick={() => setPayment("apple")}
+                  className="btn"
+                  style={{ background: "#000", color: "#fff", padding: 14, fontSize: 15, fontWeight: 600, border: `2px solid ${payment === "apple" ? "var(--terracotta)" : "transparent"}`, flex: "none" }}
+                >
+                   Pay / Google Pay
+                </button>
+                <PaymentRow active={payment === "card"} onClick={() => setPayment("card")} icon="💳" label="Tarjeta" hint="Stripe" />
+                <PaymentRow active={payment === "zelle"} onClick={() => setPayment("zelle")} icon="🏦" label="Zelle" hint="subís el comprobante" />
+                {payment === "zelle" && (
+                  <div className="card" style={{ padding: "12px 14px", fontSize: 12.5, lineHeight: 1.5, background: "var(--cream-alt)", flex: "none" }}>
+                    <div style={{ fontWeight: 700, marginBottom: 4 }}>Pagá por Zelle a:</div>
+                    <div>📧 <b>{store.zelleRecipient}</b></div>
+                    <div style={{ color: "rgba(59,10,10,.65)" }}>Titular: {store.zelleName}</div>
+                    <div style={{ marginTop: 6, color: "rgba(59,10,10,.65)" }}>
+                      Al confirmar te damos el número de pedido para usar como referencia, y subís la foto del comprobante.
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="card" style={{ padding: "12px 14px", fontSize: 12.5, lineHeight: 1.5, background: "var(--cream-alt)", flex: "none" }}>
+                🚗 <b>Reservás sin pagar ahora.</b> Confirmamos la fecha de entrega y después te habilitamos el pago (tarjeta o Zelle) desde “Mis pedidos”.
               </div>
             )}
 
@@ -254,6 +268,8 @@ export default function CheckoutPage() {
               >
                 {busy
                   ? "..."
+                  : fulfillment === "delivery"
+                  ? "Reservar pedido →"
                   : payment === "zelle"
                   ? "Continuar con Zelle →"
                   : `Pagar ${fmtCents(totalCents)}`}

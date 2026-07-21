@@ -1,0 +1,180 @@
+"use client";
+
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { doc, getDoc } from "firebase/firestore";
+import { db } from "@/lib/firebase/client";
+import { useAuth } from "@/context/AuthContext";
+import { useStoreConfig } from "@/components/useStoreConfig";
+import { useZelleUpload } from "@/components/portal/useZelleUpload";
+import StripePayment from "@/components/portal/StripePayment";
+import { fmtCents } from "@/lib/format";
+import type { Order } from "@/lib/types";
+
+function PayInner() {
+  const params = useSearchParams();
+  const orderId = params.get("order");
+  const router = useRouter();
+  const { getToken } = useAuth();
+  const store = useStoreConfig();
+  const uploadProof = useZelleUpload();
+
+  const [order, setOrder] = useState<Order | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [phase, setPhase] = useState<"choose" | "card" | "zelle">("choose");
+  const [clientSecret, setClientSecret] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!orderId) {
+      setLoading(false);
+      return;
+    }
+    getDoc(doc(db, "orders", orderId))
+      .then((snap) => {
+        if (snap.exists()) setOrder({ id: snap.id, ...(snap.data() as Omit<Order, "id">) });
+      })
+      .finally(() => setLoading(false));
+  }, [orderId]);
+
+  async function payWith(method: "card" | "zelle") {
+    if (!orderId) return;
+    setBusy(true);
+    setError("");
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Sesión expirada, iniciá sesión de nuevo.");
+      const res = await fetch("/api/orders/pay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ orderId, method }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No se pudo iniciar el pago.");
+      if (method === "card") {
+        setClientSecret(data.clientSecret);
+        setPhase("card");
+      } else {
+        setPhase("zelle");
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendProof() {
+    if (!orderId || !file) return;
+    setBusy(true);
+    setError("");
+    try {
+      await uploadProof(orderId, file);
+      router.push(`/app/orders`);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const wrap = (children: React.ReactNode) => (
+    <div style={{ padding: "16px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 14 }}>
+      <div className="display" style={{ fontSize: 22 }}>Pagar</div>
+      {children}
+    </div>
+  );
+
+  if (loading) return <div style={{ flex: 1, display: "grid", placeItems: "center" }}><div className="spinner" /></div>;
+  if (!order) return wrap(<p style={{ color: "rgba(59,10,10,.6)" }}>No encontramos el pedido. <Link href="/app/orders" style={{ color: "var(--terracotta)", fontWeight: 700 }}>Mis pedidos</Link></p>);
+
+  if (order.paymentStatus === "paid") {
+    return wrap(
+      <div style={{ textAlign: "center", padding: 20 }}>
+        <div style={{ fontSize: 40 }}>✅</div>
+        <p style={{ color: "rgba(59,10,10,.7)" }}>Este pedido ya está pagado.</p>
+        <Link href="/app/orders" className="btn btn-primary" style={{ padding: "12px 24px", fontSize: 14 }}>Mis pedidos</Link>
+      </div>
+    );
+  }
+
+  if (!order.confirmedDate) {
+    return wrap(
+      <div style={{ textAlign: "center", padding: 20 }}>
+        <div style={{ fontSize: 40 }}>🚗</div>
+        <p style={{ color: "rgba(59,10,10,.7)" }}>Tu pedido está reservado. Cuando confirmemos la fecha de entrega vas a poder pagar acá.</p>
+        <Link href="/app/orders" className="btn btn-primary" style={{ padding: "12px 24px", fontSize: 14 }}>Mis pedidos</Link>
+      </div>
+    );
+  }
+
+  return wrap(
+    <>
+      <div className="card" style={{ padding: "14px 18px", flex: "none" }}>
+        <div style={{ fontWeight: 700 }}>{order.orderNum}</div>
+        <div style={{ fontSize: 13, color: "rgba(59,10,10,.65)", marginTop: 2 }}>📅 Entrega confirmada: {order.confirmedDate}</div>
+        <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8, fontWeight: 700 }}>
+          <span>Total</span><span style={{ color: "var(--terracotta)" }}>{fmtCents(order.totalCents)}</span>
+        </div>
+      </div>
+
+      {error && <div style={{ fontSize: 13, color: "var(--terracotta)", flex: "none" }}>{error}</div>}
+
+      {phase === "choose" && (
+        <>
+          <button onClick={() => payWith("card")} disabled={busy} className="btn btn-terracotta" style={{ padding: 16, fontSize: 15 }}>
+            💳 Pagar con tarjeta / Apple / Google Pay
+          </button>
+          <button onClick={() => payWith("zelle")} disabled={busy} className="btn" style={{ padding: 16, fontSize: 15, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", fontWeight: 700 }}>
+            🏦 Pagar por Zelle
+          </button>
+        </>
+      )}
+
+      {phase === "card" && clientSecret && (
+        <StripePayment
+          clientSecret={clientSecret}
+          totalCents={order.totalCents}
+          returnUrl={(typeof window !== "undefined" ? window.location.origin : "") + `/app/confirm?order=${order.id}`}
+          onSuccess={() => router.push(`/app/confirm?order=${order.id}`)}
+        />
+      )}
+
+      {phase === "zelle" && (
+        <>
+          <div className="card" style={{ padding: "14px 16px", background: "var(--cream-alt)", flex: "none", fontSize: 13, lineHeight: 1.6 }}>
+            <div style={{ fontWeight: 700, marginBottom: 4 }}>Pagá {fmtCents(order.totalCents)} por Zelle a:</div>
+            <div>📧 <b>{store.zelleRecipient}</b></div>
+            <div>👤 {store.zelleName}</div>
+            <div>🔖 Referencia: <b>{order.orderNum}</b></div>
+          </div>
+          <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0] ?? null; setFile(f); setPreview(f ? URL.createObjectURL(f) : null); }} />
+          {preview ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={preview} alt="Comprobante" style={{ width: "100%", borderRadius: 14, maxHeight: 260, objectFit: "cover", flex: "none" }} />
+          ) : (
+            <button onClick={() => fileRef.current?.click()} className="btn" style={{ flex: "none", border: "2px dashed rgba(59,10,10,.3)", background: "#fff", borderRadius: 14, padding: 22, fontSize: 13.5, color: "rgba(59,10,10,.7)" }}>
+              📎 Subir foto del comprobante
+            </button>
+          )}
+          <button onClick={sendProof} disabled={busy || !file} className="btn btn-terracotta" style={{ padding: 16, fontSize: 15 }}>
+            {busy ? "Subiendo…" : "Enviar comprobante"}
+          </button>
+        </>
+      )}
+    </>
+  );
+}
+
+export default function PayPage() {
+  return (
+    <Suspense fallback={<div style={{ flex: 1, display: "grid", placeItems: "center" }}><div className="spinner" /></div>}>
+      <PayInner />
+    </Suspense>
+  );
+}

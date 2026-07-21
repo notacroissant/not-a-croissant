@@ -32,7 +32,8 @@ export async function POST(req: Request) {
   await ref.update({ confirmedDate: date, dateConfirmedAt: Date.now() });
 
   if (order.customerEmail) {
-    const mail = dateConfirmedEmail(order.orderNum, date, order.fulfillment as Fulfillment);
+    const needsPayment = order.fulfillment === "delivery" && order.paymentStatus !== "paid";
+    const mail = dateConfirmedEmail(order.orderNum, date, order.fulfillment as Fulfillment, needsPayment);
     void sendEmail({ to: order.customerEmail, ...mail });
   }
 

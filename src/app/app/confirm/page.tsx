@@ -63,6 +63,13 @@ function ConfirmInner() {
       )}
       <div style={{ fontSize: 13.5, lineHeight: 1.6, color: "rgba(59,10,10,.7)" }}>
         Te confirmamos personalmente en pocas horas. Tu medialuna empieza su proceso de 72 horas — sin atajos.
+        {order?.fulfillment === "delivery" && order?.paymentStatus === "pending" && (
+          <>
+            <br />
+            <br />
+            🚗 <b>Pedido reservado.</b> Te confirmamos la fecha de entrega y después habilitamos el pago desde “Mis pedidos”.
+          </>
+        )}
         {order?.confirmedDate ? (
           <>
             <br />
