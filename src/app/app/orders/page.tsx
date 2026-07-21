@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
@@ -188,21 +188,26 @@ function ActiveOrderCard({ order: o }: { order: Order }) {
       )}
       {fulfillment === "delivery" && o.status === 3 && <DeliveryTracker order={o} />}
 
-      {/* Payment status / action */}
+      {/* Payment status / action — visually distinct per state */}
       {o.cancelledAt ? (
-        <div style={{ fontSize: 11.5, opacity: 0.85, marginTop: 8 }}>✕ Pedido cancelado</div>
+        <ChipRow><Chip tone="gray">✕ Pedido cancelado</Chip></ChipRow>
       ) : o.paymentStatus === "paid" ? (
-        <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>💳 Pago confirmado ✓</div>
+        <ChipRow><Chip tone="green">✓ Pago confirmado</Chip></ChipRow>
       ) : fulfillment === "delivery" ? (
         !o.confirmedDate ? (
-          <div style={{ fontSize: 11.5, opacity: 0.8, marginTop: 8 }}>🚗 Reservado — esperando que confirmemos la fecha</div>
+          <div style={{ marginTop: 10 }}>
+            <Chip tone="amber">🔒 Reservado · sin pagar</Chip>
+            <div style={{ fontSize: 11.5, opacity: 0.7, marginTop: 6 }}>
+              Todavía no pagaste nada. Te avisamos cuando confirmemos la fecha para habilitar el pago.
+            </div>
+          </div>
         ) : o.paymentMethod === "zelle" && o.zelleProofUrl ? (
-          <div style={{ fontSize: 11.5, opacity: 0.85, marginTop: 8 }}>🏦 Comprobante recibido — verificando tu pago</div>
+          <ChipRow><Chip tone="blue">🏦 Comprobante recibido · verificando</Chip></ChipRow>
         ) : (
           <PayNowLink id={o.id} totalCents={o.totalCents} />
         )
       ) : o.paymentMethod === "zelle" && o.zelleProofUrl ? (
-        <div style={{ fontSize: 11.5, opacity: 0.85, marginTop: 8 }}>🏦 Comprobante recibido — verificando tu pago</div>
+        <ChipRow><Chip tone="blue">🏦 Comprobante recibido · verificando</Chip></ChipRow>
       ) : o.paymentMethod === "zelle" ? (
         <ZellePending order={o} />
       ) : (
@@ -210,6 +215,25 @@ function ActiveOrderCard({ order: o }: { order: Order }) {
         <PayNowLink id={o.id} totalCents={o.totalCents} />
       )}
     </div>
+  );
+}
+
+function ChipRow({ children }: { children: ReactNode }) {
+  return <div style={{ marginTop: 10 }}>{children}</div>;
+}
+
+/** Small status label with a distinct color per payment state (on the dark order card). */
+function Chip({ tone, children }: { tone: "amber" | "green" | "blue" | "gray"; children: ReactNode }) {
+  const map = {
+    amber: { bg: "rgba(214,167,74,.22)", color: "var(--gold)" },
+    green: { bg: "rgba(126,208,143,.20)", color: "#8FE0A0" },
+    blue: { bg: "rgba(140,175,230,.20)", color: "#B9D0F5" },
+    gray: { bg: "rgba(246,239,228,.12)", color: "rgba(246,239,228,.7)" },
+  }[tone];
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, background: map.bg, color: map.color, fontSize: 11.5, fontWeight: 700, padding: "6px 12px", borderRadius: 999 }}>
+      {children}
+    </span>
   );
 }
 

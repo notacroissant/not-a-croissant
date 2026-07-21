@@ -156,6 +156,11 @@ export default function CheckoutPage() {
             <span>Total</span>
             <span style={{ color: "var(--terracotta)" }}>{fmtCents(totalCents)}</span>
           </div>
+          {fulfillment === "delivery" && (
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--terracotta)", display: "flex", alignItems: "center", gap: 6, marginTop: 2 }}>
+              🔒 No se cobra ahora · pagás después de confirmar la fecha
+            </div>
+          )}
         </div>
 
         {phase === "form" ? (
