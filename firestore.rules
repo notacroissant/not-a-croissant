@@ -76,8 +76,11 @@ service cloud.firestore {
       allow write: if isDriver();
     }
 
-    // ── Counters ── server-side only.
+    // ── Counters & order-number reservations ── server-side only.
     match /counters/{id} {
+      allow read, write: if false;
+    }
+    match /orderNums/{code} {
       allow read, write: if false;
     }
 

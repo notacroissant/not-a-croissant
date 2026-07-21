@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { randomInt } from "node:crypto";
 import { adminDb, adminEmails, verifyBearer } from "@/lib/firebase/admin";
 import { stripe } from "@/lib/stripe";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
@@ -25,17 +26,35 @@ function cleanStr(v: unknown): string {
 
 const ONLINE_METHODS: PaymentMethod[] = ["card", "apple", "google"];
 
-/** Atomically increment the order-number counter (starts at 42 to match the prototype). */
+// Unambiguous alphabet (no 0/O/1/I/L) for human-readable, non-guessable codes.
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+function randomCode(len: number): string {
+  let s = "";
+  for (let i = 0; i < len; i++) s += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
+  return s;
+}
+
+/**
+ * Generate a RANDOM, unique order number (e.g. "NAC-7F3K9Q"). Not sequential, so
+ * numbers can't be guessed/enumerated or reveal order volume. Uniqueness is
+ * guaranteed by atomically reserving the code in `orderNums/{code}`.
+ */
 async function nextOrderNum(): Promise<string> {
   const db = adminDb();
-  const ref = db.doc("counters/orders");
-  const num = await db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    const current = snap.exists ? (snap.data()!.next as number) : 42;
-    tx.set(ref, { next: current + 1 }, { merge: true });
-    return current;
-  });
-  return "#" + String(num).padStart(4, "0");
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const code = "NAC-" + randomCode(6);
+    const ref = db.doc(`orderNums/${code}`);
+    const reserved = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (snap.exists) return false;
+      tx.set(ref, { createdAt: Date.now() });
+      return true;
+    });
+    if (reserved) return code;
+  }
+  // Astronomically unlikely to get here — fall back to a longer code.
+  return "NAC-" + randomCode(10);
 }
 
 export async function POST(req: Request) {
