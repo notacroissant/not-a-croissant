@@ -102,7 +102,7 @@ export default function AdminPage() {
     });
     return res.ok;
   }
-  async function saveConfig(patch: { preordersOpen?: boolean }) {
+  async function saveConfig(patch: Record<string, unknown>) {
     const token = await getToken();
     if (!token) return false;
     const res = await fetch("/api/admin/config", {
@@ -677,12 +677,86 @@ function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () =>
 interface ProductActions {
   save: (patch: Record<string, unknown>) => Promise<boolean>;
   remove: (id: string) => Promise<boolean>;
-  saveConfig: (patch: { preordersOpen?: boolean }) => Promise<boolean>;
+  saveConfig: (patch: Record<string, unknown>) => Promise<boolean>;
+}
+
+interface BizConfig {
+  zelleRecipient: string;
+  zelleName: string;
+  pickupPoints: string[];
+}
+
+function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch: Record<string, unknown>) => Promise<boolean> }) {
+  const [open, setOpen] = useState(false);
+  const [recipient, setRecipient] = useState(config.zelleRecipient);
+  const [name, setName] = useState(config.zelleName);
+  const [pickups, setPickups] = useState(config.pickupPoints.join("\n"));
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  const joined = config.pickupPoints.join("|");
+  useEffect(() => {
+    setRecipient(config.zelleRecipient);
+    setName(config.zelleName);
+    setPickups(config.pickupPoints.join("\n"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config.zelleRecipient, config.zelleName, joined]);
+
+  async function save() {
+    setBusy(true);
+    setSaved(false);
+    try {
+      const ok = await onSave({
+        zelleRecipient: recipient.trim(),
+        zelleName: name.trim(),
+        pickupPoints: pickups.split(/[\n,]/).map((s) => s.trim()).filter(Boolean),
+      });
+      if (ok) {
+        setSaved(true);
+        setTimeout(() => setSaved(false), 2000);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <button onClick={() => setOpen(true)} className="btn" style={{ flex: "none", background: "#fff", border: "1px solid rgba(59,10,10,.2)", color: "var(--ink)", padding: "12px 14px", fontSize: 13, fontWeight: 700, textAlign: "left" }}>
+        ⚙️ Datos del negocio (Zelle · puntos de retiro) ▾
+      </button>
+    );
+  }
+
+  return (
+    <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ fontWeight: 700, fontSize: 14 }}>⚙️ Datos del negocio</div>
+        <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", color: "rgba(59,10,10,.5)", cursor: "pointer", fontSize: 13 }}>ocultar ▲</button>
+      </div>
+      <label style={{ display: "block" }}>
+        <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Zelle · correo o teléfono</div>
+        <input className="field" value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="pagos@notacroissant.com" />
+      </label>
+      <label style={{ display: "block" }}>
+        <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Zelle · titular</div>
+        <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Not a Croissant" />
+      </label>
+      <label style={{ display: "block" }}>
+        <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Puntos de retiro (uno por línea)</div>
+        <textarea className="field" value={pickups} onChange={(e) => setPickups(e.target.value)} rows={2} placeholder="Williamsburg&#10;Astoria" style={{ width: "100%", resize: "vertical" }} />
+      </label>
+      <button onClick={save} className="btn btn-terracotta" disabled={busy} style={{ padding: 12, fontSize: 13 }}>
+        {busy ? "Guardando…" : saved ? "✓ Guardado" : "Guardar datos"}
+      </button>
+    </div>
+  );
 }
 
 function CatalogoTab({ actions }: { actions: ProductActions }) {
   const [docs, setDocs] = useState<Record<string, Record<string, unknown>>>({});
   const [preordersOpen, setPreordersOpen] = useState(true);
+  const [cfg, setCfg] = useState<BizConfig>({ zelleRecipient: "", zelleName: "", pickupPoints: [] });
 
   useEffect(() => {
     const unsub = onSnapshot(
@@ -700,7 +774,15 @@ function CatalogoTab({ actions }: { actions: ProductActions }) {
   useEffect(() => {
     const unsub = onSnapshot(
       doc(db, "config", "store"),
-      (snap) => setPreordersOpen(snap.exists() ? snap.data()?.preordersOpen !== false : true),
+      (snap) => {
+        const d = (snap.exists() ? snap.data() : {}) as Record<string, unknown>;
+        setPreordersOpen(d.preordersOpen !== false);
+        setCfg({
+          zelleRecipient: typeof d.zelleRecipient === "string" ? d.zelleRecipient : "",
+          zelleName: typeof d.zelleName === "string" ? d.zelleName : "",
+          pickupPoints: Array.isArray(d.pickupPoints) ? (d.pickupPoints as unknown[]).filter((x): x is string => typeof x === "string") : [],
+        });
+      },
       () => setPreordersOpen(true)
     );
     return unsub;
@@ -724,6 +806,8 @@ function CatalogoTab({ actions }: { actions: ProductActions }) {
           {preordersOpen ? "Abiertas" : "Cerradas"}
         </button>
       </div>
+
+      <BusinessConfig config={cfg} onSave={actions.saveConfig} />
 
       <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
         Productos

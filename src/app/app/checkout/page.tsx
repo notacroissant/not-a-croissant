@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { fmtCents, isPickupDateValid, minPickupDate } from "@/lib/format";
-import { ZELLE } from "@/lib/zelle";
+import { useStoreConfig } from "@/components/useStoreConfig";
 import type { PaymentMethod } from "@/lib/types";
 import StripePayment from "@/components/portal/StripePayment";
 import DeliveryFields, { EMPTY_ADDR, type AddrState } from "@/components/portal/DeliveryFields";
@@ -18,6 +18,7 @@ export default function CheckoutPage() {
   const router = useRouter();
   const { lines, totalCents, hasItems, clear } = useCart();
   const { getToken } = useAuth();
+  const store = useStoreConfig();
 
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
   const [pickupDate, setPickupDate] = useState<string>(() => minPickupDate());
@@ -210,6 +211,11 @@ export default function CheckoutPage() {
                 <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.6)", marginTop: 6 }}>
                   Para coordinar la fecha y avisarte cuando esté listo.
                 </div>
+                {store.pickupPoints.length > 0 && (
+                  <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.7)", marginTop: 8, background: "var(--cream-alt)", borderRadius: 10, padding: "8px 10px" }}>
+                    📍 Puntos de retiro: {store.pickupPoints.join(" · ")}
+                  </div>
+                )}
               </div>
             )}
 
@@ -229,8 +235,8 @@ export default function CheckoutPage() {
             {payment === "zelle" && (
               <div className="card" style={{ padding: "12px 14px", fontSize: 12.5, lineHeight: 1.5, background: "var(--cream-alt)", flex: "none" }}>
                 <div style={{ fontWeight: 700, marginBottom: 4 }}>Pagá por Zelle a:</div>
-                <div>📧 <b>{ZELLE.recipient}</b></div>
-                <div style={{ color: "rgba(59,10,10,.65)" }}>Titular: {ZELLE.name}</div>
+                <div>📧 <b>{store.zelleRecipient}</b></div>
+                <div style={{ color: "rgba(59,10,10,.65)" }}>Titular: {store.zelleName}</div>
                 <div style={{ marginTop: 6, color: "rgba(59,10,10,.65)" }}>
                   Al confirmar te damos el número de pedido para usar como referencia, y subís la foto del comprobante.
                 </div>
@@ -338,6 +344,7 @@ function ZelleProof({
   onDone: () => void;
 }) {
   const uploadProof = useZelleUpload();
+  const store = useStoreConfig();
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -378,8 +385,8 @@ function ZelleProof({
       <div className="card" style={{ padding: "16px 18px", background: "var(--cream-alt)", flex: "none" }}>
         <div style={{ fontWeight: 700, fontSize: 14.5, marginBottom: 8 }}>Pagá {fmtCents(totalCents)} por Zelle</div>
         <div style={{ fontSize: 13, lineHeight: 1.6 }}>
-          <div>📧 Destinatario: <b>{ZELLE.recipient}</b></div>
-          <div>👤 Titular: {ZELLE.name}</div>
+          <div>📧 Destinatario: <b>{store.zelleRecipient}</b></div>
+          <div>👤 Titular: {store.zelleName}</div>
           <div>🔖 Referencia: <b>{orderNum}</b></div>
         </div>
         <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.6)", marginTop: 8 }}>
