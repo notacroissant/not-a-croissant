@@ -11,6 +11,7 @@ import { describeItems, fmtCents, fmtCentsShort, formatAddress, formatOrderDate,
 import { uploadImage } from "@/lib/uploadImage";
 import { waLink } from "@/lib/whatsapp";
 import PushToggle from "@/components/portal/PushToggle";
+import SectionLabel from "@/components/ui/SectionLabel";
 import type { Fulfillment, Order, Product } from "@/lib/types";
 
 const PAY_LABEL: Record<string, string> = {
@@ -139,17 +140,23 @@ export default function AdminPage() {
 
   return (
     <>
-      <div style={{ padding: "14px 20px 4px", display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-        <div className="display" style={{ fontSize: 22 }}>
-          Obrador
+      <div style={{ padding: "14px 20px 6px", display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
+        <div>
+          <SectionLabel>Panel del obrador</SectionLabel>
+          <div className="display" style={{ fontSize: 24, lineHeight: 1, marginTop: 3 }}>
+            Obrador
+          </div>
         </div>
-        <Link href="/app" className="serif-italic" style={{ fontSize: 14, color: "var(--terracotta)" }}>
+        <Link href="/app" className="serif-italic" style={{ fontSize: 14.5, color: "var(--terracotta)" }}>
           ver tienda →
         </Link>
       </div>
 
-      {/* Tabs */}
-      <div style={{ display: "flex", gap: 6, padding: "8px 20px 0", flex: "none", flexWrap: "wrap" }}>
+      {/* Tabs — single swipeable row */}
+      <div
+        className="hide-scroll"
+        style={{ display: "flex", gap: 7, padding: "6px 20px 12px", flex: "none", overflowX: "auto", borderBottom: "1px solid var(--line)" }}
+      >
         <TabButton active={tab === "hoy"} onClick={() => setTab("hoy")} label="Hoy" />
         <TabButton active={tab === "horneada"} onClick={() => setTab("horneada")} label="Horneada" badge={toCoordinateCount} />
         <TabButton active={tab === "pagos"} onClick={() => setTab("pagos")} label="Pagos" badge={zellePendingCount} />
@@ -190,16 +197,17 @@ function TabButton({ active, onClick, label, badge }: { active: boolean; onClick
       onClick={onClick}
       className="btn"
       style={{
-        padding: "9px 12px",
+        padding: "9px 15px",
         fontSize: 12.5,
         fontWeight: 700,
         borderRadius: 999,
         background: active ? "var(--ink)" : "#fff",
         color: active ? "var(--cream)" : "rgba(59,10,10,.6)",
-        border: "1px solid rgba(59,10,10,.15)",
+        border: `1px solid ${active ? "var(--ink)" : "var(--line-strong)"}`,
         display: "inline-flex",
         alignItems: "center",
         gap: 6,
+        flex: "none",
       }}
     >
       {label}
@@ -1006,14 +1014,15 @@ function Stat({ value, label, dark }: { value: string; label: string; dark?: boo
       style={{
         flex: 1,
         borderRadius: 16,
-        padding: 14,
+        padding: "16px 14px",
         textAlign: "center",
         background: dark ? "var(--ink)" : "#fff",
         color: dark ? "var(--cream)" : undefined,
-        boxShadow: dark ? undefined : "var(--card-shadow)",
+        border: dark ? "1px solid var(--ink)" : undefined,
+        boxShadow: dark ? "var(--shadow-md)" : undefined,
       }}
     >
-      <div className="display" style={{ fontSize: 24, color: dark ? "var(--gold)" : "var(--terracotta)" }}>
+      <div className="display" style={{ fontSize: 27, lineHeight: 1, color: dark ? "var(--gold)" : "var(--terracotta)" }}>
         {value}
       </div>
       <div

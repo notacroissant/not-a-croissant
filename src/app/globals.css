@@ -178,6 +178,15 @@ select:focus {
   }
 }
 
+/* Hide scrollbar but keep scroll (e.g. swipeable tab rows). */
+.hide-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.hide-scroll::-webkit-scrollbar {
+  display: none;
+}
+
 /* Simple spinner */
 .spinner {
   width: 26px;
