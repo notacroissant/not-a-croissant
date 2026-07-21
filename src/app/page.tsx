@@ -376,7 +376,11 @@ export default function HomePage() {
           }}
         >
           <span>© 2026 Not a Croissant™ · New York</span>
-          <span>Made with love in NYC 🥐</span>
+          <span style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+            <Link href="/terms" style={{ color: "rgba(246,239,228,.7)" }}>Términos</Link>
+            <Link href="/privacy" style={{ color: "rgba(246,239,228,.7)" }}>Privacidad</Link>
+            <Link href="/refunds" style={{ color: "rgba(246,239,228,.7)" }}>Reembolsos</Link>
+          </span>
         </div>
       </footer>
     </main>
