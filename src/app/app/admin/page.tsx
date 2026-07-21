@@ -7,7 +7,7 @@ import { collection, doc, limit, onSnapshot, orderBy, query } from "firebase/fir
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, statusActionLabel } from "@/lib/catalog";
-import { describeItems, fmtCents, fmtCentsShort, formatAddress, formatOrderDate, mapsUrl } from "@/lib/format";
+import { describeItems, fmtCents, fmtCentsShort, formatAddress, formatOrderDate, mapsUrl, toDateInput } from "@/lib/format";
 import { uploadImage } from "@/lib/uploadImage";
 import type { Fulfillment, Order, Product } from "@/lib/types";
 
@@ -20,7 +20,7 @@ const PAY_LABEL: Record<string, string> = {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-type Tab = "horneada" | "ventas" | "pagos" | "catalogo";
+type Tab = "hoy" | "horneada" | "ventas" | "pagos" | "catalogo";
 
 export default function AdminPage() {
   const { user, profile, loading, isAdmin, getToken } = useAuth();
@@ -28,7 +28,7 @@ export default function AdminPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<Tab>("horneada");
+  const [tab, setTab] = useState<Tab>("hoy");
 
   useEffect(() => {
     if (!loading && profile && !isAdmin) router.replace("/app");
@@ -131,6 +131,10 @@ export default function AdminPage() {
     confirmDate: (o: Order, date: string) => orderAction("/api/orders/confirm-date", o.id, { date }),
   };
 
+  // Attention counters for the tab badges.
+  const zellePendingCount = orders.filter((o) => o.paymentMethod === "zelle" && o.paymentStatus === "pending" && !o.cancelledAt).length;
+  const toCoordinateCount = orders.filter((o) => o.status < 4 && !o.cancelledAt && !o.confirmedDate).length;
+
   return (
     <>
       <div style={{ padding: "14px 20px 4px", display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
@@ -143,10 +147,11 @@ export default function AdminPage() {
       </div>
 
       {/* Tabs */}
-      <div style={{ display: "flex", gap: 6, padding: "8px 20px 0", flex: "none" }}>
-        <TabButton active={tab === "horneada"} onClick={() => setTab("horneada")} label="Horneada" />
+      <div style={{ display: "flex", gap: 6, padding: "8px 20px 0", flex: "none", flexWrap: "wrap" }}>
+        <TabButton active={tab === "hoy"} onClick={() => setTab("hoy")} label="Hoy" />
+        <TabButton active={tab === "horneada"} onClick={() => setTab("horneada")} label="Horneada" badge={toCoordinateCount} />
+        <TabButton active={tab === "pagos"} onClick={() => setTab("pagos")} label="Pagos" badge={zellePendingCount} />
         <TabButton active={tab === "ventas"} onClick={() => setTab("ventas")} label="Ventas" />
-        <TabButton active={tab === "pagos"} onClick={() => setTab("pagos")} label="Pagos" />
         <TabButton active={tab === "catalogo"} onClick={() => setTab("catalogo")} label="Catálogo" />
       </div>
 
@@ -158,6 +163,8 @@ export default function AdminPage() {
         )}
         {!ready ? (
           <div style={{ display: "grid", placeItems: "center", padding: 30 }}><div className="spinner" /></div>
+        ) : tab === "hoy" ? (
+          <HoyTab orders={orders} go={setTab} />
         ) : tab === "horneada" ? (
           <HorneadaTab orders={orders} actions={orderActions} />
         ) : tab === "ventas" ? (
@@ -172,24 +179,112 @@ export default function AdminPage() {
   );
 }
 
-function TabButton({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {
+function TabButton({ active, onClick, label, badge }: { active: boolean; onClick: () => void; label: string; badge?: number }) {
   return (
     <button
       onClick={onClick}
       className="btn"
       style={{
-        flex: 1,
-        padding: "9px 6px",
+        padding: "9px 12px",
         fontSize: 12.5,
         fontWeight: 700,
         borderRadius: 999,
         background: active ? "var(--ink)" : "#fff",
         color: active ? "var(--cream)" : "rgba(59,10,10,.6)",
         border: "1px solid rgba(59,10,10,.15)",
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 6,
       }}
     >
       {label}
+      {badge ? (
+        <span style={{ background: "var(--terracotta)", color: "#fff", borderRadius: 999, fontSize: 10.5, fontWeight: 700, minWidth: 16, height: 16, padding: "0 5px", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+          {badge}
+        </span>
+      ) : null}
     </button>
+  );
+}
+
+const effectiveDate = (o: Order) => o.confirmedDate || o.pickupDate;
+
+// Total quantity to bake per product across a set of orders.
+function bakeTotals(orders: Order[]): { key: string; emoji: string; name: string; qty: number; unit: string }[] {
+  const map: Record<string, { emoji: string; name: string; qty: number; unit: string }> = {};
+  for (const o of orders) {
+    for (const i of o.items) {
+      if (!map[i.productId]) map[i.productId] = { emoji: i.emoji, name: i.name, qty: 0, unit: i.unit };
+      map[i.productId].qty += i.qty;
+    }
+  }
+  return Object.entries(map).map(([key, v]) => ({ key, ...v }));
+}
+
+// ── Hoy (dashboard) ──────────────────────────────────────────────────
+function HoyTab({ orders, go }: { orders: Order[]; go: (t: Tab) => void }) {
+  const today = toDateInput(new Date());
+  const live = orders.filter((o) => !o.cancelledAt);
+  const todayOrders = live.filter((o) => o.status < 4 && effectiveDate(o) === today);
+  const zellePending = live.filter((o) => o.paymentMethod === "zelle" && o.paymentStatus === "pending");
+  const toCoordinate = live.filter((o) => o.status < 4 && !o.confirmedDate);
+  const todayRevenue = orders
+    .filter((o) => o.paymentStatus === "paid" && toDateInput(new Date(o.createdAt)) === today)
+    .reduce((a, o) => a + o.totalCents, 0);
+  const bake = bakeTotals(todayOrders);
+
+  return (
+    <>
+      <div style={{ display: "flex", gap: 10, flex: "none" }}>
+        <Stat value={String(todayOrders.length)} label="Hoy" dark />
+        <button onClick={() => go("pagos")} style={{ flex: 1, border: "none", padding: 0, background: "none", cursor: "pointer" }}>
+          <Stat value={String(zellePending.length)} label="Zelle" />
+        </button>
+        <button onClick={() => go("horneada")} style={{ flex: 1, border: "none", padding: 0, background: "none", cursor: "pointer" }}>
+          <Stat value={String(toCoordinate.length)} label="Coordinar" />
+        </button>
+      </div>
+
+      <div className="card" style={{ padding: "12px 16px", flex: "none", display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+        <span style={{ fontSize: 12.5, color: "rgba(59,10,10,.6)" }}>Ingresos de hoy</span>
+        <span className="display" style={{ fontSize: 20, color: "var(--terracotta)" }}>{fmtCents(todayRevenue)}</span>
+      </div>
+
+      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
+        A hornear hoy
+      </div>
+      {bake.length === 0 ? (
+        <div style={{ textAlign: "center", color: "rgba(59,10,10,.55)", fontSize: 13, padding: 16 }}>Nada agendado para hoy.</div>
+      ) : (
+        <div className="card" style={{ padding: "12px 16px", flex: "none", display: "flex", flexDirection: "column", gap: 6 }}>
+          {bake.map((b) => (
+            <div key={b.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
+              <span>{b.emoji} {b.name}</span>
+              <b>{b.qty} {b.unit === "dozen" ? "doc" : "u"}</b>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
+        Pedidos de hoy
+      </div>
+      {todayOrders.length === 0 ? (
+        <div style={{ textAlign: "center", color: "rgba(59,10,10,.55)", fontSize: 13, padding: 16 }}>Sin pedidos para hoy.</div>
+      ) : (
+        todayOrders.map((o) => (
+          <div key={o.id} className="card" style={{ padding: "12px 16px", flex: "none", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 13.5 }}>{o.orderNum} · {o.customerName}</div>
+              <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)", marginTop: 2 }}>{describeItems(o.items)} · {o.fulfillment === "delivery" ? "🚗" : "📍"}</div>
+            </div>
+            <div style={{ background: CHIP_BG[o.status], color: CHIP_C[o.status], borderRadius: 999, padding: "4px 10px", fontSize: 10.5, fontWeight: 700 }}>
+              {STATUS_LABELS[o.status].toUpperCase()}
+            </div>
+          </div>
+        ))
+      )}
+    </>
   );
 }
 
@@ -202,7 +297,7 @@ interface OrderActions {
   confirmDate: (o: Order, date: string) => Promise<boolean>;
 }
 
-type StatusFilter = "all" | "active" | "pending" | "cancelled";
+type StatusFilter = "all" | "active" | "coordinar" | "pending" | "cancelled";
 
 // ── Horneada (baking queue) ──────────────────────────────────────────
 function HorneadaTab({ orders, actions }: { orders: Order[]; actions: OrderActions }) {
@@ -216,6 +311,7 @@ function HorneadaTab({ orders, actions }: { orders: Order[]; actions: OrderActio
   const q = search.trim().toLowerCase();
   const shown = orders.filter((o) => {
     if (filter === "active" && (o.status >= 4 || o.cancelledAt)) return false;
+    if (filter === "coordinar" && (o.status >= 4 || o.cancelledAt || o.confirmedDate)) return false;
     if (filter === "pending" && (o.paymentStatus !== "pending" || o.cancelledAt)) return false;
     if (filter === "cancelled" && !o.cancelledAt) return false;
     if (!q) return true;
@@ -229,6 +325,7 @@ function HorneadaTab({ orders, actions }: { orders: Order[]; actions: OrderActio
   const FILTERS: { key: StatusFilter; label: string }[] = [
     { key: "all", label: "Todos" },
     { key: "active", label: "Activos" },
+    { key: "coordinar", label: "Por coordinar" },
     { key: "pending", label: "Pago pend." },
     { key: "cancelled", label: "Cancelados" },
   ];
