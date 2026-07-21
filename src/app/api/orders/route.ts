@@ -157,6 +157,26 @@ export async function POST(req: Request) {
     );
   }
 
+  // Daily baking capacity (config/store.maxDozensPerDay; 0 = unlimited).
+  if (pickupDate) {
+    const cfgSnap = await adminDb().doc("config/store").get();
+    const maxDozens = Number(cfgSnap.data()?.maxDozensPerDay) || 0;
+    if (maxDozens > 0) {
+      const daySnap = await adminDb().collection("orders").where("pickupDate", "==", pickupDate).get();
+      let used = 0;
+      daySnap.forEach((d) => {
+        const o = d.data();
+        if (!o.cancelledAt) used += Number(o.dozens) || 0;
+      });
+      if (used + dozens > maxDozens) {
+        return NextResponse.json(
+          { error: "Esa fecha ya está completa. Probá con otro día." },
+          { status: 409 }
+        );
+      }
+    }
+  }
+
   // Delivery orders RESERVE without charging: the customer pays only after the
   // obrador confirms the date (via /api/orders/pay). Pickup pays upfront as before.
   const chargeUpfront = fulfillment === "pickup" && ONLINE_METHODS.includes(paymentMethod);

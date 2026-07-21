@@ -35,7 +35,10 @@ export async function POST(req: Request) {
 
   if (order.userId !== decoded.uid) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
   if (order.paymentStatus === "paid") return NextResponse.json({ ok: true, alreadyPaid: true });
-  if (order.fulfillment !== "delivery" || !order.confirmedDate) {
+  if (order.cancelledAt) return NextResponse.json({ error: "Este pedido fue cancelado." }, { status: 409 });
+  // Delivery must have its date confirmed first; pickup can be paid anytime
+  // (e.g. completing an abandoned checkout).
+  if (order.fulfillment === "delivery" && !order.confirmedDate) {
     return NextResponse.json({ error: "Este pedido todavía no está habilitado para pagar." }, { status: 409 });
   }
 

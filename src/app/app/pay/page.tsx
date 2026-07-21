@@ -103,7 +103,7 @@ function PayInner() {
     );
   }
 
-  if (!order.confirmedDate) {
+  if (order.fulfillment === "delivery" && !order.confirmedDate) {
     return wrap(
       <div style={{ textAlign: "center", padding: 20 }}>
         <div style={{ fontSize: 40 }}>🚗</div>
@@ -117,7 +117,11 @@ function PayInner() {
     <>
       <div className="card" style={{ padding: "14px 18px", flex: "none" }}>
         <div style={{ fontWeight: 700 }}>{order.orderNum}</div>
-        <div style={{ fontSize: 13, color: "rgba(59,10,10,.65)", marginTop: 2 }}>📅 Entrega confirmada: {order.confirmedDate}</div>
+        {(order.confirmedDate || order.pickupDate) && (
+          <div style={{ fontSize: 13, color: "rgba(59,10,10,.65)", marginTop: 2 }}>
+            📅 {order.confirmedDate ? `${order.fulfillment === "delivery" ? "Entrega" : "Retiro"} confirmado: ${order.confirmedDate}` : `Fecha preferida: ${order.pickupDate}`}
+          </div>
+        )}
         <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8, fontWeight: 700 }}>
           <span>Total</span><span style={{ color: "var(--terracotta)" }}>{fmtCents(order.totalCents)}</span>
         </div>

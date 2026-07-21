@@ -686,6 +686,7 @@ interface BizConfig {
   zelleRecipient: string;
   zelleName: string;
   pickupPoints: string[];
+  maxDozensPerDay: number;
 }
 
 function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch: Record<string, unknown>) => Promise<boolean> }) {
@@ -693,6 +694,7 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
   const [recipient, setRecipient] = useState(config.zelleRecipient);
   const [name, setName] = useState(config.zelleName);
   const [pickups, setPickups] = useState(config.pickupPoints.join("\n"));
+  const [maxDozens, setMaxDozens] = useState(config.maxDozensPerDay ? String(config.maxDozensPerDay) : "");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -701,8 +703,9 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
     setRecipient(config.zelleRecipient);
     setName(config.zelleName);
     setPickups(config.pickupPoints.join("\n"));
+    setMaxDozens(config.maxDozensPerDay ? String(config.maxDozensPerDay) : "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config.zelleRecipient, config.zelleName, joined]);
+  }, [config.zelleRecipient, config.zelleName, joined, config.maxDozensPerDay]);
 
   async function save() {
     setBusy(true);
@@ -712,6 +715,7 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
         zelleRecipient: recipient.trim(),
         zelleName: name.trim(),
         pickupPoints: pickups.split(/[\n,]/).map((s) => s.trim()).filter(Boolean),
+        maxDozensPerDay: Math.max(0, Math.floor(Number(maxDozens)) || 0),
       });
       if (ok) {
         setSaved(true);
@@ -748,6 +752,10 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
         <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Puntos de retiro (uno por línea)</div>
         <textarea className="field" value={pickups} onChange={(e) => setPickups(e.target.value)} rows={2} placeholder="Williamsburg&#10;Astoria" style={{ width: "100%", resize: "vertical" }} />
       </label>
+      <label style={{ display: "block" }}>
+        <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Máx. docenas por día (0 = sin límite)</div>
+        <input className="field" inputMode="numeric" value={maxDozens} onChange={(e) => setMaxDozens(e.target.value)} placeholder="0" style={{ maxWidth: 120 }} />
+      </label>
       <button onClick={save} className="btn btn-terracotta" disabled={busy} style={{ padding: 12, fontSize: 13 }}>
         {busy ? "Guardando…" : saved ? "✓ Guardado" : "Guardar datos"}
       </button>
@@ -758,7 +766,7 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
 function CatalogoTab({ actions }: { actions: ProductActions }) {
   const [docs, setDocs] = useState<Record<string, Record<string, unknown>>>({});
   const [preordersOpen, setPreordersOpen] = useState(true);
-  const [cfg, setCfg] = useState<BizConfig>({ zelleRecipient: "", zelleName: "", pickupPoints: [] });
+  const [cfg, setCfg] = useState<BizConfig>({ zelleRecipient: "", zelleName: "", pickupPoints: [], maxDozensPerDay: 0 });
 
   useEffect(() => {
     const unsub = onSnapshot(
@@ -783,6 +791,7 @@ function CatalogoTab({ actions }: { actions: ProductActions }) {
           zelleRecipient: typeof d.zelleRecipient === "string" ? d.zelleRecipient : "",
           zelleName: typeof d.zelleName === "string" ? d.zelleName : "",
           pickupPoints: Array.isArray(d.pickupPoints) ? (d.pickupPoints as unknown[]).filter((x): x is string => typeof x === "string") : [],
+          maxDozensPerDay: Number(d.maxDozensPerDay) || 0,
         });
       },
       () => setPreordersOpen(true)
@@ -1086,6 +1095,9 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
   }
 
   async function go() {
+    if (o.status === 0 && o.paymentStatus !== "paid") {
+      if (!confirm(`El pedido ${o.orderNum} todavía no está pagado. ¿Empezar a hornear igual?`)) return;
+    }
     setBusy(true);
     try {
       await actions.advance(o);
