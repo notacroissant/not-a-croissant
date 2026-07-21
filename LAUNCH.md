@@ -1,0 +1,104 @@
+# 🚀 Checklist de lanzamiento — Not a Croissant
+
+Guía para pasar de pruebas a **producción real** (cobrar de verdad). Casi todo se hace desde el
+móvil, en las consolas web de Firebase, Stripe, Vercel y Resend. Marcá cada punto cuando lo tengas.
+
+> Regla de oro: **primero probá todo el flujo en modo test**, y recién cuando funcione, cambiá a las
+> claves *live*. El día que pongas Stripe en live, ya estás cobrando dinero real.
+
+---
+
+## 1. Stripe — pagos con tarjeta
+
+- [ ] Activá tu cuenta de Stripe (datos del negocio, cuenta bancaria para los payouts).
+- [ ] En **Developers → API keys**, copiá las claves **live** (empiezan con `pk_live_` y `sk_live_`).
+- [ ] En Vercel actualizá:
+  - `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` = `pk_live_...`
+  - `STRIPE_SECRET_KEY` = `sk_live_...`
+- [ ] Configurá el **webhook** en **Developers → Webhooks → Add endpoint**:
+  - URL: `https://TU-DOMINIO/api/stripe-webhook`
+  - Eventos: `payment_intent.succeeded` y `payment_intent.payment_failed`.
+  - Copiá el **Signing secret** (`whsec_...`) → Vercel `STRIPE_WEBHOOK_SECRET`.
+- [ ] Hacé una compra real de prueba (un pickup barato) con una tarjeta tuya y verificá que:
+  - El pago aparece en Stripe.
+  - El pedido pasa a **pagado** en el panel de admin.
+
+## 2. Firebase — reglas de seguridad (¡importante!)
+
+- [ ] **Firestore → Rules**: pegá el contenido de `firestore.rules` y **Publicá**.
+- [ ] **Storage → Rules**: pegá el contenido de `storage.rules` y **Publicá**.
+- [ ] Confirmá que **Storage está habilitado** (necesario para los comprobantes de Zelle y las fotos
+      de productos).
+- [ ] En **Authentication → Settings → Authorized domains**, agregá tu dominio de producción
+      (`notacroissant.com` y el de Vercel).
+- [ ] Verificá los métodos de login que uses (Email, Google, Apple) estén habilitados.
+
+## 3. Zelle
+
+- [ ] En el panel de admin → **Config del negocio**, cargá el **destinatario de Zelle** (email o
+      teléfono) y el **nombre** que verá el cliente.
+- [ ] Probá el flujo: hacé un pedido con Zelle, subí un comprobante y verificá que llega a la cola de
+      **Pagos** del admin para aprobarlo.
+
+## 4. Resend — emails
+
+- [ ] Verificá tu **dominio** en Resend (Domains → Add domain → cargá los registros DNS).
+- [ ] En Vercel poné `RESEND_FROM` con un remitente de tu dominio verificado, p. ej.
+      `Not a Croissant <hola@notacroissant.com>`.
+  - Para pruebas rápidas podés usar `onboarding@resend.dev`, pero **no** para producción.
+- [ ] `RESEND_API_KEY` cargada en Vercel.
+- [ ] Hacé un pedido de prueba y confirmá que llegan: email al cliente + email al obrador.
+
+## 5. Notificaciones push (opcional pero recomendado)
+
+- [ ] En Firebase **Project Settings → Cloud Messaging**, generá/copiá la **Web Push certificate
+      (VAPID key)** → Vercel `NEXT_PUBLIC_FIREBASE_VAPID_KEY`.
+- [ ] Desde el móvil, **instalá la web como PWA** (Compartir → Añadir a inicio) — en iPhone las push
+      solo funcionan con la app agregada a la pantalla de inicio.
+- [ ] Activá las notificaciones en el panel de admin y hacé un pedido de prueba para ver que llega.
+
+## 6. Variables de entorno en Vercel (repaso)
+
+Confirmá que estén todas en **Production**:
+
+```
+NEXT_PUBLIC_SITE_URL                     (tu dominio, ej. notacroissant.com)
+NEXT_PUBLIC_FIREBASE_*                    (config del proyecto Firebase)
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN          (notacroissant.com si usás el proxy de auth)
+FIREBASE_ADMIN_PROJECT_ID / _CLIENT_EMAIL / _PRIVATE_KEY
+ADMIN_EMAILS                             (tu email de admin, separados por coma)
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY / STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET
+RESEND_API_KEY / RESEND_FROM
+NEXT_PUBLIC_ZELLE_RECIPIENT / NEXT_PUBLIC_ZELLE_NAME
+NEXT_PUBLIC_FIREBASE_VAPID_KEY            (si usás push)
+NEXT_PUBLIC_LIVE_TRACKING=false          (mapa en vivo oculto por ahora)
+```
+
+## 7. Config del negocio (panel de admin)
+
+- [ ] **Puntos de retiro** (pickup) cargados.
+- [ ] **Capacidad diaria** (`maxDozensPerDay`) fijada si querés limitar cuántas docenas por día.
+- [ ] **Catálogo**: precios y disponibilidad de cada producto revisados.
+- [ ] **Pre-pedidos abiertos** en el estado que quieras para el día del lanzamiento.
+
+## 8. Legales
+
+- [ ] Revisá **Términos** (`/terms`), **Privacidad** (`/privacy`) y **Reembolsos** (`/refunds`).
+- [ ] Ajustá el email de contacto (`hola@notacroissant.com`) al que uses de verdad.
+- [ ] Idealmente, que un profesional revise los textos antes de considerarlos definitivos.
+
+## 9. Prueba de humo final (end-to-end)
+
+Hacé estos dos pedidos reales de punta a punta antes de anunciar:
+
+1. **Pickup con tarjeta:** ordenar → pagar → ver pagado en admin → avanzar estados → completado.
+2. **Delivery con Zelle:** reservar (sin cobro) → confirmar fecha desde admin → llega email con el
+   link de pago → pagar/subir comprobante → aprobar en admin → completar.
+
+- [ ] Los números de pedido se ven aleatorios y únicos (`NAC-XXXXXX`).
+- [ ] Los emails llegan en cada paso.
+- [ ] El login funciona en iPhone (popup) y en escritorio.
+
+---
+
+Cuando todo esto esté marcado, **estás listo para vender de verdad**. 🥐
