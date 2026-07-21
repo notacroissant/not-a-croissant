@@ -9,6 +9,7 @@ import { useAuth } from "@/context/AuthContext";
 import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, statusActionLabel } from "@/lib/catalog";
 import { describeItems, fmtCents, fmtCentsShort, formatAddress, formatOrderDate, mapsUrl, toDateInput } from "@/lib/format";
 import { uploadImage } from "@/lib/uploadImage";
+import { waLink } from "@/lib/whatsapp";
 import type { Fulfillment, Order, Product } from "@/lib/types";
 
 const PAY_LABEL: Record<string, string> = {
@@ -20,7 +21,7 @@ const PAY_LABEL: Record<string, string> = {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-type Tab = "hoy" | "horneada" | "ventas" | "pagos" | "catalogo";
+type Tab = "hoy" | "horneada" | "pagos" | "clientes" | "ventas" | "catalogo";
 
 export default function AdminPage() {
   const { user, profile, loading, isAdmin, getToken } = useAuth();
@@ -151,6 +152,7 @@ export default function AdminPage() {
         <TabButton active={tab === "hoy"} onClick={() => setTab("hoy")} label="Hoy" />
         <TabButton active={tab === "horneada"} onClick={() => setTab("horneada")} label="Horneada" badge={toCoordinateCount} />
         <TabButton active={tab === "pagos"} onClick={() => setTab("pagos")} label="Pagos" badge={zellePendingCount} />
+        <TabButton active={tab === "clientes"} onClick={() => setTab("clientes")} label="Clientes" />
         <TabButton active={tab === "ventas"} onClick={() => setTab("ventas")} label="Ventas" />
         <TabButton active={tab === "catalogo"} onClick={() => setTab("catalogo")} label="Catálogo" />
       </div>
@@ -171,6 +173,8 @@ export default function AdminPage() {
           <VentasTab orders={orders} />
         ) : tab === "pagos" ? (
           <PagosTab orders={orders} onVerify={verifyPayment} />
+        ) : tab === "clientes" ? (
+          <ClientesTab orders={orders} />
         ) : (
           <CatalogoTab actions={productActions} />
         )}
@@ -484,33 +488,8 @@ function VentasTab({ orders }: { orders: Order[] }) {
 }
 
 // ── Pagos (Zelle verification + per-customer) ────────────────────────
-interface CustomerAgg {
-  userId: string;
-  name: string;
-  email: string;
-  count: number;
-  paidCents: number;
-  pending: number;
-  lastAt: number;
-}
-
 function PagosTab({ orders, onVerify }: { orders: Order[]; onVerify: (o: Order) => Promise<void> }) {
   const zellePending = orders.filter((o) => o.paymentMethod === "zelle" && o.paymentStatus === "pending");
-
-  const customers = useMemo(() => {
-    const by: Record<string, CustomerAgg> = {};
-    for (const o of orders) {
-      const k = o.userId || o.customerEmail || "—";
-      if (!by[k]) by[k] = { userId: k, name: o.customerName, email: o.customerEmail, count: 0, paidCents: 0, pending: 0, lastAt: 0 };
-      const u = by[k];
-      u.count++;
-      if (o.paymentStatus === "paid") u.paidCents += o.totalCents;
-      if (o.paymentStatus === "pending") u.pending++;
-      u.lastAt = Math.max(u.lastAt, o.createdAt);
-    }
-    return Object.values(by).sort((a, b) => b.paidCents - a.paidCents);
-  }, [orders]);
-
   return (
     <>
       <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
@@ -523,23 +502,100 @@ function PagosTab({ orders, onVerify }: { orders: Order[]; onVerify: (o: Order) 
       ) : (
         zellePending.map((o) => <ZelleVerifyCard key={o.id} order={o} onVerify={() => onVerify(o)} />)
       )}
-
-      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none", marginTop: 6 }}>
-        Clientes
-      </div>
-      {customers.map((c) => (
-        <div key={c.userId} className="card" style={{ padding: "12px 16px", flex: "none" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-            <div style={{ fontWeight: 700, fontSize: 13.5 }}>{c.name}</div>
-            <div style={{ fontWeight: 700, color: "var(--terracotta)" }}>{fmtCents(c.paidCents)}</div>
-          </div>
-          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.6)", marginTop: 2 }}>
-            {c.email || "sin email"} · {c.count} {c.count === 1 ? "pedido" : "pedidos"}
-            {c.pending > 0 ? ` · ${c.pending} pend.` : ""} · últ. {formatOrderDate(c.lastAt)}
-          </div>
-        </div>
-      ))}
     </>
+  );
+}
+
+// ── Clientes (ficha por cliente) ─────────────────────────────────────
+interface CustomerAgg {
+  key: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  count: number;
+  paidCents: number;
+  pending: number;
+  lastAt: number;
+  orders: Order[];
+}
+
+function ClientesTab({ orders }: { orders: Order[] }) {
+  const [q, setQ] = useState("");
+  const customers = useMemo(() => {
+    const by: Record<string, CustomerAgg> = {};
+    for (const o of orders) {
+      const k = o.userId || o.customerEmail || "—";
+      if (!by[k]) by[k] = { key: k, name: o.customerName, email: o.customerEmail, phone: null, count: 0, paidCents: 0, pending: 0, lastAt: 0, orders: [] };
+      const u = by[k];
+      u.count++;
+      if (o.paymentStatus === "paid") u.paidCents += o.totalCents;
+      if (o.paymentStatus === "pending") u.pending++;
+      if (o.createdAt >= u.lastAt) {
+        u.lastAt = o.createdAt;
+        if (o.customerPhone) u.phone = o.customerPhone;
+      }
+      if (!u.phone && o.customerPhone) u.phone = o.customerPhone;
+      u.orders.push(o);
+    }
+    return Object.values(by).sort((a, b) => b.paidCents - a.paidCents);
+  }, [orders]);
+
+  const term = q.trim().toLowerCase();
+  const shown = term
+    ? customers.filter((c) => c.name.toLowerCase().includes(term) || c.email.toLowerCase().includes(term))
+    : customers;
+
+  return (
+    <>
+      <input className="field" placeholder="Buscar cliente…" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: "none" }} />
+      {shown.length === 0 ? (
+        <div style={{ textAlign: "center", color: "rgba(59,10,10,.55)", fontSize: 13, padding: 20 }}>Sin clientes.</div>
+      ) : (
+        shown.map((c) => <CustomerCard key={c.key} c={c} />)
+      )}
+    </>
+  );
+}
+
+function CustomerCard({ c }: { c: CustomerAgg }) {
+  const [open, setOpen] = useState(false);
+  const wa = waLink(c.phone, `Hola ${c.name}, te escribo de Not a Croissant 🥐`);
+  const orders = [...c.orders].sort((a, b) => b.createdAt - a.createdAt);
+  return (
+    <div className="card" style={{ padding: "12px 16px", flex: "none" }}>
+      <button onClick={() => setOpen((v) => !v)} style={{ width: "100%", background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+          <div style={{ fontWeight: 700, fontSize: 13.5 }}>{c.name} {open ? "▲" : "▾"}</div>
+          <div style={{ fontWeight: 700, color: "var(--terracotta)" }}>{fmtCents(c.paidCents)}</div>
+        </div>
+        <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.6)", marginTop: 2 }}>
+          {c.email || "sin email"} · {c.count} {c.count === 1 ? "pedido" : "pedidos"}
+          {c.pending > 0 ? ` · ${c.pending} pend.` : ""} · últ. {formatOrderDate(c.lastAt)}
+        </div>
+      </button>
+      {open && (
+        <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
+          {c.phone && (
+            <div style={{ display: "flex", gap: 8 }}>
+              {wa && (
+                <a href={wa} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "#25D366", color: "#fff", padding: "8px 10px", fontSize: 12, fontWeight: 700 }}>
+                  💬 WhatsApp
+                </a>
+              )}
+              <a href={`tel:${c.phone}`} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 10px", fontSize: 12 }}>
+                📞 Llamar
+              </a>
+            </div>
+          )}
+          {orders.map((o) => (
+            <div key={o.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, borderTop: "1px solid rgba(59,10,10,.08)", paddingTop: 6 }}>
+              <span>{o.orderNum} · {formatOrderDate(o.createdAt)} {o.cancelledAt ? "· ✕" : ""}</span>
+              <span style={{ fontWeight: 700 }}>{fmtCents(o.totalCents)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -849,6 +905,24 @@ function Stat({ value, label, dark }: { value: string; label: string; dark?: boo
 const CHIP_BG = ["var(--cream-alt)", "var(--terracotta)", "var(--ink)", "var(--gold)", "rgba(59,10,10,.08)"];
 const CHIP_C = ["var(--terracotta)", "var(--cream)", "var(--cream)", "var(--maroon)", "rgba(59,10,10,.5)"];
 
+/** WhatsApp + call buttons for an order's customer phone (nothing if no phone). */
+function ContactButtons({ order: o }: { order: Order }) {
+  if (!o.customerPhone) return null;
+  const wa = waLink(o.customerPhone, `Hola ${o.customerName}, sobre tu pedido ${o.orderNum} 🥐`);
+  return (
+    <>
+      {wa && (
+        <a href={wa} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "#25D366", color: "#fff", padding: "8px 10px", fontSize: 12, fontWeight: 700 }}>
+          💬 WhatsApp
+        </a>
+      )}
+      <a href={`tel:${o.customerPhone}`} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 10px", fontSize: 12 }}>
+        📞 Llamar
+      </a>
+    </>
+  );
+}
+
 /** Shows the confirmed date (✅) if set, else the customer's preferred date (a coordinar). */
 function DateLine({ order: o, mt }: { order: Order; mt: number }) {
   if (o.confirmedDate) {
@@ -958,26 +1032,20 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
             <div style={{ color: "rgba(59,10,10,.6)", fontStyle: "italic", marginTop: 2 }}>“{o.address.instructions}”</div>
           )}
           <DateLine order={o} mt={4} />
-          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+          <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
             <a href={mapsUrl(o.address)} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "var(--ink)", color: "var(--cream)", padding: "8px 10px", fontSize: 12 }}>
               🗺️ Mapa
             </a>
-            {o.customerPhone && (
-              <a href={`tel:${o.customerPhone}`} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 10px", fontSize: 12 }}>
-                📞 Llamar
-              </a>
-            )}
+            <ContactButtons order={o} />
           </div>
         </div>
       ) : (
         <div style={{ background: "var(--cream-alt)", borderRadius: 12, padding: "10px 12px", marginBottom: 12, fontSize: 12.5 }}>
           <div style={{ fontWeight: 700 }}>📍 Pickup</div>
           <DateLine order={o} mt={2} />
-          {o.customerPhone && (
-            <a href={`tel:${o.customerPhone}`} className="btn" style={{ display: "inline-block", marginTop: 8, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 14px", fontSize: 12 }}>
-              📞 {o.customerPhone}
-            </a>
-          )}
+          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+            <ContactButtons order={o} />
+          </div>
         </div>
       )}
 
