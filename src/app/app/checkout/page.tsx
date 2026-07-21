@@ -1,16 +1,25 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { fmtCents, isPickupDateValid, minPickupDate } from "@/lib/format";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import type { PaymentMethod } from "@/lib/types";
-import StripePayment from "@/components/portal/StripePayment";
 import DeliveryFields, { EMPTY_ADDR, type AddrState } from "@/components/portal/DeliveryFields";
 import { useZelleUpload } from "@/components/portal/useZelleUpload";
 import { mapsEnabled } from "@/lib/maps";
+import Icon from "@/components/ui/Icon";
+import SectionLabel from "@/components/ui/SectionLabel";
+import { AppleGlyph } from "@/components/ui/BrandGlyphs";
+
+// Stripe SDK (~heavy) loads only when the customer reaches the card step.
+const StripePayment = dynamic(() => import("@/components/portal/StripePayment"), {
+  ssr: false,
+  loading: () => <div className="skeleton" style={{ height: 180, borderRadius: 14 }} />,
+});
 
 type Payment = "apple" | "card" | "zelle";
 
@@ -233,18 +242,16 @@ export default function CheckoutPage() {
             {/* Payment — pickup pays now; delivery reserves and pays after we confirm the date */}
             {fulfillment === "pickup" ? (
               <>
-                <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
-                  Pago
-                </div>
+                <SectionLabel style={{ flex: "none" }}>Pago</SectionLabel>
                 <button
                   onClick={() => setPayment("apple")}
                   className="btn"
-                  style={{ background: "#000", color: "#fff", padding: 14, fontSize: 15, fontWeight: 600, border: `2px solid ${payment === "apple" ? "var(--terracotta)" : "transparent"}`, flex: "none" }}
+                  style={{ background: "#000", color: "#fff", padding: 14, fontSize: 15, fontWeight: 600, border: `2px solid ${payment === "apple" ? "var(--terracotta)" : "transparent"}`, flex: "none", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
                 >
-                   Pay / Google Pay
+                  <AppleGlyph /> Pay / Google Pay
                 </button>
-                <PaymentRow active={payment === "card"} onClick={() => setPayment("card")} icon="💳" label="Tarjeta" hint="Stripe" />
-                <PaymentRow active={payment === "zelle"} onClick={() => setPayment("zelle")} icon="🏦" label="Zelle" hint="subís el comprobante" />
+                <PaymentRow active={payment === "card"} onClick={() => setPayment("card")} icon={<Icon name="card" size={19} />} label="Tarjeta" hint="Stripe" />
+                <PaymentRow active={payment === "zelle"} onClick={() => setPayment("zelle")} icon={<Icon name="bank" size={19} />} label="Zelle" hint="subís el comprobante" />
                 {payment === "zelle" && (
                   <div className="card" style={{ padding: "12px 14px", fontSize: 12.5, lineHeight: 1.5, background: "var(--cream-alt)", flex: "none" }}>
                     <div style={{ fontWeight: 700, marginBottom: 4 }}>Pagá por Zelle a:</div>
@@ -468,14 +475,14 @@ function ZelleProof({
   );
 }
 
-function PaymentRow({ active, onClick, icon, label, hint }: { active: boolean; onClick: () => void; icon: string; label: string; hint: string }) {
+function PaymentRow({ active, onClick, icon, label, hint }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string; hint: string }) {
   return (
     <button
       onClick={onClick}
       className="btn"
       style={{
         background: "#fff",
-        border: `2px solid ${active ? "var(--terracotta)" : "rgba(59,10,10,.15)"}`,
+        border: `2px solid ${active ? "var(--terracotta)" : "var(--line)"}`,
         borderRadius: 14,
         padding: "13px 16px",
         display: "flex",
@@ -483,10 +490,11 @@ function PaymentRow({ active, onClick, icon, label, hint }: { active: boolean; o
         gap: 12,
         fontSize: 13.5,
         flex: "none",
+        color: active ? "var(--terracotta)" : "var(--ink)",
       }}
     >
-      <span>{icon}</span>
-      <span style={{ flex: 1, fontWeight: 600, textAlign: "left" }}>{label}</span>
+      <span style={{ display: "flex" }}>{icon}</span>
+      <span style={{ flex: 1, fontWeight: 600, textAlign: "left", color: "var(--ink)" }}>{label}</span>
       <span style={{ fontSize: 11.5, color: "rgba(59,10,10,.5)" }}>{hint}</span>
     </button>
   );

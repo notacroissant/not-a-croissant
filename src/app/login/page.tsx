@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
+import { AppleGlyph, GoogleGlyph } from "@/components/ui/BrandGlyphs";
 
 function friendlyError(code: string): string {
   if (code.includes("invalid-credential") || code.includes("wrong-password"))
@@ -129,17 +130,19 @@ function LoginInner() {
           onClick={() => run(signInApple)}
           disabled={busy}
           className="btn"
-          style={{ background: "#000", color: "#fff", padding: 15, fontSize: 14, fontWeight: 600 }}
+          style={{ background: "#000", color: "#fff", padding: 15, fontSize: 14, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", gap: 9 }}
         >
-           Continuar con Apple
+          <AppleGlyph />
+          Continuar con Apple
         </button>
         <button
           onClick={() => run(signInGoogle)}
           disabled={busy}
           className="btn"
-          style={{ background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: 15, fontSize: 14, fontWeight: 600 }}
+          style={{ background: "#fff", border: "1px solid var(--line-strong)", color: "var(--ink)", padding: 15, fontSize: 14, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", gap: 9 }}
         >
-          G · Continuar con Google
+          <GoogleGlyph />
+          Continuar con Google
         </button>
 
         <div style={{ textAlign: "center", fontSize: 12.5, color: "rgba(59,10,10,.55)", marginTop: 6 }}>

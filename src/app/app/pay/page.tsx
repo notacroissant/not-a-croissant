@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { doc, getDoc } from "firebase/firestore";
@@ -8,9 +9,14 @@ import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import { useZelleUpload } from "@/components/portal/useZelleUpload";
-import StripePayment from "@/components/portal/StripePayment";
 import { fmtCents } from "@/lib/format";
 import type { Order } from "@/lib/types";
+
+// Stripe SDK (~heavy) loads only when the card step is reached.
+const StripePayment = dynamic(() => import("@/components/portal/StripePayment"), {
+  ssr: false,
+  loading: () => <div className="skeleton" style={{ height: 180, borderRadius: 14 }} />,
+});
 
 function PayInner() {
   const params = useSearchParams();

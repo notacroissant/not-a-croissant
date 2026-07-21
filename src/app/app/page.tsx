@@ -6,6 +6,10 @@ import { fmtCents } from "@/lib/format";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import Mascot from "@/components/Mascot";
+import AppHeader from "@/components/ui/AppHeader";
+import SectionLabel from "@/components/ui/SectionLabel";
+import Icon from "@/components/ui/Icon";
+import type { Product } from "@/lib/types";
 
 export default function ShopPage() {
   const { qty, setQty, count, totalCents, hasItems, catalog } = useCart();
@@ -13,140 +17,185 @@ export default function ShopPage() {
   const { user, profile } = useAuth();
   const router = useRouter();
 
-  const firstName =
-    (profile?.name || user?.displayName || "").trim().split(" ")[0] || "👋";
+  const firstName = (profile?.name || user?.displayName || "").trim().split(" ")[0];
 
   return (
     <>
-      {/* header */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 20px 6px" }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="Not a Croissant" style={{ height: 38, margin: "-4px 0" }} />
-        <Link
-          href="/app/checkout"
-          onClick={(e) => {
-            if (!hasItems) e.preventDefault();
-          }}
-          aria-label="Ir al checkout"
-          style={{
-            position: "relative",
-            width: 46,
-            height: 46,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            opacity: hasItems ? 1 : 0.55,
-            transition: "opacity .2s, transform .2s",
-          }}
-        >
-          <Mascot size={38} />
-          {hasItems && (
-            <span
-              style={{
-                position: "absolute",
-                top: -4,
-                right: -4,
-                background: "var(--terracotta)",
-                color: "#fff",
-                fontSize: 11,
-                fontWeight: 700,
-                borderRadius: 999,
-                padding: "1px 6px",
-              }}
-            >
-              {count}
-            </span>
-          )}
-        </Link>
-      </div>
+      <AppHeader
+        right={
+          <Link
+            href="/app/checkout"
+            onClick={(e) => {
+              if (!hasItems) e.preventDefault();
+            }}
+            aria-label="Ir al checkout"
+            style={{
+              position: "relative",
+              width: 46,
+              height: 46,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: hasItems ? 1 : 0.5,
+              transition: "opacity .2s, transform .2s",
+            }}
+          >
+            <Mascot size={38} />
+            {hasItems && (
+              <span
+                style={{
+                  position: "absolute",
+                  top: -2,
+                  right: -2,
+                  background: "var(--terracotta)",
+                  color: "#fff",
+                  fontSize: 11,
+                  fontWeight: 700,
+                  borderRadius: 999,
+                  padding: "1px 6px",
+                  boxShadow: "0 2px 6px rgba(180,83,42,.4)",
+                }}
+              >
+                {count}
+              </span>
+            )}
+          </Link>
+        }
+      />
 
-      <div style={{ padding: "6px 20px 0", flex: 1, display: "flex", flexDirection: "column", gap: 11, overflowY: "auto" }}>
-        <div className="display" style={{ fontSize: 24, lineHeight: 1 }}>
-          Hola, {firstName} 👋
-        </div>
-        <div style={{ fontSize: 13, color: "rgba(59,10,10,.65)" }}>
-          Horneada del viernes · pedidos hasta el jueves 12h
+      <div style={{ padding: "18px 20px 0", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
+        {/* Greeting */}
+        <div style={{ flex: "none", marginBottom: 2 }}>
+          <SectionLabel>Horneada del viernes</SectionLabel>
+          <div className="display" style={{ fontSize: 28, lineHeight: 1.02, marginTop: 6 }}>
+            Hola{firstName ? `, ${firstName}` : ""}
+          </div>
+          <div className="serif-italic" style={{ fontSize: 16.5, color: "var(--terracotta)", marginTop: 4 }}>
+            Pedidos hasta el jueves 12h — hecho a mano.
+          </div>
         </div>
 
         {products.map((p) => (
-          <div
-            key={p.id}
-            className="card"
-            style={{ padding: "14px 16px", display: "flex", gap: 14, alignItems: "center", flex: "none" }}
-          >
-            <div
-              style={{
-                width: 56,
-                height: 56,
-                background:
-                  "repeating-linear-gradient(45deg,rgba(59,10,10,.08) 0 8px,transparent 8px 16px)",
-                borderRadius: 12,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: 24,
-                overflow: "hidden",
-              }}
-            >
-              {p.imageUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={p.imageUrl} alt={p.nameEs} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-              ) : (
-                p.emoji
-              )}
-            </div>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 700, fontSize: 14.5 }}>{p.nameEs}</div>
-              <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)" }}>{p.sub}</div>
-            </div>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-                background: "var(--cream-alt)",
-                borderRadius: 999,
-                padding: "7px 12px",
-                fontWeight: 700,
-                fontSize: 15,
-              }}
-            >
-              <span
-                onClick={() => setQty(p.id, -1)}
-                style={{ color: "var(--terracotta)", fontSize: 19, cursor: "pointer", userSelect: "none", lineHeight: 1 }}
-              >
-                −
-              </span>
-              <span style={{ minWidth: 14, textAlign: "center" }}>{qty[p.id] || 0}</span>
-              <span
-                onClick={() => setQty(p.id, 1)}
-                style={{ color: "var(--terracotta)", fontSize: 19, cursor: "pointer", userSelect: "none", lineHeight: 1 }}
-              >
-                +
-              </span>
-            </div>
-          </div>
+          <ProductCard key={p.id} product={p} qty={qty[p.id] || 0} setQty={(d) => setQty(p.id, d)} />
         ))}
 
+        {/* Sticky checkout bar */}
         {hasItems && (
-          <div style={{ padding: "4px 0 14px", flex: "none" }}>
+          <div
+            style={{
+              position: "sticky",
+              bottom: 0,
+              marginTop: "auto",
+              paddingTop: 12,
+              paddingBottom: 14,
+              background: "linear-gradient(to top, var(--cream) 62%, transparent)",
+              flex: "none",
+            }}
+          >
             <button
               onClick={() => router.push("/app/checkout")}
               className="btn btn-primary"
-              style={{
-                width: "100%",
-                padding: "16px 22px",
-                display: "flex",
-                justifyContent: "space-between",
-                fontSize: 15,
-              }}
+              style={{ width: "100%", padding: "16px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 15 }}
             >
-              <span>Ir al checkout</span>
-              <span>{fmtCents(totalCents)}</span>
+              <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <span style={{ background: "rgba(246,239,228,.18)", borderRadius: 999, padding: "2px 9px", fontSize: 13 }}>{count}</span>
+                Ir al checkout
+              </span>
+              <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                {fmtCents(totalCents)}
+                <Icon name="arrowRight" size={18} />
+              </span>
             </button>
           </div>
         )}
       </div>
     </>
+  );
+}
+
+function ProductCard({ product: p, qty, setQty }: { product: Product; qty: number; setQty: (delta: number) => void }) {
+  const selected = qty > 0;
+  return (
+    <div
+      className="card"
+      style={{
+        padding: "13px 14px",
+        display: "flex",
+        gap: 14,
+        alignItems: "center",
+        flex: "none",
+        borderColor: selected ? "rgba(180,83,42,.35)" : "var(--line)",
+        transition: "border-color .15s ease",
+      }}
+    >
+      <div
+        style={{
+          width: 60,
+          height: 60,
+          background: "var(--cream-alt)",
+          borderRadius: 14,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontSize: 26,
+          overflow: "hidden",
+          flex: "none",
+        }}
+      >
+        {p.imageUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={p.imageUrl} alt={p.nameEs} width={60} height={60} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+        ) : (
+          p.emoji
+        )}
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 700, fontSize: 15 }}>{p.nameEs}</div>
+        <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--terracotta)", marginTop: 3 }}>{p.sub}</div>
+      </div>
+      <Stepper qty={qty} setQty={setQty} />
+    </div>
+  );
+}
+
+function Stepper({ qty, setQty }: { qty: number; setQty: (delta: number) => void }) {
+  const btn = (delta: number, disabled: boolean, children: React.ReactNode) => (
+    <button
+      onClick={() => setQty(delta)}
+      disabled={disabled}
+      className="btn"
+      style={{
+        width: 30,
+        height: 30,
+        borderRadius: 999,
+        background: "#fff",
+        border: "1px solid var(--line)",
+        color: disabled ? "rgba(59,10,10,.25)" : "var(--terracotta)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flex: "none",
+      }}
+      aria-label={delta > 0 ? "Sumar" : "Restar"}
+    >
+      {children}
+    </button>
+  );
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 6,
+        background: "var(--cream-alt)",
+        borderRadius: 999,
+        padding: 5,
+        flex: "none",
+      }}
+    >
+      {btn(-1, qty <= 0, <Icon name="minus" size={16} stroke={2.4} />)}
+      <span style={{ minWidth: 18, textAlign: "center", fontWeight: 700, fontSize: 15 }}>{qty}</span>
+      {btn(1, false, <Icon name="plus" size={16} stroke={2.4} />)}
+    </div>
   );
 }

@@ -1,12 +1,14 @@
 "use client";
 
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { fmtCents } from "@/lib/format";
 import { useCart } from "@/context/CartContext";
+import Chip from "@/components/ui/Chip";
+import Icon from "@/components/ui/Icon";
 import type { Order } from "@/lib/types";
 
 function ConfirmInner() {
@@ -66,11 +68,11 @@ function ConfirmInner() {
             {order ? `Pedido ${order.orderNum} · ${fmtCents(order.totalCents)}` : "Tu pedido fue registrado"}
           </div>
           {reserved ? (
-            <Pill bg="#FBE5CB" color="#8a5410">🔒 Reservado · todavía no pagaste</Pill>
+            <Chip tone="amber" icon={<Icon name="lock" size={13} stroke={2.2} />}>Reservado · todavía no pagaste</Chip>
           ) : paid ? (
-            <Pill bg="#DDF1DD" color="#2E7D32">✓ Pago confirmado</Pill>
+            <Chip tone="green" icon={<Icon name="check" size={14} stroke={2.4} />}>Pago confirmado</Chip>
           ) : zellePending ? (
-            <Pill bg="#E5EEFB" color="#2A5DA8">🏦 Pago por Zelle en verificación</Pill>
+            <Chip tone="blue" icon={<Icon name="bank" size={13} stroke={2} />}>Pago por Zelle en verificación</Chip>
           ) : null}
         </>
       )}
@@ -112,14 +114,6 @@ function ConfirmInner() {
         Seguir comprando
       </Link>
     </div>
-  );
-}
-
-function Pill({ bg, color, children }: { bg: string; color: string; children: ReactNode }) {
-  return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, background: bg, color, fontSize: 12.5, fontWeight: 700, padding: "6px 14px", borderRadius: 999 }}>
-      {children}
-    </span>
   );
 }
 

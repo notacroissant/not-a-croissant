@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
@@ -10,9 +11,17 @@ import { useCart, type CartQty } from "@/context/CartContext";
 import { customerSteps, progressPercent, statusNote } from "@/lib/catalog";
 import { describeItems, fmtCents, formatAddress, formatOrderDate } from "@/lib/format";
 import { liveTrackingEnabled } from "@/lib/maps";
-import LiveDeliveryMap from "@/components/portal/LiveDeliveryMap";
 import { useZelleUpload } from "@/components/portal/useZelleUpload";
+import Chip from "@/components/ui/Chip";
+import Icon from "@/components/ui/Icon";
+import { SkeletonCard } from "@/components/ui/Skeleton";
 import type { Fulfillment, Order } from "@/lib/types";
+
+// Maps pull in @googlemaps/js-api-loader — load only when a delivery is being tracked.
+const LiveDeliveryMap = dynamic(() => import("@/components/portal/LiveDeliveryMap"), {
+  ssr: false,
+  loading: () => <div className="skeleton" style={{ height: 180, borderRadius: 14, marginTop: 8 }} />,
+});
 
 export default function OrdersPage() {
   const { user } = useAuth();
@@ -69,8 +78,9 @@ export default function OrdersPage() {
           </div>
         )}
         {loading ? (
-          <div style={{ display: "grid", placeItems: "center", padding: 40 }}>
-            <div className="spinner" />
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <SkeletonCard height={150} />
+            <SkeletonCard height={150} />
           </div>
         ) : (
           <>
@@ -190,24 +200,24 @@ function ActiveOrderCard({ order: o }: { order: Order }) {
 
       {/* Payment status / action — visually distinct per state */}
       {o.cancelledAt ? (
-        <ChipRow><Chip tone="gray">✕ Pedido cancelado</Chip></ChipRow>
+        <ChipRow><Chip dark tone="gray" icon={<Icon name="x" size={13} stroke={2.4} />}>Pedido cancelado</Chip></ChipRow>
       ) : o.paymentStatus === "paid" ? (
-        <ChipRow><Chip tone="green">✓ Pago confirmado</Chip></ChipRow>
+        <ChipRow><Chip dark tone="green" icon={<Icon name="check" size={13} stroke={2.4} />}>Pago confirmado</Chip></ChipRow>
       ) : fulfillment === "delivery" ? (
         !o.confirmedDate ? (
           <div style={{ marginTop: 10 }}>
-            <Chip tone="amber">🔒 Reservado · sin pagar</Chip>
+            <Chip dark tone="amber" icon={<Icon name="lock" size={12} stroke={2.2} />}>Reservado · sin pagar</Chip>
             <div style={{ fontSize: 11.5, opacity: 0.7, marginTop: 6 }}>
               Todavía no pagaste nada. Te avisamos cuando confirmemos la fecha para habilitar el pago.
             </div>
           </div>
         ) : o.paymentMethod === "zelle" && o.zelleProofUrl ? (
-          <ChipRow><Chip tone="blue">🏦 Comprobante recibido · verificando</Chip></ChipRow>
+          <ChipRow><Chip dark tone="blue" icon={<Icon name="bank" size={13} stroke={2} />}>Comprobante recibido · verificando</Chip></ChipRow>
         ) : (
           <PayNowLink id={o.id} totalCents={o.totalCents} />
         )
       ) : o.paymentMethod === "zelle" && o.zelleProofUrl ? (
-        <ChipRow><Chip tone="blue">🏦 Comprobante recibido · verificando</Chip></ChipRow>
+        <ChipRow><Chip dark tone="blue" icon={<Icon name="bank" size={13} stroke={2} />}>Comprobante recibido · verificando</Chip></ChipRow>
       ) : o.paymentMethod === "zelle" ? (
         <ZellePending order={o} />
       ) : (
@@ -218,23 +228,8 @@ function ActiveOrderCard({ order: o }: { order: Order }) {
   );
 }
 
-function ChipRow({ children }: { children: ReactNode }) {
+function ChipRow({ children }: { children: React.ReactNode }) {
   return <div style={{ marginTop: 10 }}>{children}</div>;
-}
-
-/** Small status label with a distinct color per payment state (on the dark order card). */
-function Chip({ tone, children }: { tone: "amber" | "green" | "blue" | "gray"; children: ReactNode }) {
-  const map = {
-    amber: { bg: "rgba(214,167,74,.22)", color: "var(--gold)" },
-    green: { bg: "rgba(126,208,143,.20)", color: "#8FE0A0" },
-    blue: { bg: "rgba(140,175,230,.20)", color: "#B9D0F5" },
-    gray: { bg: "rgba(246,239,228,.12)", color: "rgba(246,239,228,.7)" },
-  }[tone];
-  return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, background: map.bg, color: map.color, fontSize: 11.5, fontWeight: 700, padding: "6px 12px", borderRadius: 999 }}>
-      {children}
-    </span>
-  );
 }
 
 function PayNowLink({ id, totalCents }: { id: string; totalCents: number }) {

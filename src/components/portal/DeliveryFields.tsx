@@ -1,8 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { ensureMaps, geocodeAddress, mapsEnabled } from "@/lib/maps";
-import AddressMapPicker from "./AddressMapPicker";
+
+// The map picker pulls in the Google Maps loader — load it only when Maps is
+// enabled and the customer has started typing an address.
+const AddressMapPicker = dynamic(() => import("./AddressMapPicker"), {
+  ssr: false,
+  loading: () => <div className="skeleton" style={{ height: 160, borderRadius: 14 }} />,
+});
 
 export interface AddrState {
   line1: string;
