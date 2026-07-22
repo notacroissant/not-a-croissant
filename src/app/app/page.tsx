@@ -1,15 +1,19 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { db } from "@/lib/firebase/client";
 import { fmtCents } from "@/lib/format";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
+import { needsAction } from "@/lib/orderState";
 import Mascot from "@/components/Mascot";
 import AppHeader from "@/components/ui/AppHeader";
 import SectionLabel from "@/components/ui/SectionLabel";
 import Icon from "@/components/ui/Icon";
-import type { Product } from "@/lib/types";
+import type { Order, Product } from "@/lib/types";
 
 export default function ShopPage() {
   const { qty, setQty, count, totalCents, hasItems, catalog } = useCart();
@@ -18,6 +22,25 @@ export default function ShopPage() {
   const router = useRouter();
 
   const firstName = (profile?.name || user?.displayName || "").trim().split(" ")[0];
+
+  // Surface orders waiting on the customer (pay / upload proof) right on the shop.
+  const [pendingCount, setPendingCount] = useState(0);
+  useEffect(() => {
+    if (!user) return;
+    const q = query(collection(db, "orders"), where("userId", "==", user.uid));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        let n = 0;
+        snap.forEach((d) => {
+          if (needsAction({ id: d.id, ...(d.data() as Omit<Order, "id">) })) n++;
+        });
+        setPendingCount(n);
+      },
+      () => {}
+    );
+    return unsub;
+  }, [user]);
 
   return (
     <>
@@ -64,6 +87,30 @@ export default function ShopPage() {
       />
 
       <div style={{ padding: "18px 20px 0", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
+        {pendingCount > 0 && (
+          <Link
+            href="/app/orders"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              padding: "12px 14px",
+              borderRadius: 14,
+              background: "rgba(180,83,42,.08)",
+              border: "1px solid rgba(180,83,42,.28)",
+              flex: "none",
+            }}
+          >
+            <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <Icon name="lock" size={17} stroke={2.1} color="var(--terracotta)" />
+              <span style={{ fontWeight: 700, fontSize: 13.5, color: "var(--ink)" }}>
+                Tenés {pendingCount} pedido{pendingCount > 1 ? "s" : ""} por pagar
+              </span>
+            </span>
+            <Icon name="chevronRight" size={18} color="var(--terracotta)" />
+          </Link>
+        )}
         {/* Greeting */}
         <div style={{ flex: "none", marginBottom: 2 }}>
           <SectionLabel>Horneada del viernes</SectionLabel>

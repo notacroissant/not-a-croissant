@@ -15,6 +15,8 @@ import { useZelleUpload } from "@/components/portal/useZelleUpload";
 import Chip from "@/components/ui/Chip";
 import Icon from "@/components/ui/Icon";
 import { SkeletonCard } from "@/components/ui/Skeleton";
+import PageHeader from "@/components/ui/PageHeader";
+import { needsAction } from "@/lib/orderState";
 import type { Fulfillment, Order } from "@/lib/types";
 
 // Maps pull in @googlemaps/js-api-loader — load only when a delivery is being tracked.
@@ -55,6 +57,8 @@ export default function OrdersPage() {
   }, [user]);
 
   const active = orders.filter((o) => o.status < 4);
+  const toPay = active.filter(needsAction);
+  const inProgress = active.filter((o) => !needsAction(o));
   const past = orders.filter((o) => o.status === 4);
 
   function repeat(o: Order) {
@@ -66,11 +70,7 @@ export default function OrdersPage() {
 
   return (
     <>
-      <div style={{ padding: "14px 20px 4px" }}>
-        <div className="display" style={{ fontSize: 22 }}>
-          Mis pedidos
-        </div>
-      </div>
+      <PageHeader eyebrow="Tu actividad" title="Mis pedidos" />
       <div style={{ padding: "6px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
         {error && (
           <div className="card" style={{ padding: "12px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 13, color: "var(--terracotta)" }}>
@@ -93,11 +93,26 @@ export default function OrdersPage() {
                 </span>
               </div>
             ) : (
-              active.map((o) => <ActiveOrderCard key={o.id} order={o} />)
+              <>
+                {toPay.length > 0 && (
+                  <>
+                    <GroupLabel icon={<Icon name="lock" size={13} stroke={2.2} color="var(--terracotta)" />} count={toPay.length}>
+                      Necesitan tu acción
+                    </GroupLabel>
+                    {toPay.map((o) => <ActiveOrderCard key={o.id} order={o} />)}
+                  </>
+                )}
+                {inProgress.length > 0 && (
+                  <>
+                    <GroupLabel count={inProgress.length}>En preparación</GroupLabel>
+                    {inProgress.map((o) => <ActiveOrderCard key={o.id} order={o} />)}
+                  </>
+                )}
+              </>
             )}
 
             {past.length > 0 && (
-              <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
+              <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none", marginTop: 4 }}>
                 Anteriores
               </div>
             )}
@@ -230,6 +245,21 @@ function ActiveOrderCard({ order: o }: { order: Order }) {
 
 function ChipRow({ children }: { children: React.ReactNode }) {
   return <div style={{ marginTop: 10 }}>{children}</div>;
+}
+
+/** Section header for a group of orders, with an optional icon and a count pill. */
+function GroupLabel({ children, count, icon }: { children: React.ReactNode; count?: number; icon?: React.ReactNode }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 4, flex: "none" }}>
+      {icon}
+      <span className="section-label">{children}</span>
+      {count != null && (
+        <span style={{ background: "var(--cream-alt)", color: "var(--terracotta)", borderRadius: 999, fontSize: 11, fontWeight: 700, padding: "1px 8px" }}>
+          {count}
+        </span>
+      )}
+    </div>
+  );
 }
 
 function PayNowLink({ id, totalCents }: { id: string; totalCents: number }) {

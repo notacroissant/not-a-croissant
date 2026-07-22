@@ -6,6 +6,7 @@ import Link from "next/link";
 import { doc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
+import PageHeader from "@/components/ui/PageHeader";
 
 export default function AccountPage() {
   const { user, profile, isAdmin, isDriver, logout } = useAuth();
@@ -61,12 +62,8 @@ export default function AccountPage() {
 
   return (
     <>
-      <div style={{ padding: "14px 20px 4px" }}>
-        <div className="display" style={{ fontSize: 22 }}>
-          Mi cuenta
-        </div>
-      </div>
-      <div style={{ padding: "8px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12 }}>
+      <PageHeader eyebrow="Vos" title="Mi cuenta" subtitle={name} />
+      <div style={{ padding: "8px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
         {/* profile card */}
         <div className="card" style={{ padding: 18, display: "flex", gap: 14, alignItems: "center" }}>
           <div style={{ width: 52, height: 52, borderRadius: "50%", background: "var(--cream-alt)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22 }}>
