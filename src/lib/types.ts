@@ -100,6 +100,8 @@ export interface UserProfile {
   email: string;
   phone: string | null;
   defaultPickup: string | null;
+  /** Saved delivery address, used to pre-fill the delivery checkout. */
+  address: DeliveryAddress | null;
   notifyBatches: boolean;
   role: "customer" | "driver" | "admin";
   createdAt: number;

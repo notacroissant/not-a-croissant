@@ -77,6 +77,7 @@ async function ensureProfile(user: User) {
       email: user.email ?? "",
       phone: user.phoneNumber ?? null,
       defaultPickup: null,
+      address: null,
       notifyBatches: true,
       role: "customer",
       createdAt: serverTimestamp(),

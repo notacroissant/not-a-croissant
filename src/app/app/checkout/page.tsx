@@ -1,19 +1,34 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
+import { collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
+import { db } from "@/lib/firebase/client";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { fmtCents, isPickupDateValid, minPickupDate } from "@/lib/format";
 import { useStoreConfig } from "@/components/useStoreConfig";
-import type { PaymentMethod } from "@/lib/types";
+import type { DeliveryAddress, Order, PaymentMethod } from "@/lib/types";
 import DeliveryFields, { EMPTY_ADDR, type AddrState } from "@/components/portal/DeliveryFields";
 import { useZelleUpload } from "@/components/portal/useZelleUpload";
 import { mapsEnabled } from "@/lib/maps";
 import Icon from "@/components/ui/Icon";
 import SectionLabel from "@/components/ui/SectionLabel";
 import { AppleGlyph } from "@/components/ui/BrandGlyphs";
+
+/** Map a stored delivery address to the editable checkout field state. */
+function addrFromDelivery(a: DeliveryAddress): AddrState {
+  return {
+    line1: a.line1 || "",
+    line2: a.line2 || "",
+    city: a.city || "New York",
+    zip: a.zip || "",
+    instructions: a.instructions || "",
+    lat: a.lat ?? null,
+    lng: a.lng ?? null,
+  };
+}
 
 // Stripe SDK (~heavy) loads only when the customer reaches the card step.
 const StripePayment = dynamic(() => import("@/components/portal/StripePayment"), {
@@ -26,7 +41,7 @@ type Payment = "apple" | "card" | "zelle";
 export default function CheckoutPage() {
   const router = useRouter();
   const { lines, totalCents, hasItems, clear } = useCart();
-  const { getToken } = useAuth();
+  const { getToken, user, profile } = useAuth();
   const store = useStoreConfig();
 
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
@@ -37,6 +52,38 @@ export default function CheckoutPage() {
   // Delivery details
   const [addr, setAddr] = useState<AddrState>(EMPTY_ADDR);
   const [phone, setPhone] = useState("");
+  const [saveAddr, setSaveAddr] = useState(true);
+
+  // Pre-fill address/phone once: saved profile address first, else the most
+  // recent delivery order. Runs when the profile resolves; never overwrites edits.
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (seeded.current || !user || !profile) return;
+    seeded.current = true;
+    if (profile.address?.line1) {
+      setAddr(addrFromDelivery(profile.address));
+      if (profile.phone) setPhone((p) => p || profile.phone || "");
+      return;
+    }
+    if (profile.phone) setPhone((p) => p || profile.phone || "");
+    (async () => {
+      try {
+        const snap = await getDocs(query(collection(db, "orders"), where("userId", "==", user.uid)));
+        const deliveries: Order[] = [];
+        snap.forEach((d) => {
+          const o = { id: d.id, ...(d.data() as Omit<Order, "id">) };
+          if (o.fulfillment === "delivery" && o.address?.line1) deliveries.push(o);
+        });
+        const latest = deliveries.sort((a, b) => b.createdAt - a.createdAt)[0];
+        if (latest?.address) {
+          setAddr(addrFromDelivery(latest.address));
+          if (latest.customerPhone) setPhone((p) => p || latest.customerPhone || "");
+        }
+      } catch {
+        // best-effort prefill; ignore
+      }
+    })();
+  }, [user, profile]);
 
   const [phase, setPhase] = useState<"form" | "pay" | "zelle">("form");
   const [order, setOrder] = useState<{ orderId: string; orderNum: string; clientSecret: string | null } | null>(null);
@@ -86,6 +133,20 @@ export default function CheckoutPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "No se pudo crear el pedido");
+
+      // Save this address/phone to the profile so next time it pre-fills.
+      if (fulfillment === "delivery" && saveAddr && user) {
+        const address: DeliveryAddress = {
+          line1: addr.line1.trim(),
+          line2: addr.line2.trim() || null,
+          city: addr.city.trim() || "New York",
+          zip: addr.zip.trim(),
+          instructions: addr.instructions.trim() || null,
+          lat: addr.lat,
+          lng: addr.lng,
+        };
+        void updateDoc(doc(db, "users", user.uid), { address, phone: phone.trim() || null }).catch(() => {});
+      }
 
       if (data.requiresPayment && data.clientSecret) {
         // Pickup, card/wallet → pay now.
@@ -213,7 +274,13 @@ export default function CheckoutPage() {
             </div>
 
             {fulfillment === "delivery" && (
-              <DeliveryFields addr={addr} setAddr={setAddr} phone={phone} setPhone={setPhone} showError={!addressOk} />
+              <>
+                <DeliveryFields addr={addr} setAddr={setAddr} phone={phone} setPhone={setPhone} showError={!addressOk} />
+                <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 12.5, color: "rgba(59,10,10,.7)", flex: "none", cursor: "pointer" }}>
+                  <input type="checkbox" checked={saveAddr} onChange={(e) => setSaveAddr(e.target.checked)} style={{ width: 16, height: 16, accentColor: "var(--terracotta)" }} />
+                  Guardar esta dirección en mi cuenta
+                </label>
+              </>
             )}
 
             {fulfillment === "pickup" && (

@@ -7,6 +7,9 @@ import { doc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import PageHeader from "@/components/ui/PageHeader";
+import SectionLabel from "@/components/ui/SectionLabel";
+import { formatAddress } from "@/lib/format";
+import type { DeliveryAddress } from "@/lib/types";
 
 export default function AccountPage() {
   const { user, profile, isAdmin, isDriver, logout } = useAuth();
@@ -126,6 +129,9 @@ export default function AccountPage() {
           </div>
         </div>
 
+        {/* saved delivery address (pre-fills the delivery checkout) */}
+        {user && <AddressCard uid={user.uid} initial={profile?.address ?? null} />}
+
         {/* subscription teaser */}
         <div style={{ background: "var(--cream-alt)", borderRadius: 18, padding: 18 }}>
           <div style={{ fontWeight: 700, fontSize: 14.5 }}>🥐 Suscripción semanal</div>
@@ -171,6 +177,102 @@ export default function AccountPage() {
         </button>
       </div>
     </>
+  );
+}
+
+function AddressCard({ uid, initial }: { uid: string; initial: DeliveryAddress | null }) {
+  const [editing, setEditing] = useState(false);
+  const [a, setA] = useState({
+    line1: initial?.line1 || "",
+    line2: initial?.line2 || "",
+    city: initial?.city || "New York",
+    zip: initial?.zip || "",
+    instructions: initial?.instructions || "",
+  });
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  // Sync when the profile loads (or changes) and we're not mid-edit.
+  useEffect(() => {
+    if (!editing) {
+      setA({
+        line1: initial?.line1 || "",
+        line2: initial?.line2 || "",
+        city: initial?.city || "New York",
+        zip: initial?.zip || "",
+        instructions: initial?.instructions || "",
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial]);
+
+  const canSave = a.line1.trim() !== "" && a.city.trim() !== "" && a.zip.trim() !== "";
+
+  async function save() {
+    setSaving(true);
+    setSaved(false);
+    try {
+      const address: DeliveryAddress = {
+        line1: a.line1.trim(),
+        line2: a.line2.trim() || null,
+        city: a.city.trim() || "New York",
+        zip: a.zip.trim(),
+        instructions: a.instructions.trim() || null,
+        // Coords are resolved at checkout via the map picker.
+        lat: initial?.lat ?? null,
+        lng: initial?.lng ?? null,
+      };
+      await updateDoc(doc(db, "users", uid), { address });
+      setSaved(true);
+      setEditing(false);
+      setTimeout(() => setSaved(false), 2500);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const hasAddr = !!(initial && initial.line1);
+
+  return (
+    <div className="card" style={{ overflow: "hidden" }}>
+      <div style={{ padding: "13px 18px 4px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <SectionLabel>Dirección de entrega</SectionLabel>
+        {!editing && (
+          <button onClick={() => setEditing(true)} className="btn" style={{ background: "transparent", color: "var(--terracotta)", padding: "4px 8px", fontSize: 12.5, fontWeight: 700 }}>
+            {hasAddr ? "Editar" : "Agregar"}
+          </button>
+        )}
+      </div>
+
+      {!editing ? (
+        <div style={{ padding: "4px 18px 16px", fontSize: 13.5, color: hasAddr ? "var(--ink)" : "rgba(59,10,10,.55)" }}>
+          {hasAddr ? formatAddress(initial as DeliveryAddress) : "Sin dirección guardada — agregala para pedir más rápido."}
+          {saved && <div style={{ fontSize: 12, color: "var(--terracotta)", fontWeight: 700, marginTop: 6 }}>✓ Guardado</div>}
+        </div>
+      ) : (
+        <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
+          <Field label="Calle y número" value={a.line1} onChange={(v) => setA((s) => ({ ...s, line1: v }))} placeholder="1690 Lexington Avenue" />
+          <Field label="Depto / piso / timbre" value={a.line2} onChange={(v) => setA((s) => ({ ...s, line2: v }))} placeholder="Apt 4B (opcional)" />
+          <div style={{ display: "flex", gap: 10 }}>
+            <div style={{ flex: 2 }}>
+              <Field label="Ciudad" value={a.city} onChange={(v) => setA((s) => ({ ...s, city: v }))} placeholder="New York" />
+            </div>
+            <div style={{ flex: 1 }}>
+              <Field label="ZIP" value={a.zip} onChange={(v) => setA((s) => ({ ...s, zip: v }))} placeholder="10029" />
+            </div>
+          </div>
+          <Field label="Indicaciones" value={a.instructions} onChange={(v) => setA((s) => ({ ...s, instructions: v }))} placeholder="Timbre roto, llamar al llegar (opcional)" />
+          <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+            <button onClick={save} className="btn btn-terracotta" disabled={saving || !canSave} style={{ flex: 1, padding: 12, fontSize: 13.5 }}>
+              {saving ? "Guardando…" : "Guardar dirección"}
+            </button>
+            <button onClick={() => setEditing(false)} className="btn" style={{ padding: 12, fontSize: 13.5, background: "transparent", border: "1px solid rgba(59,10,10,.25)", color: "rgba(59,10,10,.7)" }}>
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
