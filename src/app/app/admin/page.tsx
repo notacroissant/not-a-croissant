@@ -23,7 +23,8 @@ const PAY_LABEL: Record<string, string> = {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-type Tab = "hoy" | "horneada" | "pagos" | "clientes" | "ventas" | "catalogo";
+type Tab = "hoy" | "pedidos" | "pagos" | "gestion";
+type GestionSub = "clientes" | "ventas" | "catalogo";
 
 export default function AdminPage() {
   const { user, profile, loading, isAdmin, getToken } = useAuth();
@@ -32,6 +33,7 @@ export default function AdminPage() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("hoy");
+  const [gestionSub, setGestionSub] = useState<GestionSub>("clientes");
 
   useEffect(() => {
     if (!loading && profile && !isAdmin) router.replace("/app");
@@ -158,11 +160,9 @@ export default function AdminPage() {
         style={{ display: "flex", gap: 7, padding: "6px 20px 12px", flex: "none", overflowX: "auto", borderBottom: "1px solid var(--line)" }}
       >
         <TabButton active={tab === "hoy"} onClick={() => setTab("hoy")} label="Hoy" />
-        <TabButton active={tab === "horneada"} onClick={() => setTab("horneada")} label="Horneada" badge={toCoordinateCount} />
+        <TabButton active={tab === "pedidos"} onClick={() => setTab("pedidos")} label="Pedidos" badge={toCoordinateCount} />
         <TabButton active={tab === "pagos"} onClick={() => setTab("pagos")} label="Pagos" badge={zellePendingCount} />
-        <TabButton active={tab === "clientes"} onClick={() => setTab("clientes")} label="Clientes" />
-        <TabButton active={tab === "ventas"} onClick={() => setTab("ventas")} label="Ventas" />
-        <TabButton active={tab === "catalogo"} onClick={() => setTab("catalogo")} label="Catálogo" />
+        <TabButton active={tab === "gestion"} onClick={() => setTab("gestion")} label="Gestión" />
       </div>
 
       <div style={{ padding: "12px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
@@ -175,16 +175,17 @@ export default function AdminPage() {
           <div style={{ display: "grid", placeItems: "center", padding: 30 }}><div className="spinner" /></div>
         ) : tab === "hoy" ? (
           <HoyTab orders={orders} go={setTab} />
-        ) : tab === "horneada" ? (
+        ) : tab === "pedidos" ? (
           <HorneadaTab orders={orders} actions={orderActions} />
-        ) : tab === "ventas" ? (
-          <VentasTab orders={orders} />
         ) : tab === "pagos" ? (
           <PagosTab orders={orders} onVerify={verifyPayment} />
-        ) : tab === "clientes" ? (
-          <ClientesTab orders={orders} />
         ) : (
-          <CatalogoTab actions={productActions} />
+          <GestionTab
+            sub={gestionSub}
+            setSub={setGestionSub}
+            orders={orders}
+            productActions={productActions}
+          />
         )}
       </div>
     </>
@@ -305,7 +306,7 @@ function HoyTab({ orders, go }: { orders: Order[]; go: (t: Tab) => void }) {
         <button onClick={() => go("pagos")} style={{ flex: 1, border: "none", padding: 0, background: "none", cursor: "pointer" }}>
           <Stat value={String(zellePending.length)} label="Zelle" />
         </button>
-        <button onClick={() => go("horneada")} style={{ flex: 1, border: "none", padding: 0, background: "none", cursor: "pointer" }}>
+        <button onClick={() => go("pedidos")} style={{ flex: 1, border: "none", padding: 0, background: "none", cursor: "pointer" }}>
           <Stat value={String(toCoordinate.length)} label="Coordinar" />
         </button>
       </div>
@@ -334,6 +335,58 @@ function HoyTab({ orders, go }: { orders: Order[]; go: (t: Tab) => void }) {
             </div>
           </div>
         ))
+      )}
+    </>
+  );
+}
+
+// ── Gestión: groups the secondary sections (Clientes · Ventas · Catálogo)
+// under one tab with a segmented sub-nav, so the top tab row stays short.
+function GestionTab({
+  sub,
+  setSub,
+  orders,
+  productActions,
+}: {
+  sub: GestionSub;
+  setSub: (s: GestionSub) => void;
+  orders: Order[];
+  productActions: ProductActions;
+}) {
+  const subs: { key: GestionSub; label: string }[] = [
+    { key: "clientes", label: "Clientes" },
+    { key: "ventas", label: "Ventas" },
+    { key: "catalogo", label: "Catálogo" },
+  ];
+  return (
+    <>
+      <div style={{ display: "flex", gap: 4, background: "var(--cream-alt)", borderRadius: 999, padding: 4, flex: "none" }}>
+        {subs.map((s) => (
+          <button
+            key={s.key}
+            onClick={() => setSub(s.key)}
+            className="btn"
+            style={{
+              flex: 1,
+              padding: "9px 8px",
+              fontSize: 12.5,
+              fontWeight: 700,
+              borderRadius: 999,
+              background: sub === s.key ? "#fff" : "transparent",
+              color: sub === s.key ? "var(--terracotta)" : "rgba(59,10,10,.55)",
+              boxShadow: sub === s.key ? "var(--card-shadow)" : "none",
+            }}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+      {sub === "clientes" ? (
+        <ClientesTab orders={orders} />
+      ) : sub === "ventas" ? (
+        <VentasTab orders={orders} />
+      ) : (
+        <CatalogoTab actions={productActions} />
       )}
     </>
   );
