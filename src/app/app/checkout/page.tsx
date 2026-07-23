@@ -100,6 +100,8 @@ export default function CheckoutPage() {
     fulfillment === "pickup" || (fieldsOk && (!mapsEnabled() || (addr.lat != null && addr.lng != null)));
   const canSubmit = dateOk && addressOk && phoneOk;
   const isOnline = payment === "apple" || payment === "card";
+  const deliveryFee = fulfillment === "delivery" ? store.deliveryFeeCents : 0;
+  const grandTotal = totalCents + deliveryFee;
 
   if (!hasItems && phase === "form") {
     return (
@@ -213,18 +215,23 @@ export default function CheckoutPage() {
               <span style={{ fontWeight: 700 }}>{fmtCents(l.lineTotalCents)}</span>
             </div>
           ))}
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              fontSize: 15,
-              fontWeight: 700,
-              borderTop: "1px dashed rgba(59,10,10,.25)",
-              paddingTop: 9,
-            }}
-          >
-            <span>Total</span>
-            <span style={{ color: "var(--terracotta)" }}>{fmtCents(totalCents)}</span>
+          <div style={{ borderTop: "1px dashed rgba(59,10,10,.25)", paddingTop: 9, display: "flex", flexDirection: "column", gap: 6 }}>
+            {deliveryFee > 0 && (
+              <>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "rgba(59,10,10,.7)" }}>
+                  <span>Subtotal</span>
+                  <span>{fmtCents(totalCents)}</span>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "rgba(59,10,10,.7)" }}>
+                  <span>🚗 Envío</span>
+                  <span style={{ fontWeight: 700, color: "var(--ink)" }}>{fmtCents(deliveryFee)}</span>
+                </div>
+              </>
+            )}
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 15, fontWeight: 700 }}>
+              <span>Total</span>
+              <span style={{ color: "var(--terracotta)" }}>{fmtCents(grandTotal)}</span>
+            </div>
           </div>
           {fulfillment === "delivery" && (
             <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--terracotta)", display: "flex", alignItems: "center", gap: 6, marginTop: 2 }}>

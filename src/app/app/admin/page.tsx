@@ -12,6 +12,7 @@ import { uploadImage } from "@/lib/uploadImage";
 import { waLink } from "@/lib/whatsapp";
 import PushToggle from "@/components/portal/PushToggle";
 import SectionLabel from "@/components/ui/SectionLabel";
+import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 import type { Fulfillment, Order, Product } from "@/lib/types";
 
 const PAY_LABEL: Record<string, string> = {
@@ -748,6 +749,7 @@ interface BizConfig {
   zelleName: string;
   pickupPoints: string[];
   maxDozensPerDay: number;
+  deliveryFeeCents: number;
 }
 
 function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch: Record<string, unknown>) => Promise<boolean> }) {
@@ -756,6 +758,7 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
   const [name, setName] = useState(config.zelleName);
   const [pickups, setPickups] = useState(config.pickupPoints.join("\n"));
   const [maxDozens, setMaxDozens] = useState(config.maxDozensPerDay ? String(config.maxDozensPerDay) : "");
+  const [deliveryFee, setDeliveryFee] = useState(String((config.deliveryFeeCents ?? DEFAULT_DELIVERY_FEE_CENTS) / 100));
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -765,8 +768,9 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
     setName(config.zelleName);
     setPickups(config.pickupPoints.join("\n"));
     setMaxDozens(config.maxDozensPerDay ? String(config.maxDozensPerDay) : "");
+    setDeliveryFee(String((config.deliveryFeeCents ?? DEFAULT_DELIVERY_FEE_CENTS) / 100));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config.zelleRecipient, config.zelleName, joined, config.maxDozensPerDay]);
+  }, [config.zelleRecipient, config.zelleName, joined, config.maxDozensPerDay, config.deliveryFeeCents]);
 
   async function save() {
     setBusy(true);
@@ -777,6 +781,7 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
         zelleName: name.trim(),
         pickupPoints: pickups.split(/[\n,]/).map((s) => s.trim()).filter(Boolean),
         maxDozensPerDay: Math.max(0, Math.floor(Number(maxDozens)) || 0),
+        deliveryFeeCents: Math.max(0, Math.round((Number(deliveryFee) || 0) * 100)),
       });
       if (ok) {
         setSaved(true);
@@ -817,6 +822,13 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
         <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Máx. docenas por día (0 = sin límite)</div>
         <input className="field" inputMode="numeric" value={maxDozens} onChange={(e) => setMaxDozens(e.target.value)} placeholder="0" style={{ maxWidth: 120 }} />
       </label>
+      <label style={{ display: "block" }}>
+        <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Costo de delivery (USD, 0 = gratis)</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, maxWidth: 140 }}>
+          <span style={{ fontWeight: 700, color: "rgba(59,10,10,.6)" }}>$</span>
+          <input className="field" inputMode="decimal" value={deliveryFee} onChange={(e) => setDeliveryFee(e.target.value)} placeholder="10" />
+        </div>
+      </label>
       <button onClick={save} className="btn btn-terracotta" disabled={busy} style={{ padding: 12, fontSize: 13 }}>
         {busy ? "Guardando…" : saved ? "✓ Guardado" : "Guardar datos"}
       </button>
@@ -827,7 +839,7 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
 function CatalogoTab({ actions }: { actions: ProductActions }) {
   const [docs, setDocs] = useState<Record<string, Record<string, unknown>>>({});
   const [preordersOpen, setPreordersOpen] = useState(true);
-  const [cfg, setCfg] = useState<BizConfig>({ zelleRecipient: "", zelleName: "", pickupPoints: [], maxDozensPerDay: 0 });
+  const [cfg, setCfg] = useState<BizConfig>({ zelleRecipient: "", zelleName: "", pickupPoints: [], maxDozensPerDay: 0, deliveryFeeCents: DEFAULT_DELIVERY_FEE_CENTS });
 
   useEffect(() => {
     const unsub = onSnapshot(
@@ -853,6 +865,7 @@ function CatalogoTab({ actions }: { actions: ProductActions }) {
           zelleName: typeof d.zelleName === "string" ? d.zelleName : "",
           pickupPoints: Array.isArray(d.pickupPoints) ? (d.pickupPoints as unknown[]).filter((x): x is string => typeof x === "string") : [],
           maxDozensPerDay: Number(d.maxDozensPerDay) || 0,
+          deliveryFeeCents: typeof d.deliveryFeeCents === "number" ? d.deliveryFeeCents : DEFAULT_DELIVERY_FEE_CENTS,
         });
       },
       () => setPreordersOpen(true)

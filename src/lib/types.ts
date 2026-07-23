@@ -77,6 +77,8 @@ export interface Order {
   dateConfirmedAt: number | null;
   address: DeliveryAddress | null; // set when fulfillment = delivery
   customerPhone: string | null; // for the driver to call
+  /** Flat delivery fee applied to this order in cents (0 for pickup). Included in totalCents. */
+  deliveryFeeCents: number;
   totalCents: number;
   dozens: number;
   paymentMethod: PaymentMethod;

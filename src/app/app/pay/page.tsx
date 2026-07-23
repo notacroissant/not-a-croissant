@@ -131,6 +131,9 @@ function PayInner() {
         <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8, fontWeight: 700 }}>
           <span>Total</span><span style={{ color: "var(--terracotta)" }}>{fmtCents(order.totalCents)}</span>
         </div>
+        {order.deliveryFeeCents > 0 && (
+          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", marginTop: 3 }}>Incluye {fmtCents(order.deliveryFeeCents)} de envío</div>
+        )}
       </div>
 
       {error && <div style={{ fontSize: 13, color: "var(--terracotta)", flex: "none" }}>{error}</div>}

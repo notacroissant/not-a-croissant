@@ -8,7 +8,7 @@ export async function POST(req: Request) {
   const decoded = await verifyAdmin(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
 
-  let body: { preordersOpen?: boolean; zelleRecipient?: string; zelleName?: string; pickupPoints?: unknown; maxDozensPerDay?: unknown };
+  let body: { preordersOpen?: boolean; zelleRecipient?: string; zelleName?: string; pickupPoints?: unknown; maxDozensPerDay?: unknown; deliveryFeeCents?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -25,6 +25,10 @@ export async function POST(req: Request) {
   if (body.maxDozensPerDay !== undefined) {
     const n = Math.floor(Number(body.maxDozensPerDay));
     update.maxDozensPerDay = Number.isFinite(n) && n > 0 ? n : 0; // 0 = sin límite
+  }
+  if (body.deliveryFeeCents !== undefined) {
+    const n = Math.floor(Number(body.deliveryFeeCents));
+    update.deliveryFeeCents = Number.isFinite(n) && n >= 0 ? n : 0; // 0 = envío gratis
   }
 
   await adminDb().doc("config/store").set(update, { merge: true });

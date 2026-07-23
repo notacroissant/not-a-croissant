@@ -6,6 +6,7 @@ import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { describeItems, isPickupDateValid } from "@/lib/format";
 import { sendEmail, orderConfirmationEmail, newOrderAdminEmail } from "@/lib/email";
 import { sendAdminPush } from "@/lib/push";
+import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -157,10 +158,18 @@ export async function POST(req: Request) {
     );
   }
 
+  // Store config (delivery fee + daily capacity) — read once.
+  const cfg = ((await adminDb().doc("config/store").get()).data() ?? {}) as Record<string, unknown>;
+
+  // Flat delivery fee (config override, else default). Pickup pays no fee.
+  const rawFee = Number(cfg.deliveryFeeCents);
+  const configuredFee = Number.isFinite(rawFee) && rawFee >= 0 ? Math.floor(rawFee) : DEFAULT_DELIVERY_FEE_CENTS;
+  const deliveryFeeCents = fulfillment === "delivery" ? configuredFee : 0;
+  totalCents += deliveryFeeCents;
+
   // Daily baking capacity (config/store.maxDozensPerDay; 0 = unlimited).
   if (pickupDate) {
-    const cfgSnap = await adminDb().doc("config/store").get();
-    const maxDozens = Number(cfgSnap.data()?.maxDozensPerDay) || 0;
+    const maxDozens = Number(cfg.maxDozensPerDay) || 0;
     if (maxDozens > 0) {
       const daySnap = await adminDb().collection("orders").where("pickupDate", "==", pickupDate).get();
       let used = 0;
@@ -197,6 +206,7 @@ export async function POST(req: Request) {
     dateConfirmedAt: null as number | null,
     address,
     customerPhone,
+    deliveryFeeCents,
     totalCents,
     dozens: Math.round(dozens * 100) / 100,
     paymentMethod,
