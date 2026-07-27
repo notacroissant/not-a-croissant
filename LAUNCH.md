@@ -72,7 +72,13 @@ RESEND_API_KEY / RESEND_FROM
 NEXT_PUBLIC_ZELLE_RECIPIENT / NEXT_PUBLIC_ZELLE_NAME
 NEXT_PUBLIC_FIREBASE_VAPID_KEY            (si usás push)
 NEXT_PUBLIC_LIVE_TRACKING=false          (mapa en vivo oculto por ahora)
+CRON_SECRET                              (texto largo al azar; habilita la limpieza diaria de pedidos abandonados)
 ```
+
+> **Limpieza automática:** con `CRON_SECRET` seteada, Vercel corre una vez al día
+> `/api/cron/cleanup-orders` (definido en `vercel.json`) y cancela los pedidos de **pickup** sin pagar y
+> abandonados hace más de 48h (no toca pagados, delivery, ni los que subieron comprobante). Sin
+> `CRON_SECRET`, la limpieza no corre (queda deshabilitada de forma segura).
 
 ## 7. Config del negocio (panel de admin)
 
