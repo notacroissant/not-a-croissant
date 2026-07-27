@@ -150,12 +150,15 @@ function PayInner() {
       )}
 
       {phase === "card" && clientSecret && (
-        <StripePayment
-          clientSecret={clientSecret}
-          totalCents={order.totalCents}
-          returnUrl={(typeof window !== "undefined" ? window.location.origin : "") + `/app/confirm?order=${order.id}`}
-          onSuccess={() => router.push(`/app/confirm?order=${order.id}`)}
-        />
+        <>
+          <StripePayment
+            clientSecret={clientSecret}
+            totalCents={order.totalCents}
+            returnUrl={(typeof window !== "undefined" ? window.location.origin : "") + `/app/confirm?order=${order.id}`}
+            onSuccess={() => router.push(`/app/confirm?order=${order.id}`)}
+          />
+          <ChangeMethod onClick={() => { setPhase("choose"); setError(""); }} />
+        </>
       )}
 
       {phase === "zelle" && (
@@ -178,9 +181,23 @@ function PayInner() {
           <button onClick={sendProof} disabled={busy || !file} className="btn btn-terracotta" style={{ padding: 16, fontSize: 15 }}>
             {busy ? "Subiendo…" : "Enviar comprobante"}
           </button>
+          <ChangeMethod onClick={() => { setPhase("choose"); setError(""); }} />
         </>
       )}
     </>
+  );
+}
+
+/** "Change payment method" link, so the customer is never trapped in card or Zelle. */
+function ChangeMethod({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className="btn"
+      style={{ background: "transparent", color: "rgba(59,10,10,.6)", fontSize: 12.5, fontWeight: 700, padding: 8, flex: "none" }}
+    >
+      ← Cambiar método de pago
+    </button>
   );
 }
 
