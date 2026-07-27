@@ -134,7 +134,7 @@ export default function CheckoutPage() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "No se pudo crear el pedido");
+      if (!res.ok) throw new Error([data.error, data.detail].filter(Boolean).join(" · ") || "No se pudo crear el pedido");
 
       // Save this address/phone to the profile so next time it pre-fills.
       if (fulfillment === "delivery" && saveAddr && user) {

@@ -61,7 +61,7 @@ function PayInner() {
         body: JSON.stringify({ orderId, method }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "No se pudo iniciar el pago.");
+      if (!res.ok) throw new Error([data.error, data.detail].filter(Boolean).join(" · ") || "No se pudo iniciar el pago.");
       if (method === "card") {
         setClientSecret(data.clientSecret);
         setPhase("card");

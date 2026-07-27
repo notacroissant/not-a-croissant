@@ -236,7 +236,9 @@ export async function POST(req: Request) {
       clientSecret = intent.client_secret;
     } catch (e) {
       console.error("[orders] Stripe PaymentIntent failed", e);
-      return NextResponse.json({ error: "No se pudo iniciar el pago" }, { status: 502 });
+      const err = e as { code?: string; type?: string; message?: string };
+      const detail = err.message || err.code || err.type || null;
+      return NextResponse.json({ error: "No se pudo iniciar el pago", detail }, { status: 502 });
     }
   }
 
