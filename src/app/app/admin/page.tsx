@@ -1195,7 +1195,11 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
   }
 
   async function doCancel() {
-    if (!confirm(`¿Cancelar el pedido ${o.orderNum}? Se avisará al cliente.`)) return;
+    const paid = o.paymentStatus === "paid";
+    const msg = paid
+      ? `¿Cancelar el pedido ${o.orderNum}? Como está pagado, se reembolsará ${fmtCents(o.totalCents)} (tarjeta: automático; Zelle: a coordinar). Se avisará al cliente.`
+      : `¿Cancelar el pedido ${o.orderNum}? Se avisará al cliente.`;
+    if (!confirm(msg)) return;
     setActionBusy("cancel");
     try {
       await actions.cancel(o);
