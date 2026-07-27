@@ -7,6 +7,7 @@ import { describeItems, isPickupDateValid } from "@/lib/format";
 import { sendEmail, orderConfirmationEmail, newOrderAdminEmail } from "@/lib/email";
 import { sendAdminPush } from "@/lib/push";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
+import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -68,6 +69,10 @@ export async function POST(req: Request) {
   if (!decoded) {
     return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   }
+
+  // Anti-abuse: cap order creation per user (max 20 per hour).
+  const rl = await rateLimit(`orders:${decoded.uid}`, 20, 60 * 60 * 1000);
+  if (!rl.ok) return tooManyRequests(rl.retryAfterSec);
 
   let body: PostBody;
   try {

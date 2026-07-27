@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
+import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 
@@ -8,6 +9,10 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Public pre-order request from the marketing site — stored for the team to confirm by hand. */
 export async function POST(req: Request) {
+  // Anti-spam: max 8 pre-orders per IP every 10 minutes.
+  const rl = await rateLimit(`preorder:${clientIp(req)}`, 8, 10 * 60 * 1000);
+  if (!rl.ok) return tooManyRequests(rl.retryAfterSec);
+
   let body: Record<string, string> = {};
   try {
     body = await req.json();
