@@ -105,8 +105,10 @@ function ConfirmInner() {
           <>
             <b>No te cobramos nada todavía.</b> Confirmamos la fecha de entrega y recién ahí habilitamos el pago (tarjeta o Zelle) desde “Mis pedidos”.
           </>
+        ) : order?.fulfillment === "delivery" ? (
+          <>Te avisamos cuando tu pedido salga para tu dirección. Gracias por elegir hecho a mano. 🥐</>
         ) : (
-          <>Te confirmamos personalmente en pocas horas. Tu medialuna empieza su proceso de 72 horas — sin atajos.</>
+          <>Te avisamos cuando tu horneada esté lista para retirar. Gracias por elegir hecho a mano. 🥐</>
         )}
         {order?.confirmedDate ? (
           <>
