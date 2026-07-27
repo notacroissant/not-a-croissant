@@ -143,9 +143,14 @@ function PayInner() {
           <button onClick={() => payWith("card")} disabled={busy} className="btn btn-terracotta" style={{ padding: 16, fontSize: 15 }}>
             💳 Pagar con tarjeta / Apple / Google Pay
           </button>
-          <button onClick={() => payWith("zelle")} disabled={busy} className="btn" style={{ padding: 16, fontSize: 15, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", fontWeight: 700 }}>
-            🏦 Pagar por Zelle
-          </button>
+          {/* Zelle is only an option for delivery orders (paid after we confirm the
+              date). A pickup order here is an abandoned card payment being resumed,
+              so it stays card-only — no switching method after the fact. */}
+          {order.fulfillment === "delivery" && (
+            <button onClick={() => payWith("zelle")} disabled={busy} className="btn" style={{ padding: 16, fontSize: 15, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", fontWeight: 700 }}>
+              🏦 Pagar por Zelle
+            </button>
+          )}
         </>
       )}
 
