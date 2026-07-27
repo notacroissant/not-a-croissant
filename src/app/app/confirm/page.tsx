@@ -7,6 +7,7 @@ import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { fmtCents } from "@/lib/format";
 import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
 import Chip from "@/components/ui/Chip";
 import Icon from "@/components/ui/Icon";
 import type { Order } from "@/lib/types";
@@ -15,6 +16,7 @@ function ConfirmInner() {
   const params = useSearchParams();
   const orderId = params.get("order");
   const { clear } = useCart();
+  const { getToken } = useAuth();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -29,11 +31,33 @@ function ConfirmInner() {
       setLoading(false);
       return;
     }
-    getDoc(doc(db, "orders", orderId))
-      .then((snap) => {
-        if (snap.exists()) setOrder({ id: snap.id, ...(snap.data() as Omit<Order, "id">) });
-      })
-      .finally(() => setLoading(false));
+    let cancelled = false;
+    (async () => {
+      // Safety net: reconcile the payment against Stripe first, so a missed webhook
+      // never leaves a genuinely-paid order stuck as "pending". Best-effort.
+      try {
+        const token = await getToken();
+        if (token) {
+          await fetch("/api/orders/confirm-payment", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ orderId }),
+          });
+        }
+      } catch {
+        // ignore — fall through to read whatever state exists
+      }
+      try {
+        const snap = await getDoc(doc(db, "orders", orderId));
+        if (!cancelled && snap.exists()) setOrder({ id: snap.id, ...(snap.data() as Omit<Order, "id">) });
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId]);
 
   const reserved = !!order && order.fulfillment === "delivery" && order.paymentStatus !== "paid" && !order.confirmedDate;
