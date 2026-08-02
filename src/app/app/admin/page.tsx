@@ -1130,6 +1130,7 @@ interface BizConfig {
   pickupPoints: string[];
   maxDozensPerDay: number;
   deliveryFeeCents: number;
+  closedMessage: string;
 }
 
 function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch: Record<string, unknown>) => Promise<boolean> }) {
@@ -1139,6 +1140,7 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
   const [pickups, setPickups] = useState(config.pickupPoints.join("\n"));
   const [maxDozens, setMaxDozens] = useState(config.maxDozensPerDay ? String(config.maxDozensPerDay) : "");
   const [deliveryFee, setDeliveryFee] = useState(String((config.deliveryFeeCents ?? DEFAULT_DELIVERY_FEE_CENTS) / 100));
+  const [closedMessage, setClosedMessage] = useState(config.closedMessage);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -1149,8 +1151,9 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
     setPickups(config.pickupPoints.join("\n"));
     setMaxDozens(config.maxDozensPerDay ? String(config.maxDozensPerDay) : "");
     setDeliveryFee(String((config.deliveryFeeCents ?? DEFAULT_DELIVERY_FEE_CENTS) / 100));
+    setClosedMessage(config.closedMessage);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config.zelleRecipient, config.zelleName, joined, config.maxDozensPerDay, config.deliveryFeeCents]);
+  }, [config.zelleRecipient, config.zelleName, joined, config.maxDozensPerDay, config.deliveryFeeCents, config.closedMessage]);
 
   async function save() {
     setBusy(true);
@@ -1162,6 +1165,7 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
         pickupPoints: pickups.split(/[\n,]/).map((s) => s.trim()).filter(Boolean),
         maxDozensPerDay: Math.max(0, Math.floor(Number(maxDozens)) || 0),
         deliveryFeeCents: Math.max(0, Math.round((Number(deliveryFee) || 0) * 100)),
+        closedMessage: closedMessage.trim(),
       });
       if (ok) {
         setSaved(true);
@@ -1209,6 +1213,11 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
           <input className="field" inputMode="decimal" value={deliveryFee} onChange={(e) => setDeliveryFee(e.target.value)} placeholder="10" />
         </div>
       </label>
+      <label style={{ display: "block" }}>
+        <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Mensaje de tienda cerrada</div>
+        <textarea className="field" value={closedMessage} onChange={(e) => setClosedMessage(e.target.value)} rows={2} placeholder="Estamos cerrados por vacaciones. Volvemos el 15." style={{ width: "100%", resize: "vertical" }} />
+        <div style={{ fontSize: 11, color: "rgba(59,10,10,.5)", marginTop: 4 }}>Se muestra a los clientes cuando la tienda está cerrada (ver abajo).</div>
+      </label>
       <button onClick={save} className="btn btn-terracotta" disabled={busy} style={{ padding: 12, fontSize: 13 }}>
         {busy ? "Guardando…" : saved ? "✓ Guardado" : "Guardar datos"}
       </button>
@@ -1219,7 +1228,7 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
 function CatalogoTab({ actions }: { actions: ProductActions }) {
   const [docs, setDocs] = useState<Record<string, Record<string, unknown>>>({});
   const [preordersOpen, setPreordersOpen] = useState(true);
-  const [cfg, setCfg] = useState<BizConfig>({ zelleRecipient: "", zelleName: "", pickupPoints: [], maxDozensPerDay: 0, deliveryFeeCents: DEFAULT_DELIVERY_FEE_CENTS });
+  const [cfg, setCfg] = useState<BizConfig>({ zelleRecipient: "", zelleName: "", pickupPoints: [], maxDozensPerDay: 0, deliveryFeeCents: DEFAULT_DELIVERY_FEE_CENTS, closedMessage: "" });
 
   useEffect(() => {
     const unsub = onSnapshot(
@@ -1246,6 +1255,7 @@ function CatalogoTab({ actions }: { actions: ProductActions }) {
           pickupPoints: Array.isArray(d.pickupPoints) ? (d.pickupPoints as unknown[]).filter((x): x is string => typeof x === "string") : [],
           maxDozensPerDay: Number(d.maxDozensPerDay) || 0,
           deliveryFeeCents: typeof d.deliveryFeeCents === "number" ? d.deliveryFeeCents : DEFAULT_DELIVERY_FEE_CENTS,
+          closedMessage: typeof d.closedMessage === "string" ? d.closedMessage : "",
         });
       },
       () => setPreordersOpen(true)
@@ -1257,18 +1267,20 @@ function CatalogoTab({ actions }: { actions: ProductActions }) {
 
   return (
     <>
-      {/* Pre-orders toggle */}
+      {/* Store open/closed toggle — closes the app + web (vacations, etc.) */}
       <div className="card" style={{ padding: "14px 16px", flex: "none", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div>
-          <div style={{ fontWeight: 700, fontSize: 14 }}>Pre-órdenes</div>
-          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>{preordersOpen ? "Abiertas en la web" : "Cerradas"}</div>
+          <div style={{ fontWeight: 700, fontSize: 14 }}>Tienda</div>
+          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>
+            {preordersOpen ? "Abierta · reciben pedidos" : "Cerrada · no reciben pedidos"}
+          </div>
         </div>
         <button
           onClick={() => actions.saveConfig({ preordersOpen: !preordersOpen })}
           className="btn"
           style={{ background: preordersOpen ? "var(--terracotta)" : "rgba(59,10,10,.12)", color: preordersOpen ? "#fff" : "rgba(59,10,10,.6)", padding: "8px 16px", fontSize: 12.5, fontWeight: 700 }}
         >
-          {preordersOpen ? "Abiertas" : "Cerradas"}
+          {preordersOpen ? "Abierta" : "Cerrada"}
         </button>
       </div>
 

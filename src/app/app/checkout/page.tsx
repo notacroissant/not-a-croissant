@@ -98,7 +98,8 @@ export default function CheckoutPage() {
   // When Maps is on, also require a confirmed location so the pin can't land on Null Island.
   const addressOk =
     fulfillment === "pickup" || (fieldsOk && (!mapsEnabled() || (addr.lat != null && addr.lng != null)));
-  const canSubmit = dateOk && addressOk && phoneOk;
+  const storeClosed = !store.preordersOpen;
+  const canSubmit = dateOk && addressOk && phoneOk && !storeClosed;
   const isOnline = payment === "apple" || payment === "card";
   const deliveryFee = fulfillment === "delivery" ? store.deliveryFeeCents : 0;
   const grandTotal = totalCents + deliveryFee;
@@ -242,6 +243,15 @@ export default function CheckoutPage() {
 
         {phase === "form" ? (
           <>
+            {storeClosed && (
+              <div
+                className="card"
+                style={{ padding: "14px 16px", background: "var(--amber-bg, #fdf1d6)", border: "1px solid rgba(180,120,20,.3)", fontSize: 13, lineHeight: 1.5, color: "var(--ink)", flex: "none" }}
+              >
+                <div style={{ fontWeight: 700, marginBottom: 4 }}>😴 Tienda cerrada</div>
+                {store.closedMessage}
+              </div>
+            )}
             {/* Fulfillment */}
             <div style={{ display: "flex", gap: 10, flex: "none" }}>
               <FulfillmentButton
@@ -354,6 +364,8 @@ export default function CheckoutPage() {
               >
                 {busy
                   ? "..."
+                  : storeClosed
+                  ? "Tienda cerrada"
                   : fulfillment === "delivery"
                   ? "Reservar pedido →"
                   : payment === "zelle"

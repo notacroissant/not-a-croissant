@@ -132,8 +132,17 @@ export async function POST(req: Request) {
     );
   }
 
-  // Store config (delivery fee + daily capacity) — read once.
+  // Store config (open/closed + delivery fee + daily capacity) — read once.
   const cfg = ((await adminDb().doc("config/store").get()).data() ?? {}) as Record<string, unknown>;
+
+  // Store closed (vacations, etc.): reject new orders with the configured message.
+  if (cfg.preordersOpen === false) {
+    const msg =
+      typeof cfg.closedMessage === "string" && cfg.closedMessage.trim()
+        ? cfg.closedMessage.trim()
+        : "Estamos cerrados por el momento. Volvemos pronto — gracias por tu paciencia. 🥐";
+    return NextResponse.json({ error: msg, closed: true }, { status: 409 });
+  }
 
   // Flat delivery fee (config override, else default). Pickup pays no fee.
   const rawFee = Number(cfg.deliveryFeeCents);

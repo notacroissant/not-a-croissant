@@ -8,6 +8,7 @@ import { db } from "@/lib/firebase/client";
 import { fmtCents } from "@/lib/format";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
+import { useStoreConfig } from "@/components/useStoreConfig";
 import { needsAction } from "@/lib/orderState";
 import Mascot from "@/components/Mascot";
 import AppHeader from "@/components/ui/AppHeader";
@@ -19,6 +20,7 @@ export default function ShopPage() {
   const { qty, setQty, count, totalCents, hasItems, catalog } = useCart();
   const products = catalog.filter((p) => p.active !== false);
   const { user, profile } = useAuth();
+  const store = useStoreConfig();
   const router = useRouter();
 
   const firstName = (profile?.name || user?.displayName || "").trim().split(" ")[0];
@@ -87,6 +89,15 @@ export default function ShopPage() {
       />
 
       <div style={{ padding: "18px 20px 0", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
+        {!store.preordersOpen && (
+          <div
+            className="card"
+            style={{ padding: "14px 16px", background: "var(--amber-bg, #fdf1d6)", border: "1px solid rgba(180,120,20,.3)", fontSize: 13, lineHeight: 1.5, color: "var(--ink)", flex: "none" }}
+          >
+            <div style={{ fontWeight: 700, marginBottom: 4 }}>😴 Tienda cerrada</div>
+            {store.closedMessage}
+          </div>
+        )}
         {pendingCount > 0 && (
           <Link
             href="/app/orders"

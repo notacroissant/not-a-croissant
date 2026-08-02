@@ -8,7 +8,7 @@ export async function POST(req: Request) {
   const decoded = await verifyAdmin(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
 
-  let body: { preordersOpen?: boolean; zelleRecipient?: string; zelleName?: string; pickupPoints?: unknown; maxDozensPerDay?: unknown; deliveryFeeCents?: unknown };
+  let body: { preordersOpen?: boolean; closedMessage?: string; zelleRecipient?: string; zelleName?: string; pickupPoints?: unknown; maxDozensPerDay?: unknown; deliveryFeeCents?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -17,6 +17,7 @@ export async function POST(req: Request) {
 
   const update: Record<string, unknown> = { updatedAt: Date.now() };
   if (typeof body.preordersOpen === "boolean") update.preordersOpen = body.preordersOpen;
+  if (typeof body.closedMessage === "string") update.closedMessage = body.closedMessage.trim().slice(0, 300);
   if (typeof body.zelleRecipient === "string") update.zelleRecipient = body.zelleRecipient.trim();
   if (typeof body.zelleName === "string") update.zelleName = body.zelleName.trim();
   if (Array.isArray(body.pickupPoints)) {
