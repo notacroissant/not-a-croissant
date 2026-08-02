@@ -324,3 +324,75 @@ select:focus {
   }
 }
 
+/* ── Immersive order journey (OrderJourney.tsx) ─────────────────────── */
+/* Mascot "walking" along the progress track. */
+.nac-walk {
+  animation: nac-walk 0.9s ease-in-out infinite;
+}
+@keyframes nac-walk {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-4deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(4deg);
+  }
+}
+
+/* Warm "steam" glow while baking (status 1). */
+.nac-steam {
+  animation: nac-steam 2s ease-in-out infinite;
+}
+@keyframes nac-steam {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 0 rgba(224, 163, 116, 0));
+  }
+  50% {
+    filter: drop-shadow(0 -4px 6px rgba(224, 163, 116, 0.55));
+  }
+}
+
+/* Pulsing ring on the current step node. */
+.nac-pulse-ring {
+  box-shadow: 0 0 0 0 rgba(224, 163, 116, 0.6);
+  animation: nac-pulse-ring 1.6s ease-out infinite;
+}
+@keyframes nac-pulse-ring {
+  70% {
+    box-shadow: 0 0 0 8px rgba(224, 163, 116, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(224, 163, 116, 0);
+  }
+}
+
+/* One-shot celebration pop when the order reaches "Listo". */
+.nac-pop {
+  animation: nac-pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+@keyframes nac-pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* Respect users who prefer reduced motion — keep the state, drop the movement. */
+@media (prefers-reduced-motion: reduce) {
+  .nac-walk,
+  .nac-steam,
+  .nac-pulse-ring,
+  .nac-pop {
+    animation: none !important;
+  }
+}
+
