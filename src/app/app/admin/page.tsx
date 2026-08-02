@@ -16,7 +16,7 @@ import SectionLabel from "@/components/ui/SectionLabel";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 import type { Coupon, CouponType, Expense, Fulfillment, Order, Product } from "@/lib/types";
-import { BUILTIN_BADGES, mergeBadges, slugifyBadge, type Badge } from "@/lib/badges";
+import { AUTO_BADGE_IDS, autoBadgesFor, BUILTIN_BADGES, mergeBadges, slugifyBadge, type Badge } from "@/lib/badges";
 import type { CustomerMeta } from "@/app/api/admin/customer-meta/route";
 
 const PAY_LABEL: Record<string, string> = {
@@ -1231,6 +1231,7 @@ interface CustomerAgg {
   email: string;
   phone: string | null;
   count: number;
+  paidCount: number;
   paidCents: number;
   pending: number;
   lastAt: number;
@@ -1485,7 +1486,7 @@ interface CustomerMetaActions {
   save: (patch: Record<string, unknown>) => Promise<boolean>;
 }
 
-type CustomerRow = CustomerAgg & { badges: string[]; note: string | null };
+type CustomerRow = CustomerAgg & { badges: string[]; manualBadges: string[]; autoBadges: string[]; note: string | null };
 
 const AVATAR_COLORS = ["#c65d3b", "#4a7c59", "#3b82f6", "#7c3aed", "#e0a458", "#0891b2", "#db2777"];
 function avatarColor(s: string): string {
@@ -1554,10 +1555,10 @@ function ClientesTab({ orders, badgeActions, metaActions }: { orders: Order[]; b
     const by: Record<string, CustomerAgg> = {};
     for (const o of orders) {
       const k = o.userId || o.customerEmail || "—";
-      if (!by[k]) by[k] = { key: k, name: o.customerName, email: o.customerEmail, phone: null, count: 0, paidCents: 0, pending: 0, lastAt: 0, orders: [] };
+      if (!by[k]) by[k] = { key: k, name: o.customerName, email: o.customerEmail, phone: null, count: 0, paidCount: 0, paidCents: 0, pending: 0, lastAt: 0, orders: [] };
       const u = by[k];
       u.count++;
-      if (o.paymentStatus === "paid") u.paidCents += o.totalCents;
+      if (o.paymentStatus === "paid") { u.paidCents += o.totalCents; u.paidCount++; }
       if (o.paymentStatus === "pending") u.pending++;
       if (o.createdAt >= u.lastAt) {
         u.lastAt = o.createdAt;
@@ -1569,12 +1570,16 @@ function ClientesTab({ orders, badgeActions, metaActions }: { orders: Order[]; b
     // Merge hand-edited overrides + badges, then sort (VIP first, then value).
     const rows: CustomerRow[] = Object.values(by).map((u) => {
       const m = metas[u.key];
+      const manualBadges = m?.badges ?? [];
+      const autoBadges = autoBadgesFor({ orderCount: u.count, paidCount: u.paidCount });
       return {
         ...u,
         name: m?.nameOverride || u.name,
         phone: m?.phoneOverride ?? u.phone,
         email: m?.emailOverride || u.email,
-        badges: m?.badges ?? [],
+        manualBadges,
+        autoBadges,
+        badges: Array.from(new Set([...autoBadges, ...manualBadges])),
         note: m?.note ?? null,
       };
     });
@@ -1661,8 +1666,13 @@ function BadgeManager({ custom, actions, onReload }: { custom: Badge[]; actions:
         <div style={{ fontWeight: 700, fontSize: 14 }}>🏷️ Badges</div>
         <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", color: "rgba(59,10,10,.5)", cursor: "pointer", fontSize: 13 }}>ocultar ▲</button>
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-        {BUILTIN_BADGES.map((b) => <BadgePill key={b.id} badge={b} />)}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+        {BUILTIN_BADGES.map((b) => (
+          <span key={b.id} style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+            <BadgePill badge={b} />
+            {AUTO_BADGE_IDS.has(b.id) && <span style={{ fontSize: 9, fontWeight: 700, color: "rgba(59,10,10,.4)", letterSpacing: ".06em", textTransform: "uppercase" }}>auto</span>}
+          </span>
+        ))}
         {custom.map((b) => (
           <span key={b.id} style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
             <BadgePill badge={b} />
@@ -1696,11 +1706,13 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta }: {
   const [form, setForm] = useState({ name: c.name, phone: c.phone ?? "", email: c.email });
   const wa = waLink(c.phone, `Hola ${c.name}, te escribo de Not a Croissant 🥐`);
   const orders = [...c.orders].sort((a, b) => b.createdAt - a.createdAt);
-  const assigned = new Set(c.badges);
+  const manualSet = new Set(c.manualBadges);
+  const autoSet = new Set(c.autoBadges);
   const shownBadges = c.badges.map((id) => badgeById[id]).filter(Boolean) as Badge[];
 
   function toggleBadge(id: string) {
-    const next = new Set(assigned);
+    if (autoSet.has(id)) return; // automatic — not hand-editable
+    const next = new Set(manualSet);
     if (next.has(id)) next.delete(id); else next.add(id);
     void onSaveMeta(c.key, { badges: [...next] });
   }
@@ -1741,10 +1753,19 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta }: {
           {/* Assign badges */}
           <div>
             <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.5)", marginBottom: 6 }}>Badges</div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-              {allBadges.map((b) => (
-                <BadgePill key={b.id} badge={b} active={assigned.has(b.id)} onClick={() => toggleBadge(b.id)} />
-              ))}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+              {allBadges.map((b) => {
+                const isAuto = autoSet.has(b.id);
+                if (isAuto) {
+                  return (
+                    <span key={b.id} style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+                      <BadgePill badge={b} active />
+                      <span style={{ fontSize: 9, fontWeight: 700, color: "rgba(59,10,10,.4)", letterSpacing: ".06em", textTransform: "uppercase" }}>auto</span>
+                    </span>
+                  );
+                }
+                return <BadgePill key={b.id} badge={b} active={manualSet.has(b.id)} onClick={() => toggleBadge(b.id)} />;
+              })}
             </div>
           </div>
 

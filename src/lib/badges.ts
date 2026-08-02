@@ -45,3 +45,23 @@ export function mergeBadges(custom: Badge[]): Badge[] {
   const seen = new Set(BUILTIN_BADGES.map((b) => b.id));
   return [...BUILTIN_BADGES, ...custom.filter((b) => b && !seen.has(b.id))];
 }
+
+// ── Automatic badges ─────────────────────────────────────────────────
+// A couple of badges apply themselves from the customer's order history
+// (never stored — derived live so they stay accurate). The rest are manual.
+export const AUTO_BADGE_IDS = new Set<string>(["frecuente", "nuevo"]);
+
+export const AUTO_THRESHOLDS = {
+  /** Paid orders needed to be "Frecuente". */
+  frecuentePaidOrders: 3,
+  /** At most this many total orders to still be "Nuevo". */
+  nuevoMaxOrders: 1,
+};
+
+/** Which auto-badges a customer earns from their stats (order counts). */
+export function autoBadgesFor(stats: { orderCount: number; paidCount: number }): string[] {
+  const out: string[] = [];
+  if (stats.orderCount <= AUTO_THRESHOLDS.nuevoMaxOrders && stats.orderCount > 0) out.push("nuevo");
+  if (stats.paidCount >= AUTO_THRESHOLDS.frecuentePaidOrders) out.push("frecuente");
+  return out;
+}
