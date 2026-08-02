@@ -17,6 +17,7 @@ export default function TabBar() {
 
   return (
     <nav
+      className="portal-nav"
       style={{
         display: "flex",
         justifyContent: "space-around",

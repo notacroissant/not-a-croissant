@@ -23,37 +23,15 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
   const showTabs = !NO_TABS.some((p) => pathname.startsWith(p));
 
   return (
-    <div
-      style={{
-        height: "100dvh",
-        display: "flex",
-        justifyContent: "center",
-        background: "var(--surface)",
-        overflow: "hidden",
-      }}
-    >
-      <div
-        style={{
-          width: "100%",
-          maxWidth: 440,
-          height: "100%",
-          display: "flex",
-          flexDirection: "column",
-          background: "var(--cream)",
-          boxShadow: "0 0 40px rgba(59,10,10,.06)",
-          overflow: "hidden",
-          overscrollBehavior: "none",
-        }}
-      >
+    <div className="portal-shell">
+      <div className="portal-frame">
         {loading || !user ? (
           <div style={{ flex: 1, display: "grid", placeItems: "center" }}>
             <div className="spinner" />
           </div>
         ) : (
           <>
-            <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
-              {children}
-            </div>
+            <div className="portal-content">{children}</div>
             {showTabs && <TabBar />}
           </>
         )}

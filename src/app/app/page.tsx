@@ -133,9 +133,11 @@ export default function ShopPage() {
           </div>
         </div>
 
-        {products.map((p) => (
-          <ProductCard key={p.id} product={p} qty={qty[p.id] || 0} setQty={(d) => setQty(p.id, d)} />
-        ))}
+        <div className="portal-grid">
+          {products.map((p) => (
+            <ProductCard key={p.id} product={p} qty={qty[p.id] || 0} setQty={(d) => setQty(p.id, d)} />
+          ))}
+        </div>
 
         {/* Sticky checkout bar */}
         {hasItems && (
