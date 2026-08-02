@@ -9,7 +9,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, statusActionLabel } from "@/lib/catalog";
 import { describeItems, fmtCents, fmtCentsShort, formatAddress, formatOrderDate, mapsUrl, toDateInput } from "@/lib/format";
-import { uploadImage } from "@/lib/uploadImage";
+import { uploadImage, uploadReceipt } from "@/lib/uploadImage";
 import { waLink } from "@/lib/whatsapp";
 import PushToggle from "@/components/portal/PushToggle";
 import SectionLabel from "@/components/ui/SectionLabel";
@@ -811,6 +811,28 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
   const [category, setCategory] = useState(EXPENSE_CATEGORIES[0]);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
+  const [receiptName, setReceiptName] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [uploadErr, setUploadErr] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  async function onReceipt(f: File | null) {
+    if (!f) return;
+    setUploading(true);
+    setUploadErr("");
+    try {
+      const ext = (f.name.split(".").pop() || (f.type === "application/pdf" ? "pdf" : "jpg")).toLowerCase().replace(/[^a-z0-9]/g, "");
+      const path = `expense-receipts/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const url = await uploadReceipt(path, f);
+      setReceiptUrl(url);
+      setReceiptName(f.name);
+    } catch (e) {
+      setUploadErr((e as Error).message);
+    } finally {
+      setUploading(false);
+    }
+  }
 
   const now = new Date();
   const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -840,10 +862,12 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
     if (!Number.isFinite(cents) || cents <= 0) return;
     setBusy(true);
     try {
-      const ok = await actions.add({ amountCents: cents, category, note: note.trim() || null, date });
+      const ok = await actions.add({ amountCents: cents, category, note: note.trim() || null, date, receiptUrl });
       if (ok) {
         setAmount("");
         setNote("");
+        setReceiptUrl(null);
+        setReceiptName("");
         await reload();
       }
     } finally {
@@ -888,9 +912,24 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
           </select>
         </div>
         <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Nota (opcional): ej. harina + manteca" />
+
+        {/* Invoice / receipt (image or PDF) */}
+        <input ref={fileRef} type="file" accept="image/*,application/pdf" style={{ display: "none" }} onChange={(e) => onReceipt(e.target.files?.[0] ?? null)} />
+        {receiptUrl ? (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, background: "var(--cream-alt)", borderRadius: 12, padding: "8px 12px", fontSize: 12.5 }}>
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>📎 {receiptName || "Factura adjunta"}</span>
+            <button onClick={() => { setReceiptUrl(null); setReceiptName(""); }} style={{ background: "none", border: "none", color: "var(--terracotta)", fontWeight: 700, cursor: "pointer", flex: "none" }}>Quitar</button>
+          </div>
+        ) : (
+          <button onClick={() => fileRef.current?.click()} className="btn" disabled={uploading} style={{ background: "#fff", border: "1px dashed var(--line-strong)", color: "rgba(59,10,10,.7)", padding: 12, fontSize: 12.5, fontWeight: 700 }}>
+            {uploading ? "Subiendo…" : "📎 Adjuntar factura (foto o PDF)"}
+          </button>
+        )}
+        {uploadErr && <div style={{ fontSize: 11.5, color: "var(--terracotta)" }}>{uploadErr}</div>}
+
         <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
           <input type="date" className="field" value={date} max={todayStr} onChange={(e) => setDate(e.target.value)} style={{ flex: 1 }} />
-          <button onClick={add} className="btn btn-terracotta" disabled={busy || !amount} style={{ padding: "13px 20px", fontSize: 14 }}>
+          <button onClick={add} className="btn btn-terracotta" disabled={busy || uploading || !amount} style={{ padding: "13px 20px", fontSize: 14 }}>
             {busy ? "..." : "Agregar"}
           </button>
         </div>
@@ -910,6 +949,9 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
               <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.6)", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {e.date}{e.note ? ` · ${e.note}` : ""}
               </div>
+              {e.receiptUrl && (
+                <a href={e.receiptUrl} target="_blank" rel="noreferrer" style={{ fontSize: 11.5, color: "var(--terracotta)", fontWeight: 700 }}>📎 Ver factura</a>
+              )}
             </div>
             <button onClick={() => remove(e)} className="btn" style={{ background: "transparent", color: "rgba(59,10,10,.5)", padding: 8, fontSize: 13, flex: "none" }} aria-label="Borrar gasto">
               ✕

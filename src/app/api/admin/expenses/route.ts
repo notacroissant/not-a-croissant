@@ -5,6 +5,20 @@ export const runtime = "nodejs";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Accept only a Firebase Storage https URL for the receipt (or null). */
+function validReceiptUrl(v: unknown): string | null {
+  const s = String(v ?? "").trim();
+  if (!s) return null;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== "https:") return null;
+    if (!/(^|\.)firebasestorage\.googleapis\.com$|(^|\.)storage\.googleapis\.com$|(^|\.)firebasestorage\.app$/.test(u.host)) return null;
+    return s;
+  } catch {
+    return null;
+  }
+}
+
 /** List recent expenses (admin only). */
 export async function GET(req: Request) {
   const decoded = await verifyAdmin(req.headers.get("authorization"));
@@ -41,6 +55,7 @@ export async function POST(req: Request) {
     category,
     note,
     date,
+    receiptUrl: validReceiptUrl(body.receiptUrl),
     createdAt: Date.now(),
     createdBy: decoded.email ?? decoded.uid,
   });

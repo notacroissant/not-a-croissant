@@ -105,6 +105,8 @@ export interface Expense {
   category: string;
   note: string | null;
   date: string; // yyyy-mm-dd
+  /** URL of the uploaded invoice/receipt (image or PDF), or null. */
+  receiptUrl?: string | null;
   createdAt: number;
 }
 
