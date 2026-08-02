@@ -1,0 +1,55 @@
+import { NextResponse } from "next/server";
+import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
+import { sendEmail, announcementEmail } from "@/lib/email";
+
+export const runtime = "nodejs";
+
+// Safety caps so a single broadcast can't fan out unbounded.
+const MAX_RECIPIENTS = 1000;
+const MAX_SUBJECT = 140;
+const MAX_MESSAGE = 4000;
+const BATCH = 20; // concurrent sends per batch
+
+/** Send an announcement email to every newsletter subscriber (admin only). */
+export async function POST(req: Request) {
+  const decoded = await verifyAdmin(req.headers.get("authorization"));
+  if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
+
+  let body: { subject?: string; message?: string };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
+  }
+
+  const subject = String(body.subject ?? "").trim().slice(0, MAX_SUBJECT);
+  const message = String(body.message ?? "").trim().slice(0, MAX_MESSAGE);
+  if (!subject) return NextResponse.json({ error: "Falta el asunto" }, { status: 400 });
+  if (!message) return NextResponse.json({ error: "Falta el mensaje" }, { status: 400 });
+
+  // Collect unique subscriber emails (capped).
+  const snap = await adminDb().collection("subscribers").limit(MAX_RECIPIENTS).get();
+  const emails: string[] = [];
+  const seen = new Set<string>();
+  snap.forEach((d) => {
+    const e = String((d.data() as { email?: unknown }).email ?? "").trim().toLowerCase();
+    if (e && !seen.has(e)) {
+      seen.add(e);
+      emails.push(e);
+    }
+  });
+
+  if (emails.length === 0) {
+    return NextResponse.json({ ok: true, sent: 0, total: 0 });
+  }
+
+  const mail = announcementEmail(subject, message);
+  let sent = 0;
+  for (let i = 0; i < emails.length; i += BATCH) {
+    const chunk = emails.slice(i, i + BATCH);
+    const results = await Promise.all(chunk.map((to) => sendEmail({ to, ...mail })));
+    sent += results.filter(Boolean).length;
+  }
+
+  return NextResponse.json({ ok: true, sent, total: emails.length });
+}

@@ -28,7 +28,7 @@ const PAY_LABEL: Record<string, string> = {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-type Section = "hoy" | "pedidos" | "pagos" | "ventas" | "gastos" | "catalogo" | "clientes";
+type Section = "hoy" | "pedidos" | "pagos" | "ventas" | "gastos" | "catalogo" | "clientes" | "anuncio";
 type Domain = "obrador" | "admin" | "usuarios";
 
 // Which domain each section belongs to (the active domain is derived from the section).
@@ -40,13 +40,14 @@ const DOMAIN_OF: Record<Section, Domain> = {
   gastos: "admin",
   catalogo: "admin",
   clientes: "usuarios",
+  anuncio: "usuarios",
 };
 
 // Top-level domains and their sub-sections (drives the nav UI).
 const DOMAINS: { key: Domain; label: string; sections: { key: Section; label: string }[] }[] = [
   { key: "obrador", label: "Obrador", sections: [{ key: "hoy", label: "Hoy" }, { key: "pedidos", label: "Pedidos" }] },
   { key: "admin", label: "Administración", sections: [{ key: "pagos", label: "Pagos" }, { key: "ventas", label: "Ventas" }, { key: "gastos", label: "Gastos" }, { key: "catalogo", label: "Catálogo" }] },
-  { key: "usuarios", label: "Usuarios", sections: [{ key: "clientes", label: "Clientes" }] },
+  { key: "usuarios", label: "Usuarios", sections: [{ key: "clientes", label: "Clientes" }, { key: "anuncio", label: "Anuncio" }] },
 ];
 
 export default function AdminPage() {
@@ -179,6 +180,19 @@ export default function AdminPage() {
     return res.ok;
   }
 
+  async function sendBroadcast(subject: string, message: string): Promise<{ sent: number; total: number } | null> {
+    const token = await getToken();
+    if (!token) return null;
+    const res = await fetch("/api/admin/broadcast", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ subject, message }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return { sent: Number(data.sent) || 0, total: Number(data.total) || 0 };
+  }
+
   async function orderAction(path: string, orderId: string, extra?: Record<string, unknown>) {
     const token = await getToken();
     if (!token) return false;
@@ -295,6 +309,8 @@ export default function AdminPage() {
           <GastosTab orders={orders} actions={expenseActions} />
         ) : section === "catalogo" ? (
           <CatalogoTab actions={productActions} />
+        ) : section === "anuncio" ? (
+          <AnuncioTab onSend={sendBroadcast} />
         ) : (
           <ClientesTab orders={orders} />
         )}
@@ -993,6 +1009,64 @@ interface CustomerAgg {
   pending: number;
   lastAt: number;
   orders: Order[];
+}
+
+function AnuncioTab({ onSend }: { onSend: (subject: string, message: string) => Promise<{ sent: number; total: number } | null> }) {
+  const [subject, setSubject] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<string | null>(null);
+  const [error, setError] = useState("");
+
+  const canSend = subject.trim() !== "" && message.trim() !== "" && !busy;
+
+  async function send() {
+    setError("");
+    setResult(null);
+    if (!subject.trim() || !message.trim()) return;
+    if (!confirm("¿Enviar este anuncio a todos los suscriptores?")) return;
+    setBusy(true);
+    try {
+      const r = await onSend(subject.trim(), message.trim());
+      if (!r) {
+        setError("No se pudo enviar. Revisá que el email esté configurado (Resend).");
+        return;
+      }
+      setResult(r.total === 0 ? "No hay suscriptores todavía." : `✓ Enviado a ${r.sent} de ${r.total} suscriptores.`);
+      if (r.sent > 0) {
+        setSubject("");
+        setMessage("");
+      }
+    } catch {
+      setError("No se pudo enviar. Intentá de nuevo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ fontWeight: 700, fontSize: 14 }}>📣 Anuncio a clientes</div>
+        <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)", marginTop: -4 }}>
+          Se envía por email a todos los suscriptores de la lista.
+        </div>
+        <label style={{ display: "block" }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Asunto</div>
+          <input className="field" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={140} placeholder="Nueva horneada este viernes 🥐" />
+        </label>
+        <label style={{ display: "block" }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Mensaje</div>
+          <textarea className="field" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={4000} rows={6} placeholder="Contá la novedad… (los saltos de línea se respetan)" style={{ width: "100%", resize: "vertical" }} />
+        </label>
+        {error && <div style={{ fontSize: 12.5, color: "var(--terracotta)" }}>⚠ {error}</div>}
+        {result && <div style={{ fontSize: 12.5, color: "var(--ink)", fontWeight: 600 }}>{result}</div>}
+        <button onClick={send} className="btn btn-terracotta" disabled={!canSend} style={{ padding: 13, fontSize: 13.5 }}>
+          {busy ? "Enviando…" : "Enviar anuncio"}
+        </button>
+      </div>
+    </>
+  );
 }
 
 function ClientesTab({ orders }: { orders: Order[] }) {

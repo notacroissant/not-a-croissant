@@ -179,6 +179,24 @@ export function dateConfirmedEmail(
   };
 }
 
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Broadcast announcement to subscribers (subject + free-text body from the obrador). */
+export function announcementEmail(subject: string, message: string) {
+  // Escape, then preserve the line breaks from the plain-text message.
+  const html = escapeHtml(message)
+    .split(/\n\n+/)
+    .map((para) => `<p style="margin:0 0 12px">${para.replace(/\n/g, "<br>")}</p>`)
+    .join("");
+  return {
+    subject,
+    preview: message.replace(/\s+/g, " ").trim().slice(0, 140),
+    body: `${html}
+      <p style="margin:16px 0 0">${cta(siteUrl() + "/app", "Ver la tienda")}</p>`,
+  };
+}
+
 export function newsletterWelcomeEmail() {
   return {
     subject: `Estás en la lista 🥐 — Not a Croissant`,
