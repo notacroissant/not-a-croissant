@@ -25,22 +25,24 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
   return (
     <div
       style={{
-        minHeight: "100dvh",
+        height: "100dvh",
         display: "flex",
         justifyContent: "center",
         background: "var(--surface)",
+        overflow: "hidden",
       }}
     >
       <div
         style={{
           width: "100%",
           maxWidth: 440,
-          minHeight: "100dvh",
+          height: "100%",
           display: "flex",
           flexDirection: "column",
           background: "var(--cream)",
           boxShadow: "0 0 40px rgba(59,10,10,.06)",
           overflow: "hidden",
+          overscrollBehavior: "none",
         }}
       >
         {loading || !user ? (
