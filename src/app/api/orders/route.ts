@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { randomInt } from "node:crypto";
 import { adminDb, adminEmails, verifyBearer } from "@/lib/firebase/admin";
 import { stripe } from "@/lib/stripe";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
@@ -8,6 +7,7 @@ import { sendEmail, orderConfirmationEmail, newOrderAdminEmail } from "@/lib/ema
 import { sendAdminPush } from "@/lib/push";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
+import { nextOrderNum } from "@/lib/orderNum";
 import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -32,37 +32,6 @@ const ONLINE_METHODS: PaymentMethod[] = ["card", "apple", "google"];
 const MAX_ITEMS = 40; // distinct cart lines
 const MAX_QTY = 500; // per line
 const MAX_NOTES = 1000; // chars
-
-// Unambiguous alphabet (no 0/O/1/I/L) for human-readable, non-guessable codes.
-const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-
-function randomCode(len: number): string {
-  let s = "";
-  for (let i = 0; i < len; i++) s += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
-  return s;
-}
-
-/**
- * Generate a RANDOM, unique order number (e.g. "NAC-7F3K9Q"). Not sequential, so
- * numbers can't be guessed/enumerated or reveal order volume. Uniqueness is
- * guaranteed by atomically reserving the code in `orderNums/{code}`.
- */
-async function nextOrderNum(): Promise<string> {
-  const db = adminDb();
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const code = "NAC-" + randomCode(6);
-    const ref = db.doc(`orderNums/${code}`);
-    const reserved = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
-      if (snap.exists) return false;
-      tx.set(ref, { createdAt: Date.now() });
-      return true;
-    });
-    if (reserved) return code;
-  }
-  // Astronomically unlikely to get here — fall back to a longer code.
-  return "NAC-" + randomCode(10);
-}
 
 export async function POST(req: Request) {
   const decoded = await verifyBearer(req.headers.get("authorization"));

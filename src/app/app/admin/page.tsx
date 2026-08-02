@@ -6,12 +6,14 @@ import Link from "next/link";
 import { collection, doc, limit, onSnapshot, orderBy, query } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
+import { useCart } from "@/context/CartContext";
 import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, statusActionLabel } from "@/lib/catalog";
 import { describeItems, fmtCents, fmtCentsShort, formatAddress, formatOrderDate, mapsUrl, toDateInput } from "@/lib/format";
 import { uploadImage } from "@/lib/uploadImage";
 import { waLink } from "@/lib/whatsapp";
 import PushToggle from "@/components/portal/PushToggle";
 import SectionLabel from "@/components/ui/SectionLabel";
+import { useStoreConfig } from "@/components/useStoreConfig";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 import type { Expense, Fulfillment, Order, Product } from "@/lib/types";
 
@@ -20,6 +22,8 @@ const PAY_LABEL: Record<string, string> = {
   google: "Google Pay",
   card: "Tarjeta",
   zelle: "Zelle",
+  cash: "Efectivo",
+  other: "Otro",
 };
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -164,6 +168,17 @@ export default function AdminPage() {
   }
   const expenseActions = { list: listExpenses, add: addExpense, remove: deleteExpense };
 
+  async function createManualOrder(payload: Record<string, unknown>): Promise<boolean> {
+    const token = await getToken();
+    if (!token) return false;
+    const res = await fetch("/api/admin/manual-order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    });
+    return res.ok;
+  }
+
   async function orderAction(path: string, orderId: string, extra?: Record<string, unknown>) {
     const token = await getToken();
     if (!token) return false;
@@ -268,7 +283,10 @@ export default function AdminPage() {
         ) : section === "hoy" ? (
           <HoyTab orders={orders} go={setSection} />
         ) : section === "pedidos" ? (
-          <HorneadaTab orders={orders} actions={orderActions} />
+          <>
+            <NuevoPedidoForm onCreate={createManualOrder} />
+            <HorneadaTab orders={orders} actions={orderActions} />
+          </>
         ) : section === "pagos" ? (
           <PagosTab orders={orders} onVerify={verifyPayment} />
         ) : section === "ventas" ? (
@@ -443,6 +461,155 @@ interface OrderActions {
 }
 
 type StatusFilter = "all" | "active" | "coordinar" | "pending" | "cancelled";
+
+// ── Manual order (IG / word of mouth), created by the obrador ─────────
+const MANUAL_PAY = [
+  { v: "cash", l: "Efectivo" },
+  { v: "zelle", l: "Zelle" },
+  { v: "card", l: "Tarjeta" },
+  { v: "other", l: "Otro" },
+];
+
+function NuevoPedidoForm({ onCreate }: { onCreate: (payload: Record<string, unknown>) => Promise<boolean> }) {
+  const { catalog } = useCart();
+  const store = useStoreConfig();
+  const products = catalog.filter((p) => p.active !== false);
+  const today = toDateInput(new Date());
+
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [qty, setQty] = useState<Record<string, number>>({});
+  const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
+  const [addr, setAddr] = useState({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
+  const [date, setDate] = useState(today);
+  const [paid, setPaid] = useState(false);
+  const [method, setMethod] = useState("cash");
+  const [notes, setNotes] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  const itemsCents = products.reduce((a, p) => a + (qty[p.id] || 0) * p.priceCents, 0);
+  const fee = fulfillment === "delivery" ? store.deliveryFeeCents : 0;
+  const total = itemsCents + fee;
+  const hasItems = itemsCents > 0;
+
+  function setQ(id: string, d: number) {
+    setQty((q) => ({ ...q, [id]: Math.max(0, (q[id] || 0) + d) }));
+  }
+
+  function reset() {
+    setName(""); setPhone(""); setQty({}); setFulfillment("pickup");
+    setAddr({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
+    setDate(today); setPaid(false); setMethod("cash"); setNotes("");
+  }
+
+  async function submit() {
+    setMsg("");
+    if (!name.trim()) { setMsg("Falta el nombre."); return; }
+    if (!hasItems) { setMsg("Agregá al menos un producto."); return; }
+    if (fulfillment === "delivery" && (!addr.line1.trim() || !addr.city.trim() || !addr.zip.trim())) {
+      setMsg("Para delivery: calle, ciudad y código postal."); return;
+    }
+    setBusy(true);
+    try {
+      const ok = await onCreate({
+        customerName: name.trim(),
+        customerPhone: phone.trim() || null,
+        items: products.filter((p) => (qty[p.id] || 0) > 0).map((p) => ({ productId: p.id, qty: qty[p.id] })),
+        fulfillment,
+        date,
+        address: fulfillment === "delivery" ? addr : null,
+        paid,
+        paymentMethod: method,
+        notes: notes.trim() || null,
+      });
+      if (ok) { setMsg("✓ Pedido creado"); reset(); setTimeout(() => { setMsg(""); setOpen(false); }, 1200); }
+      else setMsg("No se pudo crear. Probá de nuevo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <button onClick={() => setOpen(true)} className="btn btn-terracotta" style={{ flex: "none", padding: 13, fontSize: 14 }}>
+        ➕ Pedido manual (IG / boca)
+      </button>
+    );
+  }
+
+  return (
+    <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 11 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ fontWeight: 700, fontSize: 15 }}>➕ Pedido manual</div>
+        <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", color: "rgba(59,10,10,.5)", cursor: "pointer", fontSize: 13 }}>cerrar ▲</button>
+      </div>
+
+      <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre del cliente *" />
+      <input className="field" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Teléfono / @IG (opcional)" />
+
+      <SectionLabel>Productos</SectionLabel>
+      {products.map((p) => (
+        <div key={p.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+          <div style={{ fontSize: 13.5, flex: 1, minWidth: 0 }}>{p.emoji} {p.nameEs} <span style={{ color: "rgba(59,10,10,.5)", fontSize: 12 }}>· {fmtCents(p.priceCents)}</span></div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, background: "var(--cream-alt)", borderRadius: 999, padding: "5px 10px" }}>
+            <span onClick={() => setQ(p.id, -1)} style={{ color: "var(--terracotta)", fontSize: 18, cursor: "pointer", userSelect: "none" }}>−</span>
+            <span style={{ minWidth: 16, textAlign: "center", fontWeight: 700 }}>{qty[p.id] || 0}</span>
+            <span onClick={() => setQ(p.id, 1)} style={{ color: "var(--terracotta)", fontSize: 18, cursor: "pointer", userSelect: "none" }}>+</span>
+          </div>
+        </div>
+      ))}
+
+      <div style={{ display: "flex", gap: 8 }}>
+        {(["pickup", "delivery"] as const).map((f) => (
+          <button key={f} onClick={() => setFulfillment(f)} className="btn" style={{ flex: 1, padding: 10, fontSize: 12.5, fontWeight: 700, background: fulfillment === f ? "var(--ink)" : "#fff", color: fulfillment === f ? "var(--cream)" : "rgba(59,10,10,.7)", border: "1px solid var(--line-strong)" }}>
+            {f === "pickup" ? "📍 Pickup" : "🚗 Delivery"}
+          </button>
+        ))}
+      </div>
+
+      {fulfillment === "delivery" && (
+        <>
+          <input className="field" value={addr.line1} onChange={(e) => setAddr((a) => ({ ...a, line1: e.target.value }))} placeholder="Calle y número *" />
+          <input className="field" value={addr.line2} onChange={(e) => setAddr((a) => ({ ...a, line2: e.target.value }))} placeholder="Depto / piso (opcional)" />
+          <div style={{ display: "flex", gap: 8 }}>
+            <input className="field" value={addr.city} onChange={(e) => setAddr((a) => ({ ...a, city: e.target.value }))} placeholder="Ciudad *" style={{ flex: 2 }} />
+            <input className="field" value={addr.zip} onChange={(e) => setAddr((a) => ({ ...a, zip: e.target.value }))} placeholder="ZIP *" style={{ flex: 1 }} />
+          </div>
+          <input className="field" value={addr.instructions} onChange={(e) => setAddr((a) => ({ ...a, instructions: e.target.value }))} placeholder="Indicaciones (opcional)" />
+        </>
+      )}
+
+      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <span style={{ fontSize: 12, fontWeight: 700, color: "rgba(59,10,10,.55)" }}>Fecha</span>
+        <input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} style={{ flex: 1 }} />
+      </div>
+
+      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <button onClick={() => setPaid((v) => !v)} className="btn" style={{ padding: "10px 14px", fontSize: 12.5, fontWeight: 700, background: paid ? "var(--terracotta)" : "rgba(59,10,10,.1)", color: paid ? "#fff" : "rgba(59,10,10,.6)" }}>
+          {paid ? "✓ Cobrado" : "A cobrar"}
+        </button>
+        <select className="field" value={method} onChange={(e) => setMethod(e.target.value)} style={{ flex: 1 }}>
+          {MANUAL_PAY.map((m) => <option key={m.v} value={m.v}>{m.l}</option>)}
+        </select>
+      </div>
+
+      <input className="field" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Nota (ej. pedido por IG @...)" />
+
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontWeight: 700, fontSize: 15, marginTop: 2 }}>
+        <span>Total{fee > 0 ? " (con envío)" : ""}</span>
+        <span style={{ color: "var(--terracotta)" }}>{fmtCents(total)}</span>
+      </div>
+
+      {msg && <div style={{ fontSize: 13, color: msg.startsWith("✓") ? "#2e7d32" : "var(--terracotta)", fontWeight: 700 }}>{msg}</div>}
+
+      <button onClick={submit} className="btn btn-terracotta" disabled={busy || !name.trim() || !hasItems} style={{ padding: 14, fontSize: 14.5 }}>
+        {busy ? "Creando…" : "Crear pedido"}
+      </button>
+    </div>
+  );
+}
 
 // ── Horneada (baking queue) ──────────────────────────────────────────
 function HorneadaTab({ orders, actions }: { orders: Order[]; actions: OrderActions }) {
@@ -879,11 +1046,16 @@ function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () =>
   return (
     <div className="card" style={{ padding: "14px 16px", flex: "none", borderLeft: "4px solid var(--gold)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-        <div style={{ fontWeight: 700, fontSize: 13.5 }}>{o.orderNum} · {o.customerName}</div>
+        <div style={{ fontWeight: 700, fontSize: 13.5 }}>
+          {o.orderNum} · {o.customerName}
+          {o.source === "manual" && (
+            <span style={{ marginLeft: 6, background: "var(--cream-alt)", color: "var(--terracotta)", fontSize: 9.5, fontWeight: 700, letterSpacing: ".04em", padding: "2px 6px", borderRadius: 999, verticalAlign: "middle" }}>MANUAL</span>
+          )}
+        </div>
         <div style={{ fontWeight: 700, color: "var(--terracotta)" }}>{fmtCents(o.totalCents)}</div>
       </div>
       <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.6)", margin: "3px 0 10px" }}>
-        {o.customerEmail} · {formatOrderDate(o.createdAt)}
+        {o.customerEmail || o.customerPhone || "Pedido manual"} · {formatOrderDate(o.createdAt)}
       </div>
       {o.zelleProofUrl ? (
         <a href={o.zelleProofUrl} target="_blank" rel="noreferrer" style={{ display: "block" }}>

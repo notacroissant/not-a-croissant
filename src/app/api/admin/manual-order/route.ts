@@ -1,0 +1,142 @@
+import { NextResponse } from "next/server";
+import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
+import { getCatalogById } from "@/lib/firebase/catalogServer";
+import { nextOrderNum } from "@/lib/orderNum";
+import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
+import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
+
+export const runtime = "nodejs";
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MANUAL_METHODS: PaymentMethod[] = ["cash", "zelle", "card", "other"];
+const MAX_ITEMS = 40;
+const MAX_QTY = 500;
+
+function cleanStr(v: unknown): string {
+  return typeof v === "string" ? v.trim() : "";
+}
+
+interface Body {
+  customerName?: string;
+  customerPhone?: string;
+  items?: { productId: string; qty: number }[];
+  fulfillment?: "pickup" | "delivery";
+  date?: string;
+  address?: Partial<DeliveryAddress> | null;
+  paid?: boolean;
+  paymentMethod?: string;
+  notes?: string;
+}
+
+/** Admin creates a manual order (came via IG / word of mouth). Flows through the normal pipeline. */
+export async function POST(req: Request) {
+  const decoded = await verifyAdmin(req.headers.get("authorization"));
+  if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
+
+  let body: Body;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
+  }
+
+  const customerName = cleanStr(body.customerName);
+  if (!customerName) return NextResponse.json({ error: "Falta el nombre del cliente" }, { status: 400 });
+
+  const items = Array.isArray(body.items) ? body.items.slice(0, MAX_ITEMS) : [];
+  const fulfillment = body.fulfillment === "delivery" ? "delivery" : "pickup";
+  const date = DATE_RE.test(cleanStr(body.date)) ? cleanStr(body.date) : new Date().toISOString().slice(0, 10);
+
+  // Delivery needs a full address.
+  let address: DeliveryAddress | null = null;
+  if (fulfillment === "delivery") {
+    const line1 = cleanStr(body.address?.line1);
+    const city = cleanStr(body.address?.city);
+    const zip = cleanStr(body.address?.zip);
+    if (!line1 || !city || !zip) {
+      return NextResponse.json({ error: "Para delivery necesitamos calle, ciudad y código postal" }, { status: 400 });
+    }
+    address = {
+      line1,
+      line2: cleanStr(body.address?.line2) || null,
+      city,
+      zip,
+      instructions: cleanStr(body.address?.instructions) || null,
+      lat: null,
+      lng: null,
+    };
+  }
+
+  // Recompute the cart from the trusted catalog (never trust the client).
+  const catalogById = await getCatalogById();
+  const orderItems: OrderItem[] = [];
+  let totalCents = 0;
+  let dozens = 0;
+  for (const it of items) {
+    const product = catalogById[it.productId];
+    const qty = Math.min(Math.floor(Number(it.qty)), MAX_QTY);
+    if (!product || !Number.isFinite(qty) || qty <= 0) continue;
+    const lineTotal = product.priceCents * qty;
+    totalCents += lineTotal;
+    dozens += qty * product.dozenFactor;
+    orderItems.push({
+      productId: product.id,
+      name: product.nameEs,
+      emoji: product.emoji,
+      unit: product.unit,
+      qty,
+      unitPriceCents: product.priceCents,
+      lineTotalCents: lineTotal,
+    });
+  }
+  if (orderItems.length === 0 || totalCents <= 0) {
+    return NextResponse.json({ error: "Agregá al menos un producto" }, { status: 400 });
+  }
+
+  // Delivery fee (config override, else default). Pickup pays none.
+  const cfg = ((await adminDb().doc("config/store").get()).data() ?? {}) as Record<string, unknown>;
+  const rawFee = Number(cfg.deliveryFeeCents);
+  const configuredFee = Number.isFinite(rawFee) && rawFee >= 0 ? Math.floor(rawFee) : DEFAULT_DELIVERY_FEE_CENTS;
+  const deliveryFeeCents = fulfillment === "delivery" ? configuredFee : 0;
+  totalCents += deliveryFeeCents;
+
+  const paymentMethod: PaymentMethod = MANUAL_METHODS.includes(body.paymentMethod as PaymentMethod)
+    ? (body.paymentMethod as PaymentMethod)
+    : "cash";
+  const paid = body.paid === true;
+
+  const orderNum = await nextOrderNum();
+  const now = Date.now();
+  const orderRef = adminDb().collection("orders").doc();
+
+  await orderRef.set({
+    orderNum,
+    userId: "manual",
+    source: "manual",
+    customerName,
+    customerEmail: "",
+    customerPhone: cleanStr(body.customerPhone) || null,
+    items: orderItems,
+    status: 0,
+    fulfillment,
+    // The date is already agreed by hand → store it as confirmed.
+    pickupDate: date,
+    confirmedDate: date,
+    dateConfirmedAt: now,
+    address,
+    deliveryFeeCents,
+    totalCents,
+    dozens: Math.round(dozens * 100) / 100,
+    paymentMethod,
+    paymentStatus: paid ? "paid" : "pending",
+    stripePaymentIntentId: null,
+    zelleProofUrl: null,
+    zelleMarkedSentAt: null,
+    adminNote: null,
+    cancelledAt: null,
+    notes: cleanStr(body.notes).slice(0, 1000) || null,
+    createdAt: now,
+  });
+
+  return NextResponse.json({ ok: true, orderId: orderRef.id, orderNum });
+}

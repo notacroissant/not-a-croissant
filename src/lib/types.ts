@@ -21,7 +21,7 @@ export interface Product {
 
 export type Fulfillment = "pickup" | "delivery";
 
-export type PaymentMethod = "card" | "apple" | "google" | "zelle";
+export type PaymentMethod = "card" | "apple" | "google" | "zelle" | "cash" | "other";
 
 export type PaymentStatus = "pending" | "paid" | "refunded" | "failed";
 
@@ -77,6 +77,8 @@ export interface Order {
   dateConfirmedAt: number | null;
   address: DeliveryAddress | null; // set when fulfillment = delivery
   customerPhone: string | null; // for the driver to call
+  /** "manual" = created by the obrador (IG / word of mouth); "app" = customer order. */
+  source?: "app" | "manual";
   /** Flat delivery fee applied to this order in cents (0 for pickup). Included in totalCents. */
   deliveryFeeCents: number;
   totalCents: number;
