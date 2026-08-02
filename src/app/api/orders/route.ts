@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, adminEmails, verifyBearer } from "@/lib/firebase/admin";
 import { stripe } from "@/lib/stripe";
+import { normalizeCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { describeItems, isPickupDateValid } from "@/lib/format";
 import { sendEmail, orderConfirmationEmail, newOrderAdminEmail } from "@/lib/email";
@@ -20,6 +22,7 @@ interface PostBody {
   customerPhone?: string | null;
   paymentMethod: PaymentMethod;
   notes?: string | null;
+  couponCode?: string | null;
 }
 
 function cleanStr(v: unknown): string {
@@ -145,10 +148,28 @@ export async function POST(req: Request) {
   }
 
   // Flat delivery fee (config override, else default). Pickup pays no fee.
+  const itemsCents = totalCents; // items subtotal, before fee/discount
   const rawFee = Number(cfg.deliveryFeeCents);
   const configuredFee = Number.isFinite(rawFee) && rawFee >= 0 ? Math.floor(rawFee) : DEFAULT_DELIVERY_FEE_CENTS;
   const deliveryFeeCents = fulfillment === "delivery" ? configuredFee : 0;
-  totalCents += deliveryFeeCents;
+
+  // Discount coupon (optional). Validate against the trusted catalog totals; a
+  // provided-but-invalid code is rejected so the customer isn't silently charged full.
+  let couponCode: string | null = null;
+  let discountCents = 0;
+  const rawCoupon = normalizeCode(body.couponCode);
+  if (rawCoupon) {
+    const couponSnap = await adminDb().doc(`coupons/${rawCoupon}`).get();
+    const coupon = couponSnap.exists ? couponFromData(rawCoupon, couponSnap.data() as Record<string, unknown>) : null;
+    const check = coupon ? checkCoupon(coupon, itemsCents, Date.now()) : { ok: false, reason: "Ese cupón no existe." };
+    if (!coupon || !check.ok) {
+      return NextResponse.json({ error: check.reason || "Cupón inválido" }, { status: 400 });
+    }
+    discountCents = discountFor(coupon, itemsCents, deliveryFeeCents);
+    couponCode = rawCoupon;
+  }
+
+  totalCents = Math.max(0, itemsCents + deliveryFeeCents - discountCents);
 
   // Daily baking capacity (config/store.maxDozensPerDay; 0 = unlimited).
   if (pickupDate) {
@@ -171,7 +192,8 @@ export async function POST(req: Request) {
 
   // Delivery orders RESERVE without charging: the customer pays only after the
   // obrador confirms the date (via /api/orders/pay). Pickup pays upfront as before.
-  const chargeUpfront = fulfillment === "pickup" && ONLINE_METHODS.includes(paymentMethod);
+  // A fully-discounted (0-total) order skips the online charge entirely.
+  const chargeUpfront = fulfillment === "pickup" && ONLINE_METHODS.includes(paymentMethod) && totalCents > 0;
   const isOnline = chargeUpfront;
   const orderNum = await nextOrderNum();
   const orderRef = adminDb().collection("orders").doc();
@@ -190,6 +212,8 @@ export async function POST(req: Request) {
     address,
     customerPhone,
     deliveryFeeCents,
+    couponCode,
+    discountCents,
     totalCents,
     dozens: Math.round(dozens * 100) / 100,
     paymentMethod,
@@ -226,6 +250,11 @@ export async function POST(req: Request) {
   }
 
   await orderRef.set(orderData);
+
+  // Count the coupon redemption (best-effort; usage limits are enforced at validation).
+  if (couponCode) {
+    void adminDb().doc(`coupons/${couponCode}`).update({ usedCount: FieldValue.increment(1) }).catch(() => {});
+  }
 
   // Best-effort confirmation email (no-op if Resend isn't configured).
   const mail = orderConfirmationEmail(orderNum, totalCents, paymentMethod === "zelle");

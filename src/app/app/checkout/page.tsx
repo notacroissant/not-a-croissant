@@ -9,7 +9,8 @@ import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { fmtCents, isPickupDateValid, minPickupDate } from "@/lib/format";
 import { useStoreConfig } from "@/components/useStoreConfig";
-import type { DeliveryAddress, Order, PaymentMethod } from "@/lib/types";
+import type { CouponType, DeliveryAddress, Order, PaymentMethod } from "@/lib/types";
+import { discountFor } from "@/lib/coupon";
 import DeliveryFields, { EMPTY_ADDR, type AddrState } from "@/components/portal/DeliveryFields";
 import { useZelleUpload } from "@/components/portal/useZelleUpload";
 import { mapsEnabled } from "@/lib/maps";
@@ -53,6 +54,12 @@ export default function CheckoutPage() {
   const [addr, setAddr] = useState<AddrState>(EMPTY_ADDR);
   const [phone, setPhone] = useState("");
   const [saveAddr, setSaveAddr] = useState(true);
+
+  // Discount coupon
+  const [couponInput, setCouponInput] = useState("");
+  const [coupon, setCoupon] = useState<{ code: string; type: CouponType; value: number } | null>(null);
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponError, setCouponError] = useState("");
 
   // Pre-fill address/phone once: saved profile address first, else the most
   // recent delivery order. Runs when the profile resolves; never overwrites edits.
@@ -102,7 +109,39 @@ export default function CheckoutPage() {
   const canSubmit = dateOk && addressOk && phoneOk && !storeClosed;
   const isOnline = payment === "apple" || payment === "card";
   const deliveryFee = fulfillment === "delivery" ? store.deliveryFeeCents : 0;
-  const grandTotal = totalCents + deliveryFee;
+  const discountCents = coupon
+    ? discountFor({ type: coupon.type, value: coupon.value } as import("@/lib/types").Coupon, totalCents, deliveryFee)
+    : 0;
+  const grandTotal = Math.max(0, totalCents + deliveryFee - discountCents);
+
+  async function applyCoupon() {
+    const code = couponInput.trim();
+    if (!code) return;
+    setCouponBusy(true);
+    setCouponError("");
+    try {
+      const res = await fetch(
+        `/api/coupons/validate?code=${encodeURIComponent(code)}&itemsCents=${totalCents}&feeCents=${deliveryFee}`
+      );
+      const data = await res.json();
+      if (!data.valid) {
+        setCoupon(null);
+        setCouponError(data.reason || "Cupón inválido.");
+        return;
+      }
+      setCoupon({ code: data.code, type: data.type as CouponType, value: Number(data.value) || 0 });
+    } catch {
+      setCouponError("No se pudo validar el cupón.");
+    } finally {
+      setCouponBusy(false);
+    }
+  }
+
+  function removeCoupon() {
+    setCoupon(null);
+    setCouponInput("");
+    setCouponError("");
+  }
 
   if (!hasItems && phase === "form") {
     return (
@@ -132,6 +171,7 @@ export default function CheckoutPage() {
           customerPhone: phone || null,
           paymentMethod: method,
           notes: notes || null,
+          couponCode: coupon?.code || null,
         }),
       });
       const data = await res.json();
@@ -217,17 +257,23 @@ export default function CheckoutPage() {
             </div>
           ))}
           <div style={{ borderTop: "1px dashed rgba(59,10,10,.25)", paddingTop: 9, display: "flex", flexDirection: "column", gap: 6 }}>
+            {(deliveryFee > 0 || discountCents > 0) && (
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "rgba(59,10,10,.7)" }}>
+                <span>Subtotal</span>
+                <span>{fmtCents(totalCents)}</span>
+              </div>
+            )}
             {deliveryFee > 0 && (
-              <>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "rgba(59,10,10,.7)" }}>
-                  <span>Subtotal</span>
-                  <span>{fmtCents(totalCents)}</span>
-                </div>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "rgba(59,10,10,.7)" }}>
-                  <span>🚗 Envío</span>
-                  <span style={{ fontWeight: 700, color: "var(--ink)" }}>{fmtCents(deliveryFee)}</span>
-                </div>
-              </>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "rgba(59,10,10,.7)" }}>
+                <span>🚗 Envío</span>
+                <span style={{ fontWeight: 700, color: "var(--ink)" }}>{fmtCents(deliveryFee)}</span>
+              </div>
+            )}
+            {discountCents > 0 && coupon && (
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "var(--terracotta)" }}>
+                <span>🏷️ {coupon.code}</span>
+                <span style={{ fontWeight: 700 }}>−{fmtCents(discountCents)}</span>
+              </div>
             )}
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 15, fontWeight: 700 }}>
               <span>Total</span>
@@ -353,6 +399,43 @@ export default function CheckoutPage() {
               </div>
             )}
 
+            {/* Discount coupon */}
+            <div style={{ flex: "none" }}>
+              <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 6 }}>
+                Código de descuento
+              </div>
+              {coupon ? (
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, background: "var(--cream-alt)", borderRadius: 12, padding: "10px 14px" }}>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: "var(--terracotta)" }}>
+                    🏷️ {coupon.code} aplicado
+                  </span>
+                  <button onClick={removeCoupon} className="btn" style={{ background: "transparent", border: "none", color: "rgba(59,10,10,.6)", fontSize: 12.5, padding: 0 }}>
+                    Quitar
+                  </button>
+                </div>
+              ) : (
+                <div style={{ display: "flex", gap: 8 }}>
+                  <input
+                    className="field"
+                    placeholder="Ej. NAC10"
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyCoupon(); } }}
+                    style={{ flex: 1, textTransform: "uppercase" }}
+                  />
+                  <button
+                    onClick={applyCoupon}
+                    className="btn"
+                    disabled={couponBusy || !couponInput.trim()}
+                    style={{ background: "var(--ink)", color: "var(--cream)", padding: "0 18px", fontSize: 13, fontWeight: 700, flex: "none" }}
+                  >
+                    {couponBusy ? "…" : "Aplicar"}
+                  </button>
+                </div>
+              )}
+              {couponError && <div style={{ fontSize: 11.5, color: "var(--terracotta)", marginTop: 5 }}>{couponError}</div>}
+            </div>
+
             {error && <div style={{ fontSize: 13, color: "var(--terracotta)", flex: "none" }}>{error}</div>}
 
             <div style={{ marginTop: "auto", paddingTop: 6, flex: "none" }}>
@@ -370,7 +453,7 @@ export default function CheckoutPage() {
                   ? "Reservar pedido →"
                   : payment === "zelle"
                   ? "Continuar con Zelle →"
-                  : `Pagar ${fmtCents(totalCents)}`}
+                  : `Pagar ${fmtCents(grandTotal)}`}
               </button>
               <div style={{ textAlign: "center", fontSize: 11, color: "rgba(59,10,10,.55)", marginTop: 7 }}>
                 📅 Fecha tentativa · te confirmamos por WhatsApp/DM
@@ -382,7 +465,7 @@ export default function CheckoutPage() {
             <div style={{ flex: "none", marginTop: 4 }}>
               <StripePayment
                 clientSecret={order.clientSecret}
-                totalCents={totalCents}
+                totalCents={grandTotal}
                 returnUrl={returnUrl}
                 onSuccess={() => {
                   clear();

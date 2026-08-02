@@ -15,7 +15,7 @@ import PushToggle from "@/components/portal/PushToggle";
 import SectionLabel from "@/components/ui/SectionLabel";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
-import type { Expense, Fulfillment, Order, Product } from "@/lib/types";
+import type { Coupon, CouponType, Expense, Fulfillment, Order, Product } from "@/lib/types";
 
 const PAY_LABEL: Record<string, string> = {
   apple: "Apple Pay",
@@ -28,7 +28,7 @@ const PAY_LABEL: Record<string, string> = {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-type Section = "hoy" | "pedidos" | "pagos" | "ventas" | "gastos" | "catalogo" | "clientes" | "anuncio";
+type Section = "hoy" | "pedidos" | "pagos" | "ventas" | "gastos" | "catalogo" | "cupones" | "clientes" | "anuncio";
 type Domain = "obrador" | "admin" | "usuarios";
 
 // Which domain each section belongs to (the active domain is derived from the section).
@@ -39,6 +39,7 @@ const DOMAIN_OF: Record<Section, Domain> = {
   ventas: "admin",
   gastos: "admin",
   catalogo: "admin",
+  cupones: "admin",
   clientes: "usuarios",
   anuncio: "usuarios",
 };
@@ -46,7 +47,7 @@ const DOMAIN_OF: Record<Section, Domain> = {
 // Top-level domains and their sub-sections (drives the nav UI).
 const DOMAINS: { key: Domain; label: string; sections: { key: Section; label: string }[] }[] = [
   { key: "obrador", label: "Obrador", sections: [{ key: "hoy", label: "Hoy" }, { key: "pedidos", label: "Pedidos" }] },
-  { key: "admin", label: "Administración", sections: [{ key: "pagos", label: "Pagos" }, { key: "ventas", label: "Ventas" }, { key: "gastos", label: "Gastos" }, { key: "catalogo", label: "Catálogo" }] },
+  { key: "admin", label: "Administración", sections: [{ key: "pagos", label: "Pagos" }, { key: "ventas", label: "Ventas" }, { key: "gastos", label: "Gastos" }, { key: "cupones", label: "Cupones" }, { key: "catalogo", label: "Catálogo" }] },
   { key: "usuarios", label: "Usuarios", sections: [{ key: "clientes", label: "Clientes" }, { key: "anuncio", label: "Anuncio" }] },
 ];
 
@@ -193,6 +194,34 @@ export default function AdminPage() {
     return { sent: Number(data.sent) || 0, total: Number(data.total) || 0 };
   }
 
+  async function listCoupons(): Promise<Coupon[]> {
+    const token = await getToken();
+    if (!token) return [];
+    const res = await fetch("/api/admin/coupons", { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) return [];
+    return (await res.json()).coupons as Coupon[];
+  }
+  async function saveCoupon(patch: Record<string, unknown>): Promise<boolean> {
+    const token = await getToken();
+    if (!token) return false;
+    const res = await fetch("/api/admin/coupons", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(patch),
+    });
+    return res.ok;
+  }
+  async function deleteCoupon(code: string): Promise<boolean> {
+    const token = await getToken();
+    if (!token) return false;
+    const res = await fetch(`/api/admin/coupons?code=${encodeURIComponent(code)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return res.ok;
+  }
+  const couponActions = { list: listCoupons, save: saveCoupon, remove: deleteCoupon };
+
   async function orderAction(path: string, orderId: string, extra?: Record<string, unknown>) {
     const token = await getToken();
     if (!token) return false;
@@ -307,6 +336,8 @@ export default function AdminPage() {
           <VentasTab orders={orders} />
         ) : section === "gastos" ? (
           <GastosTab orders={orders} actions={expenseActions} />
+        ) : section === "cupones" ? (
+          <CuponesTab actions={couponActions} />
         ) : section === "catalogo" ? (
           <CatalogoTab actions={productActions} />
         ) : section === "anuncio" ? (
@@ -1009,6 +1040,186 @@ interface CustomerAgg {
   pending: number;
   lastAt: number;
   orders: Order[];
+}
+
+interface CouponActions {
+  list: () => Promise<Coupon[]>;
+  save: (patch: Record<string, unknown>) => Promise<boolean>;
+  remove: (code: string) => Promise<boolean>;
+}
+
+const COUPON_TYPE_LABEL: Record<CouponType, string> = {
+  percent: "% de descuento",
+  fixed: "$ de descuento",
+  shipping: "Envío gratis",
+};
+
+function CuponesTab({ actions }: { actions: CouponActions }) {
+  const [coupons, setCoupons] = useState<Coupon[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Form state
+  const [code, setCode] = useState("");
+  const [type, setType] = useState<CouponType>("percent");
+  const [value, setValue] = useState("");
+  const [minDollars, setMinDollars] = useState("");
+  const [expires, setExpires] = useState("");
+  const [usageLimit, setUsageLimit] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const reload = async () => {
+    setLoading(true);
+    setCoupons(await actions.list());
+    setLoading(false);
+  };
+  useEffect(() => {
+    void reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function create() {
+    setError("");
+    const c = code.trim().toUpperCase().replace(/\s+/g, "");
+    if (c.length < 3) {
+      setError("El código debe tener al menos 3 caracteres.");
+      return;
+    }
+    // percent → number; fixed → dollars to cents; shipping → no value.
+    let val = 0;
+    if (type === "percent") val = Math.round(Number(value) || 0);
+    else if (type === "fixed") val = Math.round((Number(value) || 0) * 100);
+    if (type !== "shipping" && val <= 0) {
+      setError("Ingresá un valor válido.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const ok = await actions.save({
+        code: c,
+        type,
+        value: val,
+        active: true,
+        minCents: Math.max(0, Math.round((Number(minDollars) || 0) * 100)),
+        expiresAt: expires ? new Date(expires + "T23:59:59").getTime() : null,
+        usageLimit: Math.max(0, Math.round(Number(usageLimit) || 0)),
+      });
+      if (!ok) {
+        setError("No se pudo guardar el cupón.");
+        return;
+      }
+      setCode("");
+      setValue("");
+      setMinDollars("");
+      setExpires("");
+      setUsageLimit("");
+      await reload();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggle(c: Coupon) {
+    await actions.save({
+      code: c.code,
+      type: c.type,
+      value: c.value,
+      active: !c.active,
+      minCents: c.minCents,
+      expiresAt: c.expiresAt,
+      usageLimit: c.usageLimit,
+    });
+    await reload();
+  }
+
+  async function del(c: Coupon) {
+    if (!confirm(`¿Borrar el cupón ${c.code}?`)) return;
+    await actions.remove(c.code);
+    await reload();
+  }
+
+  const describe = (c: Coupon) =>
+    c.type === "percent" ? `${c.value}% off` : c.type === "fixed" ? `${fmtCents(c.value)} off` : "Envío gratis";
+
+  return (
+    <>
+      <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ fontWeight: 700, fontSize: 14 }}>🏷️ Nuevo cupón</div>
+        <label style={{ display: "block" }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Código</div>
+          <input className="field" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="NAC10" style={{ textTransform: "uppercase" }} />
+        </label>
+        <label style={{ display: "block" }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Tipo</div>
+          <select className="field" value={type} onChange={(e) => setType(e.target.value as CouponType)}>
+            <option value="percent">% de descuento</option>
+            <option value="fixed">$ de descuento</option>
+            <option value="shipping">Envío gratis</option>
+          </select>
+        </label>
+        {type !== "shipping" && (
+          <label style={{ display: "block" }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>
+              {type === "percent" ? "Porcentaje (1-100)" : "Monto en USD"}
+            </div>
+            <input className="field" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder={type === "percent" ? "10" : "5"} style={{ maxWidth: 140 }} />
+          </label>
+        )}
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <label style={{ display: "block", flex: 1, minWidth: 120 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Mínimo (USD, opc.)</div>
+            <input className="field" inputMode="decimal" value={minDollars} onChange={(e) => setMinDollars(e.target.value)} placeholder="0" />
+          </label>
+          <label style={{ display: "block", flex: 1, minWidth: 120 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Límite de usos (opc.)</div>
+            <input className="field" inputMode="numeric" value={usageLimit} onChange={(e) => setUsageLimit(e.target.value)} placeholder="0 = sin límite" />
+          </label>
+        </div>
+        <label style={{ display: "block" }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Vence (opc.)</div>
+          <input type="date" className="field" value={expires} onChange={(e) => setExpires(e.target.value)} style={{ maxWidth: 180 }} />
+        </label>
+        {error && <div style={{ fontSize: 12.5, color: "var(--terracotta)" }}>⚠ {error}</div>}
+        <button onClick={create} className="btn btn-terracotta" disabled={busy} style={{ padding: 13, fontSize: 13.5 }}>
+          {busy ? "Guardando…" : "Crear cupón"}
+        </button>
+      </div>
+
+      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
+        Cupones
+      </div>
+      {loading ? (
+        <div style={{ display: "grid", placeItems: "center", padding: 20 }}><div className="spinner" /></div>
+      ) : coupons.length === 0 ? (
+        <div style={{ textAlign: "center", color: "rgba(59,10,10,.55)", fontSize: 13, padding: 20 }}>Sin cupones todavía.</div>
+      ) : (
+        coupons.map((c) => (
+          <div key={c.code} className="card" style={{ padding: "12px 16px", flex: "none", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, opacity: c.active ? 1 : 0.55 }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>
+                {c.code} <span style={{ fontWeight: 400, color: "var(--terracotta)", fontSize: 12.5 }}>· {describe(c)}</span>
+              </div>
+              <div style={{ fontSize: 11, color: "rgba(59,10,10,.55)", marginTop: 2 }}>
+                {COUPON_TYPE_LABEL[c.type]}
+                {c.minCents > 0 ? ` · mín ${fmtCents(c.minCents)}` : ""}
+                {c.usageLimit > 0 ? ` · ${c.usedCount}/${c.usageLimit} usos` : ` · ${c.usedCount} usos`}
+                {c.expiresAt ? ` · vence ${new Date(c.expiresAt).toISOString().slice(0, 10)}` : ""}
+                {c.active ? "" : " · inactivo"}
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 6, flex: "none" }}>
+              <button onClick={() => toggle(c)} className="btn" style={{ background: c.active ? "rgba(59,10,10,.1)" : "var(--terracotta)", color: c.active ? "rgba(59,10,10,.7)" : "#fff", padding: "7px 12px", fontSize: 11.5, fontWeight: 700 }}>
+                {c.active ? "Pausar" : "Activar"}
+              </button>
+              <button onClick={() => del(c)} className="btn" style={{ background: "transparent", border: "1px solid rgba(180,50,40,.4)", color: "#b03228", padding: "7px 12px", fontSize: 11.5, fontWeight: 700 }}>
+                Borrar
+              </button>
+            </div>
+          </div>
+        ))
+      )}
+    </>
+  );
 }
 
 function AnuncioTab({ onSend }: { onSend: (subject: string, message: string) => Promise<{ sent: number; total: number } | null> }) {

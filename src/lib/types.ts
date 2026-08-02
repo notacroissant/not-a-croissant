@@ -90,12 +90,35 @@ export interface Order {
   zelleProofUrl: string | null;
   /** When the customer marked the Zelle payment as sent (epoch ms). */
   zelleMarkedSentAt: number | null;
+  /** Discount code applied to this order (uppercase), or null. */
+  couponCode?: string | null;
+  /** Discount applied in cents (already subtracted from totalCents), or 0. */
+  discountCents?: number;
   /** Internal note written by the obrador (not shown to the customer). */
   adminNote: string | null;
   /** When the order was cancelled by the obrador (epoch ms), or null. */
   cancelledAt: number | null;
   notes: string | null;
   createdAt: number; // epoch ms
+}
+
+/** Discount coupon (Administración → Cupones). Doc id = code (uppercase). */
+export type CouponType = "percent" | "fixed" | "shipping";
+
+export interface Coupon {
+  code: string; // uppercase, unique (doc id)
+  type: CouponType; // percent = % off items; fixed = $ off; shipping = free delivery
+  value: number; // percent: 1-100; fixed: cents; shipping: ignored
+  active: boolean;
+  /** Minimum order (items subtotal) in cents required to use it, or 0. */
+  minCents: number;
+  /** Expiry as epoch ms, or null for no expiry. */
+  expiresAt: number | null;
+  /** Max total redemptions, or 0 for unlimited. */
+  usageLimit: number;
+  /** How many times it's been redeemed. */
+  usedCount: number;
+  createdAt: number;
 }
 
 /** A business expense logged by the obrador (Administración → Gastos). */
