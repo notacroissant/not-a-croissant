@@ -16,6 +16,8 @@ import SectionLabel from "@/components/ui/SectionLabel";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 import type { Coupon, CouponType, Expense, Fulfillment, Order, Product } from "@/lib/types";
+import { BUILTIN_BADGES, mergeBadges, slugifyBadge, type Badge } from "@/lib/badges";
+import type { CustomerMeta } from "@/app/api/admin/customer-meta/route";
 
 const PAY_LABEL: Record<string, string> = {
   apple: "Apple Pay",
@@ -222,6 +224,54 @@ export default function AdminPage() {
   }
   const couponActions = { list: listCoupons, save: saveCoupon, remove: deleteCoupon };
 
+  // Customer badges (custom, on top of the builtin set) + per-customer meta.
+  async function listBadges(): Promise<Badge[]> {
+    const token = await getToken();
+    if (!token) return [];
+    const res = await fetch("/api/admin/badges", { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) return [];
+    return (await res.json()).badges as Badge[];
+  }
+  async function saveBadge(patch: Record<string, unknown>): Promise<boolean> {
+    const token = await getToken();
+    if (!token) return false;
+    const res = await fetch("/api/admin/badges", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(patch),
+    });
+    return res.ok;
+  }
+  async function deleteBadge(id: string): Promise<boolean> {
+    const token = await getToken();
+    if (!token) return false;
+    const res = await fetch(`/api/admin/badges?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return res.ok;
+  }
+  const badgeActions = { list: listBadges, save: saveBadge, remove: deleteBadge };
+
+  async function listCustomerMeta(): Promise<CustomerMeta[]> {
+    const token = await getToken();
+    if (!token) return [];
+    const res = await fetch("/api/admin/customer-meta", { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) return [];
+    return (await res.json()).metas as CustomerMeta[];
+  }
+  async function saveCustomerMeta(patch: Record<string, unknown>): Promise<boolean> {
+    const token = await getToken();
+    if (!token) return false;
+    const res = await fetch("/api/admin/customer-meta", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(patch),
+    });
+    return res.ok;
+  }
+  const customerMetaActions = { list: listCustomerMeta, save: saveCustomerMeta };
+
   async function orderAction(path: string, orderId: string, extra?: Record<string, unknown>) {
     const token = await getToken();
     if (!token) return false;
@@ -343,7 +393,7 @@ export default function AdminPage() {
         ) : section === "anuncio" ? (
           <AnuncioTab onSend={sendBroadcast} />
         ) : (
-          <ClientesTab orders={orders} />
+          <ClientesTab orders={orders} badgeActions={badgeActions} metaActions={customerMetaActions} />
         )}
       </div>
     </>
@@ -1425,8 +1475,81 @@ function AnuncioTab({ onSend }: { onSend: (subject: string, message: string) => 
   );
 }
 
-function ClientesTab({ orders }: { orders: Order[] }) {
+interface BadgeActions {
+  list: () => Promise<Badge[]>;
+  save: (patch: Record<string, unknown>) => Promise<boolean>;
+  remove: (id: string) => Promise<boolean>;
+}
+interface CustomerMetaActions {
+  list: () => Promise<CustomerMeta[]>;
+  save: (patch: Record<string, unknown>) => Promise<boolean>;
+}
+
+type CustomerRow = CustomerAgg & { badges: string[]; note: string | null };
+
+const AVATAR_COLORS = ["#c65d3b", "#4a7c59", "#3b82f6", "#7c3aed", "#e0a458", "#0891b2", "#db2777"];
+function avatarColor(s: string): string {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return AVATAR_COLORS[h % AVATAR_COLORS.length];
+}
+
+function BadgePill({ badge, active = true, onClick }: { badge: Badge; active?: boolean; onClick?: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className="btn"
+      style={{
+        display: "inline-flex", alignItems: "center", gap: 4,
+        padding: "3px 9px", borderRadius: 999, fontSize: 10.5, fontWeight: 700,
+        border: `1.5px solid ${badge.color}`,
+        background: active ? badge.color : "transparent",
+        color: active ? "#fff" : badge.color,
+        cursor: onClick ? "pointer" : "default",
+        lineHeight: 1.5,
+      }}
+    >
+      {badge.emoji ? <span>{badge.emoji}</span> : null}{badge.label}
+    </button>
+  );
+}
+
+function ClientesTab({ orders, badgeActions, metaActions }: { orders: Order[]; badgeActions: BadgeActions; metaActions: CustomerMetaActions }) {
   const [q, setQ] = useState("");
+  const [filterBadge, setFilterBadge] = useState<string | null>(null);
+  const [custom, setCustom] = useState<Badge[]>([]);
+  const [metas, setMetas] = useState<Record<string, CustomerMeta>>({});
+
+  const allBadges = useMemo(() => mergeBadges(custom), [custom]);
+  const badgeById = useMemo(() => Object.fromEntries(allBadges.map((b) => [b.id, b])), [allBadges]);
+
+  const reloadBadges = async () => setCustom(await badgeActions.list());
+  useEffect(() => {
+    void reloadBadges();
+    void (async () => {
+      const list = await metaActions.list();
+      const map: Record<string, CustomerMeta> = {};
+      for (const m of list) map[m.key] = m;
+      setMetas(map);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Optimistic meta save (updates local state, then persists). Maps the
+  // hand-edit name/phone/email to their *Override fields the UI reads.
+  const saveMeta = async (key: string, patch: Partial<CustomerMeta> & { name?: string; phone?: string; email?: string }) => {
+    setMetas((m) => {
+      const next: CustomerMeta = { ...(m[key] ?? { key }), key };
+      if (patch.note !== undefined) next.note = patch.note;
+      if (patch.badges !== undefined) next.badges = patch.badges;
+      if (patch.name !== undefined) next.nameOverride = patch.name.trim() || null;
+      if (patch.phone !== undefined) next.phoneOverride = patch.phone.trim() || null;
+      if (patch.email !== undefined) next.emailOverride = patch.email.trim() || null;
+      return { ...m, [key]: next };
+    });
+    await metaActions.save({ key, ...patch });
+  };
+
   const customers = useMemo(() => {
     const by: Record<string, CustomerAgg> = {};
     for (const o of orders) {
@@ -1443,62 +1566,230 @@ function ClientesTab({ orders }: { orders: Order[] }) {
       if (!u.phone && o.customerPhone) u.phone = o.customerPhone;
       u.orders.push(o);
     }
-    return Object.values(by).sort((a, b) => b.paidCents - a.paidCents);
-  }, [orders]);
+    // Merge hand-edited overrides + badges, then sort (VIP first, then value).
+    const rows: CustomerRow[] = Object.values(by).map((u) => {
+      const m = metas[u.key];
+      return {
+        ...u,
+        name: m?.nameOverride || u.name,
+        phone: m?.phoneOverride ?? u.phone,
+        email: m?.emailOverride || u.email,
+        badges: m?.badges ?? [],
+        note: m?.note ?? null,
+      };
+    });
+    rows.sort((a, b) => {
+      const av = a.badges.includes("vip") ? 1 : 0;
+      const bv = b.badges.includes("vip") ? 1 : 0;
+      if (av !== bv) return bv - av;
+      return b.paidCents - a.paidCents;
+    });
+    return rows;
+  }, [orders, metas]);
 
   const term = q.trim().toLowerCase();
-  const shown = term
-    ? customers.filter((c) => c.name.toLowerCase().includes(term) || c.email.toLowerCase().includes(term))
-    : customers;
+  const shown = customers.filter((c) => {
+    if (filterBadge && !c.badges.includes(filterBadge)) return false;
+    if (!term) return true;
+    return c.name.toLowerCase().includes(term) || c.email.toLowerCase().includes(term);
+  });
 
   return (
     <>
+      <BadgeManager custom={custom} actions={badgeActions} onReload={reloadBadges} />
+
       <input className="field" placeholder="Buscar cliente…" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: "none" }} />
+
+      {/* Filter by badge */}
+      <div className="hide-scroll" style={{ display: "flex", gap: 6, overflowX: "auto", flex: "none", paddingBottom: 2 }}>
+        <button
+          onClick={() => setFilterBadge(null)}
+          className="btn"
+          style={{ flex: "none", padding: "5px 12px", borderRadius: 999, fontSize: 11.5, fontWeight: 700, background: filterBadge === null ? "var(--ink)" : "#fff", color: filterBadge === null ? "var(--cream)" : "rgba(59,10,10,.6)", border: "1px solid var(--line)" }}
+        >
+          Todos
+        </button>
+        {allBadges.map((b) => (
+          <div key={b.id} style={{ flex: "none", opacity: filterBadge && filterBadge !== b.id ? 0.5 : 1 }}>
+            <BadgePill badge={b} active={filterBadge === b.id} onClick={() => setFilterBadge(filterBadge === b.id ? null : b.id)} />
+          </div>
+        ))}
+      </div>
+
       {shown.length === 0 ? (
         <div style={{ textAlign: "center", color: "rgba(59,10,10,.55)", fontSize: 13, padding: 20 }}>Sin clientes.</div>
       ) : (
-        shown.map((c) => <CustomerCard key={c.key} c={c} />)
+        shown.map((c) => (
+          <CustomerCard key={c.key} c={c} allBadges={allBadges} badgeById={badgeById} onSaveMeta={saveMeta} />
+        ))
       )}
     </>
   );
 }
 
-function CustomerCard({ c }: { c: CustomerAgg }) {
+function BadgeManager({ custom, actions, onReload }: { custom: Badge[]; actions: BadgeActions; onReload: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
+  const [label, setLabel] = useState("");
+  const [emoji, setEmoji] = useState("");
+  const [color, setColor] = useState("#c65d3b");
+  const [busy, setBusy] = useState(false);
+
+  async function add() {
+    if (!label.trim()) return;
+    setBusy(true);
+    try {
+      const ok = await actions.save({ label: label.trim(), emoji: emoji.trim() || undefined, color });
+      if (ok) { setLabel(""); setEmoji(""); await onReload(); }
+    } finally { setBusy(false); }
+  }
+  async function del(b: Badge) {
+    if (!confirm(`¿Borrar el badge "${b.label}"? (no se saca de los clientes que ya lo tienen)`)) return;
+    if (await actions.remove(b.id)) await onReload();
+  }
+
+  if (!open) {
+    return (
+      <button onClick={() => setOpen(true)} className="btn" style={{ flex: "none", background: "#fff", border: "1px solid rgba(59,10,10,.2)", color: "var(--ink)", padding: "11px 14px", fontSize: 13, fontWeight: 700, textAlign: "left" }}>
+        🏷️ Administrar badges ▾
+      </button>
+    );
+  }
+
+  return (
+    <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ fontWeight: 700, fontSize: 14 }}>🏷️ Badges</div>
+        <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", color: "rgba(59,10,10,.5)", cursor: "pointer", fontSize: 13 }}>ocultar ▲</button>
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        {BUILTIN_BADGES.map((b) => <BadgePill key={b.id} badge={b} />)}
+        {custom.map((b) => (
+          <span key={b.id} style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+            <BadgePill badge={b} />
+            <button onClick={() => del(b)} style={{ background: "none", border: "none", color: "rgba(59,10,10,.4)", cursor: "pointer", fontSize: 13, padding: 0 }} aria-label="Borrar badge">✕</button>
+          </span>
+        ))}
+      </div>
+      <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>Creá los tuyos:</div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <input className="field" value={emoji} onChange={(e) => setEmoji(e.target.value)} placeholder="🙂" maxLength={2} style={{ width: 56, textAlign: "center" }} />
+        <input className="field" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Nombre del badge" style={{ flex: 1, minWidth: 120 }} maxLength={24} />
+        <input type="color" value={color} onChange={(e) => setColor(e.target.value)} style={{ width: 40, height: 40, border: "1px solid var(--line)", borderRadius: 10, background: "#fff", padding: 2, flex: "none" }} aria-label="Color" />
+        <button onClick={add} className="btn btn-terracotta" disabled={busy || !label.trim()} style={{ padding: "10px 16px", fontSize: 13 }}>
+          {busy ? "…" : "Crear"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function CustomerCard({ c, allBadges, badgeById, onSaveMeta }: {
+  c: CustomerRow;
+  allBadges: Badge[];
+  badgeById: Record<string, Badge>;
+  onSaveMeta: (key: string, patch: Partial<CustomerMeta> & { name?: string; phone?: string; email?: string }) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [note, setNote] = useState(c.note ?? "");
+  const [noteSaved, setNoteSaved] = useState(false);
+  const [form, setForm] = useState({ name: c.name, phone: c.phone ?? "", email: c.email });
   const wa = waLink(c.phone, `Hola ${c.name}, te escribo de Not a Croissant 🥐`);
   const orders = [...c.orders].sort((a, b) => b.createdAt - a.createdAt);
+  const assigned = new Set(c.badges);
+  const shownBadges = c.badges.map((id) => badgeById[id]).filter(Boolean) as Badge[];
+
+  function toggleBadge(id: string) {
+    const next = new Set(assigned);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    void onSaveMeta(c.key, { badges: [...next] });
+  }
+  async function saveNote() {
+    await onSaveMeta(c.key, { note });
+    setNoteSaved(true);
+    setTimeout(() => setNoteSaved(false), 1500);
+  }
+  async function saveEdit() {
+    await onSaveMeta(c.key, { name: form.name.trim(), phone: form.phone.trim(), email: form.email.trim() });
+    setEditing(false);
+  }
+
   return (
-    <div className="card" style={{ padding: "12px 16px", flex: "none" }}>
-      <button onClick={() => setOpen((v) => !v)} style={{ width: "100%", background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-          <div style={{ fontWeight: 700, fontSize: 13.5 }}>{c.name} {open ? "▲" : "▾"}</div>
-          <div style={{ fontWeight: 700, color: "var(--terracotta)" }}>{fmtCents(c.paidCents)}</div>
+    <div className="card" style={{ padding: "12px 14px", flex: "none" }}>
+      <button onClick={() => setOpen((v) => !v)} style={{ width: "100%", background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left", display: "flex", gap: 12, alignItems: "center" }}>
+        <div style={{ width: 42, height: 42, borderRadius: "50%", background: avatarColor(c.key), color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 17, fontWeight: 700, flex: "none" }}>
+          {(c.name || "?").charAt(0).toUpperCase()}
         </div>
-        <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.6)", marginTop: 2 }}>
-          {c.email || "sin email"} · {c.count} {c.count === 1 ? "pedido" : "pedidos"}
-          {c.pending > 0 ? ` · ${c.pending} pend.` : ""} · últ. {formatOrderDate(c.lastAt)}
-        </div>
-      </button>
-      {open && (
-        <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
-          {c.phone && (
-            <div style={{ display: "flex", gap: 8 }}>
-              {wa && (
-                <a href={wa} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "#25D366", color: "#fff", padding: "8px 10px", fontSize: 12, fontWeight: 700 }}>
-                  💬 WhatsApp
-                </a>
-              )}
-              <a href={`tel:${c.phone}`} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 10px", fontSize: 12 }}>
-                📞 Llamar
-              </a>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+            <div style={{ fontWeight: 700, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name}</div>
+            <div style={{ fontWeight: 700, color: "var(--terracotta)", flex: "none" }}>{fmtCents(c.paidCents)}</div>
+          </div>
+          {shownBadges.length > 0 && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4 }}>
+              {shownBadges.map((b) => <BadgePill key={b.id} badge={b} />)}
             </div>
           )}
-          {orders.map((o) => (
-            <div key={o.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, borderTop: "1px solid rgba(59,10,10,.08)", paddingTop: 6 }}>
-              <span>{o.orderNum} · {formatOrderDate(o.createdAt)} {o.cancelledAt ? "· ✕" : ""}</span>
-              <span style={{ fontWeight: 700 }}>{fmtCents(o.totalCents)}</span>
+          <div style={{ fontSize: 11, color: "rgba(59,10,10,.55)", marginTop: 4 }}>
+            {c.count} {c.count === 1 ? "pedido" : "pedidos"}{c.pending > 0 ? ` · ${c.pending} pend.` : ""} · últ. {formatOrderDate(c.lastAt)}
+          </div>
+        </div>
+      </button>
+
+      {open && (
+        <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 12 }}>
+          {/* Assign badges */}
+          <div>
+            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.5)", marginBottom: 6 }}>Badges</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {allBadges.map((b) => (
+                <BadgePill key={b.id} badge={b} active={assigned.has(b.id)} onClick={() => toggleBadge(b.id)} />
+              ))}
             </div>
-          ))}
+          </div>
+
+          {/* Note */}
+          <div>
+            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.5)", marginBottom: 6 }}>Nota interna</div>
+            <textarea className="field" value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Ej. siempre pide sin azúcar" style={{ width: "100%", resize: "vertical" }} />
+            <button onClick={saveNote} className="btn" style={{ marginTop: 6, background: "var(--ink)", color: "var(--cream)", padding: "7px 14px", fontSize: 12, fontWeight: 700 }}>
+              {noteSaved ? "✓ Guardado" : "Guardar nota"}
+            </button>
+          </div>
+
+          {/* Contact + edit */}
+          {!editing ? (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {wa && (
+                <a href={wa} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, minWidth: 110, background: "#25D366", color: "#fff", padding: "8px 10px", fontSize: 12, fontWeight: 700 }}>💬 WhatsApp</a>
+              )}
+              {c.phone && (
+                <a href={`tel:${c.phone}`} className="btn" style={{ flex: 1, minWidth: 90, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 10px", fontSize: 12 }}>📞 Llamar</a>
+              )}
+              <button onClick={() => { setForm({ name: c.name, phone: c.phone ?? "", email: c.email }); setEditing(true); }} className="btn" style={{ flex: "none", background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 12px", fontSize: 12, fontWeight: 700 }}>✎ Editar</button>
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <input className="field" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Nombre" />
+              <input className="field" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="Teléfono" />
+              <input className="field" type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="Email" />
+              <div style={{ display: "flex", gap: 8 }}>
+                <button onClick={saveEdit} className="btn btn-terracotta" style={{ flex: 1, padding: 10, fontSize: 13 }}>Guardar</button>
+                <button onClick={() => setEditing(false)} className="btn" style={{ padding: 10, fontSize: 13, background: "transparent", border: "1px solid rgba(59,10,10,.25)", color: "rgba(59,10,10,.7)" }}>Cancelar</button>
+              </div>
+            </div>
+          )}
+
+          {/* Order history */}
+          <div>
+            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.5)", marginBottom: 4 }}>Historial</div>
+            {orders.map((o) => (
+              <div key={o.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, borderTop: "1px solid rgba(59,10,10,.08)", padding: "6px 0" }}>
+                <span>{o.orderNum} · {formatOrderDate(o.createdAt)} {o.cancelledAt ? "· ✕" : ""}</span>
+                <span style={{ fontWeight: 700 }}>{fmtCents(o.totalCents)}</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>
