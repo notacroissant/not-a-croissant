@@ -197,6 +197,33 @@ export function announcementEmail(subject: string, message: string) {
   };
 }
 
+/** Weekly business digest for the obrador (owner-facing). */
+export function weeklySummaryEmail(s: {
+  paidCount: number;
+  revenueCents: number;
+  pendingCents: number;
+  topProduct: string | null;
+  expenseCents: number;
+  netCents: number;
+}) {
+  const row = (label: string, value: string) =>
+    `<tr><td style="color:#8a6a52;padding:4px 12px 4px 0">${label}</td><td style="text-align:right;font-weight:700">${value}</td></tr>`;
+  return {
+    subject: `Resumen de la semana 🥐 · ${money(s.revenueCents)} · ${s.paidCount} pedidos`,
+    preview: `${s.paidCount} pedidos · ${money(s.revenueCents)} · neto ${money(s.netCents)}`,
+    body: `<p style="margin:0 0 12px">Tu semana en Not a Croissant (últimos 7 días):</p>
+      <table style="width:100%;font-size:14px;line-height:1.7">
+        ${row("Pedidos pagados", String(s.paidCount))}
+        ${row("Ingresos", money(s.revenueCents))}
+        ${row("Gastos", money(s.expenseCents))}
+        ${row("Ganancia neta", `<span style="color:${s.netCents >= 0 ? "#4a7c59" : "#c0392b"}">${money(s.netCents)}</span>`)}
+        ${s.topProduct ? row("Más vendido", s.topProduct) : ""}
+        ${s.pendingCents > 0 ? row("Por cobrar", money(s.pendingCents)) : ""}
+      </table>
+      <p style="margin:16px 0 0">${cta(siteUrl() + "/app/admin", "Abrir el panel")}</p>`,
+  };
+}
+
 export function newsletterWelcomeEmail() {
   return {
     subject: `Estás en la lista 🥐 — Not a Croissant`,
