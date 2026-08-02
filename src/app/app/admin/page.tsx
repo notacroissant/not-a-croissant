@@ -768,10 +768,13 @@ function downloadCsv(orders: Order[]) {
   URL.revokeObjectURL(url);
 }
 
-// ── Ventas (revenue by period) ───────────────────────────────────────
+// ── Ventas (revenue by period + product analytics) ───────────────────
+type AnalyticsWindow = 7 | 30 | 0; // days; 0 = all time
+
 function VentasTab({ orders }: { orders: Order[] }) {
   const now = Date.now();
   const paid = useMemo(() => orders.filter((o) => o.paymentStatus === "paid"), [orders]);
+  const [win, setWin] = useState<AnalyticsWindow>(30);
 
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
@@ -790,11 +793,38 @@ function VentasTab({ orders }: { orders: Order[] }) {
     .filter((o) => o.paymentStatus === "pending")
     .reduce((a, o) => a + o.totalCents, 0);
 
+  // Analytics over the selected window: best-sellers, AOV, payment mix.
+  const analytics = useMemo(() => {
+    const since = win === 0 ? 0 : now - win * DAY;
+    const scoped = paid.filter((o) => !o.cancelledAt && o.createdAt >= since);
+    const revenue = scoped.reduce((a, o) => a + o.totalCents, 0);
+    const aov = scoped.length ? Math.round(revenue / scoped.length) : 0;
+
+    const byProduct: Record<string, { name: string; emoji: string; units: number; cents: number }> = {};
+    let itemsRevenue = 0;
+    for (const o of scoped) {
+      for (const it of o.items ?? []) {
+        const k = it.productId || it.name;
+        if (!byProduct[k]) byProduct[k] = { name: it.name, emoji: it.emoji, units: 0, cents: 0 };
+        byProduct[k].units += it.qty;
+        byProduct[k].cents += it.lineTotalCents;
+        itemsRevenue += it.lineTotalCents;
+      }
+    }
+    const products = Object.values(byProduct).sort((a, b) => b.cents - a.cents);
+
+    const byPay: Record<string, number> = {};
+    for (const o of scoped) byPay[o.paymentMethod] = (byPay[o.paymentMethod] ?? 0) + o.totalCents;
+    const payments = Object.entries(byPay).sort((a, b) => b[1] - a[1]);
+
+    return { revenue, aov, orders: scoped.length, products, itemsRevenue, payments };
+  }, [paid, win, now]);
+
   return (
     <>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, flex: "none" }}>
         {periods.map((p) => (
-          <div key={p.label} className="card" style={{ padding: 14, borderRadius: 16 }}>
+          <div key={p.label} className="card" style={{ padding: 14, borderRadius: 16, flex: "none" }}>
             <div className="display" style={{ fontSize: 22, color: "var(--terracotta)" }}>{fmtCentsShort(sum(p.since))}</div>
             <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.6)", marginTop: 2 }}>
               {p.label} · {count(p.since)} {count(p.since) === 1 ? "pago" : "pagos"}
@@ -809,11 +839,86 @@ function VentasTab({ orders }: { orders: Order[] }) {
         </div>
       )}
 
+      {/* ── Analytics ── */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none", marginTop: 4 }}>
+        <SectionLabel>Analítica</SectionLabel>
+        <div style={{ display: "flex", gap: 4, background: "var(--cream-alt)", borderRadius: 999, padding: 3 }}>
+          {([[7, "7d"], [30, "30d"], [0, "Todo"]] as [AnalyticsWindow, string][]).map(([w, lbl]) => (
+            <button
+              key={w}
+              onClick={() => setWin(w)}
+              className="btn"
+              style={{ padding: "5px 12px", fontSize: 11.5, fontWeight: 700, borderRadius: 999, background: win === w ? "#fff" : "transparent", color: win === w ? "var(--terracotta)" : "rgba(59,10,10,.55)", boxShadow: win === w ? "var(--card-shadow)" : "none" }}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, flex: "none" }}>
+        <div className="card" style={{ padding: 14, borderRadius: 16, flex: "none" }}>
+          <div className="display" style={{ fontSize: 20, color: "var(--ink)" }}>{fmtCents(analytics.aov)}</div>
+          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.6)", marginTop: 2 }}>Ticket promedio</div>
+        </div>
+        <div className="card" style={{ padding: 14, borderRadius: 16, flex: "none" }}>
+          <div className="display" style={{ fontSize: 20, color: "var(--ink)" }}>{analytics.orders}</div>
+          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.6)", marginTop: 2 }}>Pedidos pagados</div>
+        </div>
+      </div>
+
+      {/* Best-sellers */}
+      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none", marginTop: 4 }}>
+        Más vendidos
+      </div>
+      {analytics.products.length === 0 ? (
+        <div style={{ textAlign: "center", color: "rgba(59,10,10,.55)", fontSize: 13, padding: 16 }}>Sin ventas en este período.</div>
+      ) : (
+        <div className="card" style={{ padding: "6px 14px", flex: "none" }}>
+          {analytics.products.map((p, i) => {
+            const pct = analytics.itemsRevenue ? Math.round((p.cents / analytics.itemsRevenue) * 100) : 0;
+            return (
+              <div key={p.name} style={{ padding: "10px 0", borderTop: i === 0 ? "none" : "1px solid rgba(59,10,10,.08)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", fontSize: 13.5 }}>
+                  <span style={{ fontWeight: 700 }}>{p.emoji} {p.name}</span>
+                  <span style={{ fontWeight: 700, color: "var(--terracotta)" }}>{fmtCents(p.cents)}</span>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 5, gap: 10 }}>
+                  <div style={{ flex: 1, height: 6, borderRadius: 999, background: "var(--cream-alt)", overflow: "hidden" }}>
+                    <div style={{ width: `${pct}%`, height: "100%", background: "var(--terracotta)", borderRadius: 999 }} />
+                  </div>
+                  <span style={{ fontSize: 11, color: "rgba(59,10,10,.6)", fontWeight: 700, minWidth: 78, textAlign: "right" }}>
+                    {p.units} u · {pct}%
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Payment method breakdown */}
+      {analytics.payments.length > 0 && (
+        <>
+          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none", marginTop: 4 }}>
+            Por método de pago
+          </div>
+          <div className="card" style={{ padding: "6px 14px", flex: "none" }}>
+            {analytics.payments.map(([method, cents], i) => (
+              <div key={method} style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "9px 0", borderTop: i === 0 ? "none" : "1px solid rgba(59,10,10,.08)" }}>
+                <span>{PAY_LABEL[method as Order["paymentMethod"]] ?? method}</span>
+                <span style={{ fontWeight: 700 }}>{fmtCents(cents)}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
       <button
         onClick={() => downloadCsv(orders)}
         className="btn"
         disabled={orders.length === 0}
-        style={{ flex: "none", background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: 12, fontSize: 13, fontWeight: 700 }}
+        style={{ flex: "none", background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: 12, fontSize: 13, fontWeight: 700, marginTop: 4 }}
       >
         ⬇︎ Descargar ventas (CSV)
       </button>
