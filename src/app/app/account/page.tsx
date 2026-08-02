@@ -68,7 +68,7 @@ export default function AccountPage() {
       <PageHeader eyebrow="Vos" title="Mi cuenta" subtitle={name} />
       <div style={{ padding: "8px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
         {/* profile card */}
-        <div className="card" style={{ padding: 18, display: "flex", gap: 14, alignItems: "center" }}>
+        <div className="card" style={{ padding: 18, display: "flex", gap: 14, alignItems: "center", flex: "none" }}>
           <div style={{ width: 52, height: 52, borderRadius: "50%", background: "var(--cream-alt)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22 }}>
             {name.charAt(0).toUpperCase() || "👩"}
           </div>
@@ -79,7 +79,7 @@ export default function AccountPage() {
         </div>
 
         {/* editable profile */}
-        <div className="card" style={{ overflow: "hidden" }}>
+        <div className="card" style={{ overflow: "hidden", flex: "none" }}>
           {!editing ? (
             <>
               <div style={{ padding: "13px 18px 4px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -133,7 +133,7 @@ export default function AccountPage() {
         {user && <AddressCard uid={user.uid} initial={profile?.address ?? null} />}
 
         {/* subscription teaser */}
-        <div style={{ background: "var(--cream-alt)", borderRadius: 18, padding: 18 }}>
+        <div style={{ background: "var(--cream-alt)", borderRadius: 18, padding: 18, flex: "none" }}>
           <div style={{ fontWeight: 700, fontSize: 14.5 }}>🥐 Suscripción semanal</div>
           <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.65)", marginTop: 4, lineHeight: 1.5 }}>
             Caja recurrente en tu puerta. Próximamente — te avisamos primero.
@@ -144,7 +144,7 @@ export default function AccountPage() {
           <Link
             href="/app/admin"
             className="btn btn-primary"
-            style={{ textAlign: "center", padding: 14, fontSize: 13.5 }}
+            style={{ textAlign: "center", padding: 14, fontSize: 13.5, flex: "none" }}
           >
             🔥 Ir al panel del obrador
           </Link>
@@ -153,7 +153,7 @@ export default function AccountPage() {
           <Link
             href="/app/driver"
             className="btn"
-            style={{ textAlign: "center", padding: 14, fontSize: 13.5, background: "var(--terracotta)", color: "#fff" }}
+            style={{ textAlign: "center", padding: 14, fontSize: 13.5, background: "var(--terracotta)", color: "#fff", flex: "none" }}
           >
             🚗 Panel de reparto
           </Link>
@@ -164,6 +164,7 @@ export default function AccountPage() {
           className="btn"
           style={{
             marginTop: "auto",
+            flexShrink: 0,
             textAlign: "center",
             border: "1px solid rgba(59,10,10,.25)",
             background: "transparent",
@@ -234,7 +235,7 @@ function AddressCard({ uid, initial }: { uid: string; initial: DeliveryAddress |
   const hasAddr = !!(initial && initial.line1);
 
   return (
-    <div className="card" style={{ overflow: "hidden" }}>
+    <div className="card" style={{ overflow: "hidden", flex: "none" }}>
       <div style={{ padding: "13px 18px 4px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <SectionLabel>Dirección de entrega</SectionLabel>
         {!editing && (
