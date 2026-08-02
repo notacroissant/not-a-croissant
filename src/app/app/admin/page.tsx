@@ -1900,49 +1900,80 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
   if (!open) {
     return (
       <button onClick={() => setOpen(true)} className="btn" style={{ flex: "none", background: "#fff", border: "1px solid rgba(59,10,10,.2)", color: "var(--ink)", padding: "12px 14px", fontSize: 13, fontWeight: 700, textAlign: "left" }}>
-        ⚙️ Datos del negocio (Zelle · puntos de retiro) ▾
+        ⚙️ Ajustes del negocio (Zelle · entrega · producción) ▾
       </button>
     );
   }
 
   return (
-    <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
+    <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 16 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ fontWeight: 700, fontSize: 14 }}>⚙️ Datos del negocio</div>
+        <div style={{ fontWeight: 700, fontSize: 15 }}>⚙️ Ajustes del negocio</div>
         <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", color: "rgba(59,10,10,.5)", cursor: "pointer", fontSize: 13 }}>ocultar ▲</button>
       </div>
-      <label style={{ display: "block" }}>
-        <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Zelle · correo o teléfono</div>
-        <input className="field" value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="pagos@notacroissant.com" />
-      </label>
-      <label style={{ display: "block" }}>
-        <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Zelle · titular</div>
-        <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Not a Croissant" />
-      </label>
-      <label style={{ display: "block" }}>
-        <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Puntos de retiro (uno por línea)</div>
-        <textarea className="field" value={pickups} onChange={(e) => setPickups(e.target.value)} rows={2} placeholder="Williamsburg&#10;Astoria" style={{ width: "100%", resize: "vertical" }} />
-      </label>
-      <label style={{ display: "block" }}>
-        <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Máx. docenas por día (0 = sin límite)</div>
-        <input className="field" inputMode="numeric" value={maxDozens} onChange={(e) => setMaxDozens(e.target.value)} placeholder="0" style={{ maxWidth: 120 }} />
-      </label>
-      <label style={{ display: "block" }}>
-        <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Costo de delivery (USD, 0 = gratis)</div>
-        <div style={{ display: "flex", alignItems: "center", gap: 6, maxWidth: 140 }}>
-          <span style={{ fontWeight: 700, color: "rgba(59,10,10,.6)" }}>$</span>
-          <input className="field" inputMode="decimal" value={deliveryFee} onChange={(e) => setDeliveryFee(e.target.value)} placeholder="10" />
-        </div>
-      </label>
-      <label style={{ display: "block" }}>
-        <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Mensaje de tienda cerrada</div>
-        <textarea className="field" value={closedMessage} onChange={(e) => setClosedMessage(e.target.value)} rows={2} placeholder="Estamos cerrados por vacaciones. Volvemos el 15." style={{ width: "100%", resize: "vertical" }} />
-        <div style={{ fontSize: 11, color: "rgba(59,10,10,.5)", marginTop: 4 }}>Se muestra a los clientes cuando la tienda está cerrada (ver abajo).</div>
-      </label>
-      <button onClick={save} className="btn btn-terracotta" disabled={busy} style={{ padding: 12, fontSize: 13 }}>
-        {busy ? "Guardando…" : saved ? "✓ Guardado" : "Guardar datos"}
+
+      {/* Cobros */}
+      <CfgGroup label="💳 Cobros" hint="Datos que ve el cliente al pagar por Zelle.">
+        <CfgField label="Zelle · correo o teléfono">
+          <input className="field" value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="pagos@notacroissant.com" />
+        </CfgField>
+        <CfgField label="Zelle · titular">
+          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Not a Croissant" />
+        </CfgField>
+      </CfgGroup>
+
+      {/* Entrega */}
+      <CfgGroup label="🚗 Entrega" hint="Puntos de retiro y costo de envío.">
+        <CfgField label="Puntos de retiro (uno por línea)">
+          <textarea className="field" value={pickups} onChange={(e) => setPickups(e.target.value)} rows={2} placeholder="Williamsburg&#10;Astoria" style={{ width: "100%", resize: "vertical" }} />
+        </CfgField>
+        <CfgField label="Costo de delivery (USD, 0 = gratis)">
+          <div style={{ display: "flex", alignItems: "center", gap: 6, maxWidth: 140 }}>
+            <span style={{ fontWeight: 700, color: "rgba(59,10,10,.6)" }}>$</span>
+            <input className="field" inputMode="decimal" value={deliveryFee} onChange={(e) => setDeliveryFee(e.target.value)} placeholder="10" />
+          </div>
+        </CfgField>
+      </CfgGroup>
+
+      {/* Producción */}
+      <CfgGroup label="🔥 Producción" hint="Tope de docenas que podés hornear por día.">
+        <CfgField label="Máx. docenas por día (0 = sin límite)">
+          <input className="field" inputMode="numeric" value={maxDozens} onChange={(e) => setMaxDozens(e.target.value)} placeholder="0" style={{ maxWidth: 120 }} />
+        </CfgField>
+      </CfgGroup>
+
+      {/* Tienda cerrada */}
+      <CfgGroup label="😴 Tienda cerrada" hint="Se muestra a los clientes cuando cerrás la tienda (arriba).">
+        <CfgField label="Mensaje">
+          <textarea className="field" value={closedMessage} onChange={(e) => setClosedMessage(e.target.value)} rows={2} placeholder="Estamos cerrados por vacaciones. Volvemos el 15." style={{ width: "100%", resize: "vertical" }} />
+        </CfgField>
+      </CfgGroup>
+
+      <button onClick={save} className="btn btn-terracotta" disabled={busy} style={{ padding: 13, fontSize: 14 }}>
+        {busy ? "Guardando…" : saved ? "✓ Guardado" : "Guardar ajustes"}
       </button>
     </div>
+  );
+}
+
+function CfgGroup({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 9, paddingTop: 12, borderTop: "1px solid rgba(59,10,10,.08)" }}>
+      <div>
+        <div style={{ fontSize: 12.5, fontWeight: 700, color: "var(--ink)" }}>{label}</div>
+        {hint && <div style={{ fontSize: 11, color: "rgba(59,10,10,.5)", marginTop: 2 }}>{hint}</div>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function CfgField({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label style={{ display: "block" }}>
+      <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".05em", textTransform: "uppercase", color: "rgba(59,10,10,.5)", marginBottom: 5 }}>{label}</div>
+      {children}
+    </label>
   );
 }
 
@@ -2007,11 +2038,11 @@ function CatalogoTab({ actions }: { actions: ProductActions }) {
 
       <BusinessConfig config={cfg} onSave={actions.saveConfig} />
 
-      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
-        Productos
-      </div>
-      <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)", flex: "none", marginTop: -4 }}>
-        Cambiá precio, imagen o disponibilidad. Se aplica al instante en la tienda y en el cobro.
+      <div style={{ flex: "none" }}>
+        <SectionLabel>Productos</SectionLabel>
+        <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)", marginTop: 4 }}>
+          Cambiá precio, imagen o disponibilidad. Se aplica al instante en la tienda y en el cobro.
+        </div>
       </div>
       {products.map((p) => (
         <ProductRow key={p.id} product={p} actions={actions} isCore={!!CATALOG_BY_ID[p.id]} />
