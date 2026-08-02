@@ -24,8 +24,25 @@ const PAY_LABEL: Record<string, string> = {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-type Tab = "hoy" | "pedidos" | "pagos" | "gestion";
-type GestionSub = "clientes" | "ventas" | "catalogo";
+type Section = "hoy" | "pedidos" | "pagos" | "ventas" | "catalogo" | "clientes";
+type Domain = "obrador" | "admin" | "usuarios";
+
+// Which domain each section belongs to (the active domain is derived from the section).
+const DOMAIN_OF: Record<Section, Domain> = {
+  hoy: "obrador",
+  pedidos: "obrador",
+  pagos: "admin",
+  ventas: "admin",
+  catalogo: "admin",
+  clientes: "usuarios",
+};
+
+// Top-level domains and their sub-sections (drives the nav UI).
+const DOMAINS: { key: Domain; label: string; sections: { key: Section; label: string }[] }[] = [
+  { key: "obrador", label: "Obrador", sections: [{ key: "hoy", label: "Hoy" }, { key: "pedidos", label: "Pedidos" }] },
+  { key: "admin", label: "Administración", sections: [{ key: "pagos", label: "Pagos" }, { key: "ventas", label: "Ventas" }, { key: "catalogo", label: "Catálogo" }] },
+  { key: "usuarios", label: "Usuarios", sections: [{ key: "clientes", label: "Clientes" }] },
+];
 
 export default function AdminPage() {
   const { user, profile, loading, isAdmin, getToken } = useAuth();
@@ -33,8 +50,7 @@ export default function AdminPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<Tab>("hoy");
-  const [gestionSub, setGestionSub] = useState<GestionSub>("clientes");
+  const [section, setSection] = useState<Section>("hoy");
 
   useEffect(() => {
     if (!loading && profile && !isAdmin) router.replace("/app");
@@ -141,13 +157,18 @@ export default function AdminPage() {
   const zellePendingCount = orders.filter((o) => o.paymentMethod === "zelle" && o.paymentStatus === "pending" && !o.cancelledAt).length;
   const toCoordinateCount = orders.filter((o) => o.status < 4 && !o.cancelledAt && !o.confirmedDate).length;
 
+  const sectionBadge = (s: Section) => (s === "pedidos" ? toCoordinateCount : s === "pagos" ? zellePendingCount : 0);
+  const domainBadge = (d: Domain) => DOMAINS.find((x) => x.key === d)!.sections.reduce((n, s) => n + sectionBadge(s.key), 0);
+  const activeDomain = DOMAIN_OF[section];
+  const domainMeta = DOMAINS.find((d) => d.key === activeDomain)!;
+
   return (
     <>
-      <div style={{ padding: "14px 20px 6px", display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
+      <div style={{ padding: "14px 20px 8px", display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
         <div>
-          <SectionLabel>Panel del obrador</SectionLabel>
+          <SectionLabel>Panel</SectionLabel>
           <div className="display" style={{ fontSize: 24, lineHeight: 1, marginTop: 3 }}>
-            Obrador
+            {domainMeta.label}
           </div>
         </div>
         <Link href="/app" className="serif-italic" style={{ fontSize: 14.5, color: "var(--terracotta)" }}>
@@ -155,16 +176,57 @@ export default function AdminPage() {
         </Link>
       </div>
 
-      {/* Tabs — single swipeable row */}
+      {/* Domain switcher (top level) */}
       <div
         className="hide-scroll"
-        style={{ display: "flex", gap: 7, padding: "6px 20px 12px", flex: "none", overflowX: "auto", borderBottom: "1px solid var(--line)" }}
+        style={{ display: "flex", gap: 7, padding: "4px 20px 10px", flex: "none", overflowX: "auto" }}
       >
-        <TabButton active={tab === "hoy"} onClick={() => setTab("hoy")} label="Hoy" />
-        <TabButton active={tab === "pedidos"} onClick={() => setTab("pedidos")} label="Pedidos" badge={toCoordinateCount} />
-        <TabButton active={tab === "pagos"} onClick={() => setTab("pagos")} label="Pagos" badge={zellePendingCount} />
-        <TabButton active={tab === "gestion"} onClick={() => setTab("gestion")} label="Gestión" />
+        {DOMAINS.map((d) => (
+          <TabButton
+            key={d.key}
+            active={activeDomain === d.key}
+            onClick={() => setSection(d.sections[0].key)}
+            label={d.label}
+            badge={domainBadge(d.key)}
+          />
+        ))}
       </div>
+
+      {/* Sub-sections of the active domain (segmented control; hidden when only one) */}
+      {domainMeta.sections.length > 1 && (
+        <div style={{ display: "flex", gap: 4, margin: "0 20px 12px", background: "var(--cream-alt)", borderRadius: 999, padding: 4, flex: "none" }}>
+          {domainMeta.sections.map((s) => {
+            const b = sectionBadge(s.key);
+            const on = section === s.key;
+            return (
+              <button
+                key={s.key}
+                onClick={() => setSection(s.key)}
+                className="btn"
+                style={{
+                  flex: 1,
+                  padding: "9px 8px",
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  borderRadius: 999,
+                  background: on ? "#fff" : "transparent",
+                  color: on ? "var(--terracotta)" : "rgba(59,10,10,.55)",
+                  boxShadow: on ? "var(--card-shadow)" : "none",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 6,
+                }}
+              >
+                {s.label}
+                {b ? (
+                  <span style={{ background: "var(--terracotta)", color: "#fff", borderRadius: 999, fontSize: 10, fontWeight: 700, minWidth: 15, height: 15, padding: "0 5px", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{b}</span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div style={{ padding: "12px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
         {error && (
@@ -174,19 +236,18 @@ export default function AdminPage() {
         )}
         {!ready ? (
           <div style={{ display: "grid", placeItems: "center", padding: 30 }}><div className="spinner" /></div>
-        ) : tab === "hoy" ? (
-          <HoyTab orders={orders} go={setTab} />
-        ) : tab === "pedidos" ? (
+        ) : section === "hoy" ? (
+          <HoyTab orders={orders} go={setSection} />
+        ) : section === "pedidos" ? (
           <HorneadaTab orders={orders} actions={orderActions} />
-        ) : tab === "pagos" ? (
+        ) : section === "pagos" ? (
           <PagosTab orders={orders} onVerify={verifyPayment} />
+        ) : section === "ventas" ? (
+          <VentasTab orders={orders} />
+        ) : section === "catalogo" ? (
+          <CatalogoTab actions={productActions} />
         ) : (
-          <GestionTab
-            sub={gestionSub}
-            setSub={setGestionSub}
-            orders={orders}
-            productActions={productActions}
-          />
+          <ClientesTab orders={orders} />
         )}
       </div>
     </>
@@ -289,7 +350,7 @@ function BakeList({ orders }: { orders: Order[] }) {
 }
 
 // ── Hoy (dashboard) ──────────────────────────────────────────────────
-function HoyTab({ orders, go }: { orders: Order[]; go: (t: Tab) => void }) {
+function HoyTab({ orders, go }: { orders: Order[]; go: (s: Section) => void }) {
   const today = toDateInput(new Date());
   const live = orders.filter((o) => !o.cancelledAt);
   const todayOrders = live.filter((o) => o.status < 4 && effectiveDate(o) === today);
@@ -336,58 +397,6 @@ function HoyTab({ orders, go }: { orders: Order[]; go: (t: Tab) => void }) {
             </div>
           </div>
         ))
-      )}
-    </>
-  );
-}
-
-// ── Gestión: groups the secondary sections (Clientes · Ventas · Catálogo)
-// under one tab with a segmented sub-nav, so the top tab row stays short.
-function GestionTab({
-  sub,
-  setSub,
-  orders,
-  productActions,
-}: {
-  sub: GestionSub;
-  setSub: (s: GestionSub) => void;
-  orders: Order[];
-  productActions: ProductActions;
-}) {
-  const subs: { key: GestionSub; label: string }[] = [
-    { key: "clientes", label: "Clientes" },
-    { key: "ventas", label: "Ventas" },
-    { key: "catalogo", label: "Catálogo" },
-  ];
-  return (
-    <>
-      <div style={{ display: "flex", gap: 4, background: "var(--cream-alt)", borderRadius: 999, padding: 4, flex: "none" }}>
-        {subs.map((s) => (
-          <button
-            key={s.key}
-            onClick={() => setSub(s.key)}
-            className="btn"
-            style={{
-              flex: 1,
-              padding: "9px 8px",
-              fontSize: 12.5,
-              fontWeight: 700,
-              borderRadius: 999,
-              background: sub === s.key ? "#fff" : "transparent",
-              color: sub === s.key ? "var(--terracotta)" : "rgba(59,10,10,.55)",
-              boxShadow: sub === s.key ? "var(--card-shadow)" : "none",
-            }}
-          >
-            {s.label}
-          </button>
-        ))}
-      </div>
-      {sub === "clientes" ? (
-        <ClientesTab orders={orders} />
-      ) : sub === "ventas" ? (
-        <VentasTab orders={orders} />
-      ) : (
-        <CatalogoTab actions={productActions} />
       )}
     </>
   );
