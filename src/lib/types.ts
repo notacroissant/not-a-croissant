@@ -96,6 +96,9 @@ export interface Order {
   discountCents?: number;
   /** Internal note written by the obrador (not shown to the customer). */
   adminNote: string | null;
+  /** Total refunded so far in cents (partial or full). paymentStatus flips to
+   *  "refunded" only when this reaches totalCents. */
+  refundedCents?: number;
   /** When the order was cancelled by the obrador (epoch ms), or null. */
   cancelledAt: number | null;
   notes: string | null;

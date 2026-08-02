@@ -19,6 +19,7 @@ function cleanStr(v: unknown): string {
 interface Body {
   customerName?: string;
   customerPhone?: string;
+  customerEmail?: string;
   items?: { productId: string; qty: number }[];
   fulfillment?: "pickup" | "delivery";
   date?: string;
@@ -114,7 +115,7 @@ export async function POST(req: Request) {
     userId: "manual",
     source: "manual",
     customerName,
-    customerEmail: "",
+    customerEmail: cleanStr(body.customerEmail).toLowerCase().slice(0, 200),
     customerPhone: cleanStr(body.customerPhone) || null,
     items: orderItems,
     status: 0,

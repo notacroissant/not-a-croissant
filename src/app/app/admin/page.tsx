@@ -236,7 +236,7 @@ export default function AdminPage() {
     advance: (o: Order) => advance(o),
     saveNote: (o: Order, note: string) => orderAction("/api/orders/note", o.id, { note }),
     cancel: (o: Order) => orderAction("/api/orders/cancel", o.id),
-    refund: (o: Order) => orderAction("/api/orders/refund", o.id),
+    refund: (o: Order, amountCents?: number) => orderAction("/api/orders/refund", o.id, amountCents != null ? { amountCents } : undefined),
     confirmDate: (o: Order, date: string) => orderAction("/api/orders/confirm-date", o.id, { date }),
   };
 
@@ -503,7 +503,7 @@ interface OrderActions {
   advance: (o: Order) => Promise<void>;
   saveNote: (o: Order, note: string) => Promise<boolean>;
   cancel: (o: Order) => Promise<boolean>;
-  refund: (o: Order) => Promise<boolean>;
+  refund: (o: Order, amountCents?: number) => Promise<boolean>;
   confirmDate: (o: Order, date: string) => Promise<boolean>;
 }
 
@@ -526,6 +526,7 @@ function NuevoPedidoForm({ onCreate }: { onCreate: (payload: Record<string, unkn
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [qty, setQty] = useState<Record<string, number>>({});
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
   const [addr, setAddr] = useState({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
@@ -546,7 +547,7 @@ function NuevoPedidoForm({ onCreate }: { onCreate: (payload: Record<string, unkn
   }
 
   function reset() {
-    setName(""); setPhone(""); setQty({}); setFulfillment("pickup");
+    setName(""); setPhone(""); setEmail(""); setQty({}); setFulfillment("pickup");
     setAddr({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
     setDate(today); setPaid(false); setMethod("cash"); setNotes("");
   }
@@ -563,6 +564,7 @@ function NuevoPedidoForm({ onCreate }: { onCreate: (payload: Record<string, unkn
       const ok = await onCreate({
         customerName: name.trim(),
         customerPhone: phone.trim() || null,
+        customerEmail: email.trim() || null,
         items: products.filter((p) => (qty[p.id] || 0) > 0).map((p) => ({ productId: p.id, qty: qty[p.id] })),
         fulfillment,
         date,
@@ -595,6 +597,7 @@ function NuevoPedidoForm({ onCreate }: { onCreate: (payload: Record<string, unkn
 
       <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre del cliente *" />
       <input className="field" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Teléfono / @IG (opcional)" />
+      <input className="field" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email (opcional — recibe avisos)" />
 
       <SectionLabel>Productos</SectionLabel>
       {products.map((p) => (
@@ -950,6 +953,32 @@ function VentasTab({ orders }: { orders: Order[] }) {
 // ── Gastos (business expenses + monthly net) ─────────────────────────
 const EXPENSE_CATEGORIES = ["Ingredientes", "Insumos", "Delivery", "Local", "Servicios", "Otros"];
 
+function expensesToCsv(expenses: Expense[]): string {
+  const esc = (v: string | number) => {
+    const s = String(v ?? "");
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const header = ["Fecha", "Categoría", "Monto USD", "Nota", "Factura"];
+  const rows = expenses.map((e) => [
+    e.date,
+    e.category,
+    (e.amountCents / 100).toFixed(2),
+    e.note ?? "",
+    e.receiptUrl ?? "",
+  ]);
+  return [header, ...rows].map((r) => r.map(esc).join(",")).join("\n");
+}
+
+function downloadExpensesCsv(expenses: Expense[]) {
+  const blob = new Blob(["﻿" + expensesToCsv(expenses)], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `not-a-croissant-gastos-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 interface ExpenseActions {
   list: () => Promise<Expense[]>;
   add: (patch: Record<string, unknown>) => Promise<boolean>;
@@ -1088,7 +1117,18 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
       </div>
 
       {/* List */}
-      <SectionLabel>Gastos recientes</SectionLabel>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none" }}>
+        <SectionLabel>Gastos recientes</SectionLabel>
+        {expenses.length > 0 && (
+          <button
+            onClick={() => downloadExpensesCsv(expenses)}
+            className="btn"
+            style={{ background: "transparent", border: "none", color: "var(--terracotta)", padding: "4px 6px", fontSize: 12, fontWeight: 700 }}
+          >
+            ⬇︎ CSV
+          </button>
+        )}
+      </div>
       {loading ? (
         <div style={{ display: "grid", placeItems: "center", padding: 20 }}><div className="spinner" /></div>
       ) : expenses.length === 0 ? (
@@ -1991,10 +2031,28 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
   }
 
   async function doRefund() {
-    if (!confirm(`¿Reembolsar el pedido ${o.orderNum} (${fmtCents(o.totalCents)})?`)) return;
+    const alreadyRefunded = Math.max(0, Math.floor(Number(o.refundedCents) || 0));
+    const remaining = Math.max(0, o.totalCents - alreadyRefunded);
+    if (remaining <= 0) {
+      alert("Este pedido ya fue reembolsado por completo.");
+      return;
+    }
+    const input = prompt(
+      `Monto a reembolsar del pedido ${o.orderNum} (máx ${fmtCents(remaining)}).\nDejá el valor para reembolsar todo, o poné un monto menor para parcial.`,
+      (remaining / 100).toFixed(2)
+    );
+    if (input === null) return; // cancelled
+    const dollars = Number(input.replace(",", "."));
+    if (!Number.isFinite(dollars) || dollars <= 0) {
+      alert("Monto inválido.");
+      return;
+    }
+    const amountCents = Math.min(Math.round(dollars * 100), remaining);
+    const isPartial = amountCents < remaining;
+    if (!confirm(`¿Reembolsar ${fmtCents(amountCents)}${isPartial ? " (parcial)" : ""} del pedido ${o.orderNum}? Se avisará al cliente.`)) return;
     setActionBusy("refund");
     try {
-      await actions.refund(o);
+      await actions.refund(o, amountCents);
     } finally {
       setActionBusy(null);
     }
