@@ -96,6 +96,16 @@ export interface Order {
   createdAt: number; // epoch ms
 }
 
+/** A business expense logged by the obrador (Administración → Gastos). */
+export interface Expense {
+  id: string;
+  amountCents: number;
+  category: string;
+  note: string | null;
+  date: string; // yyyy-mm-dd
+  createdAt: number;
+}
+
 export interface UserProfile {
   uid: string;
   name: string;

@@ -13,7 +13,7 @@ import { waLink } from "@/lib/whatsapp";
 import PushToggle from "@/components/portal/PushToggle";
 import SectionLabel from "@/components/ui/SectionLabel";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
-import type { Fulfillment, Order, Product } from "@/lib/types";
+import type { Expense, Fulfillment, Order, Product } from "@/lib/types";
 
 const PAY_LABEL: Record<string, string> = {
   apple: "Apple Pay",
@@ -24,7 +24,7 @@ const PAY_LABEL: Record<string, string> = {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-type Section = "hoy" | "pedidos" | "pagos" | "ventas" | "catalogo" | "clientes";
+type Section = "hoy" | "pedidos" | "pagos" | "ventas" | "gastos" | "catalogo" | "clientes";
 type Domain = "obrador" | "admin" | "usuarios";
 
 // Which domain each section belongs to (the active domain is derived from the section).
@@ -33,6 +33,7 @@ const DOMAIN_OF: Record<Section, Domain> = {
   pedidos: "obrador",
   pagos: "admin",
   ventas: "admin",
+  gastos: "admin",
   catalogo: "admin",
   clientes: "usuarios",
 };
@@ -40,7 +41,7 @@ const DOMAIN_OF: Record<Section, Domain> = {
 // Top-level domains and their sub-sections (drives the nav UI).
 const DOMAINS: { key: Domain; label: string; sections: { key: Section; label: string }[] }[] = [
   { key: "obrador", label: "Obrador", sections: [{ key: "hoy", label: "Hoy" }, { key: "pedidos", label: "Pedidos" }] },
-  { key: "admin", label: "Administración", sections: [{ key: "pagos", label: "Pagos" }, { key: "ventas", label: "Ventas" }, { key: "catalogo", label: "Catálogo" }] },
+  { key: "admin", label: "Administración", sections: [{ key: "pagos", label: "Pagos" }, { key: "ventas", label: "Ventas" }, { key: "gastos", label: "Gastos" }, { key: "catalogo", label: "Catálogo" }] },
   { key: "usuarios", label: "Usuarios", sections: [{ key: "clientes", label: "Clientes" }] },
 ];
 
@@ -134,6 +135,34 @@ export default function AdminPage() {
     return res.ok;
   }
   const productActions = { save: saveProduct, remove: deleteProduct, saveConfig };
+
+  async function listExpenses(): Promise<Expense[]> {
+    const token = await getToken();
+    if (!token) return [];
+    const res = await fetch("/api/admin/expenses", { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) return [];
+    return (await res.json()).expenses as Expense[];
+  }
+  async function addExpense(patch: Record<string, unknown>): Promise<boolean> {
+    const token = await getToken();
+    if (!token) return false;
+    const res = await fetch("/api/admin/expenses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(patch),
+    });
+    return res.ok;
+  }
+  async function deleteExpense(id: string): Promise<boolean> {
+    const token = await getToken();
+    if (!token) return false;
+    const res = await fetch(`/api/admin/expenses?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return res.ok;
+  }
+  const expenseActions = { list: listExpenses, add: addExpense, remove: deleteExpense };
 
   async function orderAction(path: string, orderId: string, extra?: Record<string, unknown>) {
     const token = await getToken();
@@ -244,6 +273,8 @@ export default function AdminPage() {
           <PagosTab orders={orders} onVerify={verifyPayment} />
         ) : section === "ventas" ? (
           <VentasTab orders={orders} />
+        ) : section === "gastos" ? (
+          <GastosTab orders={orders} actions={expenseActions} />
         ) : section === "catalogo" ? (
           <CatalogoTab actions={productActions} />
         ) : (
@@ -590,6 +621,132 @@ function VentasTab({ orders }: { orders: Order[] }) {
               </div>
             </div>
             <div style={{ fontWeight: 700, color: "var(--terracotta)" }}>{fmtCents(o.totalCents)}</div>
+          </div>
+        ))
+      )}
+    </>
+  );
+}
+
+// ── Gastos (business expenses + monthly net) ─────────────────────────
+const EXPENSE_CATEGORIES = ["Ingredientes", "Insumos", "Delivery", "Local", "Servicios", "Otros"];
+
+interface ExpenseActions {
+  list: () => Promise<Expense[]>;
+  add: (patch: Record<string, unknown>) => Promise<boolean>;
+  remove: (id: string) => Promise<boolean>;
+}
+
+function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActions }) {
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [amount, setAmount] = useState("");
+  const [category, setCategory] = useState(EXPENSE_CATEGORIES[0]);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const monthKey = todayStr.slice(0, 7);
+  const [date, setDate] = useState(todayStr);
+
+  async function reload() {
+    setLoading(true);
+    try {
+      setExpenses(await actions.list());
+    } finally {
+      setLoading(false);
+    }
+  }
+  useEffect(() => {
+    reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  const ingresosMes = orders.filter((o) => o.paymentStatus === "paid" && o.createdAt >= monthStart).reduce((a, o) => a + o.totalCents, 0);
+  const gastosMes = expenses.filter((e) => e.date?.startsWith(monthKey)).reduce((a, e) => a + e.amountCents, 0);
+  const neto = ingresosMes - gastosMes;
+
+  async function add() {
+    const cents = Math.round(Number(amount) * 100);
+    if (!Number.isFinite(cents) || cents <= 0) return;
+    setBusy(true);
+    try {
+      const ok = await actions.add({ amountCents: cents, category, note: note.trim() || null, date });
+      if (ok) {
+        setAmount("");
+        setNote("");
+        await reload();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(e: Expense) {
+    if (!confirm(`¿Borrar el gasto de ${fmtCents(e.amountCents)} (${e.category})?`)) return;
+    if (await actions.remove(e.id)) await reload();
+  }
+
+  return (
+    <>
+      {/* Monthly net summary */}
+      <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 8 }}>
+        <SectionLabel>Este mes</SectionLabel>
+        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
+          <span style={{ color: "rgba(59,10,10,.7)" }}>Ingresos</span>
+          <span style={{ fontWeight: 700 }}>{fmtCents(ingresosMes)}</span>
+        </div>
+        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
+          <span style={{ color: "rgba(59,10,10,.7)" }}>Gastos</span>
+          <span style={{ fontWeight: 700 }}>− {fmtCents(gastosMes)}</span>
+        </div>
+        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 700, borderTop: "1px dashed rgba(59,10,10,.25)", paddingTop: 8 }}>
+          <span>Ganancia neta</span>
+          <span style={{ color: neto >= 0 ? "var(--terracotta)" : "#b00020" }}>{fmtCents(neto)}</span>
+        </div>
+      </div>
+
+      {/* Add expense */}
+      <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
+        <SectionLabel>Registrar gasto</SectionLabel>
+        <div style={{ display: "flex", gap: 10 }}>
+          <div style={{ flex: 1, display: "flex", alignItems: "center", gap: 6 }}>
+            <span style={{ fontWeight: 700, color: "rgba(59,10,10,.6)" }}>$</span>
+            <input className="field" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
+          </div>
+          <select className="field" value={category} onChange={(e) => setCategory(e.target.value)} style={{ flex: 1 }}>
+            {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </div>
+        <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Nota (opcional): ej. harina + manteca" />
+        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+          <input type="date" className="field" value={date} max={todayStr} onChange={(e) => setDate(e.target.value)} style={{ flex: 1 }} />
+          <button onClick={add} className="btn btn-terracotta" disabled={busy || !amount} style={{ padding: "13px 20px", fontSize: 14 }}>
+            {busy ? "..." : "Agregar"}
+          </button>
+        </div>
+      </div>
+
+      {/* List */}
+      <SectionLabel>Gastos recientes</SectionLabel>
+      {loading ? (
+        <div style={{ display: "grid", placeItems: "center", padding: 20 }}><div className="spinner" /></div>
+      ) : expenses.length === 0 ? (
+        <div style={{ textAlign: "center", color: "rgba(59,10,10,.55)", fontSize: 13.5, padding: 20 }}>Todavía no cargaste gastos.</div>
+      ) : (
+        expenses.map((e) => (
+          <div key={e.id} className="card" style={{ padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none" }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 13.5 }}>{fmtCents(e.amountCents)} · {e.category}</div>
+              <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.6)", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {e.date}{e.note ? ` · ${e.note}` : ""}
+              </div>
+            </div>
+            <button onClick={() => remove(e)} className="btn" style={{ background: "transparent", color: "rgba(59,10,10,.5)", padding: 8, fontSize: 13, flex: "none" }} aria-label="Borrar gasto">
+              ✕
+            </button>
           </div>
         ))
       )}
