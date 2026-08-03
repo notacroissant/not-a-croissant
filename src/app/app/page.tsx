@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { fmtCents, fmtQty, fmtQtyUnit } from "@/lib/format";
-import { allowsHalfDozen, completionOptions, halfDozenRuleOk, MAX_QTY, qtyPresetsFor, snapQty } from "@/lib/catalog";
+import { allowsHalfDozen, completionOptions, halfDozenRuleOk, MAX_QTY, snapQty } from "@/lib/catalog";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
@@ -245,9 +245,7 @@ function ProductCard({ product: p, qty, setQty }: { product: Product; qty: numbe
       style={{
         padding: "13px 14px",
         display: "flex",
-        // The chips always take a row of their own under the name.
-        gap: soldOut ? 14 : 10,
-        flexWrap: soldOut ? "nowrap" : "wrap",
+        gap: 14,
         alignItems: "center",
         flex: "none",
         borderColor: selected ? "rgba(180,83,42,.35)" : "var(--line)",
@@ -292,44 +290,29 @@ function ProductCard({ product: p, qty, setQty }: { product: Product; qty: numbe
           {t("store.soldOut")}
         </span>
       ) : (
-        <QtyPicker product={p} qty={qty} setQty={setQty} />
+        <QtyStepper product={p} qty={qty} setQty={setQty} />
       )}
     </div>
   );
 }
 
-const chipStyle = (on: boolean): React.CSSProperties => ({
-  flex: 1,
-  minWidth: 58,
-  padding: "9px 6px",
-  fontSize: 12.5,
-  fontWeight: 700,
-  borderRadius: 999,
-  background: on ? "var(--terracotta)" : "#fff",
-  color: on ? "#fff" : "rgba(59,10,10,.65)",
-  border: `1px solid ${on ? "var(--terracotta)" : "var(--line)"}`,
-});
-
 /**
- * The one quantity control, for every product. Chips pick an amount outright —
- * that's how the order actually gets said ("dame dos docenas"), and it's the only
- * way "½ docena" is reachable at all. The last chip opens a free field so a
- * five-dozen order for an office isn't capped by whatever presets we chose.
+ * Quantity control: the familiar +/− , stepping by whatever the product allows
+ * (half dozens where the owner priced them, whole units otherwise). Tapping the
+ * number turns it into a field, so a five-dozen order for an office is one entry
+ * instead of thirty taps — the steppers stay compact and the list stays dense.
  */
-function QtyPicker({ product: p, qty, setQty }: { product: Product; qty: number; setQty: (qty: number) => void }) {
-  const { t, locale } = useI18n();
+function QtyStepper({ product: p, qty, setQty }: { product: Product; qty: number; setQty: (qty: number) => void }) {
+  const { t } = useI18n();
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState("");
 
-  const presets = qtyPresetsFor(p);
+  const step = allowsHalfDozen(p) ? 0.5 : 1;
   const stock = typeof p.stock === "number" ? p.stock : null;
   const ceiling = Math.min(MAX_QTY, stock ?? MAX_QTY);
-  const onPreset = presets.find((v) => Math.abs(qty - v) < 0.001) ?? null;
-  // A quantity nobody offered as a chip lives on the "Otra" chip instead.
-  const otherOn = qty > 0 && onPreset === null;
 
   function commit() {
-    // Closing an empty field backs out — it shouldn't wipe the line you had.
+    // Backing out of an empty field shouldn't wipe the line you already had.
     if (draft.trim() !== "") {
       const n = snapQty(p, Number(draft.replace(",", ".")));
       setQty(Math.min(n, ceiling));
@@ -338,9 +321,11 @@ function QtyPicker({ product: p, qty, setQty }: { product: Product; qty: number;
     setDraft("");
   }
 
+  const round = (n: number) => Math.round(n * 2) / 2;
+
   if (typing) {
     return (
-      <div style={{ display: "flex", gap: 6, width: "100%", alignItems: "center" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, flex: "none" }}>
         <input
           className="field"
           inputMode="decimal"
@@ -348,45 +333,72 @@ function QtyPicker({ product: p, qty, setQty }: { product: Product; qty: number;
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && commit()}
-          placeholder={t("store.otherQtyPrompt")}
+          onBlur={commit}
           aria-label={t("store.otherQtyPrompt")}
-          style={{ flex: 1, minWidth: 0, padding: "8px 12px", fontSize: 13 }}
+          style={{ width: 62, padding: "7px 10px", fontSize: 14, textAlign: "center" }}
         />
-        <button onClick={commit} className="btn" style={{ ...chipStyle(true), flex: "none", padding: "9px 14px" }}>
-          {t("store.otherQtyDone")}
+        <button
+          // onBlur already commits; this is the visible way to finish on a
+          // number pad, which has no return key.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={commit}
+          className="btn"
+          aria-label={t("store.otherQtyDone")}
+          style={{ width: 30, height: 30, borderRadius: 999, background: "var(--terracotta)", border: 0, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}
+        >
+          <Icon name="check" size={16} stroke={2.6} />
         </button>
       </div>
     );
   }
 
+  const btn = (delta: number, disabled: boolean, children: React.ReactNode) => (
+    <button
+      onClick={() => setQty(round(qty + delta))}
+      disabled={disabled}
+      className="btn"
+      style={{
+        width: 30,
+        height: 30,
+        borderRadius: 999,
+        background: "#fff",
+        border: "1px solid var(--line)",
+        color: disabled ? "rgba(59,10,10,.25)" : "var(--terracotta)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flex: "none",
+      }}
+      aria-label={delta > 0 ? t("common.add") : t("common.subtract")}
+    >
+      {children}
+    </button>
+  );
+
   return (
-    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", width: "100%" }}>
-      {presets
-        .filter((v) => v <= ceiling)
-        .map((v) => {
-          const on = Math.abs(qty - v) < 0.001;
-          return (
-            <button
-              key={v}
-              // Tapping the chip that's already on takes the line back to zero.
-              onClick={() => setQty(on ? 0 : v)}
-              className="btn"
-              style={chipStyle(on)}
-            >
-              {fmtQtyUnit(p.unit, v, locale)}
-            </button>
-          );
-        })}
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 6,
+        background: "var(--cream-alt)",
+        borderRadius: 999,
+        padding: 5,
+        flex: "none",
+      }}
+    >
+      {btn(-step, qty <= 0, <Icon name="minus" size={16} stroke={2.4} />)}
       <button
         onClick={() => {
-          setDraft(otherOn ? String(qty) : "");
+          setDraft(qty > 0 ? String(qty) : "");
           setTyping(true);
         }}
-        className="btn"
-        style={chipStyle(otherOn)}
+        aria-label={t("store.otherQtyPrompt")}
+        style={{ minWidth: 34, textAlign: "center", fontWeight: 700, fontSize: 15, background: "none", border: 0, color: "inherit", cursor: "pointer", padding: 0, fontFamily: "inherit" }}
       >
-        {otherOn ? fmtQtyUnit(p.unit, qty, locale) : t("store.otherQty")}
+        {fmtQty(qty)}
       </button>
+      {btn(step, qty >= ceiling, <Icon name="plus" size={16} stroke={2.4} />)}
     </div>
   );
 }

@@ -132,19 +132,6 @@ export function cartDozens(lines: { qty: number; dozenFactor: number }[]): numbe
   return lines.reduce((a, l) => a + (l.qty > 0 ? l.qty * l.dozenFactor : 0), 0);
 }
 
-/**
- * The quantities offered as one-tap chips, in the product's own unit. Dozen
- * products count in dozens, unit products in units — the ½-dozen chip only
- * shows up when the owner priced it, and a unit product with a per-dozen deal
- * leads with 6 and then whole dozens so the deal is visible from the first tap
- * (instead of appearing after twelve presses of "+").
- */
-export function qtyPresetsFor(p: Product): number[] {
-  if (p.unit === "dozen") return allowsHalfDozen(p) ? [0.5, 1, 2, 3] : [1, 2, 3];
-  const hasDozenDeal = typeof p.dozenPriceCents === "number" && p.dozenPriceCents > 0;
-  return hasDozenDeal ? [6, 12, 24, 36] : [1, 2, 3, 6];
-}
-
 export interface CompletionOption {
   productId: string;
   /** How much to ADD to that product's current quantity, in its own unit. */

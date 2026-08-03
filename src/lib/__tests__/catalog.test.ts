@@ -9,7 +9,6 @@ import {
   statusNote,
   lineTotalCents,
   halfDozenRuleOk,
-  qtyPresetsFor,
   completionOptions,
   cartDozens,
   MIN_LEAD_HOURS,
@@ -140,19 +139,6 @@ describe("halfDozenRuleOk", () => {
   });
   it("media de clásicas + media de clásicas también suma docena", () => {
     expect(halfDozenRuleOk([{ qty: 0.5, ...dozen }, { qty: 0.5, ...dozen }])).toBe(true);
-  });
-});
-
-describe("qtyPresetsFor", () => {
-  it("ofrece la media solo cuando el dueño le puso precio", () => {
-    expect(qtyPresetsFor(CATALOG_BY_ID["cf"])).toEqual([0.5, 1, 2, 3]);
-    expect(qtyPresetsFor({ ...CATALOG_BY_ID["cf"], halfDozenPriceCents: null })).toEqual([1, 2, 3]);
-  });
-  it("los productos por unidad con precio de docena arrancan en 6 y siguen en docenas", () => {
-    expect(qtyPresetsFor(CATALOG_BY_ID["dl"])).toEqual([6, 12, 24, 36]);
-  });
-  it("un producto por unidad sin precio de docena se pide de a poco", () => {
-    expect(qtyPresetsFor({ ...CATALOG_BY_ID["dl"], dozenPriceCents: null })).toEqual([1, 2, 3, 6]);
   });
 });
 
