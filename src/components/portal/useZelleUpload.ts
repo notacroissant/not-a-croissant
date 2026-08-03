@@ -3,6 +3,7 @@
 import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
 import { storage } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
+import { compressImage, DOC_OPTS } from "@/lib/imageCompress";
 
 /**
  * Shared Zelle receipt upload: validates the image, stores it under
@@ -18,15 +19,22 @@ export function useZelleUpload() {
 
   return async function upload(orderId: string, file: File): Promise<void> {
     if (!file.type.startsWith("image/")) throw new Error("Subí una imagen (foto o captura).");
-    if (file.size > 5 * 1024 * 1024) throw new Error("La imagen es muy grande (máx. 5 MB).");
     const token = await getToken();
     if (!token || !user) throw new Error("Sesión expirada, iniciá sesión de nuevo.");
 
-    const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+    // A receipt photographed with a phone is easily over the 5 MB the rules
+    // allow — and a customer who can't upload their proof can't pay. Shrink it
+    // first, with DOC_OPTS so the amount and the date stay readable.
+    const small = await compressImage(file, DOC_OPTS);
+    if (small.size > 5 * 1024 * 1024) {
+      throw new Error("No pudimos achicar esta imagen lo suficiente. Probá con otra foto.");
+    }
+
+    const ext = (small.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
     let url: string;
     try {
-      const snap = await uploadBytes(storageRef(storage, `zelle-proofs/${user.uid}/${orderId}/comprobante.${ext}`), file, {
-        contentType: file.type,
+      const snap = await uploadBytes(storageRef(storage, `zelle-proofs/${user.uid}/${orderId}/comprobante.${ext}`), small, {
+        contentType: small.type,
       });
       url = await getDownloadURL(snap.ref);
     } catch (e) {
