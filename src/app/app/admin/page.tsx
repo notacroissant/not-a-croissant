@@ -556,7 +556,7 @@ export default function AdminPage() {
               <HoyTab orders={orders} go={setSection} />
             ) : section === "pedidos" ? (
               <>
-                <NuevoPedidoForm onCreate={createManualOrder} autoOpen={manualOpenNonce} />
+                <NuevoPedidoForm onCreate={createManualOrder} autoOpen={manualOpenNonce} orders={orders} />
                 <HorneadaTab orders={orders} actions={orderActions} seed={orderSeed} />
               </>
             ) : section === "pagos" ? (
@@ -782,7 +782,7 @@ const MANUAL_PAY = [
   { v: "other", l: "Otro" },
 ];
 
-function NuevoPedidoForm({ onCreate, autoOpen }: { onCreate: (payload: Record<string, unknown>) => Promise<boolean>; autoOpen?: number }) {
+function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (payload: Record<string, unknown>) => Promise<boolean>; autoOpen?: number; orders?: Order[] }) {
   const { catalog } = useCart();
   const store = useStoreConfig();
   const products = catalog.filter((p) => p.active !== false);
@@ -796,6 +796,37 @@ function NuevoPedidoForm({ onCreate, autoOpen }: { onCreate: (payload: Record<st
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+
+  // Existing-customer quick fill: typing a name, phone or email that matches a
+  // known customer (from recent orders) offers to auto-complete the contact.
+  const [custQ, setCustQ] = useState("");
+  const knownCustomers = useMemo(() => {
+    const map = new Map<string, { name: string; phone: string; email: string }>();
+    for (const o of orders) {
+      const key = (o.customerEmail || o.customerPhone || o.customerName || "").toLowerCase();
+      if (!key || map.has(key)) continue;
+      map.set(key, { name: o.customerName || "", phone: o.customerPhone || "", email: o.customerEmail || "" });
+    }
+    return [...map.values()];
+  }, [orders]);
+  const custMatches = useMemo(() => {
+    const q = custQ.trim().toLowerCase();
+    if (q.length < 2) return [];
+    return knownCustomers
+      .filter(
+        (c) =>
+          c.name.toLowerCase().includes(q) ||
+          c.email.toLowerCase().includes(q) ||
+          c.phone.toLowerCase().includes(q)
+      )
+      .slice(0, 5);
+  }, [custQ, knownCustomers]);
+  function pickCustomer(c: { name: string; phone: string; email: string }) {
+    setName(c.name);
+    setPhone(c.phone);
+    setEmail(c.email);
+    setCustQ("");
+  }
   const [qty, setQty] = useState<Record<string, number>>({});
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
   const [addr, setAddr] = useState({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
@@ -864,9 +895,28 @@ function NuevoPedidoForm({ onCreate, autoOpen }: { onCreate: (payload: Record<st
         <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", color: "rgba(59,10,10,.5)", cursor: "pointer", fontSize: 13 }}>cerrar ▲</button>
       </div>
 
-      <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre del cliente *" />
-      <input className="field" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Teléfono / @IG (opcional)" />
-      <input className="field" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email (opcional — recibe avisos)" />
+      <input className="field" value={name} onChange={(e) => { setName(e.target.value); setCustQ(e.target.value); }} placeholder="Nombre del cliente *" />
+      <input className="field" value={phone} onChange={(e) => { setPhone(e.target.value); setCustQ(e.target.value); }} placeholder="Teléfono / @IG (opcional)" />
+      <input className="field" type="email" value={email} onChange={(e) => { setEmail(e.target.value); setCustQ(e.target.value); }} placeholder="Email (opcional — recibe avisos)" />
+      {custMatches.length > 0 && (
+        <div className="card" style={{ padding: "6px 0", border: "1px solid rgba(180,83,42,.3)" }}>
+          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--terracotta)", padding: "3px 12px 5px" }}>
+            ¿Cliente existente?
+          </div>
+          {custMatches.map((c, i) => (
+            <button
+              key={`${c.email || c.phone || c.name}-${i}`}
+              onClick={() => pickCustomer(c)}
+              style={{ display: "block", width: "100%", textAlign: "left", padding: "8px 12px", fontSize: 12.5, background: "transparent", border: 0, borderTop: "1px solid rgba(59,10,10,.06)", cursor: "pointer" }}
+            >
+              <span style={{ fontWeight: 700 }}>{c.name || "—"}</span>
+              <span style={{ color: "rgba(59,10,10,.55)" }}>
+                {c.email ? ` · ${c.email}` : ""}{c.phone ? ` · ${c.phone}` : ""}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
 
       <SectionLabel>Productos</SectionLabel>
       {products.map((p) => (
