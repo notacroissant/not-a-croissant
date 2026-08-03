@@ -92,6 +92,8 @@ export interface Order {
   zelleProofUrl: string | null;
   /** When the customer marked the Zelle payment as sent (epoch ms). */
   zelleMarkedSentAt: number | null;
+  /** When the automatic "complete your payment" reminder was sent (once). */
+  paymentReminderAt?: number | null;
   /** Discount code applied to this order (uppercase), or null. */
   couponCode?: string | null;
   /** Discount applied in cents (already subtracted from totalCents), or 0. */

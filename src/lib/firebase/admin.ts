@@ -2,6 +2,7 @@ import "server-only";
 import { getApps, initializeApp, cert, type App } from "firebase-admin/app";
 import { getAuth, type Auth } from "firebase-admin/auth";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
+import { getStorage } from "firebase-admin/storage";
 
 /**
  * Firebase Admin SDK — server-only, lazily initialized so that importing this
@@ -38,6 +39,15 @@ export function adminAuth(): Auth {
 
 export function adminDb(): Firestore {
   return getFirestore(getAdminApp());
+}
+
+/** Default Storage bucket (used by the daily backup). */
+export function adminBucket() {
+  const name =
+    process.env.FIREBASE_STORAGE_BUCKET ||
+    process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ||
+    `${process.env.FIREBASE_ADMIN_PROJECT_ID}.appspot.com`;
+  return getStorage(getAdminApp()).bucket(name);
 }
 
 /** Verify a Bearer ID token from the Authorization header; returns the decoded token or null. */

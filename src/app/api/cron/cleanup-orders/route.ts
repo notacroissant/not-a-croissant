@@ -1,21 +1,40 @@
 import { NextResponse } from "next/server";
-import { adminDb } from "@/lib/firebase/admin";
+import { adminBucket, adminDb } from "@/lib/firebase/admin";
+import { sendEmail, paymentReminderEmail } from "@/lib/email";
+import type { Locale } from "@/lib/i18n";
 
 export const runtime = "nodejs";
 
 // Abandoned unpaid pickup orders older than this get auto-cancelled.
 const ABANDON_MS = 48 * 60 * 60 * 1000;
+// Unpaid orders older than this get ONE payment-reminder email first.
+const REMIND_MS = 24 * 60 * 60 * 1000;
+// Daily JSON backups kept this long in Storage.
+const BACKUP_KEEP_DAYS = 30;
+const BACKUP_COLLECTIONS = [
+  "orders",
+  "users",
+  "products",
+  "coupons",
+  "expenses",
+  "customerMeta",
+  "subscribers",
+  "config",
+  "subscriptions",
+];
 
 /**
- * Daily cleanup (Vercel Cron): cancel PICKUP orders that were never paid and
- * abandoned. Conservative on purpose — it never touches:
- *   - paid or already-cancelled orders,
- *   - delivery orders (coordinated by hand; reservations are pending on purpose),
- *   - orders the obrador already advanced (status > 0),
- *   - orders with a Zelle proof (awaiting our verification, not abandoned).
+ * Daily maintenance (Vercel Cron), three jobs in one run:
+ *  1. REMIND — one payment-reminder email for unpaid orders:
+ *     pickups >24h old (before the 48h auto-cancel), and confirmed-date
+ *     deliveries unpaid >24h after confirmation. Sent once per order
+ *     (paymentReminderAt), never to orders with a Zelle proof pending review.
+ *  2. CANCEL — abandoned unpaid pickups older than 48h (conservative: never
+ *     paid/cancelled/advanced orders, deliveries, or proof-uploaded orders).
+ *  3. BACKUP — dump key collections to Storage as backups/backup-YYYY-MM-DD.json
+ *     (best-effort; pruned after 30 days).
  *
- * Secured with CRON_SECRET: Vercel attaches `Authorization: Bearer <CRON_SECRET>`
- * to cron invocations. Without a matching secret the endpoint refuses (fail-closed).
+ * Secured with CRON_SECRET (fail-closed).
  */
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
@@ -23,13 +42,41 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
 
-  const cutoff = Date.now() - ABANDON_MS;
+  const now = Date.now();
   const db = adminDb();
 
   // status == 0 is a single-field (auto-indexed) filter that bounds the read;
-  // the rest of the criteria is applied in code.
+  // the rest of the criteria is applied in code. Unpaid orders live at status 0
+  // (the obrador only advances after payment), so this covers reminders too.
   const snap = await db.collection("orders").where("status", "==", 0).get();
 
+  // ── 1. Payment reminders (once per order) ──────────────────────────
+  const remindable = snap.docs
+    .filter((d) => {
+      const o = d.data();
+      if (o.paymentStatus === "paid" || o.cancelledAt || o.zelleProofUrl) return false;
+      if (o.paymentReminderAt || !o.customerEmail) return false;
+      if (o.fulfillment === "pickup") {
+        // Remind in the 24–48h window; older ones are being cancelled below.
+        return typeof o.createdAt === "number" && o.createdAt < now - REMIND_MS && o.createdAt >= now - ABANDON_MS;
+      }
+      // Delivery: only once the date is confirmed (that's when payment opens).
+      return Boolean(o.confirmedDate) && typeof o.dateConfirmedAt === "number" && o.dateConfirmedAt < now - REMIND_MS;
+    })
+    .slice(0, 100); // safety cap per run
+
+  let reminded = 0;
+  for (const d of remindable) {
+    const o = d.data();
+    const kind = o.fulfillment === "pickup" ? ("pickup-expiring" as const) : ("delivery-ready" as const);
+    const mail = paymentReminderEmail(o.orderNum, o.totalCents, d.id, kind, (o.locale as Locale) ?? "es");
+    void sendEmail({ to: o.customerEmail, ...mail });
+    await d.ref.update({ paymentReminderAt: now });
+    reminded++;
+  }
+
+  // ── 2. Cancel abandoned unpaid pickups (>48h) ──────────────────────
+  const cutoff = now - ABANDON_MS;
   const stale = snap.docs.filter((d) => {
     const o = d.data();
     return (
@@ -56,5 +103,32 @@ export async function GET(req: Request) {
     await batch.commit();
   }
 
-  return NextResponse.json({ ok: true, cancelled });
+  // ── 3. Daily JSON backup to Storage (best-effort) ──────────────────
+  let backup = "ok";
+  try {
+    const dump: Record<string, unknown[]> = {};
+    for (const name of BACKUP_COLLECTIONS) {
+      const cSnap = await db.collection(name).get();
+      dump[name] = cSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    }
+    const bucket = adminBucket();
+    const day = new Date().toISOString().slice(0, 10);
+    await bucket.file(`backups/backup-${day}.json`).save(JSON.stringify({ createdAt: now, data: dump }), {
+      contentType: "application/json",
+    });
+    // Prune old backups by filename date.
+    const [files] = await bucket.getFiles({ prefix: "backups/backup-" });
+    const keepAfter = now - BACKUP_KEEP_DAYS * 24 * 60 * 60 * 1000;
+    for (const f of files) {
+      const m = f.name.match(/backup-(\d{4}-\d{2}-\d{2})\.json$/);
+      if (m && new Date(m[1] + "T00:00:00Z").getTime() < keepAfter) {
+        await f.delete().catch(() => {});
+      }
+    }
+  } catch (e) {
+    console.error("[cron] backup failed", e);
+    backup = "error";
+  }
+
+  return NextResponse.json({ ok: true, reminded, cancelled, backup });
 }

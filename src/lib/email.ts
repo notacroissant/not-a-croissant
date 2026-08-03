@@ -268,6 +268,45 @@ export function orderCancelledEmail(orderNum: string, refundedCents: number | nu
   };
 }
 
+/**
+ * Automatic payment reminder (daily cron). `kind`:
+ *  - "pickup-expiring": unpaid pickup that will auto-cancel in ~24h.
+ *  - "delivery-ready": confirmed-date delivery still unpaid.
+ */
+export function paymentReminderEmail(
+  orderNum: string,
+  totalCents: number,
+  orderId: string,
+  kind: "pickup-expiring" | "delivery-ready",
+  locale: Locale = "es"
+) {
+  const payUrl = `${siteUrl()}/app/pay?order=${encodeURIComponent(orderId)}`;
+  if (locale === "en") {
+    const msg =
+      kind === "pickup-expiring"
+        ? `Your order <b>${orderNum}</b> (${money(totalCents)}) is still unpaid. Complete the payment to keep it — unpaid orders are cancelled automatically after 48 hours.`
+        : `The date for your order <b>${orderNum}</b> is confirmed and payment (${money(totalCents)}) is now open. Pay to lock in your batch.`;
+    return {
+      locale,
+      subject: kind === "pickup-expiring" ? `Your order ${orderNum} needs payment ⏳` : `Reminder: pay your order ${orderNum} 🥐`,
+      preview: `Order ${orderNum} · ${money(totalCents)} pending payment.`,
+      body: `<p style="margin:0 0 12px">${msg}</p>
+      <p style="margin:16px 0 0">${cta(payUrl, "Pay now")}</p>`,
+    };
+  }
+  const msg =
+    kind === "pickup-expiring"
+      ? `Tu pedido <b>${orderNum}</b> (${money(totalCents)}) sigue sin pagar. Completá el pago para mantenerlo — los pedidos sin pagar se cancelan solos a las 48 horas.`
+      : `La fecha de tu pedido <b>${orderNum}</b> ya está confirmada y el pago (${money(totalCents)}) está habilitado. Pagá para asegurar tu horneada.`;
+  return {
+    locale,
+    subject: kind === "pickup-expiring" ? `Tu pedido ${orderNum} espera el pago ⏳` : `Recordatorio: pagá tu pedido ${orderNum} 🥐`,
+    preview: `Pedido ${orderNum} · ${money(totalCents)} pendiente de pago.`,
+    body: `<p style="margin:0 0 12px">${msg}</p>
+      <p style="margin:16px 0 0">${cta(payUrl, "Pagar ahora")}</p>`,
+  };
+}
+
 /** Refund processed (full or partial). Customer-facing. */
 export function refundEmail(orderNum: string, amountCents: number, isPartial: boolean, isOnline: boolean, locale: Locale = "es") {
   if (locale === "en") {
