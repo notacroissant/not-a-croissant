@@ -5,7 +5,7 @@ import { stripe } from "@/lib/stripe";
 import { normalizeCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { describeItems, isPickupDateValid } from "@/lib/format";
-import { lineTotalCents } from "@/lib/catalog";
+import { halfDozenRuleOk, lineTotalCents, snapQty } from "@/lib/catalog";
 import { normalizeLocale } from "@/lib/i18n";
 import { notifyError } from "@/lib/notifyError";
 import { sendEmail, orderConfirmationEmail, newOrderAdminEmail } from "@/lib/email";
@@ -110,7 +110,9 @@ export async function POST(req: Request) {
   let dozens = 0;
   for (const it of items) {
     const product = catalogById[it.productId];
-    const qty = Math.min(Math.floor(Number(it.qty)), MAX_QTY);
+    // snapQty keeps halves only for products the owner priced by the ½ dozen;
+    // everything else is floored to whole units, so a crafted 0.5 can't sneak in.
+    const qty = Math.min(snapQty(product, Number(it.qty)), MAX_QTY);
     if (!product || !product.active || !Number.isFinite(qty) || qty <= 0) continue;
     const lineTotal = lineTotalCents(product, qty);
     totalCents += lineTotal;
@@ -128,6 +130,22 @@ export async function POST(req: Request) {
 
   if (orderItems.length === 0 || totalCents <= 0) {
     return NextResponse.json({ error: "No hay productos válidos en el carrito" }, { status: 400 });
+  }
+
+  // A half dozen never travels alone: the order has to add up to a full dozen.
+  // (The obrador can still load a lone half from the panel — manual-order skips this.)
+  const ruleLines = orderItems.map((it) => ({
+    qty: it.qty,
+    dozenFactor: catalogById[it.productId]?.dozenFactor ?? 0,
+  }));
+  if (!halfDozenRuleOk(ruleLines)) {
+    return NextResponse.json(
+      {
+        error:
+          "Media docena no se vende sola: sumá hasta completar una docena (por ejemplo ½ de clásicas + ½ de rellenas).",
+      },
+      { status: 400 }
+    );
   }
 
   // Enforce the minimum lead time whenever a preferred date is given (both flows).

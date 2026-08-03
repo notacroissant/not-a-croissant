@@ -13,6 +13,14 @@ export function fmtCentsShort(cents: number): string {
   return "$" + (Number.isInteger(v) ? v.toString() : v.toFixed(2));
 }
 
+/** Render a quantity with a proper fraction: 0.5 → "½", 1.5 → "1½", 2 → "2". */
+export function fmtQty(qty: number): string {
+  const whole = Math.floor(qty);
+  const hasHalf = qty - whole >= 0.5;
+  if (!hasHalf) return String(whole);
+  return whole > 0 ? `${whole}½` : "½";
+}
+
 /** Build the short human description used across orders, e.g. "1 doz clásicas fresh · 2× dulce de leche". */
 export function describeItems(items: OrderItem[], locale: Locale = "es"): string {
   const en = locale === "en";
@@ -23,7 +31,7 @@ export function describeItems(items: OrderItem[], locale: Locale = "es"): string
       const p = CATALOG_BY_ID[i.productId];
       const name = en ? p?.nameEn ?? p?.nameEs ?? i.name : p?.nameEs ?? i.name;
       const noun = name.toLowerCase().replace("rellenas ", "");
-      return i.qty + (i.unit === "dozen" ? dozen : "× ") + noun;
+      return fmtQty(i.qty) + (i.unit === "dozen" ? dozen : "× ") + noun;
     })
     .join(" · ");
 }

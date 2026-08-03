@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
-import { lineTotalCents } from "@/lib/catalog";
+import { lineTotalCents, snapQty } from "@/lib/catalog";
 import { fmtCents } from "@/lib/format";
 import { nextOrderNum } from "@/lib/orderNum";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
@@ -78,7 +78,8 @@ export async function POST(req: Request) {
   let dozens = 0;
   for (const it of items) {
     const product = catalogById[it.productId];
-    const qty = Math.min(Math.floor(Number(it.qty)), MAX_QTY);
+    // The obrador CAN load a lone half dozen (halfDozenRuleOk is customer-only).
+    const qty = Math.min(snapQty(product, Number(it.qty)), MAX_QTY);
     if (!product || !Number.isFinite(qty) || qty <= 0) continue;
     const lineTotal = lineTotalCents(product, qty);
     totalCents += lineTotal;

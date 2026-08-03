@@ -2477,6 +2477,8 @@ function ProductRow({ product, actions, isCore }: { product: Product; actions: P
   const [stockStr, setStockStr] = useState(typeof product.stock === "number" ? String(product.stock) : "");
   // Per-dozen price for unit products ("" = no dozen deal).
   const [dzStr, setDzStr] = useState(typeof product.dozenPriceCents === "number" ? (product.dozenPriceCents / 100).toString() : "");
+  // Per-HALF-dozen price for dozen products ("" = only whole dozens in the shop).
+  const [hdStr, setHdStr] = useState(typeof product.halfDozenPriceCents === "number" ? (product.halfDozenPriceCents / 100).toString() : "");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [imgBusy, setImgBusy] = useState(false);
@@ -2488,7 +2490,8 @@ function ProductRow({ product, actions, isCore }: { product: Product; actions: P
     setActive(product.active);
     setStockStr(typeof product.stock === "number" ? String(product.stock) : "");
     setDzStr(typeof product.dozenPriceCents === "number" ? (product.dozenPriceCents / 100).toString() : "");
-  }, [product.priceCents, product.active, product.stock, product.dozenPriceCents]);
+    setHdStr(typeof product.halfDozenPriceCents === "number" ? (product.halfDozenPriceCents / 100).toString() : "");
+  }, [product.priceCents, product.active, product.stock, product.dozenPriceCents, product.halfDozenPriceCents]);
 
   const stockVal: number | null = stockStr.trim() === "" ? null : Math.max(0, Math.round(Number(stockStr)));
   const stockDirty = stockVal !== (typeof product.stock === "number" ? product.stock : null);
@@ -2496,15 +2499,18 @@ function ProductRow({ product, actions, isCore }: { product: Product; actions: P
   const dzVal: number | null = dzStr.trim() === "" ? null : Math.round(parseFloat(dzStr) * 100);
   const dzDirty = dzVal !== (typeof product.dozenPriceCents === "number" ? product.dozenPriceCents : null);
   const validDz = dzStr.trim() === "" || (Number.isFinite(parseFloat(dzStr)) && parseFloat(dzStr) > 0);
-  const dirty = Math.round(parseFloat(dollars) * 100) !== product.priceCents || active !== product.active || stockDirty || dzDirty;
+  const hdVal: number | null = hdStr.trim() === "" ? null : Math.round(parseFloat(hdStr) * 100);
+  const hdDirty = hdVal !== (typeof product.halfDozenPriceCents === "number" ? product.halfDozenPriceCents : null);
+  const validHd = hdStr.trim() === "" || (Number.isFinite(parseFloat(hdStr)) && parseFloat(hdStr) > 0);
+  const dirty = Math.round(parseFloat(dollars) * 100) !== product.priceCents || active !== product.active || stockDirty || dzDirty || hdDirty;
   const validPrice = Number.isFinite(parseFloat(dollars)) && parseFloat(dollars) > 0;
 
   async function save() {
-    if (!validPrice || !validStock || !validDz) return;
+    if (!validPrice || !validStock || !validDz || !validHd) return;
     setBusy(true);
     setSaved(false);
     try {
-      if (await actions.save({ id: product.id, priceCents: Math.round(parseFloat(dollars) * 100), active, stock: stockVal, dozenPriceCents: dzVal })) {
+      if (await actions.save({ id: product.id, priceCents: Math.round(parseFloat(dollars) * 100), active, stock: stockVal, dozenPriceCents: dzVal, halfDozenPriceCents: hdVal })) {
         setSaved(true);
         setTimeout(() => setSaved(false), 2000);
       }
@@ -2566,6 +2572,22 @@ function ProductRow({ product, actions, isCore }: { product: Product; actions: P
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
         <span style={{ fontSize: 15, fontWeight: 700 }}>$</span>
         <input className="field" inputMode="decimal" value={dollars} onChange={(e) => setDollars(e.target.value)} style={{ maxWidth: 90 }} />
+        {product.unit === "dozen" && (
+          <>
+            <span style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
+              $ ½ doc
+              <HelpTip text="Precio de media docena (6 unidades). Ponerlo es lo que habilita la opción “½ doc” en la tienda; dejalo vacío y solo se venden docenas enteras. No se calcula solo: el precio lo elegís vos. Recordá que al cliente la media nunca se le vende sola — el pedido tiene que sumar una docena." />
+            </span>
+            <input
+              className="field"
+              inputMode="decimal"
+              placeholder="—"
+              value={hdStr}
+              onChange={(e) => setHdStr(e.target.value)}
+              style={{ maxWidth: 70 }}
+            />
+          </>
+        )}
         {product.unit === "unit" && (
           <>
             <span style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
@@ -2594,7 +2616,7 @@ function ProductRow({ product, actions, isCore }: { product: Product; actions: P
           onChange={(e) => setStockStr(e.target.value)}
           style={{ maxWidth: 64 }}
         />
-        <button onClick={save} className="btn btn-primary" disabled={busy || !dirty || !validPrice || !validStock} style={{ padding: "9px 14px", fontSize: 12.5 }}>
+        <button onClick={save} className="btn btn-primary" disabled={busy || !dirty || !validPrice || !validStock || !validHd} style={{ padding: "9px 14px", fontSize: 12.5 }}>
           {busy ? "..." : saved ? "✓" : "Guardar"}
         </button>
         {!isCore && (

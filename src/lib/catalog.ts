@@ -16,6 +16,7 @@ export const CATALOG: Product[] = [
     nameEn: "Classic fresh",
     sub: "$25 / docena",
     priceCents: 2500,
+    halfDozenPriceCents: 1400,
     unit: "dozen",
     dozenFactor: 1,
     active: true,
@@ -29,6 +30,7 @@ export const CATALOG: Product[] = [
     nameEn: "Classic frozen",
     sub: "$20 / docena",
     priceCents: 2000,
+    halfDozenPriceCents: 1100,
     unit: "dozen",
     dozenFactor: 1,
     active: true,
@@ -65,18 +67,61 @@ export const CATALOG: Product[] = [
 ];
 
 /**
- * Line total for `qty` of a product, honoring the optional per-dozen price on
- * unit products: full dozens at dozenPriceCents, the remainder at unit price.
- * (e.g. 14 rellenas = 1×$42 + 2×$4.) Single source of truth for pricing —
- * used by the cart, checkout, order APIs and the subscription cron.
+ * Line total for `qty` of a product. Single source of truth for pricing — used
+ * by the cart, checkout, order APIs and the subscription cron. Two special cases:
+ *  - UNIT products with a per-dozen deal: full dozens at dozenPriceCents, the
+ *    rest at unit price (e.g. 14 rellenas = 1×$42 + 2×$4).
+ *  - DOZEN products bought in halves (qty like 0.5 / 1.5): the whole dozens go at
+ *    priceCents and the ½ at its own halfDozenPriceCents (which the owner sets —
+ *    it is NOT assumed to be half the dozen). Falls back to half the dozen price
+ *    only if no half price was configured.
  */
 export function lineTotalCents(p: Product, qty: number): number {
+  if (qty <= 0) return 0;
+
+  if (p.unit === "dozen") {
+    const whole = Math.floor(qty);
+    const hasHalf = qty - whole >= 0.5;
+    const half = hasHalf
+      ? typeof p.halfDozenPriceCents === "number" && p.halfDozenPriceCents > 0
+        ? p.halfDozenPriceCents
+        : Math.round(p.priceCents / 2)
+      : 0;
+    return whole * p.priceCents + half;
+  }
+
   const dz =
-    p.unit === "unit" && typeof p.dozenPriceCents === "number" && p.dozenPriceCents > 0
-      ? p.dozenPriceCents
-      : null;
+    typeof p.dozenPriceCents === "number" && p.dozenPriceCents > 0 ? p.dozenPriceCents : null;
   if (!dz || qty < 12) return p.priceCents * qty;
   return Math.floor(qty / 12) * dz + (qty % 12) * p.priceCents;
+}
+
+/** True when this product can be bought by the half dozen (owner set a ½ price). */
+export function allowsHalfDozen(p: Product): boolean {
+  return p.unit === "dozen" && typeof p.halfDozenPriceCents === "number" && p.halfDozenPriceCents > 0;
+}
+
+/** Snap a quantity to the steps a product allows: halves for ½-dozen products, whole otherwise. */
+export function snapQty(p: Product, qty: number): number {
+  if (!Number.isFinite(qty) || qty <= 0) return 0;
+  return allowsHalfDozen(p) ? Math.round(qty * 2) / 2 : Math.floor(qty);
+}
+
+/**
+ * Business rule for customer orders: a HALF dozen may never be sold on its own —
+ * the order as a whole has to add up to at least one full dozen. So ½ clásicas +
+ * ½ rellenas is fine (6+6=12), while ½ clásicas alone, or ½ clásicas + 3 rellenas
+ * (9 units), are not. Orders without any half are unaffected.
+ *
+ * Only applies to what customers order: the obrador can load a lone half dozen
+ * from the panel (/api/admin/manual-order does not call this).
+ */
+export function halfDozenRuleOk(lines: { qty: number; dozenFactor: number }[]): boolean {
+  const hasHalf = lines.some((l) => l.qty > 0 && Math.abs(l.qty - Math.round(l.qty)) > 0.001);
+  if (!hasHalf) return true;
+  const dozens = lines.reduce((a, l) => a + l.qty * l.dozenFactor, 0);
+  // Tolerate float dust (0.5 + 6×(1/12) is 0.9999999…).
+  return dozens >= 0.999;
 }
 
 export const CATALOG_BY_ID: Record<string, Product> = Object.fromEntries(
@@ -186,6 +231,8 @@ export function applyProductOverride(base: Product, data: DocData): Product {
   else if (data.stock === null) out.stock = null;
   if (typeof data.dozenPriceCents === "number" && data.dozenPriceCents > 0) out.dozenPriceCents = Math.round(data.dozenPriceCents);
   else if (data.dozenPriceCents === null) out.dozenPriceCents = null;
+  if (typeof data.halfDozenPriceCents === "number" && data.halfDozenPriceCents > 0) out.halfDozenPriceCents = Math.round(data.halfDozenPriceCents);
+  else if (data.halfDozenPriceCents === null) out.halfDozenPriceCents = null;
   return out;
 }
 
@@ -210,6 +257,7 @@ export function productFromDoc(id: string, data: DocData): Product | null {
     imageUrl: typeof data.imageUrl === "string" ? data.imageUrl || null : null,
     stock: typeof data.stock === "number" && data.stock >= 0 ? Math.round(data.stock) : null,
     dozenPriceCents: typeof data.dozenPriceCents === "number" && data.dozenPriceCents > 0 ? Math.round(data.dozenPriceCents) : null,
+    halfDozenPriceCents: typeof data.halfDozenPriceCents === "number" && data.halfDozenPriceCents > 0 ? Math.round(data.halfDozenPriceCents) : null,
   };
 }
 

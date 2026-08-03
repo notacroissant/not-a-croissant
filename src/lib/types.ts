@@ -22,6 +22,9 @@ export interface Product {
   /** For unit-priced products: price of a FULL dozen (12u), when cheaper than
    *  12× the unit price (e.g. rellenas $4/u but $42/dozen). null = no dozen deal. */
   dozenPriceCents?: number | null;
+  /** For dozen-priced products: price of HALF a dozen (6u). Setting it is what
+   *  enables the "½ docena" option in the shop; null = only whole dozens. */
+  halfDozenPriceCents?: number | null;
 }
 
 export type Fulfillment = "pickup" | "delivery";

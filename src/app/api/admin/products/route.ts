@@ -14,6 +14,8 @@ function describeProductSave(name: string, update: Record<string, unknown>, crea
   if (typeof update.priceCents === "number") bits.push(`precio ${fmtCents(update.priceCents)}`);
   if (typeof update.dozenPriceCents === "number") bits.push(`precio por docena ${fmtCents(update.dozenPriceCents)}`);
   else if (update.dozenPriceCents === null) bits.push("sin precio por docena");
+  if (typeof update.halfDozenPriceCents === "number") bits.push(`media docena ${fmtCents(update.halfDozenPriceCents)}`);
+  else if (update.halfDozenPriceCents === null) bits.push("sin media docena");
   if (typeof update.stock === "number") bits.push(`stock ${update.stock}`);
   else if (update.stock === null) bits.push("stock ilimitado");
   if (typeof update.active === "boolean") bits.push(update.active ? "visible" : "oculto");
@@ -36,7 +38,7 @@ function productMeta(id: string, name: string, update: Record<string, unknown>):
     name,
     changed: Object.keys(update).filter((k) => k !== "updatedAt"),
   };
-  for (const k of ["priceCents", "dozenPriceCents", "stock", "active"] as const) {
+  for (const k of ["priceCents", "dozenPriceCents", "halfDozenPriceCents", "stock", "active"] as const) {
     if (k in update) meta[k] = update[k];
   }
   return meta;
@@ -94,6 +96,14 @@ export async function POST(req: Request) {
     const s = Math.round(Number(body.stock));
     if (!Number.isFinite(s) || s < 0) return NextResponse.json({ error: "Stock inválido" }, { status: 400 });
     update.stock = s;
+  }
+  // Optional per-HALF-dozen price for dozen products: setting it is what enables
+  // the "½ docena" option in the shop (null removes it).
+  if (body.halfDozenPriceCents === null) update.halfDozenPriceCents = null;
+  else if (body.halfDozenPriceCents !== undefined) {
+    const h = Math.round(Number(body.halfDozenPriceCents));
+    if (!Number.isFinite(h) || h <= 0) return NextResponse.json({ error: "Precio de media docena inválido" }, { status: 400 });
+    update.halfDozenPriceCents = h;
   }
   // Optional per-dozen price for unit products (null clears the dozen deal).
   if (body.dozenPriceCents === null) update.dozenPriceCents = null;

@@ -10,7 +10,7 @@ import {
 } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
-import { buildCatalog, lineTotalCents } from "@/lib/catalog";
+import { allowsHalfDozen, buildCatalog, lineTotalCents, snapQty } from "@/lib/catalog";
 import type { OrderItem, Product } from "@/lib/types";
 
 /** Quantities keyed by product id. */
@@ -78,10 +78,30 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   }, [qty, hydrated]);
 
+  /**
+   * Change a line's quantity. `delta` is in the product's own step: 0.5 for
+   * products the owner priced by the half dozen, 1 otherwise — snapQty keeps a
+   * stale/crafted value on a legal step.
+   */
   const setQty = (id: string, delta: number) =>
-    setQtyState((st) => ({ ...st, [id]: Math.max(0, (st[id] || 0) + delta) }));
+    setQtyState((st) => {
+      const p = catalog.find((x) => x.id === id);
+      const raw = Math.max(0, (st[id] || 0) + delta);
+      return { ...st, [id]: p ? snapQty(p, raw) : Math.floor(raw) };
+    });
 
-  const setCart = (next: CartQty) => setQtyState({ ...EMPTY, ...next });
+  /** Drop halves that are no longer sellable (the owner removed the ½ price). */
+  const sanitize = (next: CartQty): CartQty => {
+    const out: CartQty = { ...next };
+    for (const p of catalog) {
+      const q = out[p.id];
+      if (typeof q !== "number" || q <= 0) continue;
+      out[p.id] = allowsHalfDozen(p) ? snapQty(p, q) : Math.floor(q);
+    }
+    return out;
+  };
+
+  const setCart = (next: CartQty) => setQtyState(sanitize({ ...EMPTY, ...next }));
   const clear = () => setQtyState(EMPTY);
 
   const { count, totalCents, lines } = useMemo(() => {

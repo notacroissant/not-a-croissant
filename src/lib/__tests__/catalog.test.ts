@@ -8,6 +8,7 @@ import {
   statusActionLabel,
   statusNote,
   lineTotalCents,
+  halfDozenRuleOk,
   MIN_LEAD_HOURS,
 } from "../catalog";
 
@@ -94,5 +95,47 @@ describe("lineTotalCents", () => {
   it("ignores dozen pricing on dozen-unit products", () => {
     const clasica = CATALOG_BY_ID["cf"];
     expect(lineTotalCents(clasica, 2)).toBe(2 * clasica.priceCents);
+  });
+});
+
+
+describe("lineTotalCents · media docena", () => {
+  const cf = CATALOG_BY_ID["cf"]; // $25 la docena, $14 la media
+  it("cobra el precio propio de la media (no la mitad)", () => {
+    expect(lineTotalCents(cf, 0.5)).toBe(1400);
+  });
+  it("suma docenas enteras + la media", () => {
+    expect(lineTotalCents(cf, 1)).toBe(2500);
+    expect(lineTotalCents(cf, 1.5)).toBe(2500 + 1400);
+    expect(lineTotalCents(cf, 2.5)).toBe(2 * 2500 + 1400);
+  });
+  it("sin precio de media configurado, cae a la mitad de la docena", () => {
+    const sinMedia = { ...cf, halfDozenPriceCents: null };
+    expect(lineTotalCents(sinMedia, 0.5)).toBe(1250);
+  });
+  it("cantidad 0 o negativa no cobra nada", () => {
+    expect(lineTotalCents(cf, 0)).toBe(0);
+    expect(lineTotalCents(cf, -1)).toBe(0);
+  });
+});
+
+describe("halfDozenRuleOk", () => {
+  const dozen = { dozenFactor: 1 };      // clásicas
+  const unit = { dozenFactor: 1 / 12 };  // rellenas
+  it("deja pasar pedidos sin medias", () => {
+    expect(halfDozenRuleOk([{ qty: 1, ...dozen }])).toBe(true);
+    expect(halfDozenRuleOk([{ qty: 3, ...unit }])).toBe(true); // 3 rellenas sueltas siguen valiendo
+  });
+  it("media + media completa la docena", () => {
+    expect(halfDozenRuleOk([{ qty: 0.5, ...dozen }, { qty: 6, ...unit }])).toBe(true);
+  });
+  it("rechaza la media sola", () => {
+    expect(halfDozenRuleOk([{ qty: 0.5, ...dozen }])).toBe(false);
+  });
+  it("rechaza media + 3 rellenas (no llega a 12)", () => {
+    expect(halfDozenRuleOk([{ qty: 0.5, ...dozen }, { qty: 3, ...unit }])).toBe(false);
+  });
+  it("media de clásicas + media de clásicas también suma docena", () => {
+    expect(halfDozenRuleOk([{ qty: 0.5, ...dozen }, { qty: 0.5, ...dozen }])).toBe(true);
   });
 });
