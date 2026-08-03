@@ -1,9 +1,10 @@
 "use client";
 
 import { usePreordersOpen } from "./usePreordersOpen";
+import { t, type Locale } from "@/lib/i18n";
 
 /** Hero status pill reflecting whether pre-orders are open (live from config). */
-export default function PreorderBadge() {
+export default function PreorderBadge({ locale }: { locale: Locale }) {
   const open = usePreordersOpen();
   return (
     <div
@@ -22,7 +23,7 @@ export default function PreorderBadge() {
       }}
     >
       <span style={{ width: 8, height: 8, borderRadius: "50%", background: open ? "#7FD98A" : "var(--gold)" }} />
-      {open ? "Pre-orders open" : "Pre-orders paused"}
+      {open ? t(locale, "landing.badge.open") : t(locale, "landing.badge.paused")}
     </div>
   );
 }

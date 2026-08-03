@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { t, type Locale } from "@/lib/i18n";
 
-export default function NewsletterForm() {
+export default function NewsletterForm({ locale }: { locale: Locale }) {
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "loading" | "done" | "error">("idle");
 
@@ -25,7 +26,7 @@ export default function NewsletterForm() {
   if (state === "done") {
     return (
       <div style={{ fontSize: 16, fontWeight: 700, color: "var(--terracotta)" }}>
-        ¡Gracias! Te avisamos primero. 🥐
+        {t(locale, "newsletter.done")}
       </div>
     );
   }
@@ -37,7 +38,7 @@ export default function NewsletterForm() {
         required
         value={email}
         onChange={(e) => setEmail(e.target.value)}
-        placeholder="Email"
+        placeholder={t(locale, "common.emailPlaceholder")}
         style={{
           width: 320,
           maxWidth: "100%",
@@ -56,11 +57,11 @@ export default function NewsletterForm() {
         disabled={state === "loading"}
         style={{ padding: "15px 30px", fontSize: 14 }}
       >
-        {state === "loading" ? "..." : "Notify me"}
+        {state === "loading" ? "..." : t(locale, "newsletter.submit")}
       </button>
       {state === "error" && (
         <div style={{ width: "100%", fontSize: 13, color: "var(--terracotta)" }}>
-          Algo salió mal. Probá de nuevo.
+          {t(locale, "common.genericError")}
         </div>
       )}
     </form>

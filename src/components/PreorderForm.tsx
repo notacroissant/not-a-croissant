@@ -3,13 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePreordersOpen } from "./usePreordersOpen";
-
-const PRODUCTS = [
-  "🥐 Clásicas — fresh — $25/dozen",
-  "❄️ Clásicas — frozen — $20/dozen",
-  "🍫 Rellenas dulce de leche — $4/unit · $42/dozen",
-  "🧀 Rellenas jamón & queso — $4/unit · $42/dozen",
-];
+import { t, type Locale } from "@/lib/i18n";
 
 const labelStyle: React.CSSProperties = {
   fontSize: 12,
@@ -32,8 +26,14 @@ const inputStyle: React.CSSProperties = {
   fontFamily: "inherit",
 };
 
-export default function PreorderForm() {
+export default function PreorderForm({ locale }: { locale: Locale }) {
   const preordersOpen = usePreordersOpen();
+  const PRODUCTS = [
+    t(locale, "preorder.prod1"),
+    t(locale, "preorder.prod2"),
+    t(locale, "preorder.prod3"),
+    t(locale, "preorder.prod4"),
+  ];
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
   const [state, setState] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [form, setForm] = useState({
@@ -86,19 +86,17 @@ export default function PreorderForm() {
         }}
       >
         <div className="display" style={{ fontSize: 26 }}>
-          ¡Recibido!
+          {t(locale, "preorder.doneTitle")}
         </div>
         <p style={{ margin: "14px 0 20px", color: "rgba(246,239,228,.8)", lineHeight: 1.6 }}>
-          We&apos;ll confirm your pre-order personally within a few hours.
-          <br />
-          <span className="serif-italic">Te confirmamos en pocas horas.</span>
+          {t(locale, "preorder.doneBody")}
         </p>
         <Link
           href="/app"
           className="btn"
           style={{ background: "var(--gold)", color: "var(--maroon)", padding: "14px 28px", display: "inline-block" }}
         >
-          Or order online now →
+          {t(locale, "preorder.doneCta")}
         </Link>
       </div>
     );
@@ -107,14 +105,12 @@ export default function PreorderForm() {
   if (!preordersOpen) {
     return (
       <div style={{ background: "var(--ink)", color: "var(--cream)", borderRadius: 24, padding: 44, textAlign: "center" }}>
-        <div className="display" style={{ fontSize: 24 }}>Pre-órdenes cerradas</div>
+        <div className="display" style={{ fontSize: 24 }}>{t(locale, "preorder.closedTitle")}</div>
         <p style={{ margin: "14px 0 20px", color: "rgba(246,239,228,.8)", lineHeight: 1.6 }}>
-          Por ahora no tomamos pre-órdenes. Suscribite y te avisamos cuando reabramos.
-          <br />
-          <span className="serif-italic">We&apos;re paused — subscribe to hear first.</span>
+          {t(locale, "preorder.closedBody")}
         </p>
         <Link href="/#faq" className="btn" style={{ background: "var(--gold)", color: "var(--maroon)", padding: "14px 28px", display: "inline-block" }}>
-          Ver la carta
+          {t(locale, "preorder.closedCta")}
         </Link>
       </div>
     );
@@ -126,29 +122,28 @@ export default function PreorderForm() {
       style={{ background: "var(--ink)", color: "var(--cream)", borderRadius: 24, padding: 44 }}
     >
       <h3 className="display" style={{ margin: 0, fontSize: 24 }}>
-        Pre-order / Pre-pedido
+        {t(locale, "preorder.formTitle")}
       </h3>
       <p style={{ margin: "10px 0 28px", fontSize: 14, lineHeight: 1.5, color: "rgba(246,239,228,.75)" }}>
-        We&apos;ll confirm everything personally. No bots.{" "}
-        <span className="serif-italic">Te confirmamos todo en persona. Sin robots.</span>
+        {t(locale, "preorder.formIntro")}
       </p>
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <div>
-            <div style={labelStyle}>Name / Nombre</div>
+            <div style={labelStyle}>{t(locale, "preorder.name")}</div>
             <input required style={inputStyle} value={form.name} onChange={upd("name")} />
           </div>
           <div>
-            <div style={labelStyle}>Email</div>
+            <div style={labelStyle}>{t(locale, "preorder.email")}</div>
             <input required type="email" style={inputStyle} value={form.email} onChange={upd("email")} />
           </div>
         </div>
         <div>
-          <div style={labelStyle}>Phone / Teléfono</div>
+          <div style={labelStyle}>{t(locale, "preorder.phone")}</div>
           <input type="tel" style={inputStyle} value={form.phone} onChange={upd("phone")} />
         </div>
         <div>
-          <div style={labelStyle}>Products / Productos</div>
+          <div style={labelStyle}>{t(locale, "preorder.products")}</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {products.map((p, i) => (
               <div key={i} style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -158,7 +153,7 @@ export default function PreorderForm() {
                   value={p}
                   onChange={(e) => setProduct(i, e.target.value)}
                 >
-                  <option value="">Select / Elegí un producto...</option>
+                  <option value="">{t(locale, "preorder.selectProduct")}</option>
                   {PRODUCTS.map((opt) => (
                     <option key={opt}>{opt}</option>
                   ))}
@@ -167,7 +162,7 @@ export default function PreorderForm() {
                   <button
                     type="button"
                     onClick={() => removeProduct(i)}
-                    aria-label="Quitar producto"
+                    aria-label={t(locale, "preorder.removeProduct")}
                     style={{
                       flex: "none",
                       width: 40,
@@ -202,16 +197,16 @@ export default function PreorderForm() {
               width: "100%",
             }}
           >
-            + Add another product / Añadir otro
+            {t(locale, "preorder.addProduct")}
           </button>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <div>
-            <div style={labelStyle}>Preferred date / Fecha</div>
+            <div style={labelStyle}>{t(locale, "preorder.date")}</div>
             <input required type="date" style={inputStyle} value={form.date} onChange={upd("date")} />
           </div>
           <div>
-            <div style={labelStyle}>Fulfillment / Entrega</div>
+            <div style={labelStyle}>{t(locale, "preorder.fulfillment")}</div>
             <div style={{ display: "flex", gap: 8 }}>
               {(["pickup", "delivery"] as const).map((f) => {
                 const active = fulfillment === f;
@@ -232,7 +227,7 @@ export default function PreorderForm() {
                       border: active ? "none" : "1px solid rgba(246,239,228,.3)",
                     }}
                   >
-                    {f === "pickup" ? "📍 Pickup NYC" : "🚗 Delivery"}
+                    {f === "pickup" ? t(locale, "preorder.pickup") : t(locale, "preorder.delivery")}
                   </span>
                 );
               })}
@@ -240,11 +235,11 @@ export default function PreorderForm() {
           </div>
         </div>
         <div>
-          <div style={labelStyle}>Notes / Notas (optional)</div>
+          <div style={labelStyle}>{t(locale, "preorder.notes")}</div>
           <textarea rows={3} style={{ ...inputStyle, resize: "vertical" }} value={form.notes} onChange={upd("notes")} />
         </div>
         <div style={{ fontSize: 12.5, color: "var(--gold)" }}>
-          ⚠ We need at least 24 hours. / Necesitamos al menos 24 horas.
+          {t(locale, "preorder.leadTime")}
         </div>
         <button
           type="submit"
@@ -252,10 +247,10 @@ export default function PreorderForm() {
           disabled={state === "loading"}
           style={{ background: "var(--gold)", color: "var(--maroon)", padding: 17, fontSize: 15, letterSpacing: ".04em" }}
         >
-          {state === "loading" ? "Enviando..." : "Place pre-order / Hacer pedido →"}
+          {state === "loading" ? t(locale, "preorder.sending") : t(locale, "preorder.submit")}
         </button>
         {state === "error" && (
-          <div style={{ fontSize: 13, color: "var(--gold)" }}>Algo salió mal. Probá de nuevo.</div>
+          <div style={{ fontSize: 13, color: "var(--gold)" }}>{t(locale, "common.genericError")}</div>
         )}
       </div>
     </form>

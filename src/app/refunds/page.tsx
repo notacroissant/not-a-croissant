@@ -1,77 +1,63 @@
 import type { Metadata } from "next";
 import LegalPage, { LH, LP } from "@/components/LegalPage";
+import { t } from "@/lib/i18n";
+import { getServerLocale } from "@/lib/i18n/server";
 
 export const metadata: Metadata = {
   title: "Política de reembolsos · Not a Croissant",
   description: "Política de cancelaciones y reembolsos de Not a Croissant.",
 };
 
-export default function RefundsPage() {
+export default async function RefundsPage() {
+  const locale = await getServerLocale();
   return (
-    <LegalPage title="Política de reembolsos" updated="21 de julio de 2026">
+    <LegalPage locale={locale} title={t(locale, "refunds.title")} updated={t(locale, "legal.updatedDate")}>
+      <LP>{t(locale, "refunds.intro")}</LP>
+
+      <LH>{t(locale, "refunds.beforeBaking.h")}</LH>
       <LP>
-        Elaboramos alimentos frescos y perecederos, por encargo y en tandas limitadas. Por eso nuestra
-        política de reembolsos busca ser justa tanto con vos como con el trabajo artesanal que implica
-        cada tanda.
+        {t(locale, "refunds.beforeBaking.p1")} <strong>{t(locale, "refunds.beforeBaking.strong")}</strong>{" "}
+        {t(locale, "refunds.beforeBaking.p2")}
       </LP>
 
-      <LH>Cancelaciones antes de hornear</LH>
+      <LH>{t(locale, "refunds.afterDate.h")}</LH>
       <LP>
-        Podés cancelar tu pedido <strong>sin costo</strong> mientras todavía no hayamos confirmado la
-        fecha ni empezado la producción. Si ya pagaste, te devolvemos el importe completo por el mismo
-        medio de pago.
+        {t(locale, "refunds.afterDate.p1")} <strong>{t(locale, "refunds.afterDate.strong")}</strong>{" "}
+        {t(locale, "refunds.afterDate.p2")}
       </LP>
 
-      <LH>Cancelaciones una vez confirmada la fecha</LH>
+      <LH>{t(locale, "refunds.deliveryHolds.h")}</LH>
+      <LP>{t(locale, "refunds.deliveryHolds.p")}</LP>
+
+      <LH>{t(locale, "refunds.issues.h")}</LH>
       <LP>
-        Una vez que confirmamos la fecha y comenzamos a preparar tu pedido, por tratarse de un producto
-        fresco hecho a medida, es posible que la cancelación <strong>no sea reembolsable</strong> total o
-        parcialmente. Si necesitás cancelar, avisanos lo antes posible: siempre intentamos encontrar una
-        solución (por ejemplo, reprogramar la fecha).
+        {t(locale, "refunds.issues.p1")} <strong>{t(locale, "refunds.issues.strong")}</strong>{" "}
+        {t(locale, "refunds.issues.p2")}
       </LP>
 
-      <LH>Reservas de delivery</LH>
+      <LH>{t(locale, "refunds.howProcessed.h")}</LH>
       <LP>
-        En los pedidos de delivery no cobramos hasta que confirmamos la fecha. Si cancelás antes de pagar,
-        simplemente no se genera ningún cobro. Si ya pagaste y cancelás dentro del plazo, te reembolsamos
-        según los puntos anteriores.
-      </LP>
-
-      <LH>Problemas con tu pedido</LH>
-      <LP>
-        Si algo no está bien con tu pedido —faltó un producto, llegó dañado o hubo un error de nuestra
-        parte— escribinos <strong>dentro de las 24 horas</strong> de recibirlo, con tu número de pedido y,
-        si podés, una foto. Evaluaremos cada caso y, según corresponda, te ofreceremos un reemplazo, un
-        crédito o un reembolso.
-      </LP>
-
-      <LH>Cómo se procesan los reembolsos</LH>
-      <LP>
-        Los reembolsos se hacen por el mismo medio de pago original:
+        {t(locale, "refunds.howProcessed.intro")}
         <br />
-        <strong>Tarjeta:</strong> a través de Stripe; puede tardar algunos días hábiles en reflejarse
-        según tu banco.
+        <strong>{t(locale, "refunds.howProcessed.cardLabel")}</strong> {t(locale, "refunds.howProcessed.cardBody")}
         <br />
-        <strong>Zelle:</strong> devolvemos por transferencia a la cuenta desde la que pagaste.
+        <strong>{t(locale, "refunds.howProcessed.zelleLabel")}</strong> {t(locale, "refunds.howProcessed.zelleBody")}
       </LP>
 
-      <LH>No reembolsable</LH>
-      <LP>
-        No corresponden reembolsos por cuestiones de gusto personal una vez entregado el producto en buen
-        estado, ni por no retirar/recibir el pedido en la fecha coordinada sin avisar con anticipación.
-      </LP>
+      <LH>{t(locale, "refunds.nonRefundable.h")}</LH>
+      <LP>{t(locale, "refunds.nonRefundable.p")}</LP>
 
-      <LH>Contacto</LH>
+      <LH>{t(locale, "legal.contact.h")}</LH>
       <LP>
-        Para gestionar una cancelación o un reembolso escribinos por Instagram{" "}
+        {t(locale, "refunds.contact.lead")}{" "}
         <a href="https://instagram.com/notacroissantnyc" style={{ color: "var(--terracotta)", fontWeight: 700 }}>
           @notacroissantnyc
         </a>{" "}
-        o a{" "}
+        {t(locale, "legal.contact.mid")}{" "}
         <a href="mailto:hola@notacroissant.com" style={{ color: "var(--terracotta)", fontWeight: 700 }}>
           hola@notacroissant.com
         </a>{" "}
-        con tu número de pedido.
+        {t(locale, "refunds.contact.tail")}
       </LP>
     </LegalPage>
   );
