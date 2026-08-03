@@ -8,6 +8,7 @@ import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useCart, type CartQty } from "@/context/CartContext";
+import { useI18n } from "@/context/I18nContext";
 import { describeItems, fmtCents, formatAddress, formatOrderDate } from "@/lib/format";
 import { liveTrackingEnabled } from "@/lib/maps";
 import { useZelleUpload } from "@/components/portal/useZelleUpload";
@@ -28,6 +29,7 @@ const LiveDeliveryMap = dynamic(() => import("@/components/portal/LiveDeliveryMa
 export default function OrdersPage() {
   const { user } = useAuth();
   const { setCart } = useCart();
+  const { locale, t } = useI18n();
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,7 +51,7 @@ export default function OrdersPage() {
       },
       (err) => {
         console.error("[orders] listener failed", err);
-        setError("No pudimos cargar tus pedidos. Revisá tu conexión y recargá.");
+        setError(t("orders.error"));
         setLoading(false);
       }
     );
@@ -70,7 +72,7 @@ export default function OrdersPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Tu actividad" title="Mis pedidos" />
+      <PageHeader eyebrow={t("orders.eyebrow")} title={t("orders.title")} />
       <div style={{ padding: "6px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
         {error && (
           <div className="card" style={{ padding: "12px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 13, color: "var(--terracotta)" }}>
@@ -86,10 +88,10 @@ export default function OrdersPage() {
           <>
             {active.length === 0 ? (
               <div style={{ textAlign: "center", padding: "26px 20px", color: "rgba(59,10,10,.55)", fontSize: 13.5, flex: "none" }}>
-                No tienes pedidos activos.
+                {t("orders.emptyActive")}
                 <br />
                 <span onClick={() => router.push("/app")} style={{ color: "var(--terracotta)", fontWeight: 700, cursor: "pointer" }}>
-                  Ordena la horneada del viernes →
+                  {t("orders.emptyCta")}
                 </span>
               </div>
             ) : (
@@ -97,14 +99,14 @@ export default function OrdersPage() {
                 {toPay.length > 0 && (
                   <>
                     <GroupLabel icon={<Icon name="lock" size={13} stroke={2.2} color="var(--terracotta)" />} count={toPay.length}>
-                      Necesitan tu acción
+                      {t("orders.needAction")}
                     </GroupLabel>
                     {toPay.map((o) => <ActiveOrderCard key={o.id} order={o} />)}
                   </>
                 )}
                 {inProgress.length > 0 && (
                   <>
-                    <GroupLabel count={inProgress.length}>En preparación</GroupLabel>
+                    <GroupLabel count={inProgress.length}>{t("orders.inProgress")}</GroupLabel>
                     {inProgress.map((o) => <ActiveOrderCard key={o.id} order={o} />)}
                   </>
                 )}
@@ -113,17 +115,17 @@ export default function OrdersPage() {
 
             {past.length > 0 && (
               <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none", marginTop: 4 }}>
-                Anteriores
+                {t("orders.past")}
               </div>
             )}
             {past.map((o) => (
               <div key={o.id} className="card" style={{ padding: "15px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none" }}>
                 <div>
                   <div style={{ fontWeight: 700, fontSize: 13.5 }}>
-                    {o.orderNum} · {formatOrderDate(o.createdAt)}
+                    {o.orderNum} · {formatOrderDate(o.createdAt, locale)}
                   </div>
                   <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)", marginTop: 2 }}>
-                    {describeItems(o.items)} · {fmtCents(o.totalCents)}
+                    {describeItems(o.items, locale)} · {fmtCents(o.totalCents)}
                   </div>
                 </div>
                 <button
@@ -131,7 +133,7 @@ export default function OrdersPage() {
                   className="btn"
                   style={{ border: "1px solid var(--terracotta)", background: "transparent", color: "var(--terracotta)", padding: "8px 14px", fontSize: 12 }}
                 >
-                  Repetir
+                  {t("orders.repeat")}
                 </button>
               </div>
             ))}
@@ -144,6 +146,7 @@ export default function OrdersPage() {
 
 /** Live driver tracking shown to the customer while an order is "En camino". */
 function DeliveryTracker({ order }: { order: Order }) {
+  const { t } = useI18n();
   const [driver, setDriver] = useState<{ lat: number; lng: number } | null>(null);
 
   useEffect(() => {
@@ -167,28 +170,29 @@ function DeliveryTracker({ order }: { order: Order }) {
     <>
       <LiveDeliveryMap driver={driver} destination={dest} />
       <div style={{ fontSize: 11, opacity: 0.75, marginTop: 6 }}>
-        {driver ? "🚗 Seguí a tu repartidor en vivo" : "Esperando la ubicación del repartidor…"}
+        {driver ? t("orders.trackLive") : t("orders.trackWaiting")}
       </div>
     </>
   );
 }
 
 function ActiveOrderCard({ order: o }: { order: Order }) {
+  const { locale, t } = useI18n();
   const fulfillment = o.fulfillment as Fulfillment;
   return (
     <div style={{ background: "var(--ink)", color: "var(--cream)", borderRadius: 20, padding: "18px 20px", flex: "none" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
         <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--gold)" }}>
-          Pedido {o.orderNum} · {fulfillment === "delivery" ? "delivery" : "pickup"}
+          {t("orders.orderLabel")} {o.orderNum} · {fulfillment === "delivery" ? "delivery" : "pickup"}
         </span>
-        <span style={{ fontSize: 11.5, opacity: 0.7 }}>{formatOrderDate(o.createdAt)}</span>
+        <span style={{ fontSize: 11.5, opacity: 0.7 }}>{formatOrderDate(o.createdAt, locale)}</span>
       </div>
-      <div style={{ fontWeight: 700, fontSize: 14.5, margin: "9px 0 16px" }}>{describeItems(o.items)}</div>
+      <div style={{ fontWeight: 700, fontSize: 14.5, margin: "9px 0 16px" }}>{describeItems(o.items, locale)}</div>
       {o.cancelledAt ? null : <OrderJourney order={o} />}
       {o.confirmedDate ? (
-        <div style={{ fontSize: 11.5, opacity: 0.9, marginTop: 8, color: "var(--gold)", fontWeight: 700 }}>📅 Fecha confirmada: {o.confirmedDate} ✅</div>
+        <div style={{ fontSize: 11.5, opacity: 0.9, marginTop: 8, color: "var(--gold)", fontWeight: 700 }}>{t("orders.dateConfirmed", { date: o.confirmedDate })}</div>
       ) : o.pickupDate ? (
-        <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>📅 Fecha preferida (a coordinar): {o.pickupDate}</div>
+        <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>{t("orders.datePreferred", { date: o.pickupDate })}</div>
       ) : null}
       {fulfillment === "delivery" && o.address && (
         <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>📍 {formatAddress(o.address)}</div>
@@ -197,24 +201,24 @@ function ActiveOrderCard({ order: o }: { order: Order }) {
 
       {/* Payment status / action — visually distinct per state */}
       {o.cancelledAt ? (
-        <ChipRow><Chip dark tone="gray" icon={<Icon name="x" size={13} stroke={2.4} />}>Pedido cancelado</Chip></ChipRow>
+        <ChipRow><Chip dark tone="gray" icon={<Icon name="x" size={13} stroke={2.4} />}>{t("orders.cancelled")}</Chip></ChipRow>
       ) : o.paymentStatus === "paid" ? (
-        <ChipRow><Chip dark tone="green" icon={<Icon name="check" size={13} stroke={2.4} />}>Pago confirmado</Chip></ChipRow>
+        <ChipRow><Chip dark tone="green" icon={<Icon name="check" size={13} stroke={2.4} />}>{t("orders.paidConfirmed")}</Chip></ChipRow>
       ) : fulfillment === "delivery" ? (
         !o.confirmedDate ? (
           <div style={{ marginTop: 10 }}>
-            <Chip dark tone="amber" icon={<Icon name="lock" size={12} stroke={2.2} />}>Reservado · sin pagar</Chip>
+            <Chip dark tone="amber" icon={<Icon name="lock" size={12} stroke={2.2} />}>{t("orders.reserved")}</Chip>
             <div style={{ fontSize: 11.5, opacity: 0.7, marginTop: 6 }}>
-              Todavía no pagaste nada. Te avisamos cuando confirmemos la fecha para habilitar el pago.
+              {t("orders.reservedNote")}
             </div>
           </div>
         ) : o.paymentMethod === "zelle" && o.zelleProofUrl ? (
-          <ChipRow><Chip dark tone="blue" icon={<Icon name="bank" size={13} stroke={2} />}>Comprobante recibido · verificando</Chip></ChipRow>
+          <ChipRow><Chip dark tone="blue" icon={<Icon name="bank" size={13} stroke={2} />}>{t("orders.proofReceived")}</Chip></ChipRow>
         ) : (
           <PayNowLink id={o.id} totalCents={o.totalCents} />
         )
       ) : o.paymentMethod === "zelle" && o.zelleProofUrl ? (
-        <ChipRow><Chip dark tone="blue" icon={<Icon name="bank" size={13} stroke={2} />}>Comprobante recibido · verificando</Chip></ChipRow>
+        <ChipRow><Chip dark tone="blue" icon={<Icon name="bank" size={13} stroke={2} />}>{t("orders.proofReceived")}</Chip></ChipRow>
       ) : o.paymentMethod === "zelle" ? (
         <ZellePending order={o} />
       ) : (
@@ -245,18 +249,20 @@ function GroupLabel({ children, count, icon }: { children: React.ReactNode; coun
 }
 
 function PayNowLink({ id, totalCents }: { id: string; totalCents: number }) {
+  const { t } = useI18n();
   return (
     <Link
       href={`/app/pay?order=${id}`}
       style={{ display: "block", textAlign: "center", background: "var(--gold)", color: "var(--maroon)", padding: "11px", fontSize: 13, fontWeight: 700, borderRadius: 12, marginTop: 10 }}
     >
-      💳 Pagar ahora — {fmtCents(totalCents)}
+      {t("orders.payNow", { total: fmtCents(totalCents) })}
     </Link>
   );
 }
 
 /** Zelle payment status + inline receipt upload for a pending order. */
 function ZellePending({ order: o }: { order: Order }) {
+  const { t } = useI18n();
   const uploadProof = useZelleUpload();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -279,7 +285,7 @@ function ZellePending({ order: o }: { order: Order }) {
   if (o.zelleProofUrl) {
     return (
       <div style={{ fontSize: 11.5, opacity: 0.8, marginTop: 8 }}>
-        🏦 Comprobante recibido — verificando tu pago por Zelle.
+        {t("orders.zelleProofReceived")}
       </div>
     );
   }
@@ -293,7 +299,7 @@ function ZellePending({ order: o }: { order: Order }) {
         disabled={busy}
         style={{ width: "100%", background: "var(--gold)", color: "var(--maroon)", padding: "10px", fontSize: 12.5, fontWeight: 700 }}
       >
-        {busy ? "Subiendo…" : "🏦 Subir comprobante de Zelle"}
+        {busy ? t("orders.uploading") : t("orders.zelleUpload")}
       </button>
       {error && <div style={{ fontSize: 11, color: "var(--gold)", marginTop: 6 }}>{error}</div>}
     </div>

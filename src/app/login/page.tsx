@@ -4,26 +4,27 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
+import { useI18n } from "@/context/I18nContext";
+import type { MessageKey } from "@/lib/i18n";
 import { AppleGlyph, GoogleGlyph } from "@/components/ui/BrandGlyphs";
 
-function friendlyError(code: string): string {
+function friendlyError(code: string, t: (key: MessageKey) => string): string {
   if (code.includes("invalid-credential") || code.includes("wrong-password"))
-    return "Email o contraseña incorrectos.";
-  if (code.includes("email-already-in-use")) return "Ese email ya tiene una cuenta.";
-  if (code.includes("weak-password")) return "La contraseña debe tener al menos 6 caracteres.";
-  if (code.includes("invalid-email")) return "Email inválido.";
-  if (code.includes("popup-closed")) return "Se cerró la ventana antes de terminar.";
-  if (code.includes("unauthorized-domain"))
-    return "Este dominio no está autorizado en Firebase (Authentication → Settings → Authorized domains).";
-  if (code.includes("operation-not-allowed"))
-    return "Ese método de acceso no está habilitado en Firebase (Authentication → Sign-in method).";
-  if (code.includes("network-request-failed")) return "Problema de conexión. Probá de nuevo.";
-  if (code.includes("too-many-requests")) return "Demasiados intentos. Esperá un momento y probá de nuevo.";
-  return "Algo salió mal. Probá de nuevo.";
+    return t("login.errInvalidCred");
+  if (code.includes("email-already-in-use")) return t("login.errEmailInUse");
+  if (code.includes("weak-password")) return t("login.errWeakPassword");
+  if (code.includes("invalid-email")) return t("login.errInvalidEmail");
+  if (code.includes("popup-closed")) return t("login.errPopupClosed");
+  if (code.includes("unauthorized-domain")) return t("login.errUnauthorizedDomain");
+  if (code.includes("operation-not-allowed")) return t("login.errOperationNotAllowed");
+  if (code.includes("network-request-failed")) return t("login.errNetwork");
+  if (code.includes("too-many-requests")) return t("login.errTooManyRequests");
+  return t("login.errGeneric");
 }
 
 function LoginInner() {
   const { user, loading, signInEmail, signUpEmail, signInGoogle, signInApple } = useAuth();
+  const { t } = useI18n();
   const router = useRouter();
   const params = useSearchParams();
   const next = params.get("next") || "/app";
@@ -47,7 +48,7 @@ function LoginInner() {
       // Redirect handled by the effect once `user` updates.
     } catch (e) {
       const code = (e as { code?: string })?.code ?? String(e);
-      setError(friendlyError(code));
+      setError(friendlyError(code, t));
       setBusy(false);
     }
   }
@@ -78,13 +79,13 @@ function LoginInner() {
         <img src="/logo.png" alt="Not a Croissant" style={{ height: 64, alignSelf: "center", marginBottom: 6 }} />
         <div className="display" style={{ fontSize: 26, textAlign: "center", lineHeight: 1.05 }}>
           {mode === "login" ? (
-            <>Bienvenida<br />de vuelta</>
+            <>{t("login.welcomeBack1")}<br />{t("login.welcomeBack2")}</>
           ) : (
-            <>Creá tu<br />cuenta</>
+            <>{t("login.createTitle1")}<br />{t("login.createTitle2")}</>
           )}
         </div>
         <div style={{ fontSize: 13.5, color: "rgba(59,10,10,.65)", textAlign: "center", marginBottom: 10 }}>
-          {mode === "login" ? "Entra para ordenar y seguir tus pedidos" : "Ordená y seguí tus medialunas en vivo"}
+          {mode === "login" ? t("login.subtitleLogin") : t("login.subtitleSignup")}
         </div>
 
         <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -92,7 +93,7 @@ function LoginInner() {
             <input
               className="field"
               type="text"
-              placeholder="Nombre"
+              placeholder={t("login.namePlaceholder")}
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
@@ -101,7 +102,7 @@ function LoginInner() {
           <input
             className="field"
             type="email"
-            placeholder="Email"
+            placeholder={t("common.emailPlaceholder")}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
@@ -109,20 +110,20 @@ function LoginInner() {
           <input
             className="field"
             type="password"
-            placeholder="Contraseña"
+            placeholder={t("login.passwordPlaceholder")}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
           />
           {error && <div style={{ color: "var(--terracotta)", fontSize: 13, textAlign: "center" }}>{error}</div>}
           <button type="submit" className="btn btn-primary" disabled={busy} style={{ padding: 16, fontSize: 15 }}>
-            {busy ? "..." : mode === "login" ? "Entrar" : "Crear cuenta"}
+            {busy ? "..." : mode === "login" ? t("login.signIn") : t("login.createAccount")}
           </button>
         </form>
 
         <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "4px 0" }}>
           <div style={{ flex: 1, height: 1, background: "rgba(59,10,10,.15)" }} />
-          <span style={{ fontSize: 12, color: "rgba(59,10,10,.5)" }}>o</span>
+          <span style={{ fontSize: 12, color: "rgba(59,10,10,.5)" }}>{t("login.or")}</span>
           <div style={{ flex: 1, height: 1, background: "rgba(59,10,10,.15)" }} />
         </div>
 
@@ -133,7 +134,7 @@ function LoginInner() {
           style={{ background: "#000", color: "#fff", padding: 15, fontSize: 14, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", gap: 9 }}
         >
           <AppleGlyph />
-          Continuar con Apple
+          {t("login.continueApple")}
         </button>
         <button
           onClick={() => run(signInGoogle)}
@@ -142,28 +143,28 @@ function LoginInner() {
           style={{ background: "#fff", border: "1px solid var(--line-strong)", color: "var(--ink)", padding: 15, fontSize: 14, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", gap: 9 }}
         >
           <GoogleGlyph />
-          Continuar con Google
+          {t("login.continueGoogle")}
         </button>
 
         <div style={{ textAlign: "center", fontSize: 12.5, color: "rgba(59,10,10,.55)", marginTop: 6 }}>
           {mode === "login" ? (
             <>
-              ¿Primera vez?{" "}
+              {t("login.firstTime")}{" "}
               <span onClick={() => { setMode("signup"); setError(""); }} style={{ color: "var(--terracotta)", fontWeight: 700, cursor: "pointer" }}>
-                Crear cuenta
+                {t("login.createAccount")}
               </span>
             </>
           ) : (
             <>
-              ¿Ya tenés cuenta?{" "}
+              {t("login.haveAccount")}{" "}
               <span onClick={() => { setMode("login"); setError(""); }} style={{ color: "var(--terracotta)", fontWeight: 700, cursor: "pointer" }}>
-                Entrar
+                {t("login.signIn")}
               </span>
             </>
           )}
         </div>
         <Link href="/" style={{ textAlign: "center", fontSize: 12.5, color: "rgba(59,10,10,.5)", marginTop: 2 }}>
-          ← Volver al sitio
+          {t("login.backToSite")}
         </Link>
       </div>
     </div>

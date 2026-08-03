@@ -7,6 +7,7 @@ import Link from "next/link";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
+import { useI18n } from "@/context/I18nContext";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import { useZelleUpload } from "@/components/portal/useZelleUpload";
 import { fmtCents } from "@/lib/format";
@@ -23,6 +24,7 @@ function PayInner() {
   const orderId = params.get("order");
   const router = useRouter();
   const { getToken } = useAuth();
+  const { t } = useI18n();
   const store = useStoreConfig();
   const uploadProof = useZelleUpload();
 
@@ -54,14 +56,14 @@ function PayInner() {
     setError("");
     try {
       const token = await getToken();
-      if (!token) throw new Error("Sesión expirada, iniciá sesión de nuevo.");
+      if (!token) throw new Error(t("common.sessionExpired"));
       const res = await fetch("/api/orders/pay", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ orderId, method }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error([data.error, data.detail].filter(Boolean).join(" · ") || "No se pudo iniciar el pago.");
+      if (!res.ok) throw new Error([data.error, data.detail].filter(Boolean).join(" · ") || t("pay.startError"));
       if (method === "card") {
         setClientSecret(data.clientSecret);
         setPhase("card");
@@ -91,20 +93,20 @@ function PayInner() {
 
   const wrap = (children: React.ReactNode) => (
     <div style={{ padding: "16px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 14 }}>
-      <div className="display" style={{ fontSize: 22 }}>Pagar</div>
+      <div className="display" style={{ fontSize: 22 }}>{t("pay.title")}</div>
       {children}
     </div>
   );
 
   if (loading) return <div style={{ flex: 1, display: "grid", placeItems: "center" }}><div className="spinner" /></div>;
-  if (!order) return wrap(<p style={{ color: "rgba(59,10,10,.6)" }}>No encontramos el pedido. <Link href="/app/orders" style={{ color: "var(--terracotta)", fontWeight: 700 }}>Mis pedidos</Link></p>);
+  if (!order) return wrap(<p style={{ color: "rgba(59,10,10,.6)" }}>{t("pay.notFound")} <Link href="/app/orders" style={{ color: "var(--terracotta)", fontWeight: 700 }}>{t("common.myOrders")}</Link></p>);
 
   if (order.paymentStatus === "paid") {
     return wrap(
       <div style={{ textAlign: "center", padding: 20 }}>
         <div style={{ fontSize: 40 }}>✅</div>
-        <p style={{ color: "rgba(59,10,10,.7)" }}>Este pedido ya está pagado.</p>
-        <Link href="/app/orders" className="btn btn-primary" style={{ padding: "12px 24px", fontSize: 14 }}>Mis pedidos</Link>
+        <p style={{ color: "rgba(59,10,10,.7)" }}>{t("pay.alreadyPaid")}</p>
+        <Link href="/app/orders" className="btn btn-primary" style={{ padding: "12px 24px", fontSize: 14 }}>{t("common.myOrders")}</Link>
       </div>
     );
   }
@@ -113,8 +115,8 @@ function PayInner() {
     return wrap(
       <div style={{ textAlign: "center", padding: 20 }}>
         <div style={{ fontSize: 40 }}>🚗</div>
-        <p style={{ color: "rgba(59,10,10,.7)" }}>Tu pedido está reservado. Cuando confirmemos la fecha de entrega vas a poder pagar acá.</p>
-        <Link href="/app/orders" className="btn btn-primary" style={{ padding: "12px 24px", fontSize: 14 }}>Mis pedidos</Link>
+        <p style={{ color: "rgba(59,10,10,.7)" }}>{t("pay.reservedGuard")}</p>
+        <Link href="/app/orders" className="btn btn-primary" style={{ padding: "12px 24px", fontSize: 14 }}>{t("common.myOrders")}</Link>
       </div>
     );
   }
@@ -125,14 +127,14 @@ function PayInner() {
         <div style={{ fontWeight: 700 }}>{order.orderNum}</div>
         {(order.confirmedDate || order.pickupDate) && (
           <div style={{ fontSize: 13, color: "rgba(59,10,10,.65)", marginTop: 2 }}>
-            📅 {order.confirmedDate ? `${order.fulfillment === "delivery" ? "Entrega" : "Retiro"} confirmado: ${order.confirmedDate}` : `Fecha preferida: ${order.pickupDate}`}
+            📅 {order.confirmedDate ? t("pay.dateConfirmed", { kind: order.fulfillment === "delivery" ? t("pay.delivery") : t("pay.pickup"), date: order.confirmedDate }) : t("pay.datePreferred", { date: order.pickupDate ?? "" })}
           </div>
         )}
         <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8, fontWeight: 700 }}>
-          <span>Total</span><span style={{ color: "var(--terracotta)" }}>{fmtCents(order.totalCents)}</span>
+          <span>{t("common.total")}</span><span style={{ color: "var(--terracotta)" }}>{fmtCents(order.totalCents)}</span>
         </div>
         {order.deliveryFeeCents > 0 && (
-          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", marginTop: 3 }}>Incluye {fmtCents(order.deliveryFeeCents)} de envío</div>
+          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", marginTop: 3 }}>{t("pay.includesShipping", { fee: fmtCents(order.deliveryFeeCents) })}</div>
         )}
       </div>
 
@@ -141,10 +143,10 @@ function PayInner() {
       {phase === "choose" && (
         <>
           <button onClick={() => payWith("card")} disabled={busy} className="btn btn-terracotta" style={{ padding: 16, fontSize: 15 }}>
-            💳 Pagar con tarjeta / Apple / Google Pay
+            {t("pay.payCard")}
           </button>
           <button onClick={() => payWith("zelle")} disabled={busy} className="btn" style={{ padding: 16, fontSize: 15, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", fontWeight: 700 }}>
-            🏦 Pagar por Zelle
+            {t("pay.payZelle")}
           </button>
         </>
       )}
@@ -164,22 +166,22 @@ function PayInner() {
       {phase === "zelle" && (
         <>
           <div className="card" style={{ padding: "14px 16px", background: "var(--cream-alt)", flex: "none", fontSize: 13, lineHeight: 1.6 }}>
-            <div style={{ fontWeight: 700, marginBottom: 4 }}>Pagá {fmtCents(order.totalCents)} por Zelle a:</div>
+            <div style={{ fontWeight: 700, marginBottom: 4 }}>{t("pay.zelleTo", { total: fmtCents(order.totalCents) })}</div>
             <div>📧 <b>{store.zelleRecipient}</b></div>
             <div>👤 {store.zelleName}</div>
-            <div>🔖 Referencia: <b>{order.orderNum}</b></div>
+            <div>{t("pay.reference")} <b>{order.orderNum}</b></div>
           </div>
           <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0] ?? null; setFile(f); setPreview(f ? URL.createObjectURL(f) : null); }} />
           {preview ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={preview} alt="Comprobante" style={{ width: "100%", borderRadius: 14, maxHeight: 260, objectFit: "cover", flex: "none" }} />
+            <img src={preview} alt={t("common.proofAlt")} style={{ width: "100%", borderRadius: 14, maxHeight: 260, objectFit: "cover", flex: "none" }} />
           ) : (
             <button onClick={() => fileRef.current?.click()} className="btn" style={{ flex: "none", border: "2px dashed rgba(59,10,10,.3)", background: "#fff", borderRadius: 14, padding: 22, fontSize: 13.5, color: "rgba(59,10,10,.7)" }}>
-              📎 Subir foto del comprobante
+              {t("pay.uploadProof")}
             </button>
           )}
           <button onClick={sendProof} disabled={busy || !file} className="btn btn-terracotta" style={{ padding: 16, fontSize: 15 }}>
-            {busy ? "Subiendo…" : "Enviar comprobante"}
+            {busy ? t("orders.uploading") : t("common.sendProof")}
           </button>
           <ChangeMethod onClick={() => { setPhase("choose"); setError(""); }} />
         </>
@@ -190,13 +192,14 @@ function PayInner() {
 
 /** "Change payment method" link, so the customer is never trapped in card or Zelle. */
 function ChangeMethod({ onClick }: { onClick: () => void }) {
+  const { t } = useI18n();
   return (
     <button
       onClick={onClick}
       className="btn"
       style={{ background: "transparent", color: "rgba(59,10,10,.6)", fontSize: 12.5, fontWeight: 700, padding: 8, flex: "none" }}
     >
-      ← Cambiar método de pago
+      {t("pay.changeMethod")}
     </button>
   );
 }

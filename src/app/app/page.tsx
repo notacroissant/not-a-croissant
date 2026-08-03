@@ -8,6 +8,8 @@ import { db } from "@/lib/firebase/client";
 import { fmtCents } from "@/lib/format";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
+import { useI18n } from "@/context/I18nContext";
+import type { Locale } from "@/lib/i18n";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import { needsAction } from "@/lib/orderState";
 import Mascot from "@/components/Mascot";
@@ -20,6 +22,7 @@ export default function ShopPage() {
   const { qty, setQty, count, totalCents, hasItems, catalog } = useCart();
   const products = catalog.filter((p) => p.active !== false);
   const { user, profile } = useAuth();
+  const { locale, t } = useI18n();
   const store = useStoreConfig();
   const router = useRouter();
 
@@ -53,7 +56,7 @@ export default function ShopPage() {
             onClick={(e) => {
               if (!hasItems) e.preventDefault();
             }}
-            aria-label="Ir al checkout"
+            aria-label={t("store.checkout")}
             style={{
               position: "relative",
               width: 46,
@@ -94,7 +97,7 @@ export default function ShopPage() {
             className="card"
             style={{ padding: "14px 16px", background: "var(--amber-bg, #fdf1d6)", border: "1px solid rgba(180,120,20,.3)", fontSize: 13, lineHeight: 1.5, color: "var(--ink)", flex: "none" }}
           >
-            <div style={{ fontWeight: 700, marginBottom: 4 }}>😴 Tienda cerrada</div>
+            <div style={{ fontWeight: 700, marginBottom: 4 }}>{t("store.closedTitle")}</div>
             {store.closedMessage}
           </div>
         )}
@@ -116,7 +119,7 @@ export default function ShopPage() {
             <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <Icon name="lock" size={17} stroke={2.1} color="var(--terracotta)" />
               <span style={{ fontWeight: 700, fontSize: 13.5, color: "var(--ink)" }}>
-                Tenés {pendingCount} pedido{pendingCount > 1 ? "s" : ""} por pagar
+                {t(pendingCount > 1 ? "store.pendingMany" : "store.pendingOne", { n: pendingCount })}
               </span>
             </span>
             <Icon name="chevronRight" size={18} color="var(--terracotta)" />
@@ -124,12 +127,12 @@ export default function ShopPage() {
         )}
         {/* Greeting */}
         <div style={{ flex: "none", marginBottom: 2 }}>
-          <SectionLabel>Horneada del viernes</SectionLabel>
+          <SectionLabel>{t("store.badge")}</SectionLabel>
           <div className="display" style={{ fontSize: 28, lineHeight: 1.02, marginTop: 6 }}>
-            Hola{firstName ? `, ${firstName}` : ""}
+            {t("store.hello")}{firstName ? `, ${firstName}` : ""}
           </div>
           <div className="serif-italic" style={{ fontSize: 16.5, color: "var(--terracotta)", marginTop: 4 }}>
-            Pedidos hasta el jueves 12h — hecho a mano.
+            {t("store.tagline")}
           </div>
         </div>
 
@@ -159,7 +162,7 @@ export default function ShopPage() {
             >
               <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <span style={{ background: "rgba(246,239,228,.18)", borderRadius: 999, padding: "2px 9px", fontSize: 13 }}>{count}</span>
-                Ir al checkout
+                {t("store.checkout")}
               </span>
               <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 {fmtCents(totalCents)}
@@ -173,7 +176,20 @@ export default function ShopPage() {
   );
 }
 
+/** Localized product name + price sub-label (sub has no en column, so light-swap the unit word). */
+function productText(p: Product, locale: Locale): { name: string; sub: string } {
+  if (locale === "en") {
+    return {
+      name: p.nameEn || p.nameEs,
+      sub: (p.sub || "").replaceAll("docena", "dozen").replaceAll("unidad", "unit"),
+    };
+  }
+  return { name: p.nameEs, sub: p.sub };
+}
+
 function ProductCard({ product: p, qty, setQty }: { product: Product; qty: number; setQty: (delta: number) => void }) {
+  const { locale } = useI18n();
+  const { name, sub } = productText(p, locale);
   const selected = qty > 0;
   return (
     <div
@@ -204,14 +220,14 @@ function ProductCard({ product: p, qty, setQty }: { product: Product; qty: numbe
       >
         {p.imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={p.imageUrl} alt={p.nameEs} width={60} height={60} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          <img src={p.imageUrl} alt={name} width={60} height={60} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
         ) : (
           p.emoji
         )}
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 15 }}>{p.nameEs}</div>
-        <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--terracotta)", marginTop: 3 }}>{p.sub}</div>
+        <div style={{ fontWeight: 700, fontSize: 15 }}>{name}</div>
+        <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--terracotta)", marginTop: 3 }}>{sub}</div>
       </div>
       <Stepper qty={qty} setQty={setQty} />
     </div>
@@ -219,6 +235,7 @@ function ProductCard({ product: p, qty, setQty }: { product: Product; qty: numbe
 }
 
 function Stepper({ qty, setQty }: { qty: number; setQty: (delta: number) => void }) {
+  const { t } = useI18n();
   const btn = (delta: number, disabled: boolean, children: React.ReactNode) => (
     <button
       onClick={() => setQty(delta)}
@@ -236,7 +253,7 @@ function Stepper({ qty, setQty }: { qty: number; setQty: (delta: number) => void
         justifyContent: "center",
         flex: "none",
       }}
-      aria-label={delta > 0 ? "Sumar" : "Restar"}
+      aria-label={delta > 0 ? t("common.add") : t("common.subtract")}
     >
       {children}
     </button>

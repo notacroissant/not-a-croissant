@@ -1,4 +1,5 @@
 import type { Product, ProductUnit, OrderStatus, Fulfillment } from "./types";
+import type { Locale } from "./i18n";
 
 /**
  * Canonical catalog (source of truth = the prototype `Portal Cliente.dc.html`).
@@ -73,20 +74,19 @@ export const STATUS_LABELS = ["Recibido", "Horneando", "Listo", "En camino", "En
  * "ready" step and, at status 0, on whether the order is actually paid — so a
  * reserved-but-unpaid order never claims "Pago confirmado".
  */
-export function statusNote(status: OrderStatus, fulfillment: Fulfillment, paid = false): string {
+export function statusNote(status: OrderStatus, fulfillment: Fulfillment, paid = false, locale: Locale = "es"): string {
+  const en = locale === "en";
   switch (status) {
     case 0:
-      return paid
-        ? "Pago confirmado — entra al obrador pronto"
-        : "Pedido recibido — te confirmamos los detalles";
+      if (paid) return en ? "Payment confirmed — heading to the bakery soon" : "Pago confirmado — entra al obrador pronto";
+      return en ? "Order received — we'll confirm the details" : "Pedido recibido — te confirmamos los detalles";
     case 1:
-      return "En el horno · 72 horas, sin atajos 🔥";
+      return en ? "In the oven · 72 hours, no shortcuts 🔥" : "En el horno · 72 horas, sin atajos 🔥";
     case 2:
-      return fulfillment === "delivery"
-        ? "¡Lista! Sale a reparto en breve 🚗"
-        : "¡Lista! Te esperamos en el pickup 📍";
+      if (fulfillment === "delivery") return en ? "Ready! Heading out for delivery soon 🚗" : "¡Lista! Sale a reparto en breve 🚗";
+      return en ? "Ready! We'll see you at pickup 📍" : "¡Lista! Te esperamos en el pickup 📍";
     case 3:
-      return "En camino a tu puerta 🚗";
+      return en ? "On its way to your door 🚗" : "En camino a tu puerta 🚗";
     default:
       return "";
   }
@@ -96,21 +96,24 @@ export function statusNote(status: OrderStatus, fulfillment: Fulfillment, paid =
  * The customer-facing progress steps, which differ by fulfillment.
  * Pickup skips "En camino" (status 3): ready → picked up.
  */
-export function customerSteps(fulfillment: Fulfillment): { label: string; status: OrderStatus }[] {
+export function customerSteps(fulfillment: Fulfillment, locale: Locale = "es"): { label: string; status: OrderStatus }[] {
+  const L = locale === "en"
+    ? { received: "Received", baking: "Baking", ready: "Ready", enroute: "On the way", delivered: "Delivered", pickedup: "Picked up" }
+    : { received: "Recibido", baking: "Horneando", ready: "Listo", enroute: "En camino", delivered: "Entregado", pickedup: "Retirado" };
   if (fulfillment === "delivery") {
     return [
-      { label: "Recibido", status: 0 },
-      { label: "Horneando", status: 1 },
-      { label: "Listo", status: 2 },
-      { label: "En camino", status: 3 },
-      { label: "Entregado", status: 4 },
+      { label: L.received, status: 0 },
+      { label: L.baking, status: 1 },
+      { label: L.ready, status: 2 },
+      { label: L.enroute, status: 3 },
+      { label: L.delivered, status: 4 },
     ];
   }
   return [
-    { label: "Recibido", status: 0 },
-    { label: "Horneando", status: 1 },
-    { label: "Listo", status: 2 },
-    { label: "Retirado", status: 4 },
+    { label: L.received, status: 0 },
+    { label: L.baking, status: 1 },
+    { label: L.ready, status: 2 },
+    { label: L.pickedup, status: 4 },
   ];
 }
 
@@ -158,6 +161,7 @@ export function applyProductOverride(base: Product, data: DocData): Product {
   if (typeof data.active === "boolean") out.active = data.active;
   if (typeof data.sub === "string" && data.sub.trim()) out.sub = data.sub.trim();
   if (typeof data.nameEs === "string" && data.nameEs.trim()) out.nameEs = data.nameEs.trim();
+  if (typeof data.nameEn === "string" && data.nameEn.trim()) out.nameEn = data.nameEn.trim();
   if (typeof data.emoji === "string" && data.emoji.trim()) out.emoji = data.emoji.trim();
   if (typeof data.imageUrl === "string") out.imageUrl = data.imageUrl || null;
   if (typeof data.sortOrder === "number") out.sortOrder = data.sortOrder;

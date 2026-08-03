@@ -1,5 +1,6 @@
 import { CATALOG_BY_ID, MIN_LEAD_HOURS } from "./catalog";
 import type { DeliveryAddress, OrderItem } from "./types";
+import type { Locale } from "./i18n";
 
 /** cents → "$25.00" */
 export function fmtCents(cents: number): string {
@@ -13,13 +14,16 @@ export function fmtCentsShort(cents: number): string {
 }
 
 /** Build the short human description used across orders, e.g. "1 doz clásicas fresh · 2× dulce de leche". */
-export function describeItems(items: OrderItem[]): string {
+export function describeItems(items: OrderItem[], locale: Locale = "es"): string {
+  const en = locale === "en";
+  const dozen = en ? " dz " : " doz ";
   return items
     .filter((i) => i.qty > 0)
     .map((i) => {
       const p = CATALOG_BY_ID[i.productId];
-      const noun = (p?.nameEs ?? i.name).toLowerCase().replace("rellenas ", "");
-      return i.qty + (i.unit === "dozen" ? " doz " : "× ") + noun;
+      const name = en ? p?.nameEn ?? p?.nameEs ?? i.name : p?.nameEs ?? i.name;
+      const noun = name.toLowerCase().replace("rellenas ", "");
+      return i.qty + (i.unit === "dozen" ? dozen : "× ") + noun;
     })
     .join(" · ");
 }
@@ -60,8 +64,8 @@ export function mapsUrl(a: DeliveryAddress): string {
   return "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(q);
 }
 
-export function formatOrderDate(epochMs: number): string {
-  return new Date(epochMs).toLocaleDateString("es-AR", {
+export function formatOrderDate(epochMs: number, locale: Locale = "es"): string {
+  return new Date(epochMs).toLocaleDateString(locale === "en" ? "en-US" : "es-AR", {
     weekday: "short",
     day: "numeric",
     month: "short",

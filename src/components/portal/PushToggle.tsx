@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { useI18n } from "@/context/I18nContext";
 import { enablePush, pushConfigured } from "@/lib/firebase/messaging";
 
 /** Admin button to enable order push notifications on this device. */
 export default function PushToggle() {
   const { getToken } = useAuth();
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [done, setDone] = useState(false);
@@ -19,15 +21,15 @@ export default function PushToggle() {
     try {
       const fcmToken = await enablePush();
       const token = await getToken();
-      if (!token) throw new Error("Sesión expirada, iniciá sesión de nuevo.");
+      if (!token) throw new Error(t("common.sessionExpired"));
       const res = await fetch("/api/admin/push-register", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ token: fcmToken }),
       });
-      if (!res.ok) throw new Error("No se pudo registrar el dispositivo.");
+      if (!res.ok) throw new Error(t("push.registerError"));
       setDone(true);
-      setMsg("✓ Notificaciones activadas en este dispositivo.");
+      setMsg(t("push.activated"));
     } catch (e) {
       setMsg((e as Error).message);
     } finally {
@@ -39,8 +41,8 @@ export default function PushToggle() {
     <div className="card" style={{ padding: "12px 16px", flex: "none" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
         <div>
-          <div style={{ fontWeight: 700, fontSize: 13.5 }}>🔔 Avisos al teléfono</div>
-          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>Push de pedidos nuevos y Zelle</div>
+          <div style={{ fontWeight: 700, fontSize: 13.5 }}>{t("push.title")}</div>
+          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>{t("push.subtitle")}</div>
         </div>
         <button
           onClick={enable}
@@ -48,12 +50,12 @@ export default function PushToggle() {
           className="btn"
           style={{ background: done ? "rgba(59,10,10,.12)" : "var(--terracotta)", color: done ? "rgba(59,10,10,.6)" : "#fff", padding: "8px 14px", fontSize: 12.5, fontWeight: 700 }}
         >
-          {busy ? "Activando…" : done ? "Activadas ✓" : "Activar"}
+          {busy ? t("push.activating") : done ? t("push.enabled") : t("push.enable")}
         </button>
       </div>
       {msg && <div style={{ fontSize: 11.5, marginTop: 8, color: done ? "var(--terracotta)" : "var(--maroon)" }}>{msg}</div>}
       <div style={{ fontSize: 11, color: "rgba(59,10,10,.5)", marginTop: 6 }}>
-        📱 En iPhone: primero “Compartir → Agregar a inicio”, abrí la app desde el ícono y activá desde ahí.
+        {t("push.iphoneHint")}
       </div>
     </div>
   );

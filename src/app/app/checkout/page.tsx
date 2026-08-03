@@ -7,6 +7,7 @@ import { collection, doc, getDocs, query, updateDoc, where } from "firebase/fire
 import { db } from "@/lib/firebase/client";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
+import { useI18n } from "@/context/I18nContext";
 import { fmtCents, isPickupDateValid, minPickupDate } from "@/lib/format";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import type { CouponType, DeliveryAddress, Order, PaymentMethod } from "@/lib/types";
@@ -41,9 +42,17 @@ type Payment = "apple" | "card" | "zelle";
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { lines, totalCents, hasItems, clear } = useCart();
+  const { lines, totalCents, hasItems, clear, catalog } = useCart();
   const { getToken, user, profile } = useAuth();
+  const { locale, t } = useI18n();
   const store = useStoreConfig();
+
+  // Localized product name for the order summary (falls back to the cart's Spanish name).
+  const nameFor = (productId: string, fallback: string) => {
+    if (locale !== "en") return fallback;
+    const p = catalog.find((c) => c.id === productId);
+    return p?.nameEn || fallback;
+  };
 
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
   const [pickupDate, setPickupDate] = useState<string>(() => minPickupDate());
@@ -126,12 +135,12 @@ export default function CheckoutPage() {
       const data = await res.json();
       if (!data.valid) {
         setCoupon(null);
-        setCouponError(data.reason || "Cupón inválido.");
+        setCouponError(data.reason || t("checkout.couponInvalid"));
         return;
       }
       setCoupon({ code: data.code, type: data.type as CouponType, value: Number(data.value) || 0 });
     } catch {
-      setCouponError("No se pudo validar el cupón.");
+      setCouponError(t("checkout.couponValidateError"));
     } finally {
       setCouponBusy(false);
     }
@@ -175,7 +184,7 @@ export default function CheckoutPage() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error([data.error, data.detail].filter(Boolean).join(" · ") || "No se pudo crear el pedido");
+      if (!res.ok) throw new Error([data.error, data.detail].filter(Boolean).join(" · ") || t("checkout.createError"));
 
       // Save this address/phone to the profile so next time it pre-fills.
       if (fulfillment === "delivery" && saveAddr && user) {
@@ -235,12 +244,12 @@ export default function CheckoutPage() {
             borderRadius: "50%",
             fontSize: 16,
           }}
-          aria-label="Volver"
+          aria-label={t("common.back")}
         >
           ←
         </button>
         <div className="display" style={{ fontSize: 20 }}>
-          {phase === "pay" ? "Pago" : phase === "zelle" ? "Pago con Zelle" : "Checkout"}
+          {phase === "pay" ? t("checkout.titlePay") : phase === "zelle" ? t("checkout.titleZelle") : t("checkout.title")}
         </div>
       </div>
 
@@ -250,8 +259,8 @@ export default function CheckoutPage() {
           {lines.map((l) => (
             <div key={l.productId} style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
               <span>
-                {l.emoji} {l.name} × {l.qty}
-                {l.unit === "dozen" ? " doz" : ""}
+                {l.emoji} {nameFor(l.productId, l.name)} × {l.qty}
+                {l.unit === "dozen" ? (locale === "en" ? " dz" : " doz") : ""}
               </span>
               <span style={{ fontWeight: 700 }}>{fmtCents(l.lineTotalCents)}</span>
             </div>
@@ -259,13 +268,13 @@ export default function CheckoutPage() {
           <div style={{ borderTop: "1px dashed rgba(59,10,10,.25)", paddingTop: 9, display: "flex", flexDirection: "column", gap: 6 }}>
             {(deliveryFee > 0 || discountCents > 0) && (
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "rgba(59,10,10,.7)" }}>
-                <span>Subtotal</span>
+                <span>{t("checkout.subtotal")}</span>
                 <span>{fmtCents(totalCents)}</span>
               </div>
             )}
             {deliveryFee > 0 && (
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "rgba(59,10,10,.7)" }}>
-                <span>🚗 Envío</span>
+                <span>{t("checkout.shipping")}</span>
                 <span style={{ fontWeight: 700, color: "var(--ink)" }}>{fmtCents(deliveryFee)}</span>
               </div>
             )}
@@ -276,13 +285,13 @@ export default function CheckoutPage() {
               </div>
             )}
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 15, fontWeight: 700 }}>
-              <span>Total</span>
+              <span>{t("common.total")}</span>
               <span style={{ color: "var(--terracotta)" }}>{fmtCents(grandTotal)}</span>
             </div>
           </div>
           {fulfillment === "delivery" && (
             <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--terracotta)", display: "flex", alignItems: "center", gap: 6, marginTop: 2 }}>
-              🔒 No se cobra ahora · pagás después de confirmar la fecha
+              {t("checkout.noChargeNow")}
             </div>
           )}
         </div>
@@ -294,7 +303,7 @@ export default function CheckoutPage() {
                 className="card"
                 style={{ padding: "14px 16px", background: "var(--amber-bg, #fdf1d6)", border: "1px solid rgba(180,120,20,.3)", fontSize: 13, lineHeight: 1.5, color: "var(--ink)", flex: "none" }}
               >
-                <div style={{ fontWeight: 700, marginBottom: 4 }}>😴 Tienda cerrada</div>
+                <div style={{ fontWeight: 700, marginBottom: 4 }}>{t("store.closedTitle")}</div>
                 {store.closedMessage}
               </div>
             )}
@@ -303,21 +312,21 @@ export default function CheckoutPage() {
               <FulfillmentButton
                 active={fulfillment === "pickup"}
                 onClick={() => setFulfillment("pickup")}
-                title="📍 Pickup NYC"
-                sub="Retiro en el obrador"
+                title={t("checkout.pickupTitle")}
+                sub={t("checkout.pickupSub")}
               />
               <FulfillmentButton
                 active={fulfillment === "delivery"}
                 onClick={() => setFulfillment("delivery")}
-                title="🚗 Delivery"
-                sub="A coordinar"
+                title={t("checkout.deliveryTitle")}
+                sub={t("checkout.deliverySub")}
               />
             </div>
 
             {/* Preferred date — applies to pickup and delivery; the final date is coordinated by hand */}
             <div style={{ flex: "none" }}>
               <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 6 }}>
-                Fecha preferida
+                {t("checkout.preferredDate")}
               </div>
               <input
                 type="date"
@@ -327,11 +336,11 @@ export default function CheckoutPage() {
                 onChange={(e) => setPickupDate(e.target.value)}
               />
               <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.6)", marginTop: 6 }}>
-                Es tentativa — te confirmamos la fecha final por WhatsApp/DM.
+                {t("checkout.dateTentative")}
               </div>
               {!dateOk && (
                 <div style={{ fontSize: 11.5, color: "var(--terracotta)", marginTop: 4 }}>
-                  ⚠ Necesitamos al menos 24 horas de anticipación.
+                  {t("checkout.leadTime")}
                 </div>
               )}
             </div>
@@ -341,7 +350,7 @@ export default function CheckoutPage() {
                 <DeliveryFields addr={addr} setAddr={setAddr} phone={phone} setPhone={setPhone} showError={!addressOk} />
                 <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 12.5, color: "rgba(59,10,10,.7)", flex: "none", cursor: "pointer" }}>
                   <input type="checkbox" checked={saveAddr} onChange={(e) => setSaveAddr(e.target.checked)} style={{ width: 16, height: 16, accentColor: "var(--terracotta)" }} />
-                  Guardar esta dirección en mi cuenta
+                  {t("checkout.saveAddress")}
                 </label>
               </>
             )}
@@ -349,21 +358,21 @@ export default function CheckoutPage() {
             {fulfillment === "pickup" && (
               <div style={{ flex: "none" }}>
                 <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 6 }}>
-                  Teléfono / WhatsApp
+                  {t("checkout.phoneLabel")}
                 </div>
                 <input
                   type="tel"
                   className="field"
-                  placeholder="+1 555 123 4567"
+                  placeholder={t("common.phonePlaceholder")}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                 />
                 <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.6)", marginTop: 6 }}>
-                  Para coordinar la fecha y avisarte cuando esté listo.
+                  {t("checkout.phoneNote")}
                 </div>
                 {store.pickupPoints.length > 0 && (
                   <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.7)", marginTop: 8, background: "var(--cream-alt)", borderRadius: 10, padding: "8px 10px" }}>
-                    📍 Puntos de retiro: {store.pickupPoints.join(" · ")}
+                    {t("checkout.pickupPoints", { points: store.pickupPoints.join(" · ") })}
                   </div>
                 )}
               </div>
@@ -372,7 +381,7 @@ export default function CheckoutPage() {
             {/* Payment — pickup pays now; delivery reserves and pays after we confirm the date */}
             {fulfillment === "pickup" ? (
               <>
-                <SectionLabel style={{ flex: "none" }}>Pago</SectionLabel>
+                <SectionLabel style={{ flex: "none" }}>{t("checkout.payment")}</SectionLabel>
                 <button
                   onClick={() => setPayment("apple")}
                   className="btn"
@@ -380,44 +389,44 @@ export default function CheckoutPage() {
                 >
                   <AppleGlyph /> Pay / Google Pay
                 </button>
-                <PaymentRow active={payment === "card"} onClick={() => setPayment("card")} icon={<Icon name="card" size={19} />} label="Tarjeta" hint="Stripe" />
-                <PaymentRow active={payment === "zelle"} onClick={() => setPayment("zelle")} icon={<Icon name="bank" size={19} />} label="Zelle" hint="subís el comprobante" />
+                <PaymentRow active={payment === "card"} onClick={() => setPayment("card")} icon={<Icon name="card" size={19} />} label={t("checkout.card")} hint="Stripe" />
+                <PaymentRow active={payment === "zelle"} onClick={() => setPayment("zelle")} icon={<Icon name="bank" size={19} />} label="Zelle" hint={t("checkout.zelleHint")} />
                 {payment === "zelle" && (
                   <div className="card" style={{ padding: "12px 14px", fontSize: 12.5, lineHeight: 1.5, background: "var(--cream-alt)", flex: "none" }}>
-                    <div style={{ fontWeight: 700, marginBottom: 4 }}>Pagá por Zelle a:</div>
+                    <div style={{ fontWeight: 700, marginBottom: 4 }}>{t("checkout.zellePayTo")}</div>
                     <div>📧 <b>{store.zelleRecipient}</b></div>
-                    <div style={{ color: "rgba(59,10,10,.65)" }}>Titular: {store.zelleName}</div>
+                    <div style={{ color: "rgba(59,10,10,.65)" }}>{t("checkout.zelleHolder", { name: store.zelleName })}</div>
                     <div style={{ marginTop: 6, color: "rgba(59,10,10,.65)" }}>
-                      Al confirmar te damos el número de pedido para usar como referencia, y subís la foto del comprobante.
+                      {t("checkout.zelleNote")}
                     </div>
                   </div>
                 )}
               </>
             ) : (
               <div className="card" style={{ padding: "12px 14px", fontSize: 12.5, lineHeight: 1.5, background: "var(--cream-alt)", flex: "none" }}>
-                🚗 <b>Reservás sin pagar ahora.</b> Confirmamos la fecha de entrega y después te habilitamos el pago (tarjeta o Zelle) desde “Mis pedidos”.
+                🚗 <b>{t("checkout.reserveBold")}</b> {t("checkout.reserveRest")}
               </div>
             )}
 
             {/* Discount coupon */}
             <div style={{ flex: "none" }}>
               <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 6 }}>
-                Código de descuento
+                {t("checkout.couponLabel")}
               </div>
               {coupon ? (
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, background: "var(--cream-alt)", borderRadius: 12, padding: "10px 14px" }}>
                   <span style={{ fontSize: 13, fontWeight: 700, color: "var(--terracotta)" }}>
-                    🏷️ {coupon.code} aplicado
+                    {t("checkout.couponApplied", { code: coupon.code })}
                   </span>
                   <button onClick={removeCoupon} className="btn" style={{ background: "transparent", border: "none", color: "rgba(59,10,10,.6)", fontSize: 12.5, padding: 0 }}>
-                    Quitar
+                    {t("checkout.couponRemove")}
                   </button>
                 </div>
               ) : (
                 <div style={{ display: "flex", gap: 8 }}>
                   <input
                     className="field"
-                    placeholder="Ej. NAC10"
+                    placeholder={t("checkout.couponPlaceholder")}
                     value={couponInput}
                     onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyCoupon(); } }}
@@ -429,7 +438,7 @@ export default function CheckoutPage() {
                     disabled={couponBusy || !couponInput.trim()}
                     style={{ background: "var(--ink)", color: "var(--cream)", padding: "0 18px", fontSize: 13, fontWeight: 700, flex: "none" }}
                   >
-                    {couponBusy ? "…" : "Aplicar"}
+                    {couponBusy ? "…" : t("checkout.couponApply")}
                   </button>
                 </div>
               )}
@@ -448,15 +457,15 @@ export default function CheckoutPage() {
                 {busy
                   ? "..."
                   : storeClosed
-                  ? "Tienda cerrada"
+                  ? t("checkout.storeClosed")
                   : fulfillment === "delivery"
-                  ? "Reservar pedido →"
+                  ? t("checkout.reserveOrder")
                   : payment === "zelle"
-                  ? "Continuar con Zelle →"
-                  : `Pagar ${fmtCents(grandTotal)}`}
+                  ? t("checkout.continueZelle")
+                  : t("checkout.payTotal", { total: fmtCents(grandTotal) })}
               </button>
               <div style={{ textAlign: "center", fontSize: 11, color: "rgba(59,10,10,.55)", marginTop: 7 }}>
-                📅 Fecha tentativa · te confirmamos por WhatsApp/DM
+                {t("checkout.tentativeNote")}
               </div>
             </div>
           </>
@@ -493,13 +502,14 @@ export default function CheckoutPage() {
 }
 
 function EmptyCheckout({ onShop }: { onShop: () => void }) {
+  const { t } = useI18n();
   return (
     <div style={{ flex: 1, display: "grid", placeItems: "center", padding: 32, textAlign: "center" }}>
       <div>
         <div style={{ fontSize: 40 }}>🛍️</div>
-        <p style={{ color: "rgba(59,10,10,.6)", fontSize: 14 }}>Tu carrito está vacío.</p>
+        <p style={{ color: "rgba(59,10,10,.6)", fontSize: 14 }}>{t("checkout.emptyCart")}</p>
         <button onClick={onShop} className="btn btn-primary" style={{ padding: "12px 24px", fontSize: 14 }}>
-          Ir a la tienda
+          {t("checkout.goToStore")}
         </button>
       </div>
     </div>
@@ -542,6 +552,7 @@ function ZelleProof({
 }) {
   const uploadProof = useZelleUpload();
   const store = useStoreConfig();
+  const { t } = useI18n();
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -552,11 +563,11 @@ function ZelleProof({
     setError("");
     if (!f) return;
     if (!f.type.startsWith("image/")) {
-      setError("Subí una imagen (foto o captura del comprobante).");
+      setError(t("checkout.zelleImageOnly"));
       return;
     }
     if (f.size > 5 * 1024 * 1024) {
-      setError("La imagen es muy grande (máx. 5 MB).");
+      setError(t("checkout.zelleTooBig"));
       return;
     }
     setFile(f);
@@ -580,19 +591,19 @@ function ZelleProof({
   return (
     <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
       <div className="card" style={{ padding: "16px 18px", background: "var(--cream-alt)", flex: "none" }}>
-        <div style={{ fontWeight: 700, fontSize: 14.5, marginBottom: 8 }}>Pagá {fmtCents(totalCents)} por Zelle</div>
+        <div style={{ fontWeight: 700, fontSize: 14.5, marginBottom: 8 }}>{t("checkout.zellePayAmount", { total: fmtCents(totalCents) })}</div>
         <div style={{ fontSize: 13, lineHeight: 1.6 }}>
-          <div>📧 Destinatario: <b>{store.zelleRecipient}</b></div>
-          <div>👤 Titular: {store.zelleName}</div>
-          <div>🔖 Referencia: <b>{orderNum}</b></div>
+          <div>{t("checkout.zelleRecipient")} <b>{store.zelleRecipient}</b></div>
+          <div>{t("checkout.zelleHolderLine", { name: store.zelleName })}</div>
+          <div>{t("pay.reference")} <b>{orderNum}</b></div>
         </div>
         <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.6)", marginTop: 8 }}>
-          Poné el número de pedido como nota/referencia en Zelle para que lo identifiquemos rápido.
+          {t("checkout.zelleRefNote")}
         </div>
       </div>
 
       <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
-        Subí la foto del comprobante
+        {t("checkout.uploadProofLabel")}
       </div>
 
       <input
@@ -606,9 +617,9 @@ function ZelleProof({
       {preview ? (
         <div style={{ flex: "none" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={preview} alt="Comprobante" style={{ width: "100%", borderRadius: 14, maxHeight: 260, objectFit: "cover", border: "1px solid rgba(59,10,10,.15)" }} />
+          <img src={preview} alt={t("common.proofAlt")} style={{ width: "100%", borderRadius: 14, maxHeight: 260, objectFit: "cover", border: "1px solid rgba(59,10,10,.15)" }} />
           <button onClick={() => inputRef.current?.click()} className="btn" style={{ marginTop: 8, background: "transparent", border: "1px solid rgba(59,10,10,.25)", padding: "8px 14px", fontSize: 12.5 }}>
-            Cambiar imagen
+            {t("checkout.changeImage")}
           </button>
         </div>
       ) : (
@@ -617,7 +628,7 @@ function ZelleProof({
           className="btn"
           style={{ flex: "none", border: "2px dashed rgba(59,10,10,.3)", background: "#fff", borderRadius: 14, padding: 22, fontSize: 13.5, color: "rgba(59,10,10,.7)" }}
         >
-          📎 Tocá para elegir una foto o captura
+          {t("checkout.pickPhoto")}
         </button>
       )}
 
@@ -630,14 +641,14 @@ function ZelleProof({
           disabled={busy || !file}
           style={{ width: "100%", padding: 16, fontSize: 15 }}
         >
-          {busy ? "Subiendo…" : "Enviar comprobante"}
+          {busy ? t("orders.uploading") : t("common.sendProof")}
         </button>
         <button
           onClick={onDone}
           className="btn"
           style={{ width: "100%", padding: 12, fontSize: 12.5, background: "transparent", color: "rgba(59,10,10,.6)", marginTop: 6 }}
         >
-          Subir después
+          {t("checkout.uploadLater")}
         </button>
       </div>
     </div>

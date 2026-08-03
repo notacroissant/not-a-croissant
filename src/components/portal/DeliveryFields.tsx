@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { ensureMaps, geocodeAddress, mapsEnabled } from "@/lib/maps";
+import { useI18n } from "@/context/I18nContext";
 
 // The map picker pulls in the Google Maps loader — load it only when Maps is
 // enabled and the customer has started typing an address.
@@ -48,6 +49,7 @@ export default function DeliveryFields({
   setPhone: (v: string) => void;
   showError: boolean;
 }) {
+  const { t } = useI18n();
   const inputRef = useRef<HTMLInputElement>(null);
   const [autocompleteOn, setAutocompleteOn] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
@@ -130,36 +132,36 @@ export default function DeliveryFields({
   return (
     <div style={{ flex: "none", display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)" }}>
-        Dirección de entrega
+        {t("delivery.addressTitle")}
       </div>
       <input
         ref={inputRef}
         className="field"
-        placeholder={autocompleteOn ? "Buscá tu dirección en Google…" : "Calle y número"}
+        placeholder={autocompleteOn ? t("delivery.searchGoogle") : t("delivery.street")}
         value={addr.line1}
         onChange={updText("line1")}
         autoComplete="off"
       />
-      <input className="field" placeholder="Depto / piso / timbre (opcional)" value={addr.line2} onChange={upd("line2")} />
+      <input className="field" placeholder={t("delivery.unitOpt")} value={addr.line2} onChange={upd("line2")} />
       <div style={{ display: "flex", gap: 8 }}>
-        <input className="field" style={{ flex: 2 }} placeholder="Ciudad" value={addr.city} onChange={updText("city")} />
-        <input className="field" style={{ flex: 1 }} placeholder="ZIP" value={addr.zip} onChange={updText("zip")} inputMode="numeric" />
+        <input className="field" style={{ flex: 2 }} placeholder={t("delivery.city")} value={addr.city} onChange={updText("city")} />
+        <input className="field" style={{ flex: 1 }} placeholder={t("delivery.zip")} value={addr.zip} onChange={updText("zip")} inputMode="numeric" />
       </div>
-      <input className="field" type="tel" placeholder="Teléfono de contacto" value={phone} onChange={(e) => setPhone(e.target.value)} />
-      <input className="field" placeholder="Instrucciones para el repartidor (opcional)" value={addr.instructions} onChange={upd("instructions")} />
+      <input className="field" type="tel" placeholder={t("delivery.contactPhone")} value={phone} onChange={(e) => setPhone(e.target.value)} />
+      <input className="field" placeholder={t("delivery.driverInstructions")} value={addr.instructions} onChange={upd("instructions")} />
 
       {/* Location confirmation */}
       {mapsEnabled() && hasText && (
         <>
           {confirmed ? (
             <div style={{ fontSize: 12, color: "#2e7d32", fontWeight: 600 }}>
-              ✓ Ubicación confirmada — arrastrá el pin si no es exacta
+              {t("delivery.locationConfirmed")}
             </div>
           ) : geocoding ? (
-            <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)" }}>🔎 Buscando la ubicación…</div>
+            <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)" }}>{t("delivery.locating")}</div>
           ) : notFound ? (
             <div style={{ fontSize: 12, color: "var(--terracotta)" }}>
-              No encontramos esa dirección. Revisá calle, ciudad y ZIP, o elegila de la lista de Google.
+              {t("delivery.notFound")}
             </div>
           ) : null}
           {confirmed && addr.lat != null && addr.lng != null && (
@@ -175,8 +177,8 @@ export default function DeliveryFields({
       {showError && (
         <div style={{ fontSize: 11.5, color: "var(--terracotta)" }}>
           {!hasText || !phone.trim()
-            ? "Completá calle, ciudad, ZIP y teléfono para el delivery."
-            : "Confirmá tu dirección en el mapa antes de continuar."}
+            ? t("delivery.errFields")
+            : t("delivery.errConfirm")}
         </div>
       )}
     </div>

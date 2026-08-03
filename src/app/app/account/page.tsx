@@ -18,7 +18,7 @@ export default function AccountPage() {
   const { locale, setLocale, t } = useI18n();
   const router = useRouter();
 
-  const name = profile?.name || user?.displayName || "Cliente";
+  const name = profile?.name || user?.displayName || t("account.customerFallback");
   const email = profile?.email || user?.email || "";
   const notify = profile?.notifyBatches ?? true;
 
@@ -73,7 +73,7 @@ export default function AccountPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Vos" title="Mi cuenta" subtitle={name} />
+      <PageHeader eyebrow={t("account.eyebrow")} title={t("account.title")} subtitle={name} />
       <div style={{ padding: "8px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
         {/* profile card */}
         <div className="card" style={{ padding: 18, display: "flex", gap: 14, alignItems: "center", flex: "none" }}>
@@ -92,36 +92,36 @@ export default function AccountPage() {
             <>
               <div style={{ padding: "13px 18px 4px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)" }}>
-                  Datos
+                  {t("account.data")}
                 </span>
                 <button onClick={() => setEditing(true)} className="btn" style={{ background: "transparent", color: "var(--terracotta)", padding: "4px 8px", fontSize: 12.5, fontWeight: 700 }}>
-                  Editar
+                  {t("common.edit")}
                 </button>
               </div>
-              <Row label="👤 Nombre" value={profile?.name || "—"} border />
-              <Row label="📞 Teléfono" value={profile?.phone || "Sin teléfono"} border />
-              <Row label="📍 Pickup favorito" value={profile?.defaultPickup || "Sin definir"} border />
+              <Row label={t("account.nameRow")} value={profile?.name || "—"} border />
+              <Row label={t("account.phoneRow")} value={profile?.phone || t("account.noPhone")} border />
+              <Row label={t("account.pickupRow")} value={profile?.defaultPickup || t("account.noPickup")} border />
               {saved && (
-                <div style={{ padding: "8px 18px", fontSize: 12, color: "var(--terracotta)", fontWeight: 700 }}>✓ Guardado</div>
+                <div style={{ padding: "8px 18px", fontSize: 12, color: "var(--terracotta)", fontWeight: 700 }}>{t("account.saved")}</div>
               )}
             </>
           ) : (
             <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
-              <Field label="Nombre" value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} placeholder="Tu nombre" />
-              <Field label="Teléfono" value={form.phone} onChange={(v) => setForm((f) => ({ ...f, phone: v }))} placeholder="+1 555 123 4567" />
-              <Field label="Pickup favorito" value={form.defaultPickup} onChange={(v) => setForm((f) => ({ ...f, defaultPickup: v }))} placeholder="Ej. Williamsburg" />
+              <Field label={t("account.fieldName")} value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} placeholder={t("account.namePlaceholder")} />
+              <Field label={t("account.fieldPhone")} value={form.phone} onChange={(v) => setForm((f) => ({ ...f, phone: v }))} placeholder={t("common.phonePlaceholder")} />
+              <Field label={t("account.fieldPickup")} value={form.defaultPickup} onChange={(v) => setForm((f) => ({ ...f, defaultPickup: v }))} placeholder={t("account.pickupPlaceholder")} />
               <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
                 <button onClick={saveProfile} className="btn btn-terracotta" disabled={saving} style={{ flex: 1, padding: 12, fontSize: 13.5 }}>
-                  {saving ? "Guardando…" : "Guardar"}
+                  {saving ? t("common.saving") : t("common.save")}
                 </button>
                 <button onClick={() => setEditing(false)} className="btn" style={{ padding: 12, fontSize: 13.5, background: "transparent", border: "1px solid rgba(59,10,10,.25)", color: "rgba(59,10,10,.7)" }}>
-                  Cancelar
+                  {t("common.cancel")}
                 </button>
               </div>
             </div>
           )}
           <div style={{ padding: "15px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14, borderTop: "1px solid rgba(59,10,10,.08)" }}>
-            <span style={{ fontWeight: 600 }}>🔔 Avisos de horneada</span>
+            <span style={{ fontWeight: 600 }}>{t("account.notify")}</span>
             <button
               onClick={toggleNotify}
               className="btn"
@@ -132,7 +132,7 @@ export default function AccountPage() {
                 fontSize: 12.5,
               }}
             >
-              {notify ? "Activados" : "Desactivados"}
+              {notify ? t("account.on") : t("account.off")}
             </button>
           </div>
           <div style={{ padding: "15px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14, borderTop: "1px solid rgba(59,10,10,.08)" }}>
@@ -162,9 +162,9 @@ export default function AccountPage() {
 
         {/* subscription teaser */}
         <div style={{ background: "var(--cream-alt)", borderRadius: 18, padding: 18, flex: "none" }}>
-          <div style={{ fontWeight: 700, fontSize: 14.5 }}>🥐 Suscripción semanal</div>
+          <div style={{ fontWeight: 700, fontSize: 14.5 }}>{t("account.subTitle")}</div>
           <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.65)", marginTop: 4, lineHeight: 1.5 }}>
-            Caja recurrente en tu puerta. Próximamente — te avisamos primero.
+            {t("account.subBody")}
           </div>
         </div>
 
@@ -174,7 +174,7 @@ export default function AccountPage() {
             className="btn btn-primary"
             style={{ textAlign: "center", padding: 14, fontSize: 13.5, flex: "none" }}
           >
-            🔥 Ir al panel del obrador
+            {t("account.adminLink")}
           </Link>
         )}
         {isDriver && (
@@ -183,7 +183,7 @@ export default function AccountPage() {
             className="btn"
             style={{ textAlign: "center", padding: 14, fontSize: 13.5, background: "var(--terracotta)", color: "#fff", flex: "none" }}
           >
-            🚗 Panel de reparto
+            {t("account.driverLink")}
           </Link>
         )}
 
@@ -202,7 +202,7 @@ export default function AccountPage() {
             color: "rgba(59,10,10,.7)",
           }}
         >
-          Cerrar sesión
+          {t("account.logout")}
         </button>
       </div>
     </>
@@ -210,6 +210,7 @@ export default function AccountPage() {
 }
 
 function AddressCard({ uid, initial }: { uid: string; initial: DeliveryAddress | null }) {
+  const { t } = useI18n();
   const [editing, setEditing] = useState(false);
   const [a, setA] = useState({
     line1: initial?.line1 || "",
@@ -265,38 +266,38 @@ function AddressCard({ uid, initial }: { uid: string; initial: DeliveryAddress |
   return (
     <div className="card" style={{ overflow: "hidden", flex: "none" }}>
       <div style={{ padding: "13px 18px 4px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <SectionLabel>Dirección de entrega</SectionLabel>
+        <SectionLabel>{t("delivery.addressTitle")}</SectionLabel>
         {!editing && (
           <button onClick={() => setEditing(true)} className="btn" style={{ background: "transparent", color: "var(--terracotta)", padding: "4px 8px", fontSize: 12.5, fontWeight: 700 }}>
-            {hasAddr ? "Editar" : "Agregar"}
+            {hasAddr ? t("common.edit") : t("account.addAddress")}
           </button>
         )}
       </div>
 
       {!editing ? (
         <div style={{ padding: "4px 18px 16px", fontSize: 13.5, color: hasAddr ? "var(--ink)" : "rgba(59,10,10,.55)" }}>
-          {hasAddr ? formatAddress(initial as DeliveryAddress) : "Sin dirección guardada — agregala para pedir más rápido."}
-          {saved && <div style={{ fontSize: 12, color: "var(--terracotta)", fontWeight: 700, marginTop: 6 }}>✓ Guardado</div>}
+          {hasAddr ? formatAddress(initial as DeliveryAddress) : t("account.noAddress")}
+          {saved && <div style={{ fontSize: 12, color: "var(--terracotta)", fontWeight: 700, marginTop: 6 }}>{t("account.saved")}</div>}
         </div>
       ) : (
         <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
-          <Field label="Calle y número" value={a.line1} onChange={(v) => setA((s) => ({ ...s, line1: v }))} placeholder="1690 Lexington Avenue" />
-          <Field label="Depto / piso / timbre" value={a.line2} onChange={(v) => setA((s) => ({ ...s, line2: v }))} placeholder="Apt 4B (opcional)" />
+          <Field label={t("delivery.street")} value={a.line1} onChange={(v) => setA((s) => ({ ...s, line1: v }))} placeholder={t("delivery.streetPlaceholder")} />
+          <Field label={t("delivery.unit")} value={a.line2} onChange={(v) => setA((s) => ({ ...s, line2: v }))} placeholder={t("delivery.unitPlaceholder")} />
           <div style={{ display: "flex", gap: 10 }}>
             <div style={{ flex: 2 }}>
-              <Field label="Ciudad" value={a.city} onChange={(v) => setA((s) => ({ ...s, city: v }))} placeholder="New York" />
+              <Field label={t("delivery.city")} value={a.city} onChange={(v) => setA((s) => ({ ...s, city: v }))} placeholder={t("delivery.cityPlaceholder")} />
             </div>
             <div style={{ flex: 1 }}>
-              <Field label="ZIP" value={a.zip} onChange={(v) => setA((s) => ({ ...s, zip: v }))} placeholder="10029" />
+              <Field label={t("delivery.zip")} value={a.zip} onChange={(v) => setA((s) => ({ ...s, zip: v }))} placeholder={t("delivery.zipPlaceholder")} />
             </div>
           </div>
-          <Field label="Indicaciones" value={a.instructions} onChange={(v) => setA((s) => ({ ...s, instructions: v }))} placeholder="Timbre roto, llamar al llegar (opcional)" />
+          <Field label={t("delivery.instructions")} value={a.instructions} onChange={(v) => setA((s) => ({ ...s, instructions: v }))} placeholder={t("delivery.instructionsPlaceholder")} />
           <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
             <button onClick={save} className="btn btn-terracotta" disabled={saving || !canSave} style={{ flex: 1, padding: 12, fontSize: 13.5 }}>
-              {saving ? "Guardando…" : "Guardar dirección"}
+              {saving ? t("common.saving") : t("delivery.saveAddress")}
             </button>
             <button onClick={() => setEditing(false)} className="btn" style={{ padding: 12, fontSize: 13.5, background: "transparent", border: "1px solid rgba(59,10,10,.25)", color: "rgba(59,10,10,.7)" }}>
-              Cancelar
+              {t("common.cancel")}
             </button>
           </div>
         </div>

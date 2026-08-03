@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Mascot from "@/components/Mascot";
 import { customerSteps, progressPercent, statusNote } from "@/lib/catalog";
+import { useI18n } from "@/context/I18nContext";
+import type { Locale } from "@/lib/i18n";
 import type { Fulfillment, Order, OrderStatus } from "@/lib/types";
 
 /**
@@ -16,20 +18,30 @@ import type { Fulfillment, Order, OrderStatus } from "@/lib/types";
  */
 
 /** A little artisan detail per stage (above the track). Emoji + one short line. */
-const STAGE_COPY: Record<OrderStatus, { emoji: string; line: string }> = {
-  0: { emoji: "📝", line: "Anotado a mano en el obrador" },
-  1: { emoji: "🔥", line: "Fermentando · 72 horas, sin atajos" },
-  2: { emoji: "🥐", line: "Recién salidas del horno" },
-  3: { emoji: "🚗", line: "En camino, rumbo a tu puerta" },
-  4: { emoji: "✨", line: "¡Que las disfrutes!" },
+const STAGE_COPY: Record<Locale, Record<OrderStatus, { emoji: string; line: string }>> = {
+  es: {
+    0: { emoji: "📝", line: "Anotado a mano en el obrador" },
+    1: { emoji: "🔥", line: "Fermentando · 72 horas, sin atajos" },
+    2: { emoji: "🥐", line: "Recién salidas del horno" },
+    3: { emoji: "🚗", line: "En camino, rumbo a tu puerta" },
+    4: { emoji: "✨", line: "¡Que las disfrutes!" },
+  },
+  en: {
+    0: { emoji: "📝", line: "Written down by hand at the bakery" },
+    1: { emoji: "🔥", line: "Proofing · 72 hours, no shortcuts" },
+    2: { emoji: "🥐", line: "Fresh out of the oven" },
+    3: { emoji: "🚗", line: "On the way to your door" },
+    4: { emoji: "✨", line: "Enjoy every bite!" },
+  },
 };
 
 export default function OrderJourney({ order: o }: { order: Order }) {
+  const { locale } = useI18n();
   const fulfillment = o.fulfillment as Fulfillment;
-  const steps = customerSteps(fulfillment);
+  const steps = customerSteps(fulfillment, locale);
   const pct = progressPercent(o.status, fulfillment);
-  const note = statusNote(o.status, fulfillment, o.paymentStatus === "paid");
-  const stage = STAGE_COPY[o.status] ?? STAGE_COPY[0];
+  const note = statusNote(o.status, fulfillment, o.paymentStatus === "paid", locale);
+  const stage = STAGE_COPY[locale][o.status] ?? STAGE_COPY[locale][0];
 
   // One-time celebration burst when the order first reaches "Listo" (status 2)
   // during this session — derived by comparing against the previous status.
@@ -59,7 +71,7 @@ export default function OrderJourney({ order: o }: { order: Order }) {
         </span>
         {pop && (
           <span className="nac-pop" style={{ marginLeft: "auto", fontSize: 12.5, fontWeight: 700, color: "var(--gold)" }}>
-            ¡Lista! 🥐
+            {locale === "en" ? "Ready! 🥐" : "¡Lista! 🥐"}
           </span>
         )}
       </div>
