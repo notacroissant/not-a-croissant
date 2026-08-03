@@ -2,16 +2,9 @@ import { CATALOG_BY_ID, MIN_LEAD_HOURS } from "./catalog";
 import type { DeliveryAddress, OrderItem } from "./types";
 import type { Locale } from "./i18n";
 
-/** cents → "$25.00" */
-export function fmtCents(cents: number): string {
-  return "$" + (cents / 100).toFixed(2);
-}
-
-/** cents → "$25" when whole, else "$24.50" */
-export function fmtCentsShort(cents: number): string {
-  const v = cents / 100;
-  return "$" + (Number.isInteger(v) ? v.toString() : v.toFixed(2));
-}
+// Money lives in ./money so the catalog can format prices without importing
+// this file (which imports the catalog). Re-exported so callers don't care.
+export { fmtCents, fmtCentsShort } from "./money";
 
 /** Render a quantity with a proper fraction: 0.5 → "½", 1.5 → "1½", 2 → "2". */
 export function fmtQty(qty: number): string {

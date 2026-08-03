@@ -10,6 +10,17 @@ import type { Product } from "@/lib/types";
  * back to the code catalog, so totals never break — and only valid, positively
  * priced products are included.
  */
+/**
+ * The effective catalog as an ORDERED list of what's actually for sale — what
+ * the public landing renders. Same never-throws contract as getCatalogById.
+ */
+export async function getActiveCatalog(): Promise<Product[]> {
+  const byId = await getCatalogById();
+  return Object.values(byId)
+    .filter((p) => p.active !== false)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
 export async function getCatalogById(): Promise<Record<string, Product>> {
   try {
     const snap = await adminDb().collection("products").get();

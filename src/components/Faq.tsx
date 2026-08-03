@@ -16,8 +16,15 @@ const FAQ_KEYS: { q: MessageKey; a: MessageKey }[] = [
   { q: "faq.q9", a: "faq.a9" },
 ];
 
-export default function Faq({ locale }: { locale: Locale }) {
+/**
+ * `menu` is the live catalog rendered as lines ("🥐 Clásicas fresh — $30 / docena").
+ * Two of the answers list every product with its price; they used to be frozen
+ * prose in the dictionaries, which is how they drifted from what the shop charges.
+ */
+export default function Faq({ locale, menu }: { locale: Locale; menu: string[] }) {
   const [open, setOpen] = useState(0);
+  const list = menu.join(". ");
+  const vars = { list, n: menu.length };
   return (
     <>
       {FAQ_KEYS.map((f, i) => {
@@ -53,7 +60,7 @@ export default function Faq({ locale }: { locale: Locale }) {
                 }}
               >
                 <p style={{ margin: 0, fontSize: 15, lineHeight: 1.65, color: "rgba(59,10,10,.8)" }}>
-                  {t(locale, f.a)}
+                  {t(locale, f.a, vars)}
                 </p>
               </div>
             )}

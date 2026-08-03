@@ -5,7 +5,7 @@ import { stripe } from "@/lib/stripe";
 import { normalizeCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { describeItems, isPickupDateValid } from "@/lib/format";
-import { halfDozenRuleOk, lineTotalCents, MAX_QTY, snapQty } from "@/lib/catalog";
+import { belowMinimum, halfDozenRuleOk, lineTotalCents, MAX_QTY, minQtyOf, snapQty } from "@/lib/catalog";
 import { normalizeLocale } from "@/lib/i18n";
 import { notifyError } from "@/lib/notifyError";
 import { sendEmail, orderConfirmationEmail, newOrderAdminEmail } from "@/lib/email";
@@ -140,6 +140,19 @@ export async function POST(req: Request) {
     qty: it.qty,
     dozenFactor: catalogById[it.productId]?.dozenFactor ?? 0,
   }));
+  // Per-product minimum (the pastry cream is made from scratch, so it goes in
+  // threes). Customer-only, like the half-dozen rule — manual-order skips it.
+  const qtyById: Record<string, number> = {};
+  for (const it of orderItems) qtyById[it.productId] = it.qty;
+  const short = belowMinimum(Object.values(catalogById), qtyById);
+  if (short.length > 0) {
+    const p = short[0];
+    return NextResponse.json(
+      { error: `El pedido mínimo de ${p.nameEs} es ${minQtyOf(p)} unidades.` },
+      { status: 400 }
+    );
+  }
+
   if (!halfDozenRuleOk(ruleLines)) {
     return NextResponse.json(
       {

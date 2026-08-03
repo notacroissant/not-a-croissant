@@ -7,6 +7,8 @@ import LangToggle from "@/components/LangToggle";
 import { t } from "@/lib/i18n";
 import { getServerLocale } from "@/lib/i18n/server";
 import { getSiteMedia } from "@/lib/firebase/siteMediaServer";
+import { getActiveCatalog } from "@/lib/firebase/catalogServer";
+import { menuLine, priceLabel, productName } from "@/lib/catalog";
 
 // Optional hero background video (mp4/webm URL). Falls back to the still image.
 const HERO_VIDEO = process.env.NEXT_PUBLIC_HERO_VIDEO || "";
@@ -17,6 +19,10 @@ export const revalidate = 600;
 export default async function HomePage() {
   const locale = await getServerLocale();
   const media = await getSiteMedia();
+  // The carta comes from the real catalog, not from copy written by hand: that
+  // is how the landing ended up advertising last season's prices. A product the
+  // owner deactivates in the panel now disappears from here on its own.
+  const products = await getActiveCatalog();
   return (
     <main>
       {/* NAV */}
@@ -309,10 +315,9 @@ export default async function HomePage() {
           {/* price list */}
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             {[
-              ["🥐", t(locale, "landing.order.p1.title"), t(locale, "landing.order.p1.sub")],
-              ["🍫", t(locale, "landing.order.p2.title"), t(locale, "landing.order.p2.sub")],
-              ["🧀", t(locale, "landing.order.p3.title"), t(locale, "landing.order.p3.sub")],
-              ["🚗", t(locale, "landing.order.p4.title"), t(locale, "landing.order.p4.sub")],
+              ...products.map((p) => [p.emoji, productName(p, locale), priceLabel(p, locale)] as const),
+              // Delivery isn't a product, so it keeps its own copy.
+              ["🚗", t(locale, "landing.order.delivery.title"), t(locale, "landing.order.delivery.sub")] as const,
             ].map(([emoji, title, sub]) => (
               <div
                 key={title}
@@ -333,7 +338,7 @@ export default async function HomePage() {
               </div>
             ))}
           </div>
-          <PreorderForm locale={locale} />
+          <PreorderForm locale={locale} menu={products.map((p) => menuLine(p, locale))} />
         </div>
       </section>
 
@@ -362,7 +367,7 @@ export default async function HomePage() {
         <h2 className="display" style={{ margin: "0 0 40px", fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
           {t(locale, "landing.faq.title")}
         </h2>
-        <Faq locale={locale} />
+        <Faq locale={locale} menu={products.map((p) => menuLine(p, locale))} />
       </section>
 
       {/* FOOTER */}

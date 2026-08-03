@@ -1,5 +1,6 @@
 import type { Product, ProductUnit, OrderStatus, Fulfillment } from "./types";
 import type { Locale } from "./i18n";
+import { fmtCentsShort } from "./money";
 
 /**
  * Canonical catalog (source of truth = the prototype `Portal Cliente.dc.html`).
@@ -14,9 +15,9 @@ export const CATALOG: Product[] = [
     emoji: "🥐",
     nameEs: "Clásicas fresh",
     nameEn: "Classic fresh",
-    sub: "$25 / docena",
-    priceCents: 2500,
-    halfDozenPriceCents: 1400,
+    sub: "",
+    priceCents: 3000,
+    halfDozenPriceCents: 1500,
     unit: "dozen",
     dozenFactor: 1,
     active: true,
@@ -28,9 +29,9 @@ export const CATALOG: Product[] = [
     emoji: "❄️",
     nameEs: "Clásicas frozen",
     nameEn: "Classic frozen",
-    sub: "$20 / docena",
-    priceCents: 2000,
-    halfDozenPriceCents: 1100,
+    sub: "",
+    priceCents: 3000,
+    halfDozenPriceCents: 1500,
     unit: "dozen",
     dozenFactor: 1,
     active: true,
@@ -42,9 +43,9 @@ export const CATALOG: Product[] = [
     emoji: "🍫",
     nameEs: "Rellenas dulce de leche",
     nameEn: "Dulce de leche filled",
-    sub: "$4 / unidad · $42 docena",
-    priceCents: 400,
-    dozenPriceCents: 4200,
+    sub: "",
+    priceCents: 475,
+    dozenPriceCents: 5000,
     unit: "unit",
     dozenFactor: 1 / 12,
     active: true,
@@ -56,15 +57,74 @@ export const CATALOG: Product[] = [
     emoji: "🧀",
     nameEs: "Rellenas jamón & queso",
     nameEn: "Ham & cheese filled",
-    sub: "$4 / unidad · $42 docena",
-    priceCents: 400,
-    dozenPriceCents: 4200,
+    sub: "",
+    priceCents: 475,
+    dozenPriceCents: 5000,
     unit: "unit",
     dozenFactor: 1 / 12,
     active: true,
     sortOrder: 3,
   },
+  {
+    // The pastry cream is made from scratch, so making it for a single
+    // medialuna isn't worth it — hence the minimum of three.
+    id: "cp",
+    slug: "rellenas-crema-pastelera",
+    emoji: "🍮",
+    nameEs: "Rellenas crema pastelera",
+    nameEn: "Pastry cream filled",
+    sub: "",
+    priceCents: 475,
+    dozenPriceCents: 5000,
+    minQty: 3,
+    unit: "unit",
+    dozenFactor: 1 / 12,
+    active: true,
+    sortOrder: 4,
+  },
 ];
+
+/**
+ * The price blurb shown under a product name ("$30 la docena", "$4.75 la unidad
+ * · $50 la docena"). Built FROM the numbers on purpose: the hand-written `sub`
+ * that used to live on each product had to be remembered every time a price
+ * changed, and that is exactly how the landing ended up advertising last
+ * season's prices. The admin can still override `sub` to say something else.
+ */
+export function priceLabel(p: Product, locale: Locale = "es"): string {
+  if (p.sub) return p.sub; // admin override wins
+  const en = locale === "en";
+  const dozen = en ? "dozen" : "docena";
+  if (p.unit === "dozen") {
+    const parts = [`${fmtCentsShort(p.priceCents)} / ${dozen}`];
+    if (typeof p.halfDozenPriceCents === "number" && p.halfDozenPriceCents > 0) {
+      parts.push(`½ ${dozen} ${fmtCentsShort(p.halfDozenPriceCents)}`);
+    }
+    return parts.join(" · ");
+  }
+  const unit = en ? "each" : "unidad";
+  const parts = [`${fmtCentsShort(p.priceCents)} / ${unit}`];
+  if (typeof p.dozenPriceCents === "number" && p.dozenPriceCents > 0) {
+    parts.push(`${fmtCentsShort(p.dozenPriceCents)} / ${dozen}`);
+  }
+  return parts.join(" · ");
+}
+
+/** The product's name in the reader's language (falls back to Spanish). */
+export function productName(p: Product, locale: Locale = "es"): string {
+  return locale === "en" ? p.nameEn || p.nameEs : p.nameEs;
+}
+
+/** One line for a menu: "🥐 Clásicas fresh — $30 / docena · ½ docena $15". */
+export function menuLine(p: Product, locale: Locale = "es"): string {
+  return `${p.emoji} ${productName(p, locale)} — ${priceLabel(p, locale)}`;
+}
+
+/** Smallest amount a customer may order of this product (1 = no minimum). */
+export function minQtyOf(p: Product): number {
+  const n = typeof p.minQty === "number" ? Math.floor(p.minQty) : 1;
+  return Number.isFinite(n) && n > 1 ? n : 1;
+}
 
 /**
  * Line total for `qty` of a product. Single source of truth for pricing — used
@@ -101,10 +161,36 @@ export function allowsHalfDozen(p: Product): boolean {
   return p.unit === "dozen" && typeof p.halfDozenPriceCents === "number" && p.halfDozenPriceCents > 0;
 }
 
-/** Snap a quantity to the steps a product allows: halves for ½-dozen products, whole otherwise. */
+/**
+ * Snap a quantity to something this product can actually be sold in: halves for
+ * ½-dozen products, whole units otherwise, and never a positive amount below the
+ * product's minimum — anything between 1 and the minimum rounds UP to it, so the
+ * stepper jumps 0 → 3 on a product that goes in threes instead of parking on a
+ * quantity the server would reject.
+ */
 export function snapQty(p: Product, qty: number): number {
   if (!Number.isFinite(qty) || qty <= 0) return 0;
-  return allowsHalfDozen(p) ? Math.round(qty * 2) / 2 : Math.floor(qty);
+  const snapped = allowsHalfDozen(p) ? Math.round(qty * 2) / 2 : Math.floor(qty);
+  if (snapped <= 0) return 0;
+  return Math.max(snapped, minQtyOf(p));
+}
+
+/**
+ * Stepping DOWN from the minimum empties the line instead of stopping at an
+ * amount that can't be ordered — snapQty alone would push 2 back up to 3 and the
+ * "−" button would look broken.
+ */
+export function stepDown(p: Product, qty: number, step: number): number {
+  const next = Math.round((qty - step) * 2) / 2;
+  return next < minQtyOf(p) ? 0 : snapQty(p, next);
+}
+
+/** Products whose minimum the cart is breaking (customer-side rule only). */
+export function belowMinimum(products: Product[], qty: Record<string, number>): Product[] {
+  return products.filter((p) => {
+    const q = qty[p.id] || 0;
+    return q > 0 && q < minQtyOf(p);
+  });
 }
 
 /**
@@ -159,7 +245,10 @@ export function completionOptions(products: Product[], qty: Record<string, numbe
     // Smallest step of THIS product that covers what's missing.
     const raw = missing / p.dozenFactor;
     const step = allowsHalfDozen(p) ? 0.5 : 1;
-    const addQty = Math.ceil(raw / step - 0.001) * step;
+    let addQty = Math.ceil(raw / step - 0.001) * step;
+    // Never suggest an amount that breaks the product's own minimum: offering
+    // "+2 crema pastelera" would build a cart the server refuses.
+    if (current + addQty < minQtyOf(p)) addQty = minQtyOf(p) - current;
     if (!Number.isFinite(addQty) || addQty <= 0) continue;
     if (typeof p.stock === "number" && current + addQty > p.stock) continue;
     out.push({
@@ -280,6 +369,8 @@ export function applyProductOverride(base: Product, data: DocData): Product {
   else if (data.dozenPriceCents === null) out.dozenPriceCents = null;
   if (typeof data.halfDozenPriceCents === "number" && data.halfDozenPriceCents > 0) out.halfDozenPriceCents = Math.round(data.halfDozenPriceCents);
   else if (data.halfDozenPriceCents === null) out.halfDozenPriceCents = null;
+  if (typeof data.minQty === "number" && data.minQty > 1) out.minQty = Math.round(data.minQty);
+  else if (data.minQty === null || data.minQty === 0 || data.minQty === 1) out.minQty = null;
   return out;
 }
 
@@ -304,6 +395,7 @@ export function productFromDoc(id: string, data: DocData): Product | null {
     imageUrl: typeof data.imageUrl === "string" ? data.imageUrl || null : null,
     stock: typeof data.stock === "number" && data.stock >= 0 ? Math.round(data.stock) : null,
     dozenPriceCents: typeof data.dozenPriceCents === "number" && data.dozenPriceCents > 0 ? Math.round(data.dozenPriceCents) : null,
+    minQty: typeof data.minQty === "number" && data.minQty > 1 ? Math.round(data.minQty) : null,
     halfDozenPriceCents: typeof data.halfDozenPriceCents === "number" && data.halfDozenPriceCents > 0 ? Math.round(data.halfDozenPriceCents) : null,
   };
 }

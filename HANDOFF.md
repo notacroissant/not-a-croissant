@@ -45,10 +45,14 @@ Radios: tarjetas 16–20px, botones 999px (píldora). Sombra tarjeta: `0 1px 4px
 
 | id | Producto | Precio |
 |---|---|---|
-| `cf` | Clásicas fresh | $25 / docena |
-| `cz` | Clásicas frozen | $20 / docena |
-| `dl` | Rellenas dulce de leche | $4 / unidad · $42 / docena |
-| `jq` | Rellenas jamón & queso | $4 / unidad · $42 / docena |
+| `cf` | Clásicas fresh | $30 / docena · ½ docena $15 |
+| `cz` | Clásicas frozen | $30 / docena · ½ docena $15 |
+| `dl` | Rellenas dulce de leche | $4.75 / unidad · $50 / docena |
+| `jq` | Rellenas jamón & queso | $4.75 / unidad · $50 / docena |
+| `cp` | Rellenas crema pastelera | $4.75 / unidad · $50 / docena · mínimo 3 |
+
+Los precios viven **solo** en `src/lib/catalog.ts` (y se pueden pisar por producto desde el panel).
+La landing, el FAQ y el form de pre-pedido los leen de ahí: no los escribas a mano en ningún lado.
 
 Regla de negocio clave: **mínimo 72 horas de anticipación** para cualquier pedido.
 Entrega: Pickup NYC (por defecto) o Delivery (a coordinar según fecha y cantidad).

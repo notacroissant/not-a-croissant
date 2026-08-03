@@ -9,19 +9,24 @@ import {
   statusNote,
   lineTotalCents,
   halfDozenRuleOk,
+  priceLabel,
+  minQtyOf,
+  snapQty,
+  stepDown,
+  belowMinimum,
   completionOptions,
   cartDozens,
   MIN_LEAD_HOURS,
 } from "../catalog";
 
 describe("catalog data", () => {
-  it("has the four canonical products with positive prices", () => {
-    expect(CATALOG).toHaveLength(4);
+  it("has the canonical products with positive prices", () => {
+    expect(CATALOG).toHaveLength(5);
     for (const p of CATALOG) {
       expect(p.priceCents).toBeGreaterThan(0);
       expect(["dozen", "unit"]).toContain(p.unit);
     }
-    expect(Object.keys(CATALOG_BY_ID).sort()).toEqual(["cf", "cz", "dl", "jq"]);
+    expect(Object.keys(CATALOG_BY_ID).sort()).toEqual(["cf", "cp", "cz", "dl", "jq"]);
   });
 
   it("requires 24h lead time", () => {
@@ -87,12 +92,13 @@ describe("labels", () => {
 describe("lineTotalCents", () => {
   const rellena = CATALOG_BY_ID["dl"]; // $4/u · $42 dozen
   it("charges unit price below a dozen", () => {
-    expect(lineTotalCents(rellena, 5)).toBe(5 * 400);
+    expect(lineTotalCents(rellena, 5)).toBe(5 * rellena.priceCents);
   });
   it("applies the dozen price for full dozens + remainder at unit price", () => {
-    expect(lineTotalCents(rellena, 12)).toBe(4200);
-    expect(lineTotalCents(rellena, 14)).toBe(4200 + 2 * 400);
-    expect(lineTotalCents(rellena, 24)).toBe(2 * 4200);
+    const dz = rellena.dozenPriceCents!;
+    expect(lineTotalCents(rellena, 12)).toBe(dz);
+    expect(lineTotalCents(rellena, 14)).toBe(dz + 2 * rellena.priceCents);
+    expect(lineTotalCents(rellena, 24)).toBe(2 * dz);
   });
   it("ignores dozen pricing on dozen-unit products", () => {
     const clasica = CATALOG_BY_ID["cf"];
@@ -104,16 +110,16 @@ describe("lineTotalCents", () => {
 describe("lineTotalCents · media docena", () => {
   const cf = CATALOG_BY_ID["cf"]; // $25 la docena, $14 la media
   it("cobra el precio propio de la media (no la mitad)", () => {
-    expect(lineTotalCents(cf, 0.5)).toBe(1400);
+    expect(lineTotalCents(cf, 0.5)).toBe(cf.halfDozenPriceCents!);
   });
   it("suma docenas enteras + la media", () => {
-    expect(lineTotalCents(cf, 1)).toBe(2500);
-    expect(lineTotalCents(cf, 1.5)).toBe(2500 + 1400);
-    expect(lineTotalCents(cf, 2.5)).toBe(2 * 2500 + 1400);
+    expect(lineTotalCents(cf, 1)).toBe(cf.priceCents);
+    expect(lineTotalCents(cf, 1.5)).toBe(cf.priceCents + cf.halfDozenPriceCents!);
+    expect(lineTotalCents(cf, 2.5)).toBe(2 * cf.priceCents + cf.halfDozenPriceCents!);
   });
   it("sin precio de media configurado, cae a la mitad de la docena", () => {
     const sinMedia = { ...cf, halfDozenPriceCents: null };
-    expect(lineTotalCents(sinMedia, 0.5)).toBe(1250);
+    expect(lineTotalCents(sinMedia, 0.5)).toBe(Math.round(cf.priceCents / 2));
   });
   it("cantidad 0 o negativa no cobra nada", () => {
     expect(lineTotalCents(cf, 0)).toBe(0);
@@ -170,7 +176,7 @@ describe("completionOptions", () => {
     const opts = completionOptions(products, { cf: 0.5, dl: 3 });
     const dl = opts.find((o) => o.productId === "dl");
     expect(dl?.addQty).toBe(3);
-    expect(dl?.addCents).toBe(3 * 400);
+    expect(dl?.addCents).toBe(3 * CATALOG_BY_ID["dl"].priceCents);
   });
   it("ordena de más barato a más caro", () => {
     const opts = completionOptions(products, { cf: 0.5 });
@@ -179,5 +185,65 @@ describe("completionOptions", () => {
   it("no sugiere más de lo que hay en stock", () => {
     const sinStock = products.map((p) => (p.id === "dl" ? { ...p, stock: 2 } : p));
     expect(completionOptions(sinStock, { cf: 0.5 }).some((o) => o.productId === "dl")).toBe(false);
+  });
+});
+
+describe("priceLabel", () => {
+  it("arma el precio de una docena desde los numeros, con su media", () => {
+    expect(priceLabel(CATALOG_BY_ID["cf"])).toBe("$30 / docena · ½ docena $15");
+  });
+  it("los productos por unidad muestran las dos formas", () => {
+    expect(priceLabel(CATALOG_BY_ID["dl"])).toBe("$4.75 / unidad · $50 / docena");
+  });
+  it("traduce al ingles", () => {
+    expect(priceLabel(CATALOG_BY_ID["dl"], "en")).toBe("$4.75 / each · $50 / dozen");
+  });
+  it("si el dueño escribio un texto propio, gana el suyo", () => {
+    expect(priceLabel({ ...CATALOG_BY_ID["cf"], sub: "2x1 los martes" })).toBe("2x1 los martes");
+  });
+  it("un producto sin precio de media no lo inventa", () => {
+    expect(priceLabel({ ...CATALOG_BY_ID["cf"], halfDozenPriceCents: null })).toBe("$30 / docena");
+  });
+});
+
+describe("minimo por producto", () => {
+  const cp = CATALOG_BY_ID["cp"]; // crema pastelera, minimo 3
+  const dl = CATALOG_BY_ID["dl"]; // sin minimo
+
+  it("la crema pastelera va de a 3", () => {
+    expect(minQtyOf(cp)).toBe(3);
+    expect(minQtyOf(dl)).toBe(1);
+  });
+
+  it("sumar desde cero salta al minimo en vez de quedar en 1", () => {
+    expect(snapQty(cp, 1)).toBe(3);
+    expect(snapQty(cp, 2)).toBe(3);
+    expect(snapQty(cp, 4)).toBe(4);
+  });
+
+  it("restar desde el minimo vacia la linea (el boton no se traba)", () => {
+    expect(stepDown(cp, 3, 1)).toBe(0);
+    expect(stepDown(cp, 4, 1)).toBe(3);
+    expect(stepDown(dl, 2, 1)).toBe(1);
+  });
+
+  it("detecta el carrito que no llega al minimo", () => {
+    expect(belowMinimum(CATALOG, { cp: 2 }).map((p) => p.id)).toEqual(["cp"]);
+    expect(belowMinimum(CATALOG, { cp: 3 })).toEqual([]);
+    expect(belowMinimum(CATALOG, { dl: 1 })).toEqual([]);
+  });
+
+  it("completar la docena nunca sugiere por debajo del minimo", () => {
+    // ½ de clasicas: faltan 6 unidades, pero de crema pastelera no puede
+    // ofrecer menos de 3 — y de hecho necesita 6, que ya lo supera.
+    for (const o of completionOptions(CATALOG, { cf: 0.5 })) {
+      const p = CATALOG.find((x) => x.id === o.productId)!;
+      // Solo aplica a los que tienen minimo: media docena es valida en los otros.
+      if (minQtyOf(p) > 1) expect(o.addQty).toBeGreaterThanOrEqual(minQtyOf(p));
+    }
+    // Con 2 ya en el carrito y faltando poco, la sugerencia lo lleva al minimo.
+    const opts = completionOptions(CATALOG, { cf: 0.5, cp: 2, dl: 3 });
+    const cpOpt = opts.find((o) => o.productId === "cp");
+    if (cpOpt) expect(2 + cpOpt.addQty).toBeGreaterThanOrEqual(3);
   });
 });

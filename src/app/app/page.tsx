@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { fmtCents, fmtQty, fmtQtyUnit } from "@/lib/format";
-import { allowsHalfDozen, completionOptions, halfDozenRuleOk, MAX_QTY, snapQty } from "@/lib/catalog";
+import { allowsHalfDozen, belowMinimum, completionOptions, halfDozenRuleOk, MAX_QTY, minQtyOf, priceLabel, snapQty, stepDown } from "@/lib/catalog";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
@@ -35,6 +35,9 @@ export default function ShopPage() {
   );
   // What the customer could add to get there — empty when the cart is already fine.
   const completions = completionOptions(products, qty);
+  // Products in the cart below their own minimum (the pastry cream goes in threes).
+  const short = belowMinimum(products, qty);
+  const canCheckout = ruleOk && short.length === 0;
 
   // Surface orders waiting on the customer (pay / upload proof) right on the shop.
   const [pendingCount, setPendingCount] = useState(0);
@@ -62,7 +65,7 @@ export default function ShopPage() {
           <Link
             href="/app/checkout"
             onClick={(e) => {
-              if (!hasItems || !ruleOk) e.preventDefault();
+              if (!hasItems || !canCheckout) e.preventDefault();
             }}
             aria-label={t("store.checkout")}
             style={{
@@ -150,6 +153,35 @@ export default function ShopPage() {
           ))}
         </div>
 
+        {/* Some products aren't worth making one of. Say it here, with the fix
+            one tap away, instead of letting the server refuse at checkout. */}
+        {short.length > 0 && (
+          <div
+            className="card"
+            style={{ padding: "12px 14px", background: "var(--cream-alt)", border: "1px solid rgba(180,83,42,.3)", fontSize: 12.5, lineHeight: 1.5, flex: "none", display: "flex", flexDirection: "column", gap: 9 }}
+          >
+            <div>
+              {short.map((p) => (
+                <div key={p.id} style={{ marginBottom: 2 }}>
+                  {t("store.minQty", { name: productText(p, locale).name, n: minQtyOf(p) })}
+                </div>
+              ))}
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {short.map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => setQty(p.id, minQtyOf(p))}
+                  className="btn"
+                  style={{ padding: "8px 12px", fontSize: 12, fontWeight: 700, borderRadius: 999, background: "#fff", border: "1px solid rgba(180,83,42,.4)", color: "var(--terracotta)" }}
+                >
+                  {t("store.minQtyFix", { n: minQtyOf(p), name: productText(p, locale).name })}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* A half dozen can't go alone. Rather than just blocking, offer the
             cheapest ways out — one tap and the order is valid. */}
         {hasItems && !ruleOk && (
@@ -202,8 +234,8 @@ export default function ShopPage() {
             <button
               onClick={() => router.push("/app/checkout")}
               className="btn btn-primary"
-              disabled={!ruleOk}
-              style={{ width: "100%", padding: "16px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 15, opacity: ruleOk ? 1 : 0.5 }}
+              disabled={!canCheckout}
+              style={{ width: "100%", padding: "16px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 15, opacity: canCheckout ? 1 : 0.5 }}
             >
               <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <span style={{ background: "rgba(246,239,228,.18)", borderRadius: 999, padding: "2px 9px", fontSize: 13 }}>{fmtQty(count)}</span>
@@ -223,13 +255,7 @@ export default function ShopPage() {
 
 /** Localized product name + price sub-label (sub has no en column, so light-swap the unit word). */
 function productText(p: Product, locale: Locale): { name: string; sub: string } {
-  if (locale === "en") {
-    return {
-      name: p.nameEn || p.nameEs,
-      sub: (p.sub || "").replaceAll("docena", "dozen").replaceAll("unidad", "unit"),
-    };
-  }
-  return { name: p.nameEs, sub: p.sub };
+  return { name: locale === "en" ? p.nameEn || p.nameEs : p.nameEs, sub: priceLabel(p, locale) };
 }
 
 /**
@@ -243,7 +269,7 @@ function ProductCard({ product: p, qty, setQty }: { product: Product; qty: numbe
   const selected = qty > 0;
   const stock = typeof p.stock === "number" ? p.stock : null;
   const soldOut = stock === 0;
-  const showHalfPrice = allowsHalfDozen(p) && !soldOut;
+  const min = minQtyOf(p);
   return (
     <div
       className="card"
@@ -312,10 +338,8 @@ function ProductCard({ product: p, qty, setQty }: { product: Product; qty: numbe
       <div style={{ padding: "10px 11px 11px", display: "flex", flexDirection: "column", gap: 2, flex: 1 }}>
         <div style={{ fontWeight: 700, fontSize: 14, lineHeight: 1.25, opacity: soldOut ? 0.55 : 1 }}>{name}</div>
         <div style={{ fontSize: 12, fontWeight: 600, color: "var(--terracotta)", opacity: soldOut ? 0.55 : 1 }}>{sub}</div>
-        {showHalfPrice && typeof p.halfDozenPriceCents === "number" && (
-          <div style={{ fontSize: 11, color: "rgba(59,10,10,.55)" }}>
-            {t("store.halfPrice", { price: fmtCents(p.halfDozenPriceCents) })}
-          </div>
+        {min > 1 && !soldOut && (
+          <div style={{ fontSize: 11, color: "rgba(59,10,10,.55)" }}>{t("store.minLabel", { n: min })}</div>
         )}
         {!soldOut && (
           // Pushed to the bottom so the steppers line up across a row whose
@@ -341,6 +365,7 @@ function QtyStepper({ product: p, qty, setQty }: { product: Product; qty: number
   const [draft, setDraft] = useState("");
 
   const step = allowsHalfDozen(p) ? 0.5 : 1;
+  const min = minQtyOf(p);
   const stock = typeof p.stock === "number" ? p.stock : null;
   const ceiling = Math.min(MAX_QTY, stock ?? MAX_QTY);
 
@@ -387,7 +412,9 @@ function QtyStepper({ product: p, qty, setQty }: { product: Product; qty: number
 
   const btn = (delta: number, disabled: boolean, children: React.ReactNode) => (
     <button
-      onClick={() => setQty(round(qty + delta))}
+      // Going down past the minimum empties the line — snapQty would otherwise
+      // bounce it back up and the button would look stuck.
+      onClick={() => setQty(delta < 0 ? stepDown(p, qty, -delta) : round(qty + delta))}
       disabled={disabled}
       className="btn"
       style={{
@@ -431,7 +458,7 @@ function QtyStepper({ product: p, qty, setQty }: { product: Product; qty: number
       >
         {fmtQty(qty)}
       </button>
-      {btn(step, qty >= ceiling, <Icon name="plus" size={16} stroke={2.4} />)}
+      {btn(qty === 0 ? min : step, qty >= ceiling, <Icon name="plus" size={16} stroke={2.4} />)}
     </div>
   );
 }

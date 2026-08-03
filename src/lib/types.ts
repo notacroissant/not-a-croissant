@@ -3,7 +3,7 @@
 export type ProductUnit = "dozen" | "unit";
 
 export interface Product {
-  id: string; // 'cf' | 'cz' | 'dl' | 'jq'
+  id: string; // 'cf' | 'cz' | 'dl' | 'jq' | 'cp'
   slug: string;
   emoji: string;
   nameEs: string;
@@ -25,6 +25,10 @@ export interface Product {
   /** For dozen-priced products: price of HALF a dozen (6u). Setting it is what
    *  enables the "½ docena" option in the shop; null = only whole dozens. */
   halfDozenPriceCents?: number | null;
+  /** Smallest amount a CUSTOMER may order. Some things aren't worth making one
+   *  of — the pastry cream is made from scratch, so it goes in threes. Absent
+   *  or ≤1 means no minimum. The obrador is exempt (manual orders skip it). */
+  minQty?: number | null;
 }
 
 export type Fulfillment = "pickup" | "delivery";

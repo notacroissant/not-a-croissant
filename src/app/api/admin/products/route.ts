@@ -18,6 +18,8 @@ function describeProductSave(name: string, update: Record<string, unknown>, crea
   else if (update.halfDozenPriceCents === null) bits.push("sin media docena");
   if (typeof update.stock === "number") bits.push(`stock ${update.stock}`);
   else if (update.stock === null) bits.push("stock ilimitado");
+  if (typeof update.minQty === "number") bits.push(`mínimo ${update.minQty}`);
+  else if (update.minQty === null) bits.push("sin mínimo");
   if (typeof update.active === "boolean") bits.push(update.active ? "visible" : "oculto");
 
   if (created) return `Creó el producto ${name}${bits.length ? ` (${bits.join(", ")})` : ""}`;
@@ -38,7 +40,7 @@ function productMeta(id: string, name: string, update: Record<string, unknown>):
     name,
     changed: Object.keys(update).filter((k) => k !== "updatedAt"),
   };
-  for (const k of ["priceCents", "dozenPriceCents", "halfDozenPriceCents", "stock", "active"] as const) {
+  for (const k of ["priceCents", "dozenPriceCents", "halfDozenPriceCents", "stock", "minQty", "active"] as const) {
     if (k in update) meta[k] = update[k];
   }
   return meta;
@@ -94,6 +96,13 @@ export async function POST(req: Request) {
   if (body.unit === "dozen" || body.unit === "unit") update.unit = body.unit;
   if (typeof body.dozenFactor === "number") update.dozenFactor = body.dozenFactor;
   if (typeof body.sortOrder === "number") update.sortOrder = body.sortOrder;
+  // Minimum a customer may order: >1 sets it, null/0/1 clears it.
+  if (body.minQty === null) update.minQty = null;
+  else if (body.minQty !== undefined) {
+    const m = Math.round(Number(body.minQty));
+    if (!Number.isFinite(m) || m < 0) return NextResponse.json({ error: "Mínimo inválido" }, { status: 400 });
+    update.minQty = m > 1 ? m : null;
+  }
   // Stock: number >= 0 (0 = sold out) or null to clear (= unlimited).
   if (body.stock === null) update.stock = null;
   else if (body.stock !== undefined) {

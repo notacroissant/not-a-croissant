@@ -26,14 +26,10 @@ const inputStyle: React.CSSProperties = {
   fontFamily: "inherit",
 };
 
-export default function PreorderForm({ locale }: { locale: Locale }) {
+/** `menu` holds the choices, built from the live catalog by the landing. */
+export default function PreorderForm({ locale, menu }: { locale: Locale; menu: string[] }) {
   const preordersOpen = usePreordersOpen();
-  const PRODUCTS = [
-    t(locale, "preorder.prod1"),
-    t(locale, "preorder.prod2"),
-    t(locale, "preorder.prod3"),
-    t(locale, "preorder.prod4"),
-  ];
+  const PRODUCTS = menu;
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
   const [state, setState] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [form, setForm] = useState({

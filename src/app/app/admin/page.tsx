@@ -2727,6 +2727,8 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
   const [dzStr, setDzStr] = useState(typeof product.dozenPriceCents === "number" ? (product.dozenPriceCents / 100).toString() : "");
   // Per-HALF-dozen price for dozen products ("" = only whole dozens in the shop).
   const [hdStr, setHdStr] = useState(typeof product.halfDozenPriceCents === "number" ? (product.halfDozenPriceCents / 100).toString() : "");
+  // Smallest amount a customer may order ("" or 1 = no minimum).
+  const [minStr, setMinStr] = useState(typeof product.minQty === "number" && product.minQty > 1 ? String(product.minQty) : "");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [imgBusy, setImgBusy] = useState(false);
@@ -2747,18 +2749,21 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
   const dzVal: number | null = dzStr.trim() === "" ? null : Math.round(parseFloat(dzStr) * 100);
   const dzDirty = dzVal !== (typeof product.dozenPriceCents === "number" ? product.dozenPriceCents : null);
   const validDz = dzStr.trim() === "" || (Number.isFinite(parseFloat(dzStr)) && parseFloat(dzStr) > 0);
+  const minVal: number | null = minStr.trim() === "" ? null : Math.max(0, Math.round(Number(minStr)));
+  const validMin = minStr.trim() === "" || (Number.isFinite(Number(minStr)) && Number(minStr) >= 0);
+  const minDirty = minVal !== (typeof product.minQty === "number" && product.minQty > 1 ? product.minQty : null);
   const hdVal: number | null = hdStr.trim() === "" ? null : Math.round(parseFloat(hdStr) * 100);
   const hdDirty = hdVal !== (typeof product.halfDozenPriceCents === "number" ? product.halfDozenPriceCents : null);
   const validHd = hdStr.trim() === "" || (Number.isFinite(parseFloat(hdStr)) && parseFloat(hdStr) > 0);
-  const dirty = Math.round(parseFloat(dollars) * 100) !== product.priceCents || active !== product.active || stockDirty || dzDirty || hdDirty;
+  const dirty = Math.round(parseFloat(dollars) * 100) !== product.priceCents || active !== product.active || stockDirty || dzDirty || hdDirty || minDirty;
   const validPrice = Number.isFinite(parseFloat(dollars)) && parseFloat(dollars) > 0;
 
   async function save() {
-    if (!validPrice || !validStock || !validDz || !validHd) return;
+    if (!validPrice || !validStock || !validDz || !validHd || !validMin) return;
     setBusy(true);
     setSaved(false);
     try {
-      if (await actions.save({ id: product.id, priceCents: Math.round(parseFloat(dollars) * 100), active, stock: stockVal, dozenPriceCents: dzVal, halfDozenPriceCents: hdVal })) {
+      if (await actions.save({ id: product.id, priceCents: Math.round(parseFloat(dollars) * 100), active, stock: stockVal, dozenPriceCents: dzVal, halfDozenPriceCents: hdVal, minQty: minVal })) {
         setSaved(true);
         setTimeout(() => setSaved(false), 2000);
       }
@@ -2870,7 +2875,19 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
           onChange={(e) => setStockStr(e.target.value)}
           style={{ maxWidth: 64 }}
         />
-        <button onClick={save} className="btn btn-primary" disabled={busy || !dirty || !validPrice || !validStock || !validDz || !validHd} style={{ padding: "9px 14px", fontSize: 12.5 }}>
+        <span style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
+          Mínimo
+          <HelpTip text="Cantidad más chica que un cliente puede pedir de este producto. Sirve para lo que no rinde hacer de a uno — la crema pastelera va de a 3 porque la crema la hacen ustedes. La tienda no lo deja pedir por debajo y se lo explica. Vacío o 1 = sin mínimo. Desde “Pedido manual” vos podés cargar la cantidad que quieras igual." />
+        </span>
+        <input
+          className="field"
+          inputMode="numeric"
+          placeholder="—"
+          value={minStr}
+          onChange={(e) => setMinStr(e.target.value)}
+          style={{ maxWidth: 64 }}
+        />
+        <button onClick={save} className="btn btn-primary" disabled={busy || !dirty || !validPrice || !validStock || !validDz || !validHd || !validMin} style={{ padding: "9px 14px", fontSize: 12.5 }}>
           {busy ? "..." : saved ? "✓" : "Guardar"}
         </button>
         {!isCore && canPrice && (
