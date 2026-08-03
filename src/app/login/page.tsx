@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import type { MessageKey } from "@/lib/i18n";
-import { AppleGlyph, GoogleGlyph } from "@/components/ui/BrandGlyphs";
+import { GoogleGlyph } from "@/components/ui/BrandGlyphs";
 
 function friendlyError(code: string, t: (key: MessageKey) => string): string {
   if (code.includes("invalid-credential") || code.includes("wrong-password"))
@@ -23,7 +23,7 @@ function friendlyError(code: string, t: (key: MessageKey) => string): string {
 }
 
 function LoginInner() {
-  const { user, loading, signInEmail, signUpEmail, signInGoogle, signInApple } = useAuth();
+  const { user, loading, signInEmail, signUpEmail, signInGoogle } = useAuth();
   const { t } = useI18n();
   const router = useRouter();
   const params = useSearchParams();
@@ -127,15 +127,10 @@ function LoginInner() {
           <div style={{ flex: 1, height: 1, background: "rgba(59,10,10,.15)" }} />
         </div>
 
-        <button
-          onClick={() => run(signInApple)}
-          disabled={busy}
-          className="btn"
-          style={{ background: "#000", color: "#fff", padding: 15, fontSize: 14, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", gap: 9 }}
-        >
-          <AppleGlyph />
-          {t("login.continueApple")}
-        </button>
+        {/* "Sign in with Apple" is intentionally not offered: on the web it needs a
+            paid Apple Developer account (Services ID + key). Email and Google cover
+            everyone, iPhone included. `signInApple` stays in AuthContext so the
+            button can come back by re-adding it here once Apple is configured. */}
         <button
           onClick={() => run(signInGoogle)}
           disabled={busy}
