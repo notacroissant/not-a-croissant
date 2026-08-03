@@ -13,6 +13,7 @@ import { uploadImage, uploadReceipt } from "@/lib/uploadImage";
 import { waLink } from "@/lib/whatsapp";
 import PushToggle from "@/components/portal/PushToggle";
 import SectionLabel from "@/components/ui/SectionLabel";
+import HelpTip from "@/components/ui/HelpTip";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 import type { Coupon, CouponType, Expense, Fulfillment, Order, Product } from "@/lib/types";
@@ -52,6 +53,70 @@ const DOMAINS: { key: Domain; label: string; sections: { key: Section; label: st
   { key: "admin", label: "Administración", sections: [{ key: "pagos", label: "Pagos" }, { key: "ventas", label: "Ventas" }, { key: "gastos", label: "Gastos" }, { key: "cupones", label: "Cupones" }, { key: "catalogo", label: "Catálogo" }] },
   { key: "usuarios", label: "Usuarios", sections: [{ key: "clientes", label: "Clientes" }, { key: "anuncio", label: "Anuncio" }] },
 ];
+
+// Orientation shown at the top of each section: a one-line "what this is" plus a
+// "?" with a fuller explanation. Keeps the panel self-explanatory for the team.
+const SECTION_INFO: Record<Section, { title: string; desc: string; help: string }> = {
+  hoy: {
+    title: "Hoy",
+    desc: "Tu resumen del día: qué hornear, qué cobrar y qué coordinar.",
+    help: "Es el tablero para arrancar el día. Los cuadros de arriba te llevan a lo que necesita acción (Zelle por verificar, pedidos por coordinar). Abajo tenés la lista de horneada del día y los pedidos de hoy.",
+  },
+  pedidos: {
+    title: "Pedidos",
+    desc: "Todos los pedidos: avanzá el estado, confirmá fechas y cargá los manuales.",
+    help: "Cada pedido se avanza con el botón grande (Empezar a hornear → Listo → Entregado). Con “Gestionar” confirmás la fecha, dejás una nota interna, reembolsás o cancelás. Con “+ Pedido manual” cargás los pedidos de Instagram o boca a boca.",
+  },
+  pagos: {
+    title: "Pagos",
+    desc: "Verificá los pagos por Zelle mirando el comprobante.",
+    help: "Zelle es una transferencia manual, así que la confirmás vos: acá ves el comprobante que subió el cliente y, si la plata llegó, tocás “Marcar como pagado”. Los pagos con tarjeta se confirman solos.",
+  },
+  ventas: {
+    title: "Ventas",
+    desc: "Cuánto vendiste, qué se vende más y el detalle por período.",
+    help: "Los cuadros muestran los ingresos por período (hoy, 7 y 30 días, total). La analítica te da el ticket promedio, los más vendidos y el desglose por método de pago. Podés descargar todo en CSV para tu contabilidad.",
+  },
+  gastos: {
+    title: "Gastos",
+    desc: "Cargá los gastos para ver tu ganancia neta real.",
+    help: "Ingresos menos gastos = ganancia neta. Registrá cada gasto con su categoría (y una foto de la factura si querés). El cuadro “Este mes” te muestra la ganancia neta al instante. También exportás en CSV.",
+  },
+  cupones: {
+    title: "Cupones",
+    desc: "Creá códigos de descuento para el checkout.",
+    help: "Un cupón puede ser % de descuento, monto fijo en $ o envío gratis. Podés ponerle un mínimo de compra, un límite de usos y una fecha de vencimiento. Después lo pausás, reactivás o borrás cuando quieras.",
+  },
+  catalogo: {
+    title: "Catálogo",
+    desc: "Editá productos y precios, y los ajustes del negocio.",
+    help: "Cambiá el precio, la foto o la disponibilidad de cada producto (se aplica al instante en la tienda). En “Ajustes del negocio” configurás Zelle, los puntos de retiro, el costo de envío, el tope de docenas por día y el mensaje que se ve con la tienda cerrada.",
+  },
+  clientes: {
+    title: "Clientes",
+    desc: "Fichas de tus clientes con badges, notas y contacto.",
+    help: "Cada ficha muestra cuánto compró, sus badges y su historial. Los badges “Nuevo” y “Frecuente” se asignan solos; el resto los ponés vos con un toque. Podés dejar notas internas, corregir sus datos a mano y escribirle por WhatsApp.",
+  },
+  anuncio: {
+    title: "Anuncio",
+    desc: "Mandá un email a todos los suscriptores de una vez.",
+    help: "Escribís un asunto y un mensaje y se envía por email a toda la lista de suscriptores (por ejemplo, para avisar una horneada nueva). Te pide confirmación antes de mandarlo.",
+  },
+};
+
+/** Orientation header shown at the top of every section's content. */
+function TabIntro({ section }: { section: Section }) {
+  const info = SECTION_INFO[section];
+  return (
+    <div style={{ flex: "none", marginBottom: 2 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+        <span className="display" style={{ fontSize: 19, lineHeight: 1.1 }}>{info.title}</span>
+        <HelpTip text={info.help} align="left" />
+      </div>
+      <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.6)", marginTop: 3, lineHeight: 1.45 }}>{info.desc}</div>
+    </div>
+  );
+}
 
 export default function AdminPage() {
   const { user, profile, loading, isAdmin, getToken } = useAuth();
@@ -373,27 +438,32 @@ export default function AdminPage() {
         )}
         {!ready ? (
           <div style={{ display: "grid", placeItems: "center", padding: 30 }}><div className="spinner" /></div>
-        ) : section === "hoy" ? (
-          <HoyTab orders={orders} go={setSection} />
-        ) : section === "pedidos" ? (
-          <>
-            <NuevoPedidoForm onCreate={createManualOrder} />
-            <HorneadaTab orders={orders} actions={orderActions} />
-          </>
-        ) : section === "pagos" ? (
-          <PagosTab orders={orders} onVerify={verifyPayment} />
-        ) : section === "ventas" ? (
-          <VentasTab orders={orders} />
-        ) : section === "gastos" ? (
-          <GastosTab orders={orders} actions={expenseActions} />
-        ) : section === "cupones" ? (
-          <CuponesTab actions={couponActions} />
-        ) : section === "catalogo" ? (
-          <CatalogoTab actions={productActions} />
-        ) : section === "anuncio" ? (
-          <AnuncioTab onSend={sendBroadcast} />
         ) : (
-          <ClientesTab orders={orders} badgeActions={badgeActions} metaActions={customerMetaActions} />
+          <>
+            <TabIntro section={section} />
+            {section === "hoy" ? (
+              <HoyTab orders={orders} go={setSection} />
+            ) : section === "pedidos" ? (
+              <>
+                <NuevoPedidoForm onCreate={createManualOrder} />
+                <HorneadaTab orders={orders} actions={orderActions} />
+              </>
+            ) : section === "pagos" ? (
+              <PagosTab orders={orders} onVerify={verifyPayment} />
+            ) : section === "ventas" ? (
+              <VentasTab orders={orders} />
+            ) : section === "gastos" ? (
+              <GastosTab orders={orders} actions={expenseActions} />
+            ) : section === "cupones" ? (
+              <CuponesTab actions={couponActions} />
+            ) : section === "catalogo" ? (
+              <CatalogoTab actions={productActions} />
+            ) : section === "anuncio" ? (
+              <AnuncioTab onSend={sendBroadcast} />
+            ) : (
+              <ClientesTab orders={orders} badgeActions={badgeActions} metaActions={customerMetaActions} />
+            )}
+          </>
         )}
       </div>
     </>

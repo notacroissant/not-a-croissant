@@ -428,3 +428,69 @@ select:focus {
   }
 }
 
+/* ── Help tips ("?" popover) used across the admin panel (HelpTip.tsx) ── */
+.helptip {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+}
+.helptip-btn {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid rgba(59, 10, 10, 0.28);
+  background: transparent;
+  color: rgba(59, 10, 10, 0.55);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.helptip-btn:hover {
+  border-color: var(--terracotta);
+  color: var(--terracotta);
+}
+.helptip-bubble {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 7px);
+  width: max-content;
+  max-width: min(240px, 72vw);
+  background: var(--ink);
+  color: var(--cream);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  white-space: normal;
+  padding: 8px 10px;
+  border-radius: 8px;
+  box-shadow: 0 6px 22px rgba(59, 10, 10, 0.28);
+  display: none;
+}
+/* Horizontal anchoring — pick per placement to avoid clipping at screen edges. */
+.helptip-center { left: 50%; transform: translateX(-50%); }
+.helptip-left { left: -6px; }
+.helptip-right { right: -6px; }
+.helptip-bubble::after {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  border: 5px solid transparent;
+  border-bottom-color: var(--ink);
+}
+.helptip-center::after { left: 50%; transform: translateX(-50%); }
+.helptip-left::after { left: 10px; }
+.helptip-right::after { right: 10px; }
+.helptip.open .helptip-bubble { display: block; }
+@media (hover: hover) {
+  .helptip:hover .helptip-bubble { display: block; }
+}
+
