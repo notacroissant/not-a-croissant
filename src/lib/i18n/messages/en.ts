@@ -7,6 +7,7 @@ export const en: Messages = {
   "nav.store": "Store",
   "nav.orders": "Orders",
   "nav.account": "Account",
+  "nav.site": "Site",
 
   // Common
   "common.save": "Save",

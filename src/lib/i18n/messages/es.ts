@@ -7,6 +7,7 @@ export const es = {
   "nav.store": "Tienda",
   "nav.orders": "Pedidos",
   "nav.account": "Cuenta",
+  "nav.site": "Sitio",
 
   // Comunes
   "common.save": "Guardar",
