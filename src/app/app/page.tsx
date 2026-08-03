@@ -188,9 +188,11 @@ function productText(p: Product, locale: Locale): { name: string; sub: string } 
 }
 
 function ProductCard({ product: p, qty, setQty }: { product: Product; qty: number; setQty: (delta: number) => void }) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const { name, sub } = productText(p, locale);
   const selected = qty > 0;
+  const stock = typeof p.stock === "number" ? p.stock : null;
+  const soldOut = stock === 0;
   return (
     <div
       className="card"
@@ -226,15 +228,24 @@ function ProductCard({ product: p, qty, setQty }: { product: Product; qty: numbe
         )}
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 15 }}>{name}</div>
-        <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--terracotta)", marginTop: 3 }}>{sub}</div>
+        <div style={{ fontWeight: 700, fontSize: 15, opacity: soldOut ? 0.55 : 1 }}>{name}</div>
+        <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--terracotta)", marginTop: 3, opacity: soldOut ? 0.55 : 1 }}>{sub}</div>
+        {stock !== null && stock > 0 && stock <= 12 && (
+          <div style={{ fontSize: 11, fontWeight: 700, color: "var(--terracotta)", marginTop: 3 }}>{t("store.left", { n: stock })}</div>
+        )}
       </div>
-      <Stepper qty={qty} setQty={setQty} />
+      {soldOut ? (
+        <span style={{ background: "rgba(59,10,10,.1)", color: "rgba(59,10,10,.55)", borderRadius: 999, padding: "7px 13px", fontSize: 12, fontWeight: 700, flex: "none" }}>
+          {t("store.soldOut")}
+        </span>
+      ) : (
+        <Stepper qty={qty} setQty={setQty} max={stock} />
+      )}
     </div>
   );
 }
 
-function Stepper({ qty, setQty }: { qty: number; setQty: (delta: number) => void }) {
+function Stepper({ qty, setQty, max = null }: { qty: number; setQty: (delta: number) => void; max?: number | null }) {
   const { t } = useI18n();
   const btn = (delta: number, disabled: boolean, children: React.ReactNode) => (
     <button
@@ -272,7 +283,7 @@ function Stepper({ qty, setQty }: { qty: number; setQty: (delta: number) => void
     >
       {btn(-1, qty <= 0, <Icon name="minus" size={16} stroke={2.4} />)}
       <span style={{ minWidth: 18, textAlign: "center", fontWeight: 700, fontSize: 15 }}>{qty}</span>
-      {btn(1, false, <Icon name="plus" size={16} stroke={2.4} />)}
+      {btn(1, max !== null && qty >= max, <Icon name="plus" size={16} stroke={2.4} />)}
     </div>
   );
 }

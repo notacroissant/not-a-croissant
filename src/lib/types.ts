@@ -17,6 +17,8 @@ export interface Product {
   sortOrder: number;
   /** Optional product photo URL (falls back to the emoji placeholder when null). */
   imageUrl?: string | null;
+  /** Units left for sale; null/undefined = unlimited. 0 = sold out ("Agotado"). */
+  stock?: number | null;
 }
 
 export type Fulfillment = "pickup" | "delivery";

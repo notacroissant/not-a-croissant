@@ -32,6 +32,8 @@ export const es = {
   "store.pendingOne": "Tenés {n} pedido por pagar",
   "store.pendingMany": "Tenés {n} pedidos por pagar",
   "store.checkout": "Ir al checkout",
+  "store.soldOut": "Agotado",
+  "store.left": "¡Quedan {n}!",
 
   // Pedidos
   "orders.eyebrow": "Tu actividad",

@@ -32,6 +32,8 @@ export const en: Messages = {
   "store.pendingOne": "You have {n} order to pay",
   "store.pendingMany": "You have {n} orders to pay",
   "store.checkout": "Go to checkout",
+  "store.soldOut": "Sold out",
+  "store.left": "Only {n} left!",
 
   // Orders
   "orders.eyebrow": "Your activity",

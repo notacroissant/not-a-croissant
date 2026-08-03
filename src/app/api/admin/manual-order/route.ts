@@ -139,5 +139,20 @@ export async function POST(req: Request) {
     createdAt: now,
   });
 
+  // Best-effort stock decrement (clamped at 0). Manual orders never fail on
+  // stock — the obrador decides what's actually available.
+  for (const it of orderItems) {
+    const ref = adminDb().doc(`products/${it.productId}`);
+    void adminDb()
+      .runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) return;
+        const s = snap.data()?.stock;
+        if (typeof s !== "number") return;
+        tx.update(ref, { stock: Math.max(0, s - it.qty) });
+      })
+      .catch(() => {});
+  }
+
   return NextResponse.json({ ok: true, orderId: orderRef.id, orderNum });
 }

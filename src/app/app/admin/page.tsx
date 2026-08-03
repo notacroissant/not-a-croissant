@@ -2325,6 +2325,8 @@ function CatalogoTab({ actions }: { actions: ProductActions }) {
 function ProductRow({ product, actions, isCore }: { product: Product; actions: ProductActions; isCore: boolean }) {
   const [dollars, setDollars] = useState((product.priceCents / 100).toString());
   const [active, setActive] = useState(product.active);
+  // Stock as text: "" = unlimited, "0" = sold out.
+  const [stockStr, setStockStr] = useState(typeof product.stock === "number" ? String(product.stock) : "");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [imgBusy, setImgBusy] = useState(false);
@@ -2334,17 +2336,21 @@ function ProductRow({ product, actions, isCore }: { product: Product; actions: P
   useEffect(() => {
     setDollars((product.priceCents / 100).toString());
     setActive(product.active);
-  }, [product.priceCents, product.active]);
+    setStockStr(typeof product.stock === "number" ? String(product.stock) : "");
+  }, [product.priceCents, product.active, product.stock]);
 
-  const dirty = Math.round(parseFloat(dollars) * 100) !== product.priceCents || active !== product.active;
+  const stockVal: number | null = stockStr.trim() === "" ? null : Math.max(0, Math.round(Number(stockStr)));
+  const stockDirty = stockVal !== (typeof product.stock === "number" ? product.stock : null);
+  const validStock = stockStr.trim() === "" || (Number.isFinite(Number(stockStr)) && Number(stockStr) >= 0);
+  const dirty = Math.round(parseFloat(dollars) * 100) !== product.priceCents || active !== product.active || stockDirty;
   const validPrice = Number.isFinite(parseFloat(dollars)) && parseFloat(dollars) > 0;
 
   async function save() {
-    if (!validPrice) return;
+    if (!validPrice || !validStock) return;
     setBusy(true);
     setSaved(false);
     try {
-      if (await actions.save({ id: product.id, priceCents: Math.round(parseFloat(dollars) * 100), active })) {
+      if (await actions.save({ id: product.id, priceCents: Math.round(parseFloat(dollars) * 100), active, stock: stockVal })) {
         setSaved(true);
         setTimeout(() => setSaved(false), 2000);
       }
@@ -2406,7 +2412,19 @@ function ProductRow({ product, actions, isCore }: { product: Product; actions: P
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
         <span style={{ fontSize: 15, fontWeight: 700 }}>$</span>
         <input className="field" inputMode="decimal" value={dollars} onChange={(e) => setDollars(e.target.value)} style={{ maxWidth: 90 }} />
-        <button onClick={save} className="btn btn-primary" disabled={busy || !dirty || !validPrice} style={{ padding: "9px 14px", fontSize: 12.5 }}>
+        <span style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
+          Stock
+          <HelpTip text="Cuántas unidades quedan a la venta. Al llegar a 0 la tienda muestra “Agotado”. Vacío = sin límite. Se descuenta solo con cada pedido." />
+        </span>
+        <input
+          className="field"
+          inputMode="numeric"
+          placeholder="∞"
+          value={stockStr}
+          onChange={(e) => setStockStr(e.target.value)}
+          style={{ maxWidth: 64 }}
+        />
+        <button onClick={save} className="btn btn-primary" disabled={busy || !dirty || !validPrice || !validStock} style={{ padding: "9px 14px", fontSize: 12.5 }}>
           {busy ? "..." : saved ? "✓" : "Guardar"}
         </button>
         {!isCore && (

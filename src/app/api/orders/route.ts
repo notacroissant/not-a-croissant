@@ -191,6 +191,43 @@ export async function POST(req: Request) {
     }
   }
 
+  // Per-product stock: atomically verify and decrement for products that track
+  // it (a `products/{id}` doc with a numeric `stock`). Code products without a
+  // doc or without the field are unlimited. Restored below if Stripe fails.
+  const decremented: { ref: FirebaseFirestore.DocumentReference; qty: number }[] = [];
+  try {
+    await adminDb().runTransaction(async (tx) => {
+      const checks: { ref: FirebaseFirestore.DocumentReference; qty: number }[] = [];
+      for (const it of orderItems) {
+        const ref = adminDb().doc(`products/${it.productId}`);
+        const snap = await tx.get(ref);
+        if (!snap.exists) continue;
+        const s = snap.data()?.stock;
+        if (typeof s !== "number") continue;
+        if (s < it.qty) throw new Error(`STOCK:${it.name}:${s}`);
+        checks.push({ ref, qty: it.qty });
+      }
+      for (const c of checks) {
+        tx.update(c.ref, { stock: FieldValue.increment(-c.qty) });
+        decremented.push(c);
+      }
+    });
+  } catch (e) {
+    const m = (e as Error).message?.match(/^STOCK:(.*):(\d+)$/);
+    if (m) {
+      const left = Number(m[2]);
+      return NextResponse.json(
+        { error: left > 0 ? `Solo quedan ${left} de "${m[1]}". Ajustá la cantidad.` : `"${m[1]}" está agotado.` },
+        { status: 409 }
+      );
+    }
+    throw e;
+  }
+  // Best-effort stock restore if a later step aborts the order.
+  const restock = () => {
+    for (const c of decremented) void c.ref.update({ stock: FieldValue.increment(c.qty) }).catch(() => {});
+  };
+
   // Delivery orders RESERVE without charging: the customer pays only after the
   // obrador confirms the date (via /api/orders/pay). Pickup pays upfront as before.
   // A fully-discounted (0-total) order skips the online charge entirely.
@@ -249,6 +286,7 @@ export async function POST(req: Request) {
       clientSecret = intent.client_secret;
     } catch (e) {
       console.error("[orders] Stripe PaymentIntent failed", e);
+      restock();
       const err = e as { code?: string; type?: string; message?: string };
       const detail = err.message || err.code || err.type || null;
       return NextResponse.json({ error: "No se pudo iniciar el pago", detail }, { status: 502 });

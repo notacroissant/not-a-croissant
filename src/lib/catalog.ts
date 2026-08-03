@@ -165,6 +165,8 @@ export function applyProductOverride(base: Product, data: DocData): Product {
   if (typeof data.emoji === "string" && data.emoji.trim()) out.emoji = data.emoji.trim();
   if (typeof data.imageUrl === "string") out.imageUrl = data.imageUrl || null;
   if (typeof data.sortOrder === "number") out.sortOrder = data.sortOrder;
+  if (typeof data.stock === "number" && data.stock >= 0) out.stock = Math.round(data.stock);
+  else if (data.stock === null) out.stock = null;
   return out;
 }
 
@@ -187,6 +189,7 @@ export function productFromDoc(id: string, data: DocData): Product | null {
     active: data.active !== false,
     sortOrder: typeof data.sortOrder === "number" ? data.sortOrder : 100,
     imageUrl: typeof data.imageUrl === "string" ? data.imageUrl || null : null,
+    stock: typeof data.stock === "number" && data.stock >= 0 ? Math.round(data.stock) : null,
   };
 }
 

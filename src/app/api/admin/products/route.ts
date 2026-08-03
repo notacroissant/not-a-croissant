@@ -52,6 +52,13 @@ export async function POST(req: Request) {
   if (body.unit === "dozen" || body.unit === "unit") update.unit = body.unit;
   if (typeof body.dozenFactor === "number") update.dozenFactor = body.dozenFactor;
   if (typeof body.sortOrder === "number") update.sortOrder = body.sortOrder;
+  // Stock: number >= 0 (0 = sold out) or null to clear (= unlimited).
+  if (body.stock === null) update.stock = null;
+  else if (body.stock !== undefined) {
+    const s = Math.round(Number(body.stock));
+    if (!Number.isFinite(s) || s < 0) return NextResponse.json({ error: "Stock inválido" }, { status: 400 });
+    update.stock = s;
+  }
 
   if (isCore) {
     if (!id) return NextResponse.json({ error: "Producto desconocido" }, { status: 400 });
