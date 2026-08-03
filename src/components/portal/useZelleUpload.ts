@@ -6,22 +6,26 @@ import { useAuth } from "@/context/AuthContext";
 
 /**
  * Shared Zelle receipt upload: validates the image, stores it under
- * `zelle-proofs/{orderId}/`, then records the URL on the order via the server
- * (orders are Admin-SDK-write-only). Used by checkout and "Mis pedidos".
+ * `zelle-proofs/{uid}/{orderId}/`, then records the URL on the order via the
+ * server (orders are Admin-SDK-write-only). Used by checkout and "Mis pedidos".
+ *
+ * The uid is in the PATH on purpose: it's what lets the Storage rules tell whose
+ * receipt this is. With the old flat `zelle-proofs/{orderId}/` layout, anyone
+ * signed in who knew an order id could read a stranger's proof or overwrite it.
  */
 export function useZelleUpload() {
-  const { getToken } = useAuth();
+  const { user, getToken } = useAuth();
 
   return async function upload(orderId: string, file: File): Promise<void> {
     if (!file.type.startsWith("image/")) throw new Error("Subí una imagen (foto o captura).");
     if (file.size > 5 * 1024 * 1024) throw new Error("La imagen es muy grande (máx. 5 MB).");
     const token = await getToken();
-    if (!token) throw new Error("Sesión expirada, iniciá sesión de nuevo.");
+    if (!token || !user) throw new Error("Sesión expirada, iniciá sesión de nuevo.");
 
     const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
     let url: string;
     try {
-      const snap = await uploadBytes(storageRef(storage, `zelle-proofs/${orderId}/comprobante.${ext}`), file, {
+      const snap = await uploadBytes(storageRef(storage, `zelle-proofs/${user.uid}/${orderId}/comprobante.${ext}`), file, {
         contentType: file.type,
       });
       url = await getDownloadURL(snap.ref);
