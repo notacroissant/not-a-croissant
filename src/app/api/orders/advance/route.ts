@@ -55,6 +55,6 @@ export async function POST(req: Request) {
 async function notifyCustomer(order: Order, status: OrderStatus) {
   if (!order.customerEmail) return;
   if (status !== 2 && status !== 3 && status !== 4) return;
-  const mail = statusChangeEmail(order.orderNum, status, order.fulfillment as Fulfillment);
+  const mail = statusChangeEmail(order.orderNum, status, order.fulfillment as Fulfillment, order.locale);
   await sendEmail({ to: order.customerEmail, ...mail });
 }

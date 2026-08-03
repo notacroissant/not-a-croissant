@@ -1,5 +1,6 @@
 import "server-only";
 import { siteBaseUrl } from "./site";
+import type { Locale } from "./i18n";
 
 /**
  * Centralized transactional email via Resend. All sends are best-effort and
@@ -14,10 +15,17 @@ interface SendArgs {
   body: string;
   /** Optional preheader (inbox preview text). */
   preview?: string;
+  /** Recipient language (localizes the branded shell). Defaults to Spanish. */
+  locale?: Locale;
 }
 
 /** Brand-styled HTML wrapper matching the site's cream/ink/terracotta palette. */
-function shell(body: string, preview?: string): string {
+function shell(body: string, preview: string | undefined, locale: Locale): string {
+  const tagline = locale === "en" ? "Medialunas · 72 hours · no shortcuts" : "Medialunas · 72 horas · sin atajos";
+  const footer =
+    locale === "en"
+      ? "Not a Croissant · New York · This email was sent automatically for your order."
+      : "Not a Croissant · New York · Este correo se envió automáticamente por tu pedido.";
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
 <body style="margin:0;background:#f5efe4;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#3b0a0a">
 ${preview ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">${preview}</div>` : ""}
@@ -26,20 +34,20 @@ ${preview ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">${
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#fffaf1;border-radius:20px;overflow:hidden;box-shadow:0 8px 30px rgba(59,10,10,.08)">
       <tr><td style="background:#3b0a0a;padding:22px 28px">
         <div style="font-size:20px;font-weight:800;color:#f5efe4;letter-spacing:.02em">Not a Croissant<span style="color:#e0a458">™</span></div>
-        <div style="font-size:12px;color:#e0a458;font-style:italic;margin-top:2px">Medialunas · 72 horas · sin atajos</div>
+        <div style="font-size:12px;color:#e0a458;font-style:italic;margin-top:2px">${tagline}</div>
       </td></tr>
       <tr><td style="padding:26px 28px;font-size:15px;line-height:1.6;color:#3b0a0a">
         ${body}
       </td></tr>
       <tr><td style="padding:18px 28px;border-top:1px solid rgba(59,10,10,.1);font-size:11.5px;color:rgba(59,10,10,.55)">
-        Not a Croissant · New York · Este correo se envió automáticamente por tu pedido.
+        ${footer}
       </td></tr>
     </table>
   </td></tr>
 </table></body></html>`;
 }
 
-export async function sendEmail({ to, subject, body, preview }: SendArgs): Promise<boolean> {
+export async function sendEmail({ to, subject, body, preview, locale = "es" }: SendArgs): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.RESEND_FROM;
   if (!key || !from || !to) return false;
@@ -47,7 +55,7 @@ export async function sendEmail({ to, subject, body, preview }: SendArgs): Promi
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from, to, subject, html: shell(body, preview) }),
+      body: JSON.stringify({ from, to, subject, html: shell(body, preview, locale) }),
     });
     if (!res.ok) {
       console.error("[email] Resend responded", res.status, await res.text().catch(() => ""));
@@ -71,8 +79,24 @@ const siteUrl = () => siteBaseUrl();
 
 // ── Ready-made templates ─────────────────────────────────────────────
 
-export function orderConfirmationEmail(orderNum: string, totalCents: number, isZelle: boolean) {
+export function orderConfirmationEmail(orderNum: string, totalCents: number, isZelle: boolean, locale: Locale = "es") {
+  if (locale === "en") {
+    return {
+      locale,
+      subject: `Order ${orderNum} received — Not a Croissant`,
+      preview: `Your order ${orderNum} for ${money(totalCents)} was placed.`,
+      body: `<p style="margin:0 0 12px">Thanks for your order! 🥐</p>
+      <p style="margin:0 0 12px">We've placed order <b>${orderNum}</b> for a total of <b>${money(totalCents)}</b>.</p>
+      ${
+        isZelle
+          ? `<p style="margin:0 0 12px">We received your <b>Zelle</b> payment. As soon as we verify the proof we'll confirm it and your medialuna starts its 72-hour process.</p>`
+          : `<p style="margin:0 0 12px">Your medialuna begins its 72-hour process — no shortcuts.</p>`
+      }
+      <p style="margin:16px 0 0">${cta(siteUrl() + "/app/orders", "View order status")}</p>`,
+    };
+  }
   return {
+    locale,
     subject: `Pedido ${orderNum} recibido — Not a Croissant`,
     preview: `Tu pedido ${orderNum} por ${money(totalCents)} fue registrado.`,
     body: `<p style="margin:0 0 12px">¡Gracias por tu pedido! 🥐</p>
@@ -86,34 +110,47 @@ export function orderConfirmationEmail(orderNum: string, totalCents: number, isZ
   };
 }
 
-export function statusChangeEmail(orderNum: string, status: 2 | 3 | 4, fulfillment: "pickup" | "delivery") {
-  const map = {
-    2: {
-      subject: `Tu pedido ${orderNum} está listo 🥐`,
-      msg:
-        fulfillment === "delivery"
-          ? "¡Tus medialunas están listas! Salen a reparto en breve."
-          : "¡Tus medialunas están listas para pickup! Te esperamos.",
+export function statusChangeEmail(orderNum: string, status: 2 | 3 | 4, fulfillment: "pickup" | "delivery", locale: Locale = "es") {
+  const maps = {
+    en: {
+      2: {
+        subject: `Your order ${orderNum} is ready 🥐`,
+        msg: fulfillment === "delivery" ? "Your medialunas are ready! Heading out for delivery soon." : "Your medialunas are ready for pickup! We're waiting for you.",
+      },
+      3: { subject: `Your order ${orderNum} is on the way 🚗`, msg: "Your order is out for delivery — arriving soon at your door." },
+      4: { subject: `Your order ${orderNum} was delivered ✓`, msg: "Delivered! Thanks for choosing Not a Croissant. Enjoy 🥐" },
     },
-    3: {
-      subject: `Tu pedido ${orderNum} va en camino 🚗`,
-      msg: "Tu pedido salió a reparto — llega pronto a tu puerta.",
-    },
-    4: {
-      subject: `Tu pedido ${orderNum} fue entregado ✓`,
-      msg: "¡Entregado! Gracias por elegir Not a Croissant. A disfrutar 🥐",
+    es: {
+      2: {
+        subject: `Tu pedido ${orderNum} está listo 🥐`,
+        msg: fulfillment === "delivery" ? "¡Tus medialunas están listas! Salen a reparto en breve." : "¡Tus medialunas están listas para pickup! Te esperamos.",
+      },
+      3: { subject: `Tu pedido ${orderNum} va en camino 🚗`, msg: "Tu pedido salió a reparto — llega pronto a tu puerta." },
+      4: { subject: `Tu pedido ${orderNum} fue entregado ✓`, msg: "¡Entregado! Gracias por elegir Not a Croissant. A disfrutar 🥐" },
     },
   } as const;
-  const m = map[status];
+  const m = maps[locale][status];
+  const orderWord = locale === "en" ? "Order" : "Pedido";
   return {
+    locale,
     subject: m.subject,
     preview: m.msg,
-    body: `<p style="margin:0 0 12px">${m.msg}</p><p style="margin:0">Pedido <b>${orderNum}</b>.</p>`,
+    body: `<p style="margin:0 0 12px">${m.msg}</p><p style="margin:0">${orderWord} <b>${orderNum}</b>.</p>`,
   };
 }
 
-export function zelleProofReceivedEmail(orderNum: string) {
+export function zelleProofReceivedEmail(orderNum: string, locale: Locale = "es") {
+  if (locale === "en") {
+    return {
+      locale,
+      subject: `We received your proof — order ${orderNum}`,
+      preview: `We're verifying your Zelle payment for order ${orderNum}.`,
+      body: `<p style="margin:0 0 12px">Thanks! We received the proof of your <b>Zelle</b> payment for order <b>${orderNum}</b>.</p>
+      <p style="margin:0">We'll verify it shortly and confirm. Your medialuna is already on its way to its 72-hour process.</p>`,
+    };
+  }
   return {
+    locale,
     subject: `Recibimos tu comprobante — pedido ${orderNum}`,
     preview: `Estamos verificando tu pago por Zelle del pedido ${orderNum}.`,
     body: `<p style="margin:0 0 12px">¡Gracias! Recibimos el comprobante de tu pago por <b>Zelle</b> para el pedido <b>${orderNum}</b>.</p>
@@ -121,8 +158,18 @@ export function zelleProofReceivedEmail(orderNum: string) {
   };
 }
 
-export function paymentConfirmedEmail(orderNum: string, totalCents: number) {
+export function paymentConfirmedEmail(orderNum: string, totalCents: number, locale: Locale = "es") {
+  if (locale === "en") {
+    return {
+      locale,
+      subject: `Payment confirmed — order ${orderNum} ✓`,
+      preview: `We confirmed your ${money(totalCents)} payment for order ${orderNum}.`,
+      body: `<p style="margin:0 0 12px">✓ We confirmed your payment of <b>${money(totalCents)}</b> for order <b>${orderNum}</b>.</p>
+      <p style="margin:0">All set! We'll let you know when your batch is underway.</p>`,
+    };
+  }
   return {
+    locale,
     subject: `Pago confirmado — pedido ${orderNum} ✓`,
     preview: `Confirmamos tu pago de ${money(totalCents)} del pedido ${orderNum}.`,
     body: `<p style="margin:0 0 12px">✓ Confirmamos tu pago de <b>${money(totalCents)}</b> para el pedido <b>${orderNum}</b>.</p>
@@ -166,16 +213,78 @@ export function dateConfirmedEmail(
   date: string,
   fulfillment: "pickup" | "delivery",
   needsPayment = false,
-  orderId?: string
+  orderId?: string,
+  locale: Locale = "es"
 ) {
   const payUrl = orderId ? `${siteUrl()}/app/pay?order=${encodeURIComponent(orderId)}` : `${siteUrl()}/app/orders`;
+  if (locale === "en") {
+    return {
+      locale,
+      subject: `Date confirmed for your order ${orderNum} 📅`,
+      preview: `We confirmed ${fulfillment === "delivery" ? "delivery" : "pickup"} for ${date}.`,
+      body: `<p style="margin:0 0 12px">Done! We confirmed the date for your order <b>${orderNum}</b>.</p>
+      <p style="margin:0 0 12px">📅 <b>${date}</b> — ${fulfillment === "delivery" ? "we'll deliver it that day" : "we'll see you for pickup"}.</p>
+      ${needsPayment ? `<p style="margin:0 0 12px">You can now <b>complete the payment</b> (card or Zelle) so your order goes into production.</p>` : ""}
+      <p style="margin:16px 0 0">${cta(needsPayment ? payUrl : siteUrl() + "/app/orders", needsPayment ? "Pay now" : "View my order")}</p>`,
+    };
+  }
   return {
+    locale,
     subject: `Fecha confirmada para tu pedido ${orderNum} 📅`,
     preview: `Confirmamos ${fulfillment === "delivery" ? "la entrega" : "el retiro"} para el ${date}.`,
     body: `<p style="margin:0 0 12px">¡Listo! Confirmamos la fecha de tu pedido <b>${orderNum}</b>.</p>
       <p style="margin:0 0 12px">📅 <b>${date}</b> — ${fulfillment === "delivery" ? "te lo entregamos ese día" : "te esperamos para el retiro"}.</p>
       ${needsPayment ? `<p style="margin:0 0 12px">Ya podés <b>completar el pago</b> (tarjeta o Zelle) para que tu pedido entre a producción.</p>` : ""}
       <p style="margin:16px 0 0">${cta(needsPayment ? payUrl : siteUrl() + "/app/orders", needsPayment ? "Pagar ahora" : "Ver mi pedido")}</p>`,
+  };
+}
+
+/** Order cancelled (with optional refund). Customer-facing. */
+export function orderCancelledEmail(orderNum: string, refundedCents: number | null, isOnline: boolean, locale: Locale = "es") {
+  const amount = refundedCents != null ? money(refundedCents) : "";
+  if (locale === "en") {
+    const body = refundedCents != null
+      ? `<p style="margin:0 0 12px">We cancelled your order <b>${orderNum}</b> and processed a refund of <b>${amount}</b>.</p>
+         <p style="margin:0">${isOnline ? "The amount will return to your payment method within a few business days." : "We'll arrange the refund through the same method (Zelle)."} Thanks for understanding. 🥐</p>`
+      : `<p style="margin:0 0 12px">We cancelled your order <b>${orderNum}</b>.</p>
+         <p style="margin:0">If you have any questions, reply to this email. Thanks for understanding. 🥐</p>`;
+    return {
+      locale,
+      subject: `Your order ${orderNum} was cancelled`,
+      preview: refundedCents != null ? `We cancelled and refunded order ${orderNum}.` : `We cancelled order ${orderNum}.`,
+      body,
+    };
+  }
+  const body = refundedCents != null
+    ? `<p style="margin:0 0 12px">Cancelamos tu pedido <b>${orderNum}</b> y procesamos el reembolso de <b>${amount}</b>.</p>
+       <p style="margin:0">${isOnline ? "El importe volverá a tu método de pago en unos días hábiles." : "Coordinaremos la devolución por el mismo medio (Zelle)."} Gracias por tu comprensión. 🥐</p>`
+    : `<p style="margin:0 0 12px">Cancelamos tu pedido <b>${orderNum}</b>.</p>
+       <p style="margin:0">Ante cualquier duda, respondé este correo. Gracias por tu comprensión. 🥐</p>`;
+  return {
+    locale,
+    subject: `Tu pedido ${orderNum} fue cancelado`,
+    preview: refundedCents != null ? `Cancelamos y reembolsamos el pedido ${orderNum}.` : `Cancelamos el pedido ${orderNum}.`,
+    body,
+  };
+}
+
+/** Refund processed (full or partial). Customer-facing. */
+export function refundEmail(orderNum: string, amountCents: number, isPartial: boolean, isOnline: boolean, locale: Locale = "es") {
+  if (locale === "en") {
+    return {
+      locale,
+      subject: `Refund for your order ${orderNum}`,
+      preview: `We processed a refund for order ${orderNum}.`,
+      body: `<p style="margin:0 0 12px">We processed ${isPartial ? "a partial refund" : "the refund"} of your order <b>${orderNum}</b> for <b>${money(amountCents)}</b>.</p>
+        <p style="margin:0">${isOnline ? "The amount will return to your payment method within a few business days." : "We'll arrange the refund through the same payment method."} Thanks 🥐</p>`,
+    };
+  }
+  return {
+    locale,
+    subject: `Reembolso de tu pedido ${orderNum}`,
+    preview: `Procesamos un reembolso del pedido ${orderNum}.`,
+    body: `<p style="margin:0 0 12px">Procesamos ${isPartial ? "un reembolso parcial" : "el reembolso"} de tu pedido <b>${orderNum}</b> por <b>${money(amountCents)}</b>.</p>
+      <p style="margin:0">${isOnline ? "El importe volverá a tu método de pago en unos días hábiles." : "Coordinaremos la devolución por el mismo medio de pago."} Gracias 🥐</p>`,
   };
 }
 
@@ -224,8 +333,19 @@ export function weeklySummaryEmail(s: {
   };
 }
 
-export function newsletterWelcomeEmail() {
+export function newsletterWelcomeEmail(locale: Locale = "es") {
+  if (locale === "en") {
+    return {
+      locale,
+      subject: `You're on the list 🥐 — Not a Croissant`,
+      preview: "We'll tell you first about every batch and what's new.",
+      body: `<p style="margin:0 0 12px">Welcome to Not a Croissant!</p>
+      <p style="margin:0 0 12px">You'll be among the first to hear about every batch, open pre-orders and news.</p>
+      <p style="margin:16px 0 0">${cta(siteUrl(), "See the menu")}</p>`,
+    };
+  }
   return {
+    locale,
     subject: `Estás en la lista 🥐 — Not a Croissant`,
     preview: "Te avisamos primero de cada horneada y las novedades.",
     body: `<p style="margin:0 0 12px">¡Bienvenido/a a Not a Croissant!</p>

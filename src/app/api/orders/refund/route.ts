@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { stripe } from "@/lib/stripe";
-import { sendEmail } from "@/lib/email";
+import { sendEmail, refundEmail } from "@/lib/email";
 import type { Order } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -65,13 +65,8 @@ export async function POST(req: Request) {
   });
 
   if (order.customerEmail) {
-    void sendEmail({
-      to: order.customerEmail,
-      subject: `Reembolso de tu pedido ${order.orderNum}`,
-      preview: `Procesamos un reembolso del pedido ${order.orderNum}.`,
-      body: `<p style="margin:0 0 12px">Procesamos ${isPartial ? "un reembolso parcial" : "el reembolso"} de tu pedido <b>${order.orderNum}</b> por <b>$${(amountCents / 100).toFixed(2)}</b>.</p>
-        <p style="margin:0">${isOnline ? "El importe volverá a tu método de pago en unos días hábiles." : "Coordinaremos la devolución por el mismo medio de pago."} Gracias 🥐</p>`,
-    });
+    const mail = refundEmail(order.orderNum, amountCents, isPartial, isOnline, order.locale);
+    void sendEmail({ to: order.customerEmail, ...mail });
   }
 
   return NextResponse.json({ ok: true, refundedCents, fullyRefunded });

@@ -5,6 +5,7 @@ import { stripe } from "@/lib/stripe";
 import { normalizeCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { describeItems, isPickupDateValid } from "@/lib/format";
+import { normalizeLocale } from "@/lib/i18n";
 import { sendEmail, orderConfirmationEmail, newOrderAdminEmail } from "@/lib/email";
 import { sendAdminPush } from "@/lib/push";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
@@ -198,9 +199,14 @@ export async function POST(req: Request) {
   const orderNum = await nextOrderNum();
   const orderRef = adminDb().collection("orders").doc();
 
+  // The customer's language (for order emails): from their profile, default es.
+  const customerLocale =
+    normalizeLocale((await adminDb().doc(`users/${decoded.uid}`).get()).data()?.locale) ?? "es";
+
   const orderData = {
     orderNum,
     userId: decoded.uid,
+    locale: customerLocale,
     customerName: decoded.name ?? decoded.email ?? "Cliente",
     customerEmail: decoded.email ?? "",
     items: orderItems,
@@ -257,7 +263,7 @@ export async function POST(req: Request) {
   }
 
   // Best-effort confirmation email (no-op if Resend isn't configured).
-  const mail = orderConfirmationEmail(orderNum, totalCents, paymentMethod === "zelle");
+  const mail = orderConfirmationEmail(orderNum, totalCents, paymentMethod === "zelle", customerLocale);
   void sendEmail({ to: orderData.customerEmail, ...mail });
 
   // Notify the obrador of the new order (best-effort, no-op without Resend).

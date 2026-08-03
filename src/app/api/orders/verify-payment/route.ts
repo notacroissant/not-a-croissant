@@ -42,7 +42,7 @@ export async function POST(req: Request) {
 
   // Email the customer only on the pending → paid transition.
   if (paid && !wasPaid && order.customerEmail) {
-    const mail = paymentConfirmedEmail(order.orderNum, order.totalCents);
+    const mail = paymentConfirmedEmail(order.orderNum, order.totalCents, order.locale);
     void sendEmail({ to: order.customerEmail, ...mail });
   }
 

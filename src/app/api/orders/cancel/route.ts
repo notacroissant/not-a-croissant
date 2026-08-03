@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { stripe } from "@/lib/stripe";
-import { sendEmail } from "@/lib/email";
+import { sendEmail, orderCancelledEmail } from "@/lib/email";
 import type { Order } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -57,18 +57,8 @@ export async function POST(req: Request) {
   });
 
   if (order.customerEmail) {
-    const amount = `$${(order.totalCents / 100).toFixed(2)}`;
-    const body = refunded
-      ? `<p style="margin:0 0 12px">Cancelamos tu pedido <b>${order.orderNum}</b> y procesamos el reembolso de <b>${amount}</b>.</p>
-         <p style="margin:0">${isOnline ? "El importe volverá a tu método de pago en unos días hábiles." : "Coordinaremos la devolución por el mismo medio (Zelle)."} Gracias por tu comprensión. 🥐</p>`
-      : `<p style="margin:0 0 12px">Cancelamos tu pedido <b>${order.orderNum}</b>.</p>
-         <p style="margin:0">Ante cualquier duda, respondé este correo. Gracias por tu comprensión. 🥐</p>`;
-    void sendEmail({
-      to: order.customerEmail,
-      subject: `Tu pedido ${order.orderNum} fue cancelado`,
-      preview: refunded ? `Cancelamos y reembolsamos el pedido ${order.orderNum}.` : `Cancelamos el pedido ${order.orderNum}.`,
-      body,
-    });
+    const mail = orderCancelledEmail(order.orderNum, refunded ? order.totalCents : null, isOnline, order.locale);
+    void sendEmail({ to: order.customerEmail, ...mail });
   }
 
   return NextResponse.json({ ok: true, refunded });

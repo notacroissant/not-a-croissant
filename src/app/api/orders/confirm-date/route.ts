@@ -33,7 +33,7 @@ export async function POST(req: Request) {
 
   if (order.customerEmail) {
     const needsPayment = order.fulfillment === "delivery" && order.paymentStatus !== "paid";
-    const mail = dateConfirmedEmail(order.orderNum, date, order.fulfillment as Fulfillment, needsPayment, order.id);
+    const mail = dateConfirmedEmail(order.orderNum, date, order.fulfillment as Fulfillment, needsPayment, order.id, order.locale);
     void sendEmail({ to: order.customerEmail, ...mail });
   }
 

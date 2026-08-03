@@ -52,7 +52,7 @@ export async function POST(req: Request) {
   await ref.update({ zelleProofUrl: url, zelleMarkedSentAt: Date.now() });
 
   if (order.customerEmail) {
-    const mail = zelleProofReceivedEmail(order.orderNum);
+    const mail = zelleProofReceivedEmail(order.orderNum, order.locale);
     void sendEmail({ to: order.customerEmail, ...mail });
   }
 

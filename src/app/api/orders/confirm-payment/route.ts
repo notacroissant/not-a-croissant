@@ -56,7 +56,7 @@ export async function POST(req: Request) {
   });
 
   if (flipped) {
-    const mail = paymentConfirmedEmail(order.orderNum, order.totalCents);
+    const mail = paymentConfirmedEmail(order.orderNum, order.totalCents, order.locale);
     if (order.customerEmail) void sendEmail({ to: order.customerEmail, ...mail });
   }
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { sendEmail, newsletterWelcomeEmail } from "@/lib/email";
+import { normalizeLocale } from "@/lib/i18n";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
@@ -32,7 +33,8 @@ export async function POST(req: Request) {
   await ref.set({ email, createdAt: FieldValue.serverTimestamp() }, { merge: true });
 
   if (!existing.exists) {
-    const mail = newsletterWelcomeEmail();
+    const locale = normalizeLocale(req.headers.get("accept-language")) ?? "es";
+    const mail = newsletterWelcomeEmail(locale);
     void sendEmail({ to: email, ...mail });
   }
 
