@@ -43,6 +43,26 @@ export const es = {
   "store.completeTitle": "Te falta poco para completar la docena",
   "store.completeAdd": "+ {qty} {name}",
 
+  // Invitación al equipo
+  "invite.loading": "Buscando la invitación…",
+  "invite.title": "Sumate al equipo",
+  "invite.subtitle": "Te invitaron a Not a Croissant como {role}. Elegí una contraseña y listo.",
+  "invite.roleAdmin": "administrador",
+  "invite.roleEditor": "editor",
+  "invite.roleDriver": "repartidor",
+  "invite.namePlaceholder": "Tu nombre",
+  "invite.passwordPlaceholder": "Elegí una contraseña ({n}+ caracteres)",
+  "invite.submit": "Entrar al equipo",
+  "invite.footnote": "Después vas a entrar con este email y esta contraseña.",
+  "invite.invalidTitle": "Invitación no válida",
+  "invite.backHome": "Ir al sitio",
+  "invite.readyTitle": "¡Listo!",
+  "invite.readyBody": "Ya sos {role}. Como esta cuenta ya existía, entrá con tu email y tu contraseña de siempre.",
+  "invite.goSignIn": "Iniciar sesión",
+  "invite.errNoToken": "Falta el código de la invitación. Abrí el link desde el email que te llegó.",
+  "invite.errNetwork": "No pudimos conectarnos. Revisá tu conexión y recargá.",
+  "invite.errGeneric": "No se pudo completar la invitación. Probá de nuevo.",
+
   // Pedidos
   "orders.eyebrow": "Tu actividad",
   "orders.title": "Mis pedidos",

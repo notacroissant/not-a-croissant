@@ -156,6 +156,20 @@ export interface Expense {
   createdAt: number;
 }
 
+/**
+ * Who someone is on the team. Only ever written server-side (Admin SDK) — the
+ * Firestore rules make the field immutable from the client.
+ *  - customer: everybody by default.
+ *  - driver:   the delivery panel only.
+ *  - editor:   catalog content and announcements. No orders, customers, money
+ *              — and no prices, which stay with the admin.
+ *  - admin:    everything, and can drive.
+ */
+export type UserRole = "customer" | "driver" | "editor" | "admin";
+
+/** Roles that get into the admin panel at all (each sees a different slice). */
+export const PANEL_ROLES: UserRole[] = ["admin", "editor"];
+
 export interface UserProfile {
   uid: string;
   name: string;
@@ -167,6 +181,6 @@ export interface UserProfile {
   notifyBatches: boolean;
   /** Preferred UI language. Absent = fall back to browser/default. */
   locale?: "es" | "en";
-  role: "customer" | "driver" | "admin";
+  role: UserRole;
   createdAt: number;
 }

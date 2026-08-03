@@ -43,6 +43,26 @@ export const en: Messages = {
   "store.completeTitle": "You're close to a full dozen",
   "store.completeAdd": "+ {qty} {name}",
 
+  // Team invitation
+  "invite.loading": "Looking up your invitation…",
+  "invite.title": "Join the team",
+  "invite.subtitle": "You've been invited to Not a Croissant as {role}. Pick a password and you're in.",
+  "invite.roleAdmin": "administrator",
+  "invite.roleEditor": "editor",
+  "invite.roleDriver": "driver",
+  "invite.namePlaceholder": "Your name",
+  "invite.passwordPlaceholder": "Choose a password ({n}+ characters)",
+  "invite.submit": "Join the team",
+  "invite.footnote": "You'll sign in with this email and password from now on.",
+  "invite.invalidTitle": "Invitation not valid",
+  "invite.backHome": "Go to the site",
+  "invite.readyTitle": "You're all set!",
+  "invite.readyBody": "You're now {role}. This account already existed, so sign in with your usual email and password.",
+  "invite.goSignIn": "Sign in",
+  "invite.errNoToken": "The invitation code is missing. Open the link from the email you received.",
+  "invite.errNetwork": "We couldn't connect. Check your connection and reload.",
+  "invite.errGeneric": "We couldn't complete the invitation. Please try again.",
+
   // Orders
   "orders.eyebrow": "Your activity",
   "orders.title": "My orders",

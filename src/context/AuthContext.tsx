@@ -33,6 +33,10 @@ interface AuthContextValue {
   loading: boolean;
   isAdmin: boolean;
   isDriver: boolean; // admins can drive too
+  /** Catalog content + announcements only — no orders, customers or money. */
+  isEditor: boolean;
+  /** Anyone who gets into the admin panel at all (each sees a different slice). */
+  isStaff: boolean;
   signInEmail: (email: string, password: string) => Promise<void>;
   signUpEmail: (name: string, email: string, password: string) => Promise<void>;
   signInGoogle: () => Promise<void>;
@@ -140,6 +144,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loading,
     isAdmin: profile?.role === "admin",
     isDriver: profile?.role === "admin" || profile?.role === "driver",
+    isEditor: profile?.role === "editor",
+    isStaff: profile?.role === "admin" || profile?.role === "editor",
     signInEmail: async (email, password) => {
       await signInWithEmailAndPassword(auth, email, password);
     },

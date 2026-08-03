@@ -1,0 +1,80 @@
+import type { UserRole } from "./types";
+
+/**
+ * Team invitations. The owner types an email, we mint a single-use token and
+ * email a link; clicking it just asks for a name and a password. This is the
+ * only way to onboard someone who has never signed in — role changes still
+ * require an existing account.
+ *
+ * The pure parts live here so they can be unit-tested without Firestore.
+ */
+
+/** Roles the owner can hand out by invitation (never "customer" — that's the default). */
+export const INVITABLE_ROLES: UserRole[] = ["admin", "editor", "driver"];
+
+export function isInvitableRole(v: string): v is UserRole {
+  return (INVITABLE_ROLES as string[]).includes(v);
+}
+
+/** Role in plain Spanish, for the invitation email and the audit lines. */
+export const ROLE_ES: Record<UserRole, string> = {
+  customer: "cliente",
+  driver: "repartidor",
+  editor: "editor",
+  admin: "administrador",
+};
+
+export const ROLE_EN: Record<UserRole, string> = {
+  customer: "customer",
+  driver: "driver",
+  editor: "editor",
+  admin: "administrator",
+};
+
+/** How long an invitation stays valid. Long enough to sit in an inbox over a weekend. */
+export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface InviteDoc {
+  email: string;
+  role: UserRole;
+  invitedByUid: string;
+  invitedByEmail: string;
+  createdAt: number;
+  expiresAt: number;
+  /** Set once someone completes it — an invitation is single-use. */
+  acceptedAt: number | null;
+  acceptedUid: string | null;
+}
+
+export type InviteState = "ok" | "missing" | "expired" | "used";
+
+/** Why a token can't be used, said the way the invited person will read it. */
+export const INVITE_ERROR: Record<Exclude<InviteState, "ok">, string> = {
+  missing: "Esta invitación no existe. Pedile a quien te invitó que te mande una nueva.",
+  expired: "Esta invitación venció. Pedile a quien te invitó que te mande una nueva.",
+  used: "Esta invitación ya se usó. Si la cuenta es tuya, entrá con tu email y contraseña.",
+};
+
+/** Whether a token is still good, checked server-side on both read and accept. */
+export function inviteState(invite: InviteDoc | null, now: number): InviteState {
+  if (!invite) return "missing";
+  if (invite.acceptedAt) return "used";
+  if (now >= invite.expiresAt) return "expired";
+  return "ok";
+}
+
+/** Normalize an email the same way everywhere (lookup, storage, comparison). */
+export function normalizeEmail(v: unknown): string {
+  return typeof v === "string" ? v.trim().toLowerCase().slice(0, 200) : "";
+}
+
+// Deliberately loose: real-world addresses are stranger than any regex, and the
+// invitation only works if the person actually receives it.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function isEmail(v: string): boolean {
+  return EMAIL_RE.test(v);
+}
+
+/** Firebase's own minimum. Enforced here so the client can say it before the round trip. */
+export const MIN_PASSWORD = 6;

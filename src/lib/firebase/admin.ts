@@ -3,6 +3,7 @@ import { getApps, initializeApp, cert, type App } from "firebase-admin/app";
 import { getAuth, type Auth } from "firebase-admin/auth";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
+import type { UserRole } from "@/lib/types";
 
 /**
  * Firebase Admin SDK — server-only, lazily initialized so that importing this
@@ -61,13 +62,33 @@ export async function verifyBearer(authHeader: string | null) {
   }
 }
 
+/** The caller's role, straight from users/{uid} (server-owned, never client-written). */
+export async function roleOfUid(uid: string): Promise<UserRole> {
+  const snap = await adminDb().doc(`users/${uid}`).get();
+  const role = snap.exists ? String(snap.data()?.role ?? "customer") : "customer";
+  return (["customer", "driver", "editor", "admin"] as string[]).includes(role) ? (role as UserRole) : "customer";
+}
+
 /** Verify the Bearer token AND that the caller is an admin. Returns the decoded token or null. */
 export async function verifyAdmin(authHeader: string | null) {
   const decoded = await verifyBearer(authHeader);
   if (!decoded) return null;
-  const snap = await adminDb().doc(`users/${decoded.uid}`).get();
-  const role = snap.exists ? (snap.data()?.role as string) : "customer";
-  return role === "admin" ? decoded : null;
+  return (await roleOfUid(decoded.uid)) === "admin" ? decoded : null;
+}
+
+/**
+ * Verify the token and that the caller holds one of `roles`, returning the
+ * decoded token PLUS the role — routes shared by admins and editors need to
+ * know which one is calling (an editor may edit a product but not its price).
+ */
+export async function verifyStaff(
+  authHeader: string | null,
+  roles: UserRole[]
+): Promise<{ decoded: Awaited<ReturnType<typeof verifyBearer>>; role: UserRole } | null> {
+  const decoded = await verifyBearer(authHeader);
+  if (!decoded) return null;
+  const role = await roleOfUid(decoded.uid);
+  return roles.includes(role) ? { decoded, role } : null;
 }
 
 function emailInList(email: string | undefined | null, envVar: string | undefined): boolean {

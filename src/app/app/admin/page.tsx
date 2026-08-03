@@ -25,6 +25,7 @@ import type { CustomerMeta } from "@/app/api/admin/customer-meta/route";
 import type { TeamMember } from "@/app/api/admin/team/route";
 import type { AuditRow } from "@/app/api/admin/audit/route";
 import type { PayoutRow, PayoutsResponse } from "@/app/api/admin/payouts/route";
+import type { InviteRow } from "@/app/api/admin/invites/route";
 
 const PAY_LABEL: Record<string, string> = {
   apple: "Apple Pay",
@@ -61,6 +62,17 @@ const DOMAINS: { key: Domain; label: string; sections: { key: Section; label: st
   { key: "admin", label: "Administración", sections: [{ key: "pagos", label: "Pagos" }, { key: "ventas", label: "Ventas" }, { key: "gastos", label: "Gastos" }, { key: "cupones", label: "Cupones" }, { key: "catalogo", label: "Catálogo" }] },
   { key: "usuarios", label: "Usuarios", sections: [{ key: "clientes", label: "Clientes" }, { key: "equipo", label: "Equipo" }, { key: "anuncio", label: "Anuncio" }, { key: "registro", label: "Registro" }] },
 ];
+
+/** What an editor may open: content and catalog, nothing about orders or money. */
+const EDITOR_SECTIONS = new Set<Section>(["catalogo", "anuncio"]);
+
+/** The nav an actual role gets — an editor sees one domain with two sections. */
+function domainsFor(editor: boolean) {
+  if (!editor) return DOMAINS;
+  return DOMAINS.map((d) => ({ ...d, sections: d.sections.filter((x) => EDITOR_SECTIONS.has(x.key)) })).filter(
+    (d) => d.sections.length > 0
+  );
+}
 
 // Orientation shown at the top of each section: a one-line "what this is" plus a
 // "?" with a fuller explanation. Keeps the panel self-explanatory for the team.
@@ -213,11 +225,12 @@ function TabIntro({ section }: { section: Section }) {
 }
 
 export default function AdminPage() {
-  const { user, profile, loading, isAdmin, getToken } = useAuth();
+  const { user, profile, loading, isAdmin, isEditor, isStaff, getToken } = useAuth();
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
+  // Editors land on the only domain they have: the catalog.
   const [section, setSection] = useState<Section>("hoy");
   // Global search (jump to an order/customer from anywhere) + seeds that pre-fill
   // the per-tab search boxes when a result is picked. `n` is a nonce so picking
@@ -229,8 +242,17 @@ export default function AdminPage() {
   const [manualOpenNonce, setManualOpenNonce] = useState(0);
 
   useEffect(() => {
-    if (!loading && profile && !isAdmin) router.replace("/app");
-  }, [loading, profile, isAdmin, router]);
+    if (!loading && profile && !isStaff) router.replace("/app");
+  }, [loading, profile, isStaff, router]);
+
+  // An editor has no business reading orders — and the Firestore rules would
+  // reject the listener anyway, so it must not even be opened for them.
+  useEffect(() => {
+    if (isEditor) {
+      setSection((s) => (EDITOR_SECTIONS.has(s) ? s : "catalogo"));
+      setReady(true);
+    }
+  }, [isEditor]);
 
   useEffect(() => {
     if (!user || !isAdmin) return;
@@ -256,7 +278,7 @@ export default function AdminPage() {
     return unsub;
   }, [user, isAdmin]);
 
-  if (loading || (profile && !isAdmin)) {
+  if (loading || (profile && !isStaff)) {
     return <div style={{ flex: 1, display: "grid", placeItems: "center" }}><div className="spinner" /></div>;
   }
 
@@ -464,7 +486,45 @@ export default function AdminPage() {
     const data = await res.json().catch(() => ({}));
     return typeof data.error === "string" && data.error ? data.error : "No se pudo cambiar el rol.";
   }
-  const teamActions = { list: listTeam, setRole: setTeamRole };
+  /** Invitations by email — the only path for someone with no account yet. */
+  const inviteActions = {
+    list: async () => {
+      const token = await getToken();
+      if (!token) throw new Error("No pudimos verificar tu sesión. Recargá la página.");
+      const res = await fetch("/api/admin/invites", { headers: { Authorization: `Bearer ${token}` } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof data.error === "string" && data.error ? data.error : "No se pudieron cargar las invitaciones.");
+      return (data.invites ?? []) as InviteRow[];
+    },
+    send: async (email: string, role: TeamRole): Promise<string | null> => {
+      const token = await getToken();
+      if (!token) return "No pudimos verificar tu sesión. Recargá la página y probá de nuevo.";
+      const res = await fetch("/api/admin/invites", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ email, role }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        // Resend can be unconfigured (dev, unverified domain) — say so instead of
+        // leaving the owner waiting for an email that never left.
+        return data.emailSent === false
+          ? "La invitación quedó creada, pero el email no salió (revisá la configuración de Resend)."
+          : null;
+      }
+      return typeof data.error === "string" && data.error ? data.error : "No se pudo enviar la invitación.";
+    },
+    revoke: async (inviteToken: string) => {
+      const token = await getToken();
+      if (!token) return false;
+      const res = await fetch(`/api/admin/invites?token=${encodeURIComponent(inviteToken)}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return res.ok;
+    },
+  };
+  const teamActions = { list: listTeam, setRole: setTeamRole, invites: inviteActions };
 
   async function listAudit(onlyFlagged: boolean): Promise<{ entries: AuditRow[]; truncated: boolean }> {
     const token = await getToken();
@@ -511,9 +571,11 @@ export default function AdminPage() {
   const toCoordinateCount = orders.filter((o) => o.status < 4 && !o.cancelledAt && !o.confirmedDate).length;
 
   const sectionBadge = (s: Section) => (s === "pedidos" ? toCoordinateCount : s === "pagos" ? zellePendingCount : 0);
-  const domainBadge = (d: Domain) => DOMAINS.find((x) => x.key === d)!.sections.reduce((n, s) => n + sectionBadge(s.key), 0);
+  // The nav an editor sees is a subset, so every lookup goes through it.
+  const domains = domainsFor(isEditor);
+  const domainBadge = (d: Domain) => domains.find((x) => x.key === d)?.sections.reduce((n, s) => n + sectionBadge(s.key), 0) ?? 0;
   const activeDomain = DOMAIN_OF[section];
-  const domainMeta = DOMAINS.find((d) => d.key === activeDomain)!;
+  const domainMeta = domains.find((d) => d.key === activeDomain) ?? domains[0];
 
   return (
     <>
@@ -534,7 +596,7 @@ export default function AdminPage() {
         className="hide-scroll"
         style={{ display: "flex", gap: 7, padding: "4px 20px 10px", flex: "none", overflowX: "auto" }}
       >
-        {DOMAINS.map((d) => (
+        {domains.map((d) => (
           <TabButton
             key={d.key}
             active={activeDomain === d.key}
@@ -545,7 +607,9 @@ export default function AdminPage() {
         ))}
       </div>
 
-      {/* Global search — find an order or customer from any tab. */}
+      {/* Global search — find an order or customer from any tab. Editors have
+          access to neither, so it isn't shown to them. */}
+      {!isEditor && (
       <div style={{ position: "relative", margin: "0 20px 10px", flex: "none" }}>
         <input
           className="field"
@@ -571,6 +635,7 @@ export default function AdminPage() {
           />
         )}
       </div>
+      )}
 
       {/* Sub-sections of the active domain (segmented control; hidden when only one) */}
       {domainMeta.sections.length > 1 && (
@@ -635,7 +700,7 @@ export default function AdminPage() {
             ) : section === "cupones" ? (
               <CuponesTab actions={couponActions} />
             ) : section === "catalogo" ? (
-              <CatalogoTab actions={productActions} />
+              <CatalogoTab actions={productActions} canPrice={isAdmin} />
             ) : section === "anuncio" ? (
               <AnuncioTab onSend={sendBroadcast} />
             ) : section === "equipo" ? (
@@ -649,8 +714,9 @@ export default function AdminPage() {
         )}
       </div>
 
-      {/* Floating "new manual order" — reachable from any tab. */}
-      {ready && (
+      {/* Floating "new manual order" — reachable from any tab (never for editors,
+          who don't touch orders at all). */}
+      {ready && !isEditor && (
         <button
           onClick={() => {
             setSection("pedidos");
@@ -2570,7 +2636,7 @@ function CfgField({ label, children }: { label: React.ReactNode; children: React
   );
 }
 
-function CatalogoTab({ actions }: { actions: ProductActions }) {
+function CatalogoTab({ actions, canPrice }: { actions: ProductActions; canPrice: boolean }) {
   const [docs, setDocs] = useState<Record<string, Record<string, unknown>>>({});
   const [preordersOpen, setPreordersOpen] = useState(true);
   const [cfg, setCfg] = useState<BizConfig>({ zelleRecipient: "", zelleName: "", pickupPoints: [], maxDozensPerDay: 0, deliveryFeeCents: DEFAULT_DELIVERY_FEE_CENTS, cardFeePct: 0, closedMessage: "" });
@@ -2613,7 +2679,10 @@ function CatalogoTab({ actions }: { actions: ProductActions }) {
 
   return (
     <>
-      {/* Store open/closed toggle — closes the app + web (vacations, etc.) */}
+      {/* Opening/closing the store and the business settings move money and
+          capacity around, so they stay with the owner; an editor sees the
+          catalog and the site photos. */}
+      {canPrice && (
       <div className="card" style={{ padding: "14px 16px", flex: "none", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div>
           <div style={{ fontWeight: 700, fontSize: 14 }}>Tienda</div>
@@ -2629,8 +2698,9 @@ function CatalogoTab({ actions }: { actions: ProductActions }) {
           {preordersOpen ? "Abierta" : "Cerrada"}
         </button>
       </div>
+      )}
 
-      <BusinessConfig config={cfg} onSave={actions.saveConfig} />
+      {canPrice && <BusinessConfig config={cfg} onSave={actions.saveConfig} />}
       <SiteMediaConfig onSave={actions.saveConfig} />
 
       <div style={{ flex: "none" }}>
@@ -2640,15 +2710,15 @@ function CatalogoTab({ actions }: { actions: ProductActions }) {
         </div>
       </div>
       {products.map((p) => (
-        <ProductRow key={p.id} product={p} actions={actions} isCore={!!CATALOG_BY_ID[p.id]} />
+        <ProductRow key={p.id} product={p} actions={actions} isCore={!!CATALOG_BY_ID[p.id]} canPrice={canPrice} />
       ))}
 
-      <AddProductForm onSave={actions.save} />
+      {canPrice && <AddProductForm onSave={actions.save} />}
     </>
   );
 }
 
-function ProductRow({ product, actions, isCore }: { product: Product; actions: ProductActions; isCore: boolean }) {
+function ProductRow({ product, actions, isCore, canPrice }: { product: Product; actions: ProductActions; isCore: boolean; canPrice: boolean }) {
   const [dollars, setDollars] = useState((product.priceCents / 100).toString());
   const [active, setActive] = useState(product.active);
   // Stock as text: "" = unlimited, "0" = sold out.
@@ -2747,10 +2817,16 @@ function ProductRow({ product, actions, isCore }: { product: Product; actions: P
         <HelpTip align="right" text="“Oculto” saca el producto de la tienda sin borrarlo. Útil cuando se agota algo por un tiempo." />
       </div>
       {imgErr && <div style={{ fontSize: 11, color: "var(--terracotta)", marginTop: 6 }}>{imgErr}</div>}
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
-        <span style={{ fontSize: 15, fontWeight: 700 }}>$</span>
-        <input className="field" inputMode="decimal" value={dollars} onChange={(e) => setDollars(e.target.value)} style={{ maxWidth: 90 }} />
-        {product.unit === "dozen" && (
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+        {/* Prices belong to the owner — the server ignores them from an editor,
+            and showing a field that silently does nothing would be worse. */}
+        {canPrice && (
+          <>
+            <span style={{ fontSize: 15, fontWeight: 700 }}>$</span>
+            <input className="field" inputMode="decimal" value={dollars} onChange={(e) => setDollars(e.target.value)} style={{ maxWidth: 90 }} />
+          </>
+        )}
+        {canPrice && product.unit === "dozen" && (
           <>
             <span style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
               $ ½ doc
@@ -2766,7 +2842,7 @@ function ProductRow({ product, actions, isCore }: { product: Product; actions: P
             />
           </>
         )}
-        {product.unit === "unit" && (
+        {canPrice && product.unit === "unit" && (
           <>
             <span style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
               $/doc
@@ -2794,10 +2870,10 @@ function ProductRow({ product, actions, isCore }: { product: Product; actions: P
           onChange={(e) => setStockStr(e.target.value)}
           style={{ maxWidth: 64 }}
         />
-        <button onClick={save} className="btn btn-primary" disabled={busy || !dirty || !validPrice || !validStock || !validHd} style={{ padding: "9px 14px", fontSize: 12.5 }}>
+        <button onClick={save} className="btn btn-primary" disabled={busy || !dirty || !validPrice || !validStock || !validDz || !validHd} style={{ padding: "9px 14px", fontSize: 12.5 }}>
           {busy ? "..." : saved ? "✓" : "Guardar"}
         </button>
-        {!isCore && (
+        {!isCore && canPrice && (
           <button onClick={remove} className="btn" style={{ marginLeft: "auto", padding: "9px 12px", fontSize: 12, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "rgba(59,10,10,.7)" }}>
             Borrar
           </button>

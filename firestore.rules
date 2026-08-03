@@ -108,6 +108,19 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ── Team invitations ── server-only, like counters and order numbers.
+    // The token IS the secret: it's minted by /api/admin/invites and redeemed
+    // through /api/invites/accept, which is the only thing that may read it.
+    // Client access would let anyone enumerate pending invitations.
+    match /invites/{token} {
+      allow read, write: if false;
+    }
+
+    // ── Rate-limit counters ── written only by the Admin SDK.
+    match /rateLimits/{key} {
+      allow read, write: if false;
+    }
+
     // ── Weekly subscriptions ── read and written server-side only
     // (/api/subscription), like counters and order numbers. There is no
     // catch-all rule in this file, so an unmatched collection is already denied;

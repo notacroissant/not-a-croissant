@@ -3,29 +3,43 @@
 import { useEffect, useState } from "react";
 import HelpTip from "@/components/ui/HelpTip";
 import type { TeamMember } from "@/app/api/admin/team/route";
+import type { InviteRow } from "@/app/api/admin/invites/route";
 
 export type TeamRole = TeamMember["role"];
+
+export interface InviteActions {
+  list: () => Promise<InviteRow[]>;
+  /** Returns null on success, or the (Spanish) error the API sent back. */
+  send: (email: string, role: TeamRole) => Promise<string | null>;
+  revoke: (token: string) => Promise<boolean>;
+}
 
 export interface TeamActions {
   /** Lists admins + drivers; with a search term, also returns matching users. */
   list: (q?: string) => Promise<{ team: TeamMember[]; results: TeamMember[] }>;
   /** Returns null on success, or the (Spanish) error the API sent back. */
   setRole: (uid: string, role: TeamRole) => Promise<string | null>;
+  invites: InviteActions;
 }
 
 const ROLE_LABEL: Record<TeamRole, string> = {
   customer: "Cliente",
   driver: "Repartidor",
+  editor: "Editor",
   admin: "Admin",
 };
 
 const ROLE_COLOR: Record<TeamRole, string> = {
   customer: "rgba(59,10,10,.35)",
   driver: "var(--gold)",
+  editor: "#4a7c59",
   admin: "var(--terracotta)",
 };
 
-const ROLES: TeamRole[] = ["customer", "driver", "admin"];
+const ROLES: TeamRole[] = ["customer", "driver", "editor", "admin"];
+
+/** The roles you can hand out by email (never "customer" — that's the default). */
+const INVITE_ROLES: TeamRole[] = ["admin", "editor", "driver"];
 
 function who(m: TeamMember): string {
   return m.email || m.name || "esta persona";
@@ -44,8 +58,14 @@ function confirmText(m: TeamMember, to: TeamRole): string {
   if (to === "driver") {
     return `¿Hacer REPARTIDOR a ${name}?\n\nVa a ver los pedidos que tiene que entregar y las direcciones, pero no los pagos ni los precios.${tail}`;
   }
+  if (to === "editor") {
+    return `¿Hacer EDITOR a ${name}?\n\nVa a poder cambiar el catálogo (fotos, nombres, stock, mostrar/ocultar), las fotos del sitio y mandar anuncios. NO ve pedidos, clientes ni plata, y no puede tocar precios.${tail}`;
+  }
   if (m.role === "admin") {
     return `¿Sacarle el acceso de admin a ${name}?\n\nVuelve a ser cliente común: pierde el panel, los pagos y los precios.${tail}`;
+  }
+  if (m.role === "editor") {
+    return `¿Sacarle el acceso de editor a ${name}?\n\nVuelve a ser cliente común: deja de entrar al panel.${tail}`;
   }
   return `¿Sacarle el acceso de repartidor a ${name}?\n\nVuelve a ser cliente común: deja de ver los pedidos a entregar.${tail}`;
 }
@@ -174,7 +194,7 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
       <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ fontWeight: 700, fontSize: 14, display: "inline-flex", alignItems: "center", gap: 6 }}>
           ➕ Sumar a alguien al equipo
-          <HelpTip align="left" text="Buscá por email a alguien que ya usó la app (tiene que haber iniciado sesión al menos una vez) y asignale un rol. Si no aparece, pedile que entre a la app con ese email y probá de nuevo." />
+          <HelpTip align="left" text="Buscá por email a alguien que ya usó la app y asignale un rol. Si todavía no tiene cuenta, no aparece acá: usá “Invitar por email” más abajo y le llega un link para que se registre solo." />
         </div>
         <input
           className="field"
@@ -190,7 +210,7 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
             <div style={{ display: "grid", placeItems: "center", padding: 12 }}><div className="spinner" /></div>
           ) : results.length === 0 ? (
             <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.55)", lineHeight: 1.45 }}>
-              No encontramos a nadie con ese email. Tiene que iniciar sesión en la app una vez y después la buscás acá.
+              No encontramos a nadie con ese email — todavía no tiene cuenta. Invitala por email acá abajo 👇
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -204,6 +224,8 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
           )
         )}
       </div>
+
+      <InviteCard actions={actions.invites} />
 
       {error && (
         <div className="card" style={{ padding: "12px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 12.5, color: "var(--terracotta)", lineHeight: 1.45 }}>
@@ -307,6 +329,119 @@ function PersonRow({ m, busy, isMe = false, onChange, card = false }: {
           {isMe && <HelpTip align="right" text="Tu propio rol lo tiene que cambiar otra admin — así nadie se saca el acceso (ni se lo agranda) a sí misma." />}
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Invite by email. This is the only way to onboard someone who has never signed
+ * in — role changes need an existing account, which is exactly the wall the
+ * owner kept hitting ("pedile que entre una vez y después buscala").
+ */
+function InviteCard({ actions }: { actions: InviteActions }) {
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<TeamRole>("editor");
+  const [pending, setPending] = useState<InviteRow[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+  const [loadError, setLoadError] = useState("");
+
+  const reload = async () => {
+    try {
+      setPending((await actions.list()).filter((i) => !i.acceptedAt));
+      setLoadError("");
+    } catch (e) {
+      // An error must not render as "no pending invitations".
+      setLoadError((e as Error).message || "No se pudieron cargar las invitaciones.");
+    }
+  };
+
+  useEffect(() => {
+    void reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function send() {
+    const addr = email.trim().toLowerCase();
+    if (!addr) return;
+    setBusy(true);
+    setError("");
+    setDone("");
+    try {
+      const err = await actions.send(addr, role);
+      if (err) {
+        setError(err);
+        return;
+      }
+      setDone(`Le mandamos la invitación a ${addr}. El link vence en 7 días.`);
+      setEmail("");
+      await reload();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function revoke(i: InviteRow) {
+    if (!confirm(`¿Anular la invitación de ${i.email}?\n\nEl link que le mandamos deja de funcionar.`)) return;
+    if (await actions.revoke(i.token)) await reload();
+  }
+
+  return (
+    <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ fontWeight: 700, fontSize: 14, display: "inline-flex", alignItems: "center", gap: 6 }}>
+        ✉️ Invitar por email
+        <HelpTip
+          align="left"
+          text="Para alguien que todavía no tiene cuenta. Le llega un email con un link; al tocarlo solo elige una contraseña y ya entra con el rol que le diste. El link sirve una sola vez y vence a los 7 días. Editor = catálogo y anuncios, sin ver pedidos, clientes, plata ni precios."
+        />
+      </div>
+      <input
+        className="field"
+        placeholder="email@ejemplo.com"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        type="email"
+        inputMode="email"
+        autoCapitalize="none"
+        autoCorrect="off"
+      />
+      <div style={{ display: "flex", gap: 8 }}>
+        <select className="field" value={role} onChange={(e) => setRole(e.target.value as TeamRole)} style={{ flex: 1 }}>
+          {INVITE_ROLES.map((r) => (
+            <option key={r} value={r}>{ROLE_LABEL[r]}</option>
+          ))}
+        </select>
+        <button onClick={send} className="btn btn-primary" disabled={busy || !email.trim()} style={{ padding: "10px 16px", fontSize: 13 }}>
+          {busy ? "Enviando…" : "Invitar"}
+        </button>
+      </div>
+
+      {error && <div style={{ fontSize: 12.5, color: "var(--terracotta)", lineHeight: 1.45 }}>⚠ {error}</div>}
+      {done && <div style={{ fontSize: 12.5, color: "#4a7c59", lineHeight: 1.45 }}>✓ {done}</div>}
+      {loadError && <div style={{ fontSize: 12.5, color: "var(--terracotta)" }}>⚠ {loadError}</div>}
+
+      {pending.length > 0 && (
+        <div style={{ borderTop: "1px solid rgba(59,10,10,.1)", paddingTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)" }}>
+            Invitaciones sin aceptar
+          </div>
+          {pending.map((i) => (
+            <div key={i.token} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 12.5 }}>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {i.email} · <b style={{ color: ROLE_COLOR[i.role as TeamRole] }}>{ROLE_LABEL[i.role as TeamRole] ?? i.role}</b>
+                {i.expiresAt < Date.now() && <span style={{ color: "var(--terracotta)" }}> · vencida</span>}
+              </span>
+              <button
+                onClick={() => revoke(i)}
+                style={{ background: "none", border: "none", color: "var(--terracotta)", fontWeight: 700, cursor: "pointer", flex: "none", fontSize: 12 }}
+              >
+                Anular
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

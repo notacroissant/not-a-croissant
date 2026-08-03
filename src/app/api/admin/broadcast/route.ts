@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
+import { adminDb, verifyStaff } from "@/lib/firebase/admin";
 import { sendEmail, announcementEmail } from "@/lib/email";
 import { auditLog, actorFrom } from "@/lib/audit";
 
@@ -11,10 +11,12 @@ const MAX_SUBJECT = 140;
 const MAX_MESSAGE = 4000;
 const BATCH = 20; // concurrent sends per batch
 
-/** Send an announcement email to every newsletter subscriber (admin only). */
+/** Send an announcement email to every newsletter subscriber (admin or editor). */
 export async function POST(req: Request) {
-  const decoded = await verifyAdmin(req.headers.get("authorization"));
-  if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
+  // Announcements are content, so editors can send them too.
+  const staff = await verifyStaff(req.headers.get("authorization"), ["admin", "editor"]);
+  if (!staff?.decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
+  const { decoded } = staff;
 
   let body: { subject?: string; message?: string };
   try {

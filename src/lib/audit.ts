@@ -35,7 +35,10 @@ export type AuditAction =
   | "customer.meta-save"
   | "broadcast.send"
   // Team
-  | "role.change";
+  | "role.change"
+  | "invite.send"
+  | "invite.accept"
+  | "invite.revoke";
 
 export interface AuditActor {
   uid: string;

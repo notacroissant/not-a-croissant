@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import type { Firestore } from "firebase-admin/firestore";
 import { adminAuth, adminDb, isAdminEmail, isDriverEmail, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
+import { ROLE_ES } from "@/lib/invites";
+import type { UserRole } from "@/lib/types";
 
 export const runtime = "nodejs";
 
@@ -10,18 +12,11 @@ export const runtime = "nodejs";
  * (Admin SDK) — the Firestore rules make the field immutable client-side.
  */
 
-type Role = "customer" | "driver" | "admin";
+type Role = UserRole;
 
 function isRole(v: string): v is Role {
-  return v === "customer" || v === "driver" || v === "admin";
+  return v === "customer" || v === "driver" || v === "editor" || v === "admin";
 }
-
-/** Role in plain Spanish, for the audit lines the owner reads. */
-const ROLE_ES: Record<Role, string> = {
-  customer: "cliente",
-  driver: "repartidor",
-  admin: "admin",
-};
 
 /** How many search hits we return, and how many team members we list. */
 const SEARCH_LIMIT = 20;
@@ -125,8 +120,8 @@ async function authEmails(uids: string[]): Promise<Map<string, string>> {
   return out;
 }
 
-/** Admins first, then drivers; alphabetical inside each group. */
-const RANK: Record<Role, number> = { admin: 0, driver: 1, customer: 2 };
+/** Admins first, then editors, then drivers; alphabetical inside each group. */
+const RANK: Record<Role, number> = { admin: 0, editor: 1, driver: 2, customer: 3 };
 
 /** The team (admins + drivers) and, with ?q=, users matching that email. */
 export async function GET(req: Request) {
@@ -134,7 +129,7 @@ export async function GET(req: Request) {
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
 
   const db = adminDb();
-  const snap = await db.collection("users").where("role", "in", ["admin", "driver"]).limit(TEAM_LIMIT).get();
+  const snap = await db.collection("users").where("role", "in", ["admin", "editor", "driver"]).limit(TEAM_LIMIT).get();
   const teamEmails = await authEmails(snap.docs.map((d) => d.id));
   const team = snap.docs
     .map((d) => toMember(d.id, d.data() as Record<string, unknown>, teamEmails.get(d.id)))
@@ -151,6 +146,7 @@ function describeChange(who: string, from: Role, to: Role): string {
   if (to === "admin") return `Hizo admin a ${who} (antes ${ROLE_ES[from]})`;
   if (from === "admin") return `Sacó como admin a ${who} (ahora ${ROLE_ES[to]})`;
   if (to === "driver") return `Hizo repartidor a ${who} (antes ${ROLE_ES[from]})`;
+  if (to === "editor") return `Hizo editor a ${who} (antes ${ROLE_ES[from]})`;
   return `Pasó a ${who} a ${ROLE_ES[to]} (antes ${ROLE_ES[from]})`;
 }
 
@@ -170,7 +166,7 @@ export async function POST(req: Request) {
   const role = String(body.role ?? "");
   if (!uid) return NextResponse.json({ error: "Falta el uid de la persona" }, { status: 400 });
   if (!isRole(role)) {
-    return NextResponse.json({ error: "Rol inválido: usá cliente, repartidor o admin" }, { status: 400 });
+    return NextResponse.json({ error: "Rol inválido: usá cliente, repartidor, editor o admin" }, { status: 400 });
   }
 
   // (a) Nobody changes their own role — that's how you accidentally lock yourself out.

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
+import { adminDb, verifyStaff } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
 
 export const runtime = "nodejs";
@@ -22,8 +22,12 @@ const CONFIG_LABELS: Record<string, string> = {
 
 /** Admin toggles store config (currently: whether pre-orders are open). */
 export async function POST(req: Request) {
-  const decoded = await verifyAdmin(req.headers.get("authorization"));
-  if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
+  // Editors own the site's LOOK (the landing photos); everything that touches
+  // money, capacity or whether the store is open stays with the owner.
+  const staff = await verifyStaff(req.headers.get("authorization"), ["admin", "editor"]);
+  if (!staff?.decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
+  const { decoded, role } = staff;
+  const isAdmin = role === "admin";
 
   let body: {
     preordersOpen?: boolean;
@@ -46,22 +50,22 @@ export async function POST(req: Request) {
   }
 
   const update: Record<string, unknown> = { updatedAt: Date.now() };
-  if (typeof body.preordersOpen === "boolean") update.preordersOpen = body.preordersOpen;
-  if (typeof body.closedMessage === "string") update.closedMessage = body.closedMessage.trim().slice(0, 300);
-  if (typeof body.zelleRecipient === "string") update.zelleRecipient = body.zelleRecipient.trim();
-  if (typeof body.zelleName === "string") update.zelleName = body.zelleName.trim();
-  if (Array.isArray(body.pickupPoints)) {
+  if (typeof body.preordersOpen === "boolean" && isAdmin) update.preordersOpen = body.preordersOpen;
+  if (typeof body.closedMessage === "string" && isAdmin) update.closedMessage = body.closedMessage.trim().slice(0, 300);
+  if (typeof body.zelleRecipient === "string" && isAdmin) update.zelleRecipient = body.zelleRecipient.trim();
+  if (typeof body.zelleName === "string" && isAdmin) update.zelleName = body.zelleName.trim();
+  if (Array.isArray(body.pickupPoints) && isAdmin) {
     update.pickupPoints = body.pickupPoints.map((p) => String(p).trim()).filter(Boolean).slice(0, 20);
   }
-  if (body.maxDozensPerDay !== undefined) {
+  if (body.maxDozensPerDay !== undefined && isAdmin) {
     const n = Math.floor(Number(body.maxDozensPerDay));
     update.maxDozensPerDay = Number.isFinite(n) && n > 0 ? n : 0; // 0 = sin límite
   }
-  if (body.deliveryFeeCents !== undefined) {
+  if (body.deliveryFeeCents !== undefined && isAdmin) {
     const n = Math.floor(Number(body.deliveryFeeCents));
     update.deliveryFeeCents = Number.isFinite(n) && n >= 0 ? n : 0; // 0 = envío gratis
   }
-  if (body.cardFeePct !== undefined) {
+  if (body.cardFeePct !== undefined && isAdmin) {
     const n = Number(body.cardFeePct);
     update.cardFeePct = Number.isFinite(n) && n > 0 ? Math.min(10, n) : 0; // 0 = sin recargo
   }

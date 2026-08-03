@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
+import { adminDb, verifyAdmin, verifyStaff } from "@/lib/firebase/admin";
 import { CATALOG_BY_ID } from "@/lib/catalog";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { fmtCents } from "@/lib/format";
@@ -59,8 +59,12 @@ function slugify(s: string): string {
  * and unit. Persists to the Firestore `products` collection.
  */
 export async function POST(req: Request) {
-  const decoded = await verifyAdmin(req.headers.get("authorization"));
-  if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
+  // Editors keep the catalog looking right (photos, names, stock, visibility);
+  // what something COSTS stays with the owner.
+  const staff = await verifyStaff(req.headers.get("authorization"), ["admin", "editor"]);
+  if (!staff?.decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
+  const { decoded, role } = staff;
+  const canPrice = role === "admin";
 
   let body: Record<string, unknown>;
   try {
@@ -76,7 +80,7 @@ export async function POST(req: Request) {
   const update: Record<string, unknown> = { updatedAt: Date.now() };
 
   // Price
-  if (body.priceCents !== undefined) {
+  if (body.priceCents !== undefined && canPrice) {
     const cents = Math.round(Number(body.priceCents));
     if (!Number.isFinite(cents) || cents <= 0) return NextResponse.json({ error: "Precio inválido" }, { status: 400 });
     update.priceCents = cents;
@@ -99,15 +103,15 @@ export async function POST(req: Request) {
   }
   // Optional per-HALF-dozen price for dozen products: setting it is what enables
   // the "½ docena" option in the shop (null removes it).
-  if (body.halfDozenPriceCents === null) update.halfDozenPriceCents = null;
-  else if (body.halfDozenPriceCents !== undefined) {
+  if (body.halfDozenPriceCents === null && canPrice) update.halfDozenPriceCents = null;
+  else if (body.halfDozenPriceCents !== undefined && canPrice) {
     const h = Math.round(Number(body.halfDozenPriceCents));
     if (!Number.isFinite(h) || h <= 0) return NextResponse.json({ error: "Precio de media docena inválido" }, { status: 400 });
     update.halfDozenPriceCents = h;
   }
   // Optional per-dozen price for unit products (null clears the dozen deal).
-  if (body.dozenPriceCents === null) update.dozenPriceCents = null;
-  else if (body.dozenPriceCents !== undefined) {
+  if (body.dozenPriceCents === null && canPrice) update.dozenPriceCents = null;
+  else if (body.dozenPriceCents !== undefined && canPrice) {
     const d = Math.round(Number(body.dozenPriceCents));
     if (!Number.isFinite(d) || d <= 0) return NextResponse.json({ error: "Precio por docena inválido" }, { status: 400 });
     update.dozenPriceCents = d;
@@ -127,7 +131,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, id });
   }
 
-  // Custom product — creating or editing.
+  // Custom product — creating or editing. A new product needs a price, which is
+  // the one thing an editor can't set, so creation stays with the owner.
+  if (!id && !canPrice) {
+    return NextResponse.json(
+      { error: "Un producto nuevo lo tiene que crear un administrador (lleva precio)." },
+      { status: 403 }
+    );
+  }
   if (!id) {
     // Create: derive an id from the name.
     const nameEs = String(body.nameEs ?? "").trim();
@@ -163,6 +174,7 @@ export async function POST(req: Request) {
 
 /** Delete a custom product (core products can only be hidden, not removed). */
 export async function DELETE(req: Request) {
+  // Deleting a product is not an editor's call.
   const decoded = await verifyAdmin(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
 

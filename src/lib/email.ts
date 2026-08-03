@@ -1,6 +1,8 @@
 import "server-only";
 import { siteBaseUrl } from "./site";
 import type { Locale } from "./i18n";
+import { ROLE_EN, ROLE_ES } from "./invites";
+import type { UserRole } from "./types";
 
 /**
  * Centralized transactional email via Resend. All sends are best-effort and
@@ -365,6 +367,36 @@ export function announcementEmail(subject: string, message: string) {
     preview: message.replace(/\s+/g, " ").trim().slice(0, 140),
     body: `${html}
       <p style="margin:16px 0 0">${cta(siteUrl() + "/app", "Ver la tienda")}</p>`,
+  };
+}
+
+/**
+ * Team invitation: someone with no account is asked to join as admin / editor /
+ * driver. Everything person-supplied goes through escapeHtml — this mail is read
+ * by a teammate as trustworthy, so it must never carry someone else's markup.
+ */
+export function teamInviteEmail(role: string, url: string, invitedBy: string, locale: Locale = "es") {
+  const by = escapeHtml(invitedBy);
+  const safeUrl = encodeURI(url);
+  if (locale === "en") {
+    return {
+      locale,
+      subject: `You've been invited to the Not a Croissant team 🥐`,
+      preview: `Join as ${ROLE_EN[role as UserRole] ?? role} — it only takes a minute.`,
+      body: `<p style="margin:0 0 12px">${by ? `<b>${by}</b> invited you` : "You've been invited"} to join the <b>Not a Croissant</b> team as <b>${ROLE_EN[role as UserRole] ?? role}</b>.</p>
+      <p style="margin:0 0 12px">Click below and pick a password — that's it, no forms.</p>
+      <p style="margin:16px 0 0">${cta(safeUrl, "Accept the invitation")}</p>
+      <p style="margin:16px 0 0;font-size:13px;color:#8a6a52">The link works once and expires in 7 days. If you weren't expecting this, you can ignore this email.</p>`,
+    };
+  }
+  return {
+    locale,
+    subject: `Te invitaron al equipo de Not a Croissant 🥐`,
+    preview: `Sumate como ${ROLE_ES[role as UserRole] ?? role} — te lleva un minuto.`,
+    body: `<p style="margin:0 0 12px">${by ? `<b>${by}</b> te invitó` : "Te invitaron"} a sumarte al equipo de <b>Not a Croissant</b> como <b>${ROLE_ES[role as UserRole] ?? role}</b>.</p>
+      <p style="margin:0 0 12px">Tocá el botón y elegí una contraseña. Eso es todo, no hay formularios.</p>
+      <p style="margin:16px 0 0">${cta(safeUrl, "Aceptar la invitación")}</p>
+      <p style="margin:16px 0 0;font-size:13px;color:#8a6a52">El link sirve una sola vez y vence en 7 días. Si no lo esperabas, podés ignorar este email.</p>`,
   };
 }
 
