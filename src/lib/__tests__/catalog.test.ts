@@ -7,6 +7,7 @@ import {
   progressPercent,
   statusActionLabel,
   statusNote,
+  lineTotalCents,
   MIN_LEAD_HOURS,
 } from "../catalog";
 
@@ -77,5 +78,21 @@ describe("labels", () => {
     expect(paid).not.toBe(unpaid);
     // Default (no flag) must not claim payment either.
     expect(statusNote(0, "pickup")).not.toContain("Pago confirmado");
+  });
+});
+
+describe("lineTotalCents", () => {
+  const rellena = CATALOG_BY_ID["dl"]; // $4/u · $42 dozen
+  it("charges unit price below a dozen", () => {
+    expect(lineTotalCents(rellena, 5)).toBe(5 * 400);
+  });
+  it("applies the dozen price for full dozens + remainder at unit price", () => {
+    expect(lineTotalCents(rellena, 12)).toBe(4200);
+    expect(lineTotalCents(rellena, 14)).toBe(4200 + 2 * 400);
+    expect(lineTotalCents(rellena, 24)).toBe(2 * 4200);
+  });
+  it("ignores dozen pricing on dozen-unit products", () => {
+    const clasica = CATALOG_BY_ID["cf"];
+    expect(lineTotalCents(clasica, 2)).toBe(2 * clasica.priceCents);
   });
 });

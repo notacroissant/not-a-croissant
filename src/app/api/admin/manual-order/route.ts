@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
+import { lineTotalCents } from "@/lib/catalog";
 import { nextOrderNum } from "@/lib/orderNum";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
@@ -77,7 +78,7 @@ export async function POST(req: Request) {
     const product = catalogById[it.productId];
     const qty = Math.min(Math.floor(Number(it.qty)), MAX_QTY);
     if (!product || !Number.isFinite(qty) || qty <= 0) continue;
-    const lineTotal = product.priceCents * qty;
+    const lineTotal = lineTotalCents(product, qty);
     totalCents += lineTotal;
     dozens += qty * product.dozenFactor;
     orderItems.push({

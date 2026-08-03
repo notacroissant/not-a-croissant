@@ -7,7 +7,7 @@ import { collection, doc, limit, onSnapshot, orderBy, query } from "firebase/fir
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
-import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, statusActionLabel } from "@/lib/catalog";
+import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, lineTotalCents, statusActionLabel } from "@/lib/catalog";
 import { describeItems, fmtCents, fmtCentsShort, formatAddress, formatOrderDate, mapsUrl, toDateInput } from "@/lib/format";
 import { uploadImage, uploadReceipt } from "@/lib/uploadImage";
 import { waLink } from "@/lib/whatsapp";
@@ -806,7 +806,7 @@ function NuevoPedidoForm({ onCreate, autoOpen }: { onCreate: (payload: Record<st
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
 
-  const itemsCents = products.reduce((a, p) => a + (qty[p.id] || 0) * p.priceCents, 0);
+  const itemsCents = products.reduce((a, p) => a + lineTotalCents(p, qty[p.id] || 0), 0);
   const fee = fulfillment === "delivery" ? store.deliveryFeeCents : 0;
   const total = itemsCents + fee;
   const hasItems = itemsCents > 0;
@@ -2327,6 +2327,8 @@ function ProductRow({ product, actions, isCore }: { product: Product; actions: P
   const [active, setActive] = useState(product.active);
   // Stock as text: "" = unlimited, "0" = sold out.
   const [stockStr, setStockStr] = useState(typeof product.stock === "number" ? String(product.stock) : "");
+  // Per-dozen price for unit products ("" = no dozen deal).
+  const [dzStr, setDzStr] = useState(typeof product.dozenPriceCents === "number" ? (product.dozenPriceCents / 100).toString() : "");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [imgBusy, setImgBusy] = useState(false);
@@ -2337,20 +2339,24 @@ function ProductRow({ product, actions, isCore }: { product: Product; actions: P
     setDollars((product.priceCents / 100).toString());
     setActive(product.active);
     setStockStr(typeof product.stock === "number" ? String(product.stock) : "");
-  }, [product.priceCents, product.active, product.stock]);
+    setDzStr(typeof product.dozenPriceCents === "number" ? (product.dozenPriceCents / 100).toString() : "");
+  }, [product.priceCents, product.active, product.stock, product.dozenPriceCents]);
 
   const stockVal: number | null = stockStr.trim() === "" ? null : Math.max(0, Math.round(Number(stockStr)));
   const stockDirty = stockVal !== (typeof product.stock === "number" ? product.stock : null);
   const validStock = stockStr.trim() === "" || (Number.isFinite(Number(stockStr)) && Number(stockStr) >= 0);
-  const dirty = Math.round(parseFloat(dollars) * 100) !== product.priceCents || active !== product.active || stockDirty;
+  const dzVal: number | null = dzStr.trim() === "" ? null : Math.round(parseFloat(dzStr) * 100);
+  const dzDirty = dzVal !== (typeof product.dozenPriceCents === "number" ? product.dozenPriceCents : null);
+  const validDz = dzStr.trim() === "" || (Number.isFinite(parseFloat(dzStr)) && parseFloat(dzStr) > 0);
+  const dirty = Math.round(parseFloat(dollars) * 100) !== product.priceCents || active !== product.active || stockDirty || dzDirty;
   const validPrice = Number.isFinite(parseFloat(dollars)) && parseFloat(dollars) > 0;
 
   async function save() {
-    if (!validPrice || !validStock) return;
+    if (!validPrice || !validStock || !validDz) return;
     setBusy(true);
     setSaved(false);
     try {
-      if (await actions.save({ id: product.id, priceCents: Math.round(parseFloat(dollars) * 100), active, stock: stockVal })) {
+      if (await actions.save({ id: product.id, priceCents: Math.round(parseFloat(dollars) * 100), active, stock: stockVal, dozenPriceCents: dzVal })) {
         setSaved(true);
         setTimeout(() => setSaved(false), 2000);
       }
@@ -2412,6 +2418,22 @@ function ProductRow({ product, actions, isCore }: { product: Product; actions: P
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
         <span style={{ fontSize: 15, fontWeight: 700 }}>$</span>
         <input className="field" inputMode="decimal" value={dollars} onChange={(e) => setDollars(e.target.value)} style={{ maxWidth: 90 }} />
+        {product.unit === "unit" && (
+          <>
+            <span style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
+              $/doc
+              <HelpTip text="Precio especial por docena completa (12 unidades). Ej.: unidad $4 pero la docena $42 — el cliente paga $42 por cada 12 y el precio por unidad por las sueltas. Vacío = sin precio de docena." />
+            </span>
+            <input
+              className="field"
+              inputMode="decimal"
+              placeholder="—"
+              value={dzStr}
+              onChange={(e) => setDzStr(e.target.value)}
+              style={{ maxWidth: 70 }}
+            />
+          </>
+        )}
         <span style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
           Stock
           <HelpTip text="Cuántas unidades quedan a la venta. Al llegar a 0 la tienda muestra “Agotado”. Vacío = sin límite. Se descuenta solo con cada pedido." />

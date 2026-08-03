@@ -59,6 +59,13 @@ export async function POST(req: Request) {
     if (!Number.isFinite(s) || s < 0) return NextResponse.json({ error: "Stock inválido" }, { status: 400 });
     update.stock = s;
   }
+  // Optional per-dozen price for unit products (null clears the dozen deal).
+  if (body.dozenPriceCents === null) update.dozenPriceCents = null;
+  else if (body.dozenPriceCents !== undefined) {
+    const d = Math.round(Number(body.dozenPriceCents));
+    if (!Number.isFinite(d) || d <= 0) return NextResponse.json({ error: "Precio por docena inválido" }, { status: 400 });
+    update.dozenPriceCents = d;
+  }
 
   if (isCore) {
     if (!id) return NextResponse.json({ error: "Producto desconocido" }, { status: 400 });

@@ -5,6 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useI18n } from "@/context/I18nContext";
 import { fmtCents } from "@/lib/format";
+import { lineTotalCents } from "@/lib/catalog";
 
 /**
  * Weekly subscription manager (Mi cuenta). The customer picks products + pickup
@@ -45,7 +46,7 @@ export default function SubscriptionCard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const totalCents = products.reduce((a, p) => a + (items[p.id] || 0) * p.priceCents, 0);
+  const totalCents = products.reduce((a, p) => a + lineTotalCents(p, items[p.id] || 0), 0);
   const hasItems = Object.values(items).some((n) => n > 0);
   const hasAddress = Boolean(profile?.address?.line1);
 

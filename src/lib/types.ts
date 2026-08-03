@@ -19,6 +19,9 @@ export interface Product {
   imageUrl?: string | null;
   /** Units left for sale; null/undefined = unlimited. 0 = sold out ("Agotado"). */
   stock?: number | null;
+  /** For unit-priced products: price of a FULL dozen (12u), when cheaper than
+   *  12× the unit price (e.g. rellenas $4/u but $42/dozen). null = no dozen deal. */
+  dozenPriceCents?: number | null;
 }
 
 export type Fulfillment = "pickup" | "delivery";

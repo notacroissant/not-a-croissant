@@ -5,6 +5,7 @@ import { stripe } from "@/lib/stripe";
 import { normalizeCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { describeItems, isPickupDateValid } from "@/lib/format";
+import { lineTotalCents } from "@/lib/catalog";
 import { normalizeLocale } from "@/lib/i18n";
 import { notifyError } from "@/lib/notifyError";
 import { sendEmail, orderConfirmationEmail, newOrderAdminEmail } from "@/lib/email";
@@ -111,7 +112,7 @@ export async function POST(req: Request) {
     const product = catalogById[it.productId];
     const qty = Math.min(Math.floor(Number(it.qty)), MAX_QTY);
     if (!product || !product.active || !Number.isFinite(qty) || qty <= 0) continue;
-    const lineTotal = product.priceCents * qty;
+    const lineTotal = lineTotalCents(product, qty);
     totalCents += lineTotal;
     dozens += qty * product.dozenFactor;
     orderItems.push({

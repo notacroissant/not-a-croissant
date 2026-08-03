@@ -10,7 +10,7 @@ import {
 } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
-import { buildCatalog } from "@/lib/catalog";
+import { buildCatalog, lineTotalCents } from "@/lib/catalog";
 import type { OrderItem, Product } from "@/lib/types";
 
 /** Quantities keyed by product id. */
@@ -93,7 +93,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       const q = qty[p.id] || 0;
       count += q;
       if (q > 0) {
-        const lineTotal = p.priceCents * q;
+        const lineTotal = lineTotalCents(p, q);
         totalCents += lineTotal;
         lines.push({
           productId: p.id,

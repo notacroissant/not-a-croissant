@@ -42,6 +42,7 @@ export const CATALOG: Product[] = [
     nameEn: "Dulce de leche filled",
     sub: "$4 / unidad · $42 docena",
     priceCents: 400,
+    dozenPriceCents: 4200,
     unit: "unit",
     dozenFactor: 1 / 12,
     active: true,
@@ -55,12 +56,28 @@ export const CATALOG: Product[] = [
     nameEn: "Ham & cheese filled",
     sub: "$4 / unidad · $42 docena",
     priceCents: 400,
+    dozenPriceCents: 4200,
     unit: "unit",
     dozenFactor: 1 / 12,
     active: true,
     sortOrder: 3,
   },
 ];
+
+/**
+ * Line total for `qty` of a product, honoring the optional per-dozen price on
+ * unit products: full dozens at dozenPriceCents, the remainder at unit price.
+ * (e.g. 14 rellenas = 1×$42 + 2×$4.) Single source of truth for pricing —
+ * used by the cart, checkout, order APIs and the subscription cron.
+ */
+export function lineTotalCents(p: Product, qty: number): number {
+  const dz =
+    p.unit === "unit" && typeof p.dozenPriceCents === "number" && p.dozenPriceCents > 0
+      ? p.dozenPriceCents
+      : null;
+  if (!dz || qty < 12) return p.priceCents * qty;
+  return Math.floor(qty / 12) * dz + (qty % 12) * p.priceCents;
+}
 
 export const CATALOG_BY_ID: Record<string, Product> = Object.fromEntries(
   CATALOG.map((p) => [p.id, p])
@@ -167,6 +184,8 @@ export function applyProductOverride(base: Product, data: DocData): Product {
   if (typeof data.sortOrder === "number") out.sortOrder = data.sortOrder;
   if (typeof data.stock === "number" && data.stock >= 0) out.stock = Math.round(data.stock);
   else if (data.stock === null) out.stock = null;
+  if (typeof data.dozenPriceCents === "number" && data.dozenPriceCents > 0) out.dozenPriceCents = Math.round(data.dozenPriceCents);
+  else if (data.dozenPriceCents === null) out.dozenPriceCents = null;
   return out;
 }
 
@@ -190,6 +209,7 @@ export function productFromDoc(id: string, data: DocData): Product | null {
     sortOrder: typeof data.sortOrder === "number" ? data.sortOrder : 100,
     imageUrl: typeof data.imageUrl === "string" ? data.imageUrl || null : null,
     stock: typeof data.stock === "number" && data.stock >= 0 ? Math.round(data.stock) : null,
+    dozenPriceCents: typeof data.dozenPriceCents === "number" && data.dozenPriceCents > 0 ? Math.round(data.dozenPriceCents) : null,
   };
 }
 

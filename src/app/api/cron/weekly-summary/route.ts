@@ -3,6 +3,7 @@ import { adminDb, adminEmails } from "@/lib/firebase/admin";
 import { sendAdminPush } from "@/lib/push";
 import { sendEmail, weeklySummaryEmail, subscriptionOrderEmail } from "@/lib/email";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
+import { lineTotalCents } from "@/lib/catalog";
 import { nextOrderNum } from "@/lib/orderNum";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 import { normalizeLocale } from "@/lib/i18n";
@@ -109,7 +110,7 @@ export async function GET(req: Request) {
             const p = catalog[pid];
             const qty = Math.round(Number(raw));
             if (!p || p.active === false || !Number.isFinite(qty) || qty <= 0) continue;
-            const line = p.priceCents * qty;
+            const line = lineTotalCents(p, qty);
             orderItems.push({ productId: pid, name: p.nameEs, emoji: p.emoji, unit: p.unit, qty, unitPriceCents: p.priceCents, lineTotalCents: line });
             itemsCents += line;
             dozens += p.dozenFactor * qty;
