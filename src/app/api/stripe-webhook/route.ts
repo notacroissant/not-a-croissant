@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { stripe } from "@/lib/stripe";
 import { adminDb } from "@/lib/firebase/admin";
+import { notifyError } from "@/lib/notifyError";
 
 export const runtime = "nodejs";
 
@@ -42,7 +43,9 @@ export async function POST(req: Request) {
         break;
     }
   } catch (e) {
-    console.error("[webhook] handler error", e);
+    // A failed webhook can mean a customer paid without the order flipping to
+    // paid — the owner should hear about it immediately.
+    void notifyError("Stripe webhook (registrar pago)", e);
     return NextResponse.json({ error: "Error procesando el evento" }, { status: 500 });
   }
 

@@ -93,6 +93,18 @@ CRON_SECRET                              (texto largo al azar; habilita la limpi
 - [ ] Ajustá el email de contacto (`hola@notacroissant.com`) al que uses de verdad.
 - [ ] Idealmente, que un profesional revise los textos antes de considerarlos definitivos.
 
+## 8.5 Analytics, backups y monitoreo (automáticos, casi sin config)
+
+- [ ] **Analytics**: en Vercel → tu proyecto → pestaña **Analytics** → **Enable**. Con eso empezás a
+      ver visitas y páginas más vistas (el código ya está integrado).
+- [ ] **Backups**: corren solos todas las noches junto con la limpieza (guardan un JSON con todos los
+      datos en Storage → carpeta `backups/`, se conservan 30 días). Requiere `CRON_SECRET` seteada y
+      Storage habilitado. Para verificar: Firebase → Storage → carpeta `backups/` con el archivo del día.
+- [ ] **Avisos de error**: si algo crítico falla en el servidor (ej. un pago que no se pudo registrar),
+      te llega un email automático a `ADMIN_EMAILS` (máx. 5 por hora). No hay nada que configurar.
+- [ ] **Suscripción semanal y referidos**: ya activos, sin config. Los lunes se crean los pedidos de
+      los suscriptos (con `CRON_SECRET`); los códigos de referidos aparecen en "Mi cuenta" de cada cliente.
+
 ## 9. Prueba de humo final (end-to-end)
 
 Hacé estos dos pedidos reales de punta a punta antes de anunciar:

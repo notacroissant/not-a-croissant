@@ -6,6 +6,7 @@ import { normalizeCode, couponFromData, checkCoupon, discountFor } from "@/lib/c
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { describeItems, isPickupDateValid } from "@/lib/format";
 import { normalizeLocale } from "@/lib/i18n";
+import { notifyError } from "@/lib/notifyError";
 import { sendEmail, orderConfirmationEmail, newOrderAdminEmail } from "@/lib/email";
 import { sendAdminPush } from "@/lib/push";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
@@ -289,8 +290,8 @@ export async function POST(req: Request) {
       orderData.stripePaymentIntentId = intent.id;
       clientSecret = intent.client_secret;
     } catch (e) {
-      console.error("[orders] Stripe PaymentIntent failed", e);
       restock();
+      void notifyError("Crear pedido (Stripe PaymentIntent)", e);
       const err = e as { code?: string; type?: string; message?: string };
       const detail = err.message || err.code || err.type || null;
       return NextResponse.json({ error: "No se pudo iniciar el pago", detail }, { status: 502 });
