@@ -6,13 +6,27 @@ import Link from "next/link";
 import { collection, doc, onSnapshot, query, setDoc, where } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
-import { STATUS_LABELS, statusActionLabel } from "@/lib/catalog";
+import { useI18n } from "@/context/I18nContext";
 import { describeItems, formatAddress, mapsUrl } from "@/lib/format";
 import { liveTrackingEnabled } from "@/lib/maps";
-import type { Order } from "@/lib/types";
+import type { MessageKey } from "@/lib/i18n";
+import type { Order, OrderStatus } from "@/lib/types";
+
+// A driver only ever sees these three states, so the panel carries its own
+// labels instead of the Spanish-only STATUS_LABELS the obrador panel uses.
+const STATUS_KEY: Partial<Record<OrderStatus, MessageKey>> = {
+  2: "driver.status2",
+  3: "driver.status3",
+  4: "driver.status4",
+};
+const ACTION_KEY: Partial<Record<OrderStatus, MessageKey>> = {
+  2: "driver.action2",
+  3: "driver.action3",
+};
 
 export default function DriverPage() {
   const { user, profile, loading, isDriver, getToken } = useAuth();
+  const { t } = useI18n();
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
   const [ready, setReady] = useState(false);
@@ -71,7 +85,7 @@ export default function DriverPage() {
 
   const startSharing = useCallback(() => {
     if (!("geolocation" in navigator)) {
-      setGpsError("Tu dispositivo no permite compartir ubicación.");
+      setGpsError(t("driver.gpsUnsupported"));
       return;
     }
     setGpsError("");
@@ -84,12 +98,12 @@ export default function DriverPage() {
         });
       },
       (err) => {
-        setGpsError(err.code === err.PERMISSION_DENIED ? "Permiso de ubicación denegado." : "No se pudo leer el GPS.");
+        setGpsError(err.code === err.PERMISSION_DENIED ? t("driver.gpsDenied") : t("driver.gpsFailed"));
         stopSharing();
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 }
     );
-  }, [stopSharing]);
+  }, [stopSharing, t]);
 
   // Clean up the watcher on unmount.
   useEffect(() => {
@@ -116,10 +130,10 @@ export default function DriverPage() {
     <>
       <div style={{ padding: "14px 20px 4px", display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
         <div className="display" style={{ fontSize: 22 }}>
-          Reparto
+          {t("driver.title")}
         </div>
         <Link href="/app" className="serif-italic" style={{ fontSize: 14, color: "var(--terracotta)" }}>
-          ver tienda →
+          {t("driver.viewStore")}
         </Link>
       </div>
 
@@ -129,20 +143,18 @@ export default function DriverPage() {
           <div style={{ background: sharing ? "var(--ink)" : "var(--cream-alt)", color: sharing ? "var(--cream)" : "var(--ink)", borderRadius: 14, padding: "12px 14px", flex: "none" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
               <div style={{ fontSize: 13, fontWeight: 700 }}>
-                {sharing ? "📍 Compartiendo ubicación en vivo" : "📍 Compartir ubicación en vivo"}
+                {sharing ? t("driver.shareOn") : t("driver.shareOff")}
               </div>
               <button
                 onClick={sharing ? stopSharing : startSharing}
                 className="btn"
                 style={{ background: sharing ? "var(--gold)" : "var(--terracotta)", color: sharing ? "var(--maroon)" : "#fff", padding: "7px 14px", fontSize: 12.5 }}
               >
-                {sharing ? "Detener" : "Activar"}
+                {sharing ? t("driver.stop") : t("driver.start")}
               </button>
             </div>
             <div style={{ fontSize: 11, opacity: 0.8, marginTop: 6 }}>
-              {sharing
-                ? "El cliente ve tu posición en su mapa. Mantené esta pantalla abierta mientras manejás."
-                : "Los clientes con pedido en camino verán tu ubicación en su mapa."}
+              {sharing ? t("driver.shareHintOn") : t("driver.shareHintOff")}
             </div>
             {gpsError && <div style={{ fontSize: 11.5, color: "var(--gold)", marginTop: 6 }}>{gpsError}</div>}
           </div>
@@ -152,7 +164,7 @@ export default function DriverPage() {
           <div style={{ display: "grid", placeItems: "center", padding: 30 }}><div className="spinner" /></div>
         ) : queue.length === 0 ? (
           <div style={{ textAlign: "center", color: "rgba(59,10,10,.55)", fontSize: 13.5, padding: 24 }}>
-            No hay entregas pendientes ahora mismo. 🚗
+            {t("driver.empty")}
           </div>
         ) : (
           queue.map((o) => <DeliveryCard key={o.id} order={o} onAdvance={() => advance(o)} />)
@@ -161,12 +173,12 @@ export default function DriverPage() {
         {delivered.length > 0 && (
           <>
             <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none", marginTop: 6 }}>
-              Entregados
+              {t("driver.deliveredTitle")}
             </div>
             {delivered.map((o) => (
               <div key={o.id} className="card" style={{ padding: "12px 16px", display: "flex", justifyContent: "space-between", fontSize: 13, flex: "none" }}>
                 <span style={{ fontWeight: 700 }}>{o.orderNum} · {o.customerName}</span>
-                <span style={{ color: "rgba(59,10,10,.5)" }}>✓ entregado</span>
+                <span style={{ color: "rgba(59,10,10,.5)" }}>{t("driver.deliveredMark")}</span>
               </div>
             ))}
           </>
@@ -177,6 +189,7 @@ export default function DriverPage() {
 }
 
 function DeliveryCard({ order: o, onAdvance }: { order: Order; onAdvance: () => void }) {
+  const { t, locale } = useI18n();
   const [busy, setBusy] = useState(false);
   const enRoute = o.status === 3;
 
@@ -194,10 +207,10 @@ function DeliveryCard({ order: o, onAdvance }: { order: Order; onAdvance: () => 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <div style={{ fontWeight: 700, fontSize: 14.5 }}>{o.orderNum} · {o.customerName}</div>
         <div style={{ background: enRoute ? "var(--gold)" : "var(--terracotta)", color: enRoute ? "var(--maroon)" : "#fff", borderRadius: 999, padding: "4px 12px", fontSize: 11, fontWeight: 700 }}>
-          {STATUS_LABELS[o.status].toUpperCase()}
+          {(STATUS_KEY[o.status] ? t(STATUS_KEY[o.status]!) : "").toUpperCase()}
         </div>
       </div>
-      <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.65)", margin: "6px 0 10px" }}>{describeItems(o.items)}</div>
+      <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.65)", margin: "6px 0 10px" }}>{describeItems(o.items, locale)}</div>
 
       {o.address && (
         <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 2 }}>📍 {formatAddress(o.address)}</div>
@@ -209,18 +222,18 @@ function DeliveryCard({ order: o, onAdvance }: { order: Order; onAdvance: () => 
       <div style={{ display: "flex", gap: 8, margin: "8px 0 12px" }}>
         {o.address && (
           <a href={mapsUrl(o.address)} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "var(--ink)", color: "var(--cream)", padding: "10px", fontSize: 13 }}>
-            🗺️ Cómo llegar
+            {t("driver.directions")}
           </a>
         )}
         {o.customerPhone && (
           <a href={`tel:${o.customerPhone}`} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "10px", fontSize: 13 }}>
-            📞 Llamar
+            {t("driver.call")}
           </a>
         )}
       </div>
 
       <button onClick={go} className="btn btn-terracotta" disabled={busy} style={{ width: "100%", padding: 12, fontSize: 13.5 }}>
-        {busy ? "..." : statusActionLabel(o.status, "delivery")}
+        {busy ? "…" : ACTION_KEY[o.status] ? t(ACTION_KEY[o.status]!) : ""}
       </button>
     </div>
   );
