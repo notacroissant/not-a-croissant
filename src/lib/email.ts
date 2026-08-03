@@ -79,6 +79,15 @@ function cta(href: string, label: string): string {
 
 const siteUrl = () => siteBaseUrl();
 
+/**
+ * Escape anything a PERSON typed before it goes into an email. Customers pick
+ * their own name at sign-up and it lands in the mail the obrador reads as
+ * trustworthy, so an unescaped name is a way to slip a phishing link in there.
+ * Applies to the preheader too — `shell()` interpolates it into the HTML.
+ */
+export const escapeHtml = (s: string) =>
+  String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
 // ── Ready-made templates ─────────────────────────────────────────────
 
 export function orderConfirmationEmail(orderNum: string, totalCents: number, isZelle: boolean, locale: Locale = "es") {
@@ -191,17 +200,21 @@ export function newOrderAdminEmail(o: {
   isZellePending: boolean;
   reservation?: boolean;
 }) {
+  // Customer-chosen text: name, email and the item description.
+  const name = escapeHtml(o.customerName);
+  const email = escapeHtml(o.customerEmail);
+  const items = escapeHtml(o.itemsText);
   const payLabel: Record<string, string> = { card: "Tarjeta", apple: "Apple Pay", google: "Google Pay", zelle: "Zelle" };
   const payValue = o.reservation
     ? "Reserva — paga al confirmar la fecha"
     : (payLabel[o.paymentMethod] ?? o.paymentMethod) + (o.isZellePending ? " — <b>pendiente de verificar comprobante</b>" : "");
   return {
     subject: `🥐 Nuevo pedido ${o.orderNum} · ${money(o.totalCents)}${o.reservation ? " · confirmar fecha" : o.isZellePending ? " · verificar Zelle" : ""}`,
-    preview: `${o.customerName} — ${o.itemsText}`,
+    preview: `${name} — ${items}`,
     body: `<p style="margin:0 0 12px"><b>Nuevo pedido ${o.orderNum}</b></p>
       <table style="font-size:14px;line-height:1.7">
-        <tr><td style="color:#8a6a52;padding-right:12px">Cliente</td><td><b>${o.customerName}</b> · ${o.customerEmail}</td></tr>
-        <tr><td style="color:#8a6a52;padding-right:12px">Pedido</td><td>${o.itemsText}</td></tr>
+        <tr><td style="color:#8a6a52;padding-right:12px">Cliente</td><td><b>${name}</b> · ${email}</td></tr>
+        <tr><td style="color:#8a6a52;padding-right:12px">Pedido</td><td>${items}</td></tr>
         <tr><td style="color:#8a6a52;padding-right:12px">Total</td><td><b>${money(o.totalCents)}</b></td></tr>
         <tr><td style="color:#8a6a52;padding-right:12px">Pago</td><td>${payValue}</td></tr>
         <tr><td style="color:#8a6a52;padding-right:12px">Entrega</td><td>${o.fulfillment === "delivery" ? "Delivery" : "Pickup"}${o.pickupDate ? " · " + o.pickupDate : ""}</td></tr>
@@ -352,9 +365,6 @@ export function refundEmail(orderNum: string, amountCents: number, isPartial: bo
   };
 }
 
-const escapeHtml = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
 /** Broadcast announcement to subscribers (subject + free-text body from the obrador). */
 export function announcementEmail(subject: string, message: string) {
   // Escape, then preserve the line breaks from the plain-text message.
@@ -364,7 +374,7 @@ export function announcementEmail(subject: string, message: string) {
     .join("");
   return {
     subject,
-    preview: message.replace(/\s+/g, " ").trim().slice(0, 140),
+    preview: escapeHtml(message.replace(/\s+/g, " ").trim().slice(0, 140)),
     body: `${html}
       <p style="margin:16px 0 0">${cta(siteUrl() + "/app", "Ver la tienda")}</p>`,
   };
@@ -423,7 +433,7 @@ export function weeklySummaryEmail(s: {
         ${s.stripeFeeCents ? row("Comisión de tarjeta", `− ${money(s.stripeFeeCents)}`) : ""}
         ${row("Gastos", `− ${money(s.expenseCents)}`)}
         ${row("Ganancia neta", `<span style="color:${s.netCents >= 0 ? "#4a7c59" : "#c0392b"}">${money(s.netCents)}</span>`)}
-        ${s.topProduct ? row("Más vendido", s.topProduct) : ""}
+        ${s.topProduct ? row("Más vendido", escapeHtml(s.topProduct)) : ""}
         ${s.pendingCents > 0 ? row("Por cobrar", money(s.pendingCents)) : ""}
       </table>
       <p style="margin:16px 0 0">${cta(siteUrl() + "/app/admin", "Abrir el panel")}</p>`,

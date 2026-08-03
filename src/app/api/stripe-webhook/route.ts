@@ -3,6 +3,8 @@ import type Stripe from "stripe";
 import { stripe } from "@/lib/stripe";
 import { adminDb } from "@/lib/firebase/admin";
 import { notifyError } from "@/lib/notifyError";
+import { webhookMayApply } from "@/lib/payments";
+import type { PaymentStatus } from "@/lib/types";
 
 export const runtime = "nodejs";
 
@@ -52,28 +54,56 @@ export async function POST(req: Request) {
   return NextResponse.json({ received: true });
 }
 
-async function updateOrderPayment(pi: Stripe.PaymentIntent, status: "paid" | "failed") {
-  const db = adminDb();
-  const patch: Record<string, unknown> = { paymentStatus: status };
-  if (status === "paid") {
-    const fee = await stripeFeeOf(pi);
-    if (fee !== null) patch.stripeFeeCents = fee;
-  }
-
+/**
+ * Find the order this PaymentIntent belongs to, or null. Returning null (instead
+ * of writing anyway) is the point: a `set(..., {merge:true})` on a missing id
+ * CREATES the document, which used to conjure phantom orders in the panel out of
+ * a stale or hand-made PaymentIntent.
+ */
+async function findOrderRef(
+  db: FirebaseFirestore.Firestore,
+  pi: Stripe.PaymentIntent
+): Promise<FirebaseFirestore.DocumentReference | null> {
   const orderId = pi.metadata?.orderId;
   if (orderId) {
-    await db.doc(`orders/${orderId}`).set({ ...patch, stripePaymentIntentId: pi.id }, { merge: true });
-    return;
+    const ref = db.doc(`orders/${orderId}`);
+    if ((await ref.get()).exists) return ref;
   }
   // Fallback: locate the order by stored PaymentIntent id.
-  const snap = await db
-    .collection("orders")
-    .where("stripePaymentIntentId", "==", pi.id)
-    .limit(1)
-    .get();
-  if (!snap.empty) {
-    await snap.docs[0].ref.set(patch, { merge: true });
+  const snap = await db.collection("orders").where("stripePaymentIntentId", "==", pi.id).limit(1).get();
+  return snap.empty ? null : snap.docs[0].ref;
+}
+
+async function updateOrderPayment(pi: Stripe.PaymentIntent, status: "paid" | "failed") {
+  const db = adminDb();
+  const ref = await findOrderRef(db, pi);
+  if (!ref) {
+    console.error("[webhook] no order for PaymentIntent", pi.id, pi.metadata?.orderId ?? "(no metadata)");
+    return;
   }
+
+  const fee = status === "paid" ? await stripeFeeOf(pi) : null;
+
+  // Stripe retries and can deliver events out of order, so the decision has to
+  // be made against the state stored right now, inside a transaction.
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return;
+    const current = snap.data()?.paymentStatus as PaymentStatus | undefined;
+
+    if (!webhookMayApply(current, status)) {
+      // Already paid (or refunded): don't touch the status, but do fill in the
+      // fee if the earlier write couldn't read it.
+      if (status === "paid" && fee !== null && typeof snap.data()?.stripeFeeCents !== "number") {
+        tx.update(ref, { stripeFeeCents: fee });
+      }
+      return;
+    }
+
+    const patch: Record<string, unknown> = { paymentStatus: status, stripePaymentIntentId: pi.id };
+    if (fee !== null) patch.stripeFeeCents = fee;
+    tx.update(ref, patch);
+  });
 }
 
 /**
