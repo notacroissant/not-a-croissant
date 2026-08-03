@@ -34,7 +34,8 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteBaseUrl()),
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Not a Croissant", statusBarStyle: "default" },
-  icons: { apple: "/logo.png" },
+  // iOS flattens transparency to black — use the opaque (cream) icon for Apple.
+  icons: { apple: "/icon-maskable-512.png" },
   openGraph: {
     title: "Not a Croissant™",
     description: "Medialunas, made in New York. 72 hours. By hand. No shortcuts.",

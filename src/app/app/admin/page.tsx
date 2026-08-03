@@ -104,6 +104,82 @@ const SECTION_INFO: Record<Section, { title: string; desc: string; help: string 
   },
 };
 
+/** Dropdown under the global search box: matching orders + customers. */
+function GlobalSearchResults({ orders, query: rawQ, onPickOrder, onPickCustomer }: {
+  orders: Order[];
+  query: string;
+  onPickOrder: (o: Order) => void;
+  onPickCustomer: (nameOrEmail: string) => void;
+}) {
+  const q = rawQ.trim().toLowerCase();
+  const matchedOrders = orders
+    .filter(
+      (o) =>
+        o.orderNum.toLowerCase().includes(q) ||
+        (o.customerName || "").toLowerCase().includes(q) ||
+        (o.customerEmail || "").toLowerCase().includes(q)
+    )
+    .slice(0, 5);
+  // Distinct customers (by email or name) among the matches.
+  const customerKeys = new Map<string, string>();
+  for (const o of orders) {
+    const label = o.customerName || o.customerEmail;
+    if (!label) continue;
+    if ((o.customerName || "").toLowerCase().includes(q) || (o.customerEmail || "").toLowerCase().includes(q)) {
+      const key = (o.customerEmail || o.customerName).toLowerCase();
+      if (!customerKeys.has(key)) customerKeys.set(key, label);
+      if (customerKeys.size >= 4) break;
+    }
+  }
+  const customers = [...customerKeys.values()];
+  const empty = matchedOrders.length === 0 && customers.length === 0;
+
+  const rowStyle: React.CSSProperties = {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 10,
+    width: "100%",
+    textAlign: "left",
+    padding: "9px 12px",
+    fontSize: 12.5,
+    background: "transparent",
+    border: 0,
+    borderTop: "1px solid rgba(59,10,10,.07)",
+    cursor: "pointer",
+  };
+
+  return (
+    <div
+      className="card"
+      style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: 50, padding: "4px 0", maxHeight: 300, overflowY: "auto", boxShadow: "0 10px 34px rgba(59,10,10,.18)" }}
+    >
+      {empty ? (
+        <div style={{ padding: "10px 12px", fontSize: 12.5, color: "rgba(59,10,10,.55)" }}>Sin resultados para “{rawQ.trim()}”.</div>
+      ) : (
+        <>
+          {matchedOrders.map((o) => (
+            <button key={o.id} onClick={() => onPickOrder(o)} style={{ ...rowStyle, borderTop: "none" }}>
+              <span style={{ fontWeight: 700 }}>
+                {o.orderNum} · {o.customerName || "—"}
+              </span>
+              <span style={{ color: "rgba(59,10,10,.55)", flex: "none" }}>
+                {o.cancelledAt ? "cancelado" : STATUS_LABELS[o.status].toLowerCase()} · {fmtCents(o.totalCents)}
+              </span>
+            </button>
+          ))}
+          {customers.map((c) => (
+            <button key={c} onClick={() => onPickCustomer(c)} style={rowStyle}>
+              <span style={{ fontWeight: 700 }}>👤 {c}</span>
+              <span style={{ color: "rgba(59,10,10,.55)", flex: "none" }}>ver ficha →</span>
+            </button>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Orientation header shown at the top of every section's content. */
 function TabIntro({ section }: { section: Section }) {
   const info = SECTION_INFO[section];
@@ -125,6 +201,14 @@ export default function AdminPage() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [section, setSection] = useState<Section>("hoy");
+  // Global search (jump to an order/customer from anywhere) + seeds that pre-fill
+  // the per-tab search boxes when a result is picked. `n` is a nonce so picking
+  // the same result twice still re-triggers the effect.
+  const [gq, setGq] = useState("");
+  const [orderSeed, setOrderSeed] = useState<{ q: string; n: number } | null>(null);
+  const [customerSeed, setCustomerSeed] = useState<{ q: string; n: number } | null>(null);
+  // Bumped by the floating "＋" button to jump to Pedidos with the manual form open.
+  const [manualOpenNonce, setManualOpenNonce] = useState(0);
 
   useEffect(() => {
     if (!loading && profile && !isAdmin) router.replace("/app");
@@ -394,6 +478,33 @@ export default function AdminPage() {
         ))}
       </div>
 
+      {/* Global search — find an order or customer from any tab. */}
+      <div style={{ position: "relative", margin: "0 20px 10px", flex: "none" }}>
+        <input
+          className="field"
+          placeholder="🔎 Buscar pedido o cliente (nº, nombre o email)…"
+          value={gq}
+          onChange={(e) => setGq(e.target.value)}
+          style={{ width: "100%", fontSize: 13 }}
+        />
+        {gq.trim().length >= 2 && (
+          <GlobalSearchResults
+            orders={orders}
+            query={gq}
+            onPickOrder={(o) => {
+              setSection("pedidos");
+              setOrderSeed({ q: o.orderNum, n: Date.now() });
+              setGq("");
+            }}
+            onPickCustomer={(c) => {
+              setSection("clientes");
+              setCustomerSeed({ q: c, n: Date.now() });
+              setGq("");
+            }}
+          />
+        )}
+      </div>
+
       {/* Sub-sections of the active domain (segmented control; hidden when only one) */}
       {domainMeta.sections.length > 1 && (
         <div style={{ display: "flex", gap: 4, margin: "0 20px 12px", background: "var(--cream-alt)", borderRadius: 999, padding: 4, flex: "none" }}>
@@ -445,8 +556,8 @@ export default function AdminPage() {
               <HoyTab orders={orders} go={setSection} />
             ) : section === "pedidos" ? (
               <>
-                <NuevoPedidoForm onCreate={createManualOrder} />
-                <HorneadaTab orders={orders} actions={orderActions} />
+                <NuevoPedidoForm onCreate={createManualOrder} autoOpen={manualOpenNonce} />
+                <HorneadaTab orders={orders} actions={orderActions} seed={orderSeed} />
               </>
             ) : section === "pagos" ? (
               <PagosTab orders={orders} onVerify={verifyPayment} />
@@ -461,11 +572,45 @@ export default function AdminPage() {
             ) : section === "anuncio" ? (
               <AnuncioTab onSend={sendBroadcast} />
             ) : (
-              <ClientesTab orders={orders} badgeActions={badgeActions} metaActions={customerMetaActions} />
+              <ClientesTab orders={orders} badgeActions={badgeActions} metaActions={customerMetaActions} seed={customerSeed} />
             )}
           </>
         )}
       </div>
+
+      {/* Floating "new manual order" — reachable from any tab. */}
+      {ready && (
+        <button
+          onClick={() => {
+            setSection("pedidos");
+            setManualOpenNonce(Date.now());
+          }}
+          aria-label="Nuevo pedido manual"
+          title="Nuevo pedido manual"
+          style={{
+            position: "fixed",
+            right: 18,
+            bottom: 18,
+            zIndex: 45,
+            width: 54,
+            height: 54,
+            borderRadius: "50%",
+            border: 0,
+            background: "var(--terracotta)",
+            color: "#fff",
+            fontSize: 28,
+            lineHeight: 1,
+            fontWeight: 700,
+            cursor: "pointer",
+            boxShadow: "0 8px 24px rgba(180,83,42,.45)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          ＋
+        </button>
+      )}
     </>
   );
 }
@@ -637,13 +782,17 @@ const MANUAL_PAY = [
   { v: "other", l: "Otro" },
 ];
 
-function NuevoPedidoForm({ onCreate }: { onCreate: (payload: Record<string, unknown>) => Promise<boolean> }) {
+function NuevoPedidoForm({ onCreate, autoOpen }: { onCreate: (payload: Record<string, unknown>) => Promise<boolean>; autoOpen?: number }) {
   const { catalog } = useCart();
   const store = useStoreConfig();
   const products = catalog.filter((p) => p.active !== false);
   const today = toDateInput(new Date());
 
   const [open, setOpen] = useState(false);
+  // The floating "＋" bumps `autoOpen` to land here with the form expanded.
+  useEffect(() => {
+    if (autoOpen) setOpen(true);
+  }, [autoOpen]);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -783,9 +932,17 @@ function NuevoPedidoForm({ onCreate }: { onCreate: (payload: Record<string, unkn
 }
 
 // ── Horneada (baking queue) ──────────────────────────────────────────
-function HorneadaTab({ orders, actions }: { orders: Order[]; actions: OrderActions }) {
+function HorneadaTab({ orders, actions, seed }: { orders: Order[]; actions: OrderActions; seed?: { q: string; n: number } | null }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<StatusFilter>("all");
+
+  // Global search picked an order → pre-fill this tab's search with it.
+  useEffect(() => {
+    if (seed) {
+      setSearch(seed.q);
+      setFilter("all");
+    }
+  }, [seed]);
 
   const activeOrders = orders.filter((o) => o.status < 4 && !o.cancelledAt);
   const dozens = Math.ceil(activeOrders.reduce((a, o) => a + (o.dozens || 0), 0));
@@ -854,7 +1011,9 @@ function HorneadaTab({ orders, actions }: { orders: Order[]; actions: OrderActio
           {orders.length === 0 ? "Todavía no hay pedidos." : "Ningún pedido coincide."}
         </div>
       ) : (
-        shown.map((o) => <AdminOrderCard key={o.id} order={o} actions={actions} />)
+        <div className="admin-2col">
+          {shown.map((o) => <AdminOrderCard key={o.id} order={o} actions={actions} />)}
+        </div>
       )}
     </>
   );
@@ -1590,9 +1749,17 @@ function BadgePill({ badge, active = true, onClick }: { badge: Badge; active?: b
   );
 }
 
-function ClientesTab({ orders, badgeActions, metaActions }: { orders: Order[]; badgeActions: BadgeActions; metaActions: CustomerMetaActions }) {
+function ClientesTab({ orders, badgeActions, metaActions, seed }: { orders: Order[]; badgeActions: BadgeActions; metaActions: CustomerMetaActions; seed?: { q: string; n: number } | null }) {
   const [q, setQ] = useState("");
   const [filterBadge, setFilterBadge] = useState<string | null>(null);
+
+  // Global search picked a customer → pre-fill this tab's search with it.
+  useEffect(() => {
+    if (seed) {
+      setQ(seed.q);
+      setFilterBadge(null);
+    }
+  }, [seed]);
   const [custom, setCustom] = useState<Badge[]>([]);
   const [metas, setMetas] = useState<Record<string, CustomerMeta>>({});
 
@@ -1699,9 +1866,11 @@ function ClientesTab({ orders, badgeActions, metaActions }: { orders: Order[]; b
       {shown.length === 0 ? (
         <div style={{ textAlign: "center", color: "rgba(59,10,10,.55)", fontSize: 13, padding: 20 }}>Sin clientes.</div>
       ) : (
-        shown.map((c) => (
-          <CustomerCard key={c.key} c={c} allBadges={allBadges} badgeById={badgeById} onSaveMeta={saveMeta} />
-        ))
+        <div className="admin-2col">
+          {shown.map((c) => (
+            <CustomerCard key={c.key} c={c} allBadges={allBadges} badgeById={badgeById} onSaveMeta={saveMeta} />
+          ))}
+        </div>
       )}
     </>
   );

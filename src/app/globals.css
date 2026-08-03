@@ -494,3 +494,19 @@ select:focus {
   .helptip:hover .helptip-bubble { display: block; }
 }
 
+/* ── Admin panel on wide screens: card lists flow into two columns ── */
+.admin-2col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: none;
+}
+@media (min-width: 1024px) {
+  .admin-2col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    align-items: start;
+  }
+}
+
