@@ -80,7 +80,9 @@ export async function GET(req: Request) {
   const stale = snap.docs.filter((d) => {
     const o = d.data();
     return (
-      o.fulfillment === "pickup" &&
+      // Pickups + subscription orders (any fulfillment) auto-expire; hand-made
+      // delivery reservations keep waiting for the obrador as before.
+      (o.fulfillment === "pickup" || o.subscription === true) &&
       o.paymentStatus !== "paid" &&
       !o.cancelledAt &&
       !o.zelleProofUrl &&

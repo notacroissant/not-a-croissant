@@ -81,6 +81,8 @@ export interface Order {
   customerPhone: string | null; // for the driver to call
   /** "manual" = created by the obrador (IG / word of mouth); "app" = customer order. */
   source?: "app" | "manual";
+  /** True when this order was auto-created from the customer's weekly subscription. */
+  subscription?: boolean;
   /** Customer's language at order time — used to send emails in their language. */
   locale?: "es" | "en";
   /** Flat delivery fee applied to this order in cents (0 for pickup). Included in totalCents. */

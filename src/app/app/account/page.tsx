@@ -10,6 +10,7 @@ import { useI18n } from "@/context/I18nContext";
 import type { Locale } from "@/lib/i18n";
 import PageHeader from "@/components/ui/PageHeader";
 import SectionLabel from "@/components/ui/SectionLabel";
+import SubscriptionCard from "@/components/portal/SubscriptionCard";
 import { formatAddress } from "@/lib/format";
 import type { DeliveryAddress } from "@/lib/types";
 
@@ -160,13 +161,8 @@ export default function AccountPage() {
         {/* saved delivery address (pre-fills the delivery checkout) */}
         {user && <AddressCard uid={user.uid} initial={profile?.address ?? null} />}
 
-        {/* subscription teaser */}
-        <div style={{ background: "var(--cream-alt)", borderRadius: 18, padding: 18, flex: "none" }}>
-          <div style={{ fontWeight: 700, fontSize: 14.5 }}>{t("account.subTitle")}</div>
-          <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.65)", marginTop: 4, lineHeight: 1.5 }}>
-            {t("account.subBody")}
-          </div>
-        </div>
+        {/* weekly subscription (real — creates a reserved order every Monday) */}
+        <SubscriptionCard />
 
         {isAdmin && (
           <Link

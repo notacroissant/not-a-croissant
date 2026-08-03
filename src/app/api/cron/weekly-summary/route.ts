@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { adminDb, adminEmails } from "@/lib/firebase/admin";
 import { sendAdminPush } from "@/lib/push";
-import { sendEmail, weeklySummaryEmail } from "@/lib/email";
-import type { Order } from "@/lib/types";
+import { sendEmail, weeklySummaryEmail, subscriptionOrderEmail } from "@/lib/email";
+import { getCatalogById } from "@/lib/firebase/catalogServer";
+import { nextOrderNum } from "@/lib/orderNum";
+import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
+import { normalizeLocale } from "@/lib/i18n";
+import type { Order, OrderItem } from "@/lib/types";
 
 export const runtime = "nodejs";
 
@@ -66,5 +70,100 @@ export async function GET(req: Request) {
     { url: "/app/admin", type: "summary" }
   );
 
-  return NextResponse.json({ ok: true, paidCount, revenueCents, pendingCents, expenseCents, netCents, topProduct });
+  // ── Weekly subscriptions → reserved orders for this week's batch ─────
+  // Runs Mondays; the batch day is that week's Friday. The order is created
+  // unpaid with the date pre-confirmed, so payment opens right away; if the
+  // customer doesn't pay, the daily cron reminds at 24h and cancels at 48h.
+  let subOrders = 0;
+  try {
+    const subsSnap = await db.collection("subscriptions").where("active", "==", true).get();
+    if (subsSnap.size > 0) {
+      const catalog = await getCatalogById();
+      const cfg = ((await db.doc("config/store").get()).data() ?? {}) as Record<string, unknown>;
+      const feeCents = typeof cfg.deliveryFeeCents === "number" ? cfg.deliveryFeeCents : DEFAULT_DELIVERY_FEE_CENTS;
+
+      // That week's Friday (cron runs Mondays → +4 days; if run on a Friday, today).
+      const friday = new Date(now);
+      friday.setUTCDate(friday.getUTCDate() + ((5 - friday.getUTCDay() + 7) % 7));
+      const fridayStr = friday.toISOString().slice(0, 10);
+
+      // Idempotency: skip users who already have this week's subscription order.
+      const doneSnap = await db
+        .collection("orders")
+        .where("subscription", "==", true)
+        .where("pickupDate", "==", fridayStr)
+        .get();
+      const done = new Set(doneSnap.docs.map((d) => d.data().userId as string));
+
+      for (const sd of subsSnap.docs) {
+        try {
+          const sub = sd.data() as { uid: string; items?: Record<string, number>; fulfillment?: string };
+          if (done.has(sub.uid)) continue;
+          const prof = (await db.doc(`users/${sub.uid}`).get()).data();
+          if (!prof?.email) continue;
+
+          const orderItems: OrderItem[] = [];
+          let itemsCents = 0;
+          let dozens = 0;
+          for (const [pid, raw] of Object.entries(sub.items ?? {})) {
+            const p = catalog[pid];
+            const qty = Math.round(Number(raw));
+            if (!p || p.active === false || !Number.isFinite(qty) || qty <= 0) continue;
+            const line = p.priceCents * qty;
+            orderItems.push({ productId: pid, name: p.nameEs, emoji: p.emoji, unit: p.unit, qty, unitPriceCents: p.priceCents, lineTotalCents: line });
+            itemsCents += line;
+            dozens += p.dozenFactor * qty;
+          }
+          if (orderItems.length === 0) continue;
+
+          const fulfillment = sub.fulfillment === "delivery" && prof.address?.line1 ? "delivery" : "pickup";
+          const deliveryFeeCents = fulfillment === "delivery" ? feeCents : 0;
+          const totalCents = itemsCents + deliveryFeeCents;
+          const locale = normalizeLocale(prof.locale) ?? "es";
+          const orderNum = await nextOrderNum();
+          const ref = db.collection("orders").doc();
+          await ref.set({
+            orderNum,
+            userId: sub.uid,
+            source: "app",
+            subscription: true,
+            locale,
+            customerName: prof.name || prof.email,
+            customerEmail: prof.email,
+            customerPhone: prof.phone ?? null,
+            items: orderItems,
+            status: 0,
+            fulfillment,
+            pickupDate: fridayStr,
+            confirmedDate: fridayStr,
+            dateConfirmedAt: now,
+            address: fulfillment === "delivery" ? prof.address : null,
+            deliveryFeeCents,
+            couponCode: null,
+            discountCents: 0,
+            totalCents,
+            dozens: Math.round(dozens * 100) / 100,
+            paymentMethod: "card",
+            paymentStatus: "pending",
+            stripePaymentIntentId: null,
+            zelleProofUrl: null,
+            zelleMarkedSentAt: null,
+            adminNote: "Suscripción semanal 🔁",
+            cancelledAt: null,
+            notes: null,
+            createdAt: now,
+          });
+          const mail = subscriptionOrderEmail(orderNum, totalCents, ref.id, locale);
+          void sendEmail({ to: prof.email, ...mail });
+          subOrders++;
+        } catch (e) {
+          console.error("[cron] subscription order failed", sd.id, e);
+        }
+      }
+    }
+  } catch (e) {
+    console.error("[cron] subscriptions pass failed", e);
+  }
+
+  return NextResponse.json({ ok: true, paidCount, revenueCents, pendingCents, expenseCents, netCents, topProduct, subOrders });
 }

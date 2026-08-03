@@ -307,6 +307,29 @@ export function paymentReminderEmail(
   };
 }
 
+/** Weekly-subscription order created (Mondays). Customer-facing. */
+export function subscriptionOrderEmail(orderNum: string, totalCents: number, orderId: string, locale: Locale = "es") {
+  const payUrl = `${siteUrl()}/app/pay?order=${encodeURIComponent(orderId)}`;
+  if (locale === "en") {
+    return {
+      locale,
+      subject: `Your weekly order is reserved 🥐 (${orderNum})`,
+      preview: `We reserved your weekly medialunas — ${money(totalCents)}.`,
+      body: `<p style="margin:0 0 12px">Your weekly subscription is in! We reserved order <b>${orderNum}</b> (${money(totalCents)}) for this week's batch.</p>
+      <p style="margin:0 0 12px">Pay to confirm it. If you skip a week, just don't pay — the order cancels itself and nothing is charged. You can pause the subscription anytime from “My account”.</p>
+      <p style="margin:16px 0 0">${cta(payUrl, "Pay this week's order")}</p>`,
+    };
+  }
+  return {
+    locale,
+    subject: `Tu pedido semanal está reservado 🥐 (${orderNum})`,
+    preview: `Reservamos tus medialunas de la semana — ${money(totalCents)}.`,
+    body: `<p style="margin:0 0 12px">¡Llegó tu suscripción semanal! Reservamos el pedido <b>${orderNum}</b> (${money(totalCents)}) para la horneada de esta semana.</p>
+      <p style="margin:0 0 12px">Pagalo para confirmarlo. Si esta semana no querés, simplemente no pagues — el pedido se cancela solo y no se te cobra nada. Podés pausar la suscripción cuando quieras desde “Mi cuenta”.</p>
+      <p style="margin:16px 0 0">${cta(payUrl, "Pagar el pedido de la semana")}</p>`,
+  };
+}
+
 /** Refund processed (full or partial). Customer-facing. */
 export function refundEmail(orderNum: string, amountCents: number, isPartial: boolean, isOnline: boolean, locale: Locale = "es") {
   if (locale === "en") {
