@@ -711,7 +711,7 @@ function NuevoPedidoForm({ onCreate }: { onCreate: (payload: Record<string, unkn
   return (
     <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 11 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ fontWeight: 700, fontSize: 15 }}>➕ Pedido manual</div>
+        <div style={{ fontWeight: 700, fontSize: 15 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>➕ Pedido manual <HelpTip align="left" text="Cargá acá los pedidos que te llegan por fuera de la app (Instagram, WhatsApp, boca a boca). Entran al mismo flujo que los demás: lista de horneada, pipeline y ventas." /></span></div>
         <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", color: "rgba(59,10,10,.5)", cursor: "pointer", fontSize: 13 }}>cerrar ▲</button>
       </div>
 
@@ -763,6 +763,7 @@ function NuevoPedidoForm({ onCreate }: { onCreate: (payload: Record<string, unkn
         <select className="field" value={method} onChange={(e) => setMethod(e.target.value)} style={{ flex: 1 }}>
           {MANUAL_PAY.map((m) => <option key={m.v} value={m.v}>{m.l}</option>)}
         </select>
+        <HelpTip align="right" text="Marcá “✓ Cobrado” solo si ya te pagaron. Si no, dejalo en “A cobrar” y lo cobrás después. El método (efectivo/Zelle/tarjeta/otro) es cómo te pagaron o van a pagar." />
       </div>
 
       <input className="field" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Nota (ej. pedido por IG @...)" />
@@ -964,7 +965,7 @@ function VentasTab({ orders }: { orders: Order[] }) {
 
       {/* ── Analytics ── */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none", marginTop: 4 }}>
-        <SectionLabel>Analítica</SectionLabel>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><SectionLabel>Analítica</SectionLabel><HelpTip align="left" text="Elegí el período (7 días, 30 días o todo) para ver el ticket promedio, los productos más vendidos y el desglose por método de pago." /></span>
         <div style={{ display: "flex", gap: 4, background: "var(--cream-alt)", borderRadius: 999, padding: 3 }}>
           {([[7, "7d"], [30, "30d"], [0, "Todo"]] as [AnalyticsWindow, string][]).map(([w, lbl]) => (
             <button
@@ -1045,6 +1046,7 @@ function VentasTab({ orders }: { orders: Order[] }) {
       >
         ⬇︎ Descargar ventas (CSV)
       </button>
+      <HelpTip align="right" text="Baja una planilla con todos los pagos (fecha, cliente, ítems, total, método) para tu contabilidad o Excel." />
 
       <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
         Pagos recientes
@@ -1195,7 +1197,7 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
           <span style={{ fontWeight: 700 }}>− {fmtCents(gastosMes)}</span>
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 700, borderTop: "1px dashed rgba(59,10,10,.25)", paddingTop: 8 }}>
-          <span>Ganancia neta</span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Ganancia neta <HelpTip align="right" text="Ingresos menos gastos del mes. Si te da en rojo, gastaste más de lo que entró." /></span>
           <span style={{ color: neto >= 0 ? "var(--terracotta)" : "#b00020" }}>{fmtCents(neto)}</span>
         </div>
       </div>
@@ -1222,9 +1224,12 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
             <button onClick={() => { setReceiptUrl(null); setReceiptName(""); }} style={{ background: "none", border: "none", color: "var(--terracotta)", fontWeight: 700, cursor: "pointer", flex: "none" }}>Quitar</button>
           </div>
         ) : (
-          <button onClick={() => fileRef.current?.click()} className="btn" disabled={uploading} style={{ background: "#fff", border: "1px dashed var(--line-strong)", color: "rgba(59,10,10,.7)", padding: 12, fontSize: 12.5, fontWeight: 700 }}>
-            {uploading ? "Subiendo…" : "📎 Adjuntar factura (foto o PDF)"}
-          </button>
+          <>
+            <button onClick={() => fileRef.current?.click()} className="btn" disabled={uploading} style={{ background: "#fff", border: "1px dashed var(--line-strong)", color: "rgba(59,10,10,.7)", padding: 12, fontSize: 12.5, fontWeight: 700 }}>
+              {uploading ? "Subiendo…" : "📎 Adjuntar factura (foto o PDF)"}
+            </button>
+            <HelpTip align="left" text="Opcional: guardá la foto o el PDF de la factura junto al gasto, para tenerlo a mano después." />
+          </>
         )}
         {uploadErr && <div style={{ fontSize: 11.5, color: "var(--terracotta)" }}>{uploadErr}</div>}
 
@@ -1416,7 +1421,7 @@ function CuponesTab({ actions }: { actions: CouponActions }) {
           <input className="field" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="NAC10" style={{ textTransform: "uppercase" }} />
         </label>
         <label style={{ display: "block" }}>
-          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Tipo</div>
+          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Tipo <HelpTip align="left" text="“% de descuento” resta un porcentaje del total; “$ de descuento” resta un monto fijo; “Envío gratis” cubre el costo de delivery." /></span></div>
           <select className="field" value={type} onChange={(e) => setType(e.target.value as CouponType)}>
             <option value="percent">% de descuento</option>
             <option value="fixed">$ de descuento</option>
@@ -1433,11 +1438,11 @@ function CuponesTab({ actions }: { actions: CouponActions }) {
         )}
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <label style={{ display: "block", flex: 1, minWidth: 120 }}>
-            <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Mínimo (USD, opc.)</div>
+            <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Mínimo (USD, opc.) <HelpTip align="left" text="Compra mínima para que el cupón aplique. Dejalo vacío si no querés mínimo." /></span></div>
             <input className="field" inputMode="decimal" value={minDollars} onChange={(e) => setMinDollars(e.target.value)} placeholder="0" />
           </label>
           <label style={{ display: "block", flex: 1, minWidth: 120 }}>
-            <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Límite de usos (opc.)</div>
+            <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Límite de usos (opc.) <HelpTip align="left" text="Cuántas veces se puede usar en total entre todos los clientes. 0 o vacío = sin límite." /></span></div>
             <input className="field" inputMode="numeric" value={usageLimit} onChange={(e) => setUsageLimit(e.target.value)} placeholder="0 = sin límite" />
           </label>
         </div>
@@ -1524,7 +1529,7 @@ function AnuncioTab({ onSend }: { onSend: (subject: string, message: string) => 
   return (
     <>
       <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
-        <div style={{ fontWeight: 700, fontSize: 14 }}>📣 Anuncio a clientes</div>
+        <div style={{ fontWeight: 700, fontSize: 14 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>📣 Anuncio a clientes <HelpTip align="left" text="Manda un email a TODOS los suscriptores de la lista de una sola vez (por ejemplo, para avisar una horneada nueva). Te pide confirmación antes de enviar." /></span></div>
         <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)", marginTop: -4 }}>
           Se envía por email a todos los suscriptores de la lista.
         </div>
@@ -1724,9 +1729,12 @@ function BadgeManager({ custom, actions, onReload }: { custom: Badge[]; actions:
 
   if (!open) {
     return (
-      <button onClick={() => setOpen(true)} className="btn" style={{ flex: "none", background: "#fff", border: "1px solid rgba(59,10,10,.2)", color: "var(--ink)", padding: "11px 14px", fontSize: 13, fontWeight: 700, textAlign: "left" }}>
-        🏷️ Administrar badges ▾
-      </button>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flex: "none" }}>
+        <button onClick={() => setOpen(true)} className="btn" style={{ background: "#fff", border: "1px solid rgba(59,10,10,.2)", color: "var(--ink)", padding: "11px 14px", fontSize: 13, fontWeight: 700, textAlign: "left" }}>
+          🏷️ Administrar badges ▾
+        </button>
+        <HelpTip align="left" text="Los badges son etiquetas para organizar clientes (VIP, Debe, Mayorista…). Creá los tuyos con nombre, emoji y color. “Nuevo” y “Frecuente” se asignan solos." />
+      </span>
     );
   }
 
@@ -1822,7 +1830,7 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta }: {
         <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 12 }}>
           {/* Assign badges */}
           <div>
-            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.5)", marginBottom: 6 }}>Badges</div>
+            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.5)", marginBottom: 6 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Badges <HelpTip align="left" text="Tocá un badge para ponérselo o sacárselo. Los marcados como “auto” (Nuevo, Frecuente) se calculan solos según sus pedidos y no se editan a mano." /></span></div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
               {allBadges.map((b) => {
                 const isAuto = autoSet.has(b.id);
@@ -1841,7 +1849,7 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta }: {
 
           {/* Note */}
           <div>
-            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.5)", marginBottom: 6 }}>Nota interna</div>
+            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.5)", marginBottom: 6 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Nota interna <HelpTip align="left" text="Anotá lo que quieras recordar de este cliente (ej. alergias, preferencias). Es privado, solo para el equipo." /></span></div>
             <textarea className="field" value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Ej. siempre pide sin azúcar" style={{ width: "100%", resize: "vertical" }} />
             <button onClick={saveNote} className="btn" style={{ marginTop: 6, background: "var(--ink)", color: "var(--cream)", padding: "7px 14px", fontSize: 12, fontWeight: 700 }}>
               {noteSaved ? "✓ Guardado" : "Guardar nota"}
@@ -1925,6 +1933,7 @@ function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () =>
       <button onClick={go} className="btn btn-primary" disabled={busy} style={{ width: "100%", padding: 11, fontSize: 12.5, marginTop: 10 }}>
         {busy ? "..." : "✓ Marcar como pagado"}
       </button>
+      <HelpTip align="right" text="Confirmá esto solo después de ver que la transferencia de Zelle llegó realmente a tu cuenta. Marca el pedido como pagado y le avisa al cliente." />
     </div>
   );
 }
@@ -2014,7 +2023,7 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
       </CfgGroup>
 
       {/* Entrega */}
-      <CfgGroup label="🚗 Entrega" hint="Puntos de retiro y costo de envío.">
+      <CfgGroup label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>🚗 Entrega <HelpTip align="left" text="Los puntos de retiro que ve el cliente (uno por línea) y el costo de envío que se suma a los pedidos de delivery. Costo 0 = envío gratis." /></span>} hint="Puntos de retiro y costo de envío.">
         <CfgField label="Puntos de retiro (uno por línea)">
           <textarea className="field" value={pickups} onChange={(e) => setPickups(e.target.value)} rows={2} placeholder="Williamsburg&#10;Astoria" style={{ width: "100%", resize: "vertical" }} />
         </CfgField>
@@ -2027,14 +2036,14 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
       </CfgGroup>
 
       {/* Producción */}
-      <CfgGroup label="🔥 Producción" hint="Tope de docenas que podés hornear por día.">
+      <CfgGroup label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>🔥 Producción <HelpTip align="left" text="Tope de docenas que aceptás por día. Cuando se llega al tope, la tienda deja de tomar pedidos para ese día. 0 = sin límite." /></span>} hint="Tope de docenas que podés hornear por día.">
         <CfgField label="Máx. docenas por día (0 = sin límite)">
           <input className="field" inputMode="numeric" value={maxDozens} onChange={(e) => setMaxDozens(e.target.value)} placeholder="0" style={{ maxWidth: 120 }} />
         </CfgField>
       </CfgGroup>
 
       {/* Tienda cerrada */}
-      <CfgGroup label="😴 Tienda cerrada" hint="Se muestra a los clientes cuando cerrás la tienda (arriba).">
+      <CfgGroup label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>😴 Tienda cerrada <HelpTip align="left" text="Este mensaje se le muestra al cliente cuando cerrás la tienda (por vacaciones, etc.). Para cerrarla, usá el interruptor de arriba." /></span>} hint="Se muestra a los clientes cuando cerrás la tienda (arriba).">
         <CfgField label="Mensaje">
           <textarea className="field" value={closedMessage} onChange={(e) => setClosedMessage(e.target.value)} rows={2} placeholder="Estamos cerrados por vacaciones. Volvemos el 15." style={{ width: "100%", resize: "vertical" }} />
         </CfgField>
@@ -2047,7 +2056,7 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
   );
 }
 
-function CfgGroup({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+function CfgGroup({ label, hint, children }: { label: React.ReactNode; hint?: string; children: React.ReactNode }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 9, paddingTop: 12, borderTop: "1px solid rgba(59,10,10,.08)" }}>
       <div>
@@ -2222,6 +2231,7 @@ function ProductRow({ product, actions, isCore }: { product: Product; actions: P
         >
           {active ? "Activo" : "Oculto"}
         </button>
+        <HelpTip align="right" text="“Oculto” saca el producto de la tienda sin borrarlo. Útil cuando se agota algo por un tiempo." />
       </div>
       {imgErr && <div style={{ fontSize: 11, color: "var(--terracotta)", marginTop: 6 }}>{imgErr}</div>}
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
@@ -2544,7 +2554,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
         <div style={{ borderTop: "1px solid rgba(59,10,10,.1)", marginTop: 8, paddingTop: 10, display: "flex", flexDirection: "column", gap: 10 }}>
           <div>
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>
-              Confirmar fecha {o.confirmedDate ? "✅" : "· a coordinar"}
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Confirmar fecha {o.confirmedDate ? "✅" : "· a coordinar"} <HelpTip align="left" text="Poné la fecha final acordada. Al confirmarla se le avisa al cliente y, en los pedidos de delivery, se habilita el pago (hasta ese momento el delivery queda reservado sin pagar)." /></span>
             </div>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <input type="date" className="field" value={dateVal} onChange={(e) => setDateVal(e.target.value)} style={{ flex: 1 }} />
@@ -2558,7 +2568,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
           </div>
           <div>
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>
-              Nota interna
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Nota interna <HelpTip align="left" text="Un recordatorio solo para el obrador (ej. “sin azúcar”, “llega 12:30”). El cliente no la ve." /></span>
             </div>
             <textarea
               className="field"
@@ -2574,14 +2584,20 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             {o.paymentStatus !== "refunded" && (
-              <button onClick={doRefund} className="btn" disabled={actionBusy === "refund"} style={{ flex: 1, padding: 10, fontSize: 12, background: "#fff", border: "1px solid var(--terracotta)", color: "var(--terracotta)", fontWeight: 700 }}>
-                {actionBusy === "refund" ? "..." : "↩︎ Reembolsar"}
-              </button>
+              <>
+                <button onClick={doRefund} className="btn" disabled={actionBusy === "refund"} style={{ flex: 1, padding: 10, fontSize: 12, background: "#fff", border: "1px solid var(--terracotta)", color: "var(--terracotta)", fontWeight: 700 }}>
+                  {actionBusy === "refund" ? "..." : "↩︎ Reembolsar"}
+                </button>
+                <HelpTip align="right" text="Devolvés todo o una parte. Con tarjeta el reembolso es automático por Stripe; con Zelle lo coordinás a mano. Al cliente se le avisa por email." />
+              </>
             )}
             {!cancelled && (
-              <button onClick={doCancel} className="btn" disabled={actionBusy === "cancel"} style={{ flex: 1, padding: 10, fontSize: 12, background: "#fff", border: "1px solid rgba(59,10,10,.3)", color: "rgba(59,10,10,.7)", fontWeight: 700 }}>
-                {actionBusy === "cancel" ? "..." : "✕ Cancelar"}
-              </button>
+              <>
+                <button onClick={doCancel} className="btn" disabled={actionBusy === "cancel"} style={{ flex: 1, padding: 10, fontSize: 12, background: "#fff", border: "1px solid rgba(59,10,10,.3)", color: "rgba(59,10,10,.7)", fontWeight: 700 }}>
+                  {actionBusy === "cancel" ? "..." : "✕ Cancelar"}
+                </button>
+                <HelpTip align="right" text="Cancela el pedido y avisa al cliente. Si estaba pagado, se reembolsa (tarjeta: automático; Zelle: a coordinar)." />
+              </>
             )}
           </div>
         </div>
