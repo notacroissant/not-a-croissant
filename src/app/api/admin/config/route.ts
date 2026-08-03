@@ -8,7 +8,20 @@ export async function POST(req: Request) {
   const decoded = await verifyAdmin(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
 
-  let body: { preordersOpen?: boolean; closedMessage?: string; zelleRecipient?: string; zelleName?: string; pickupPoints?: unknown; maxDozensPerDay?: unknown; deliveryFeeCents?: unknown; cardFeePct?: unknown };
+  let body: {
+    preordersOpen?: boolean;
+    closedMessage?: string;
+    zelleRecipient?: string;
+    zelleName?: string;
+    pickupPoints?: unknown;
+    maxDozensPerDay?: unknown;
+    deliveryFeeCents?: unknown;
+    cardFeePct?: unknown;
+    heroUrl?: unknown;
+    storyUrl?: unknown;
+    processUrl?: unknown;
+    gallery?: unknown;
+  };
   try {
     body = await req.json();
   } catch {
@@ -34,6 +47,13 @@ export async function POST(req: Request) {
   if (body.cardFeePct !== undefined) {
     const n = Number(body.cardFeePct);
     update.cardFeePct = Number.isFinite(n) && n > 0 ? Math.min(10, n) : 0; // 0 = sin recargo
+  }
+  // Landing-page media (uploaded from the admin).
+  for (const k of ["heroUrl", "storyUrl", "processUrl"] as const) {
+    if (typeof body[k] === "string") update[k] = String(body[k]).trim().slice(0, 500);
+  }
+  if (Array.isArray(body.gallery)) {
+    update.gallery = body.gallery.map((u) => String(u).trim()).filter(Boolean).slice(0, 8);
   }
 
   await adminDb().doc("config/store").set(update, { merge: true });

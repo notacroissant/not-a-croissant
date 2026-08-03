@@ -14,6 +14,7 @@ import { waLink } from "@/lib/whatsapp";
 import PushToggle from "@/components/portal/PushToggle";
 import SectionLabel from "@/components/ui/SectionLabel";
 import HelpTip from "@/components/ui/HelpTip";
+import SiteMediaConfig from "@/components/admin/SiteMediaConfig";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 import type { Coupon, CouponType, Expense, Fulfillment, Order, Product } from "@/lib/types";
@@ -2371,6 +2372,7 @@ function CatalogoTab({ actions }: { actions: ProductActions }) {
       </div>
 
       <BusinessConfig config={cfg} onSave={actions.saveConfig} />
+      <SiteMediaConfig onSave={actions.saveConfig} />
 
       <div style={{ flex: "none" }}>
         <SectionLabel>Productos</SectionLabel>

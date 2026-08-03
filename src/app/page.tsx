@@ -6,12 +6,17 @@ import PreorderBadge from "@/components/PreorderBadge";
 import LangToggle from "@/components/LangToggle";
 import { t } from "@/lib/i18n";
 import { getServerLocale } from "@/lib/i18n/server";
+import { getSiteMedia } from "@/lib/firebase/siteMediaServer";
 
 // Optional hero background video (mp4/webm URL). Falls back to the still image.
 const HERO_VIDEO = process.env.NEXT_PUBLIC_HERO_VIDEO || "";
 
+// Re-render at most every 10 min so photo changes from the admin show up.
+export const revalidate = 600;
+
 export default async function HomePage() {
   const locale = await getServerLocale();
+  const media = await getSiteMedia();
   return (
     <main>
       {/* NAV */}
@@ -75,7 +80,7 @@ export default async function HomePage() {
             muted
             loop
             playsInline
-            poster="https://www.notacroissant.com/hero.jpg"
+            poster={media.heroUrl}
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
           >
             <source src={HERO_VIDEO} />
@@ -83,7 +88,7 @@ export default async function HomePage() {
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src="https://www.notacroissant.com/hero.jpg"
+            src={media.heroUrl}
             alt="Medialuna"
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
           />
@@ -159,17 +164,47 @@ export default async function HomePage() {
         </div>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="https://www.notacroissant.com/detail.jpg"
+          src={media.storyUrl}
           alt="Medialuna detail"
           style={{ width: "100%", height: 520, objectFit: "cover", borderRadius: 20 }}
         />
       </section>
 
+      {/* GALLERY — real photos uploaded from the admin ("Fotos de la página") */}
+      {media.gallery.length > 0 && (
+        <section id="gallery" style={{ padding: "90px clamp(20px,5vw,56px)", borderBottom: "1px solid rgba(59,10,10,.15)" }}>
+          <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 10 }}>
+            {t(locale, "landing.gallery.eyebrow")}
+          </div>
+          <h2 className="display" style={{ margin: "0 0 34px", fontSize: "clamp(34px,5vw,50px)", lineHeight: 1 }}>
+            {t(locale, "landing.gallery.title")}
+          </h2>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))",
+              gap: 14,
+            }}
+          >
+            {media.gallery.map((url, i) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={url}
+                src={url}
+                alt={`Not a Croissant ${i + 1}`}
+                loading="lazy"
+                style={{ width: "100%", height: 280, objectFit: "cover", borderRadius: 18 }}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* PROCESS */}
       <section id="process" className="two-col" style={{ padding: "100px clamp(20px,5vw,56px)", background: "var(--maroon)", color: "var(--cream)" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="https://www.notacroissant.com/process.JPEG"
+          src={media.processUrl}
           alt="Dough being prepared"
           style={{ width: "100%", height: 520, objectFit: "cover", borderRadius: 20 }}
         />

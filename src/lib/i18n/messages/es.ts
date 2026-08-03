@@ -286,6 +286,8 @@ export const es = {
   "landing.story.body": "Más hojaldrada que un croissant. Más liviana que una brioche. Un poco dulce, un poco adictiva. La medialuna es su propia cosa — y nosotros también. Nuestra receta, hecha desde cero en Nueva York. Sin atajos. Sin excepciones.",
   "landing.story.cta": "Pre-ordená por DM",
 
+  "landing.gallery.eyebrow": "Recién hechas, todas las semanas.",
+  "landing.gallery.title": "De nuestro horno",
   "landing.process.eyebrow": "El proceso",
   "landing.process.title1": "72 horas.",
   "landing.process.title2": "A mano.",

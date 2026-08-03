@@ -286,6 +286,8 @@ export const en: Messages = {
   "landing.story.body": "Flakier than a croissant. Lighter than a brioche. A little sweet, a little addictive. The medialuna is its own thing — and so are we. Our recipe, made from scratch in New York. No shortcuts. No exceptions.",
   "landing.story.cta": "Pre-order via DM",
 
+  "landing.gallery.eyebrow": "Fresh-made, every single week.",
+  "landing.gallery.title": "From our oven",
   "landing.process.eyebrow": "The Process",
   "landing.process.title1": "72 hours.",
   "landing.process.title2": "By hand.",

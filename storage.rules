@@ -24,6 +24,16 @@ service firebase.storage {
         && request.resource.contentType.matches('image/.*');
     }
 
+    // Landing-page photos (hero / story / process / gallery): publicly readable
+    // (they're on the public home page); uploaded by a signed-in user and only
+    // published to the site through the admin config API.
+    match /site-media/{fileName} {
+      allow read: if true;
+      allow write: if request.auth != null
+        && request.resource.size < 8 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
     // Expense receipts / invoices uploaded by the obrador (image or PDF, ≤10MB).
     // Read requires sign-in; the URL is only recorded on the admin-only expense doc.
     match /expense-receipts/{fileName} {
