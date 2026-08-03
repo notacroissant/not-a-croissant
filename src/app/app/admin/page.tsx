@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { collection, doc, limit, onSnapshot, orderBy, query } from "firebase/firestore";
@@ -24,6 +24,7 @@ import { AUTO_BADGE_IDS, autoBadgesFor, BUILTIN_BADGES, mergeBadges, slugifyBadg
 import type { CustomerMeta } from "@/app/api/admin/customer-meta/route";
 import type { TeamMember } from "@/app/api/admin/team/route";
 import type { AuditRow } from "@/app/api/admin/audit/route";
+import type { PayoutRow, PayoutsResponse } from "@/app/api/admin/payouts/route";
 
 const PAY_LABEL: Record<string, string> = {
   apple: "Apple Pay",
@@ -82,7 +83,7 @@ const SECTION_INFO: Record<Section, { title: string; desc: string; help: string 
   ventas: {
     title: "Ventas",
     desc: "Cuánto vendiste, qué se vende más y el detalle por período.",
-    help: "Los cuadros muestran los ingresos por período (hoy, 7 y 30 días, total). La analítica te da el ticket promedio, los más vendidos y el desglose por método de pago. Podés descargar todo en CSV para tu contabilidad.",
+    help: "Los cuadros muestran los ingresos por período (hoy, 7 y 30 días, total). La analítica te da el ticket promedio, los más vendidos y el desglose por método de pago. En “Depósitos” ves cuánta plata te está por depositar Stripe en el banco y cuándo. Podés descargar todo en CSV para tu contabilidad.",
   },
   gastos: {
     title: "Gastos",
@@ -477,6 +478,16 @@ export default function AdminPage() {
   }
   const auditActions = { list: listAudit };
 
+  /** Stripe deposits (read-only). Throws so a failure never reads as "no deposits". */
+  async function listPayouts(): Promise<PayoutsResponse> {
+    const token = await getToken();
+    if (!token) throw new Error("No pudimos verificar tu sesión. Recargá la página.");
+    const res = await fetch("/api/admin/payouts", { headers: { Authorization: `Bearer ${token}` } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof data.error === "string" && data.error ? data.error : "No se pudieron cargar los depósitos.");
+    return data as PayoutsResponse;
+  }
+
   async function orderAction(path: string, orderId: string, extra?: Record<string, unknown>) {
     const token = await getToken();
     if (!token) return false;
@@ -618,7 +629,7 @@ export default function AdminPage() {
             ) : section === "pagos" ? (
               <PagosTab orders={orders} onVerify={verifyPayment} />
             ) : section === "ventas" ? (
-              <VentasTab orders={orders} />
+              <VentasTab orders={orders} loadPayouts={listPayouts} />
             ) : section === "gastos" ? (
               <GastosTab orders={orders} actions={expenseActions} />
             ) : section === "cupones" ? (
@@ -1164,7 +1175,7 @@ function downloadCsv(orders: Order[]) {
 // ── Ventas (revenue by period + product analytics) ───────────────────
 type AnalyticsWindow = 7 | 30 | 0; // days; 0 = all time
 
-function VentasTab({ orders }: { orders: Order[] }) {
+function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () => Promise<PayoutsResponse> }) {
   const now = Date.now();
   const paid = useMemo(() => orders.filter((o) => o.paymentStatus === "paid"), [orders]);
   const [win, setWin] = useState<AnalyticsWindow>(30);
@@ -1285,6 +1296,8 @@ function VentasTab({ orders }: { orders: Order[] }) {
         </div>
       )}
 
+      <DepositosCard load={loadPayouts} />
+
       {/* Best-sellers */}
       <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none", marginTop: 4 }}>
         Más vendidos
@@ -1399,6 +1412,133 @@ interface ExpenseActions {
   list: () => Promise<Expense[]>;
   add: (patch: Record<string, unknown>) => Promise<boolean>;
   remove: (id: string) => Promise<boolean>;
+}
+
+/** Stripe payout status → what actually happened, in plain Spanish. */
+const PAYOUT_STATE: Record<string, { label: string; color: string }> = {
+  paid: { label: "Depositado", color: "#4a7c59" },
+  in_transit: { label: "En camino al banco", color: "#8a6a52" },
+  pending: { label: "Programado", color: "#8a6a52" },
+  canceled: { label: "Cancelado", color: "rgba(59,10,10,.5)" },
+  failed: { label: "Falló", color: "#b00020" },
+};
+
+/**
+ * Stripe deposits: what's on the way to the bank and what already landed. The
+ * bank account isn't connected to the app — this is Stripe's side of the wire,
+ * which is where the money sits between a customer paying and the transfer.
+ */
+function DepositosCard({ load }: { load: () => Promise<PayoutsResponse> }) {
+  const [data, setData] = useState<PayoutsResponse | null>(null);
+  const [err, setErr] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    setErr("");
+    try {
+      setData(await load());
+    } catch (e) {
+      setErr((e as Error).message);
+      setData(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [load]);
+
+  useEffect(() => {
+    void reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Next deposit = the most recent one that hasn't landed yet.
+  const next = data?.payouts.find((p) => p.status === "pending" || p.status === "in_transit") ?? null;
+  const history = data?.payouts.filter((p) => p !== next) ?? [];
+
+  return (
+    <>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none", marginTop: 4 }}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <SectionLabel>Depósitos</SectionLabel>
+          <HelpTip align="left" text="Cuando un cliente paga con tarjeta, la plata queda unos días en Stripe y después se deposita sola en la cuenta del banco. Acá ves lo que está por caer y lo que ya cayó. El banco no está conectado a la web: esto es lo que informa Stripe." />
+        </span>
+        <button onClick={() => void reload()} className="btn" disabled={loading} style={{ padding: "5px 12px", fontSize: 11.5, fontWeight: 700, borderRadius: 999, background: "#fff", border: "1px solid var(--line)", color: "var(--terracotta)" }}>
+          {loading ? "Cargando…" : "Actualizar"}
+        </button>
+      </div>
+
+      {err ? (
+        <div className="card" style={{ padding: "12px 16px", flex: "none", fontSize: 13, color: "#b00020" }}>
+          {err}
+        </div>
+      ) : loading && !data ? (
+        <div className="card" style={{ padding: "12px 16px", flex: "none", fontSize: 13, color: "rgba(59,10,10,.55)" }}>
+          Consultando a Stripe…
+        </div>
+      ) : !data?.configured ? (
+        <div className="card" style={{ padding: "12px 16px", flex: "none", fontSize: 13, background: "var(--cream-alt)" }}>
+          Todavía no podemos leer los depósitos.{data?.reason ? ` ${data.reason}` : ""} Cuando la cuenta de Stripe esté activa, acá vas a ver cuánto te depositan y cuándo.
+        </div>
+      ) : (
+        <>
+          <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 8 }}>
+            {next ? (
+              <>
+                <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)" }}>Próximo depósito</div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                  <span className="display" style={{ fontSize: 24, color: "var(--terracotta)" }}>{fmtCents(next.amountCents)}</span>
+                  <span style={{ fontSize: 13, fontWeight: 700 }}>llega el {formatOrderDate(next.arrivalAt)}</span>
+                </div>
+              </>
+            ) : (
+              <div style={{ fontSize: 13, color: "rgba(59,10,10,.7)" }}>No hay ningún depósito en camino ahora mismo.</div>
+            )}
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, borderTop: "1px dashed rgba(59,10,10,.2)", paddingTop: 8 }}>
+              <span style={{ color: "rgba(59,10,10,.7)", display: "inline-flex", alignItems: "center", gap: 6 }}>
+                Listo para depositar
+                <HelpTip text="Plata ya cobrada y liberada, esperando el próximo depósito automático." />
+              </span>
+              <span style={{ fontWeight: 700 }}>{fmtCents(data.availableCents)}</span>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+              <span style={{ color: "rgba(59,10,10,.7)", display: "inline-flex", alignItems: "center", gap: 6 }}>
+                En tránsito en Stripe
+                <HelpTip text="Cobros de estos días que Stripe todavía está liberando (suele tardar un par de días hábiles)." />
+              </span>
+              <span style={{ fontWeight: 700 }}>{fmtCents(data.pendingCents)}</span>
+            </div>
+            {data.schedule && (
+              <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>Stripe deposita {data.schedule}.</div>
+            )}
+          </div>
+
+          {history.length > 0 && (
+            <div className="card" style={{ padding: "6px 14px", flex: "none" }}>
+              {history.map((p, i) => (
+                <PayoutLine key={p.id} p={p} first={i === 0} />
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+function PayoutLine({ p, first }: { p: PayoutRow; first: boolean }) {
+  const state = PAYOUT_STATE[p.status] ?? { label: p.status, color: "rgba(59,10,10,.6)" };
+  return (
+    <div style={{ padding: "10px 0", borderTop: first ? "none" : "1px solid rgba(59,10,10,.08)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", fontSize: 13.5 }}>
+        <span style={{ fontWeight: 700 }}>{fmtCents(p.amountCents)}</span>
+        <span style={{ fontSize: 12, fontWeight: 700, color: state.color }}>{state.label}</span>
+      </div>
+      <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", marginTop: 2 }}>
+        {formatOrderDate(p.arrivalAt)}
+        {p.failureMessage ? ` · ${p.failureMessage}` : ""}
+      </div>
+    </div>
+  );
 }
 
 function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActions }) {
