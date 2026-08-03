@@ -25,10 +25,34 @@ móvil, en las consolas web de Firebase, Stripe, Vercel y Resend. Marcá cada pu
 
 ## 2. Firebase — reglas de seguridad (¡importante!)
 
+Las reglas viven en este repo (`firestore.rules` y `storage.rules`), pero **un archivo escrito y no
+publicado no protege nada**. Hay dos formas de publicarlas; con la automática te olvidás para siempre.
+
+### 2a. Automático (recomendado, se configura una sola vez)
+Hay un workflow (`.github/workflows/firebase-rules.yml`) que publica las reglas y los índices en cada
+push a `main` que las toque. Necesita dos secretos en GitHub:
+
+- [ ] En **Firebase → ⚙️ Configuración del proyecto → Cuentas de servicio → Generar nueva clave
+      privada**: se baja un archivo `.json`.
+- [ ] En **GitHub → Settings → Secrets and variables → Actions → New repository secret**:
+  - `FIREBASE_SERVICE_ACCOUNT` = **todo el contenido** del `.json` (abrilo con un editor de texto y
+    pegá tal cual, con las llaves incluidas).
+  - `FIREBASE_PROJECT_ID` = el ID del proyecto (está en la misma pantalla de configuración).
+- [ ] Listo. Para probarlo sin esperar un cambio: **Actions → Publicar reglas de Firebase → Run
+      workflow**. Si el secreto falta, el workflow avisa y no falla — pero tampoco publica nada.
+
+> La clave de servicio es una llave del proyecto: no la mandes por WhatsApp ni la subas al repo.
+> Si se te escapa, borrala desde esa misma pantalla de Firebase y generá otra.
+
+### 2b. A mano (si no querés configurar lo de arriba)
 - [ ] **Firestore → Rules**: pegá el contenido de `firestore.rules` y **Publicá**.
 - [ ] **Storage → Rules**: pegá el contenido de `storage.rules` y **Publicá**.
+
+### Y en los dos casos
 - [ ] Confirmá que **Storage está habilitado** (necesario para los comprobantes de Zelle y las fotos
       de productos).
+- [ ] Apenas publiques, **subí una foto de producto desde el panel**. Es la prueba de que la regla que
+      mira el rol funciona; si algo está mal, se nota ahí y no un mes después.
 - [ ] En **Authentication → Settings → Authorized domains**, agregá tu dominio de producción
       (`notacroissant.com` y el de Vercel).
 - [ ] Verificá los métodos de login que uses (Email, Google, Apple) estén habilitados.

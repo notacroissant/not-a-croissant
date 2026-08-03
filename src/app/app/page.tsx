@@ -232,6 +232,11 @@ function productText(p: Product, locale: Locale): { name: string; sub: string } 
   return { name: p.nameEs, sub: p.sub };
 }
 
+/**
+ * A product tile: the photo on top, then the name, the price and the stepper.
+ * The medialuna is what's being sold, so it gets the room — a 60px thumbnail
+ * next to a line of text was showing almost nothing of it.
+ */
 function ProductCard({ product: p, qty, setQty }: { product: Product; qty: number; setQty: (qty: number) => void }) {
   const { locale, t } = useI18n();
   const { name, sub } = productText(p, locale);
@@ -243,55 +248,83 @@ function ProductCard({ product: p, qty, setQty }: { product: Product; qty: numbe
     <div
       className="card"
       style={{
-        padding: "13px 14px",
+        padding: 0,
+        overflow: "hidden",
         display: "flex",
-        gap: 14,
-        alignItems: "center",
+        flexDirection: "column",
         flex: "none",
-        borderColor: selected ? "rgba(180,83,42,.35)" : "var(--line)",
+        borderColor: selected ? "rgba(180,83,42,.4)" : "var(--line)",
         transition: "border-color .15s ease",
       }}
     >
       <div
         style={{
-          width: 60,
-          height: 60,
+          position: "relative",
+          aspectRatio: "3 / 2",
           background: "var(--cream-alt)",
-          borderRadius: 14,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          fontSize: 26,
+          fontSize: 40,
           overflow: "hidden",
-          flex: "none",
         }}
       >
         {p.imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={p.imageUrl} alt={name} width={60} height={60} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          <img src={p.imageUrl} alt={name} style={{ width: "100%", height: "100%", objectFit: "cover", opacity: soldOut ? 0.45 : 1 }} />
         ) : (
-          p.emoji
+          <span style={{ opacity: soldOut ? 0.45 : 1 }}>{p.emoji}</span>
+        )}
+        {soldOut && (
+          <span
+            style={{
+              position: "absolute",
+              background: "rgba(59,10,10,.82)",
+              color: "var(--cream)",
+              borderRadius: 999,
+              padding: "5px 13px",
+              fontSize: 11.5,
+              fontWeight: 700,
+            }}
+          >
+            {t("store.soldOut")}
+          </span>
+        )}
+        {!soldOut && stock !== null && stock > 0 && stock <= 12 && (
+          <span
+            style={{
+              position: "absolute",
+              top: 8,
+              left: 8,
+              background: "var(--terracotta)",
+              color: "#fff",
+              borderRadius: 999,
+              padding: "3px 9px",
+              fontSize: 10.5,
+              fontWeight: 700,
+            }}
+          >
+            {t("store.left", { n: stock })}
+          </span>
         )}
       </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 15, opacity: soldOut ? 0.55 : 1 }}>{name}</div>
-        <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--terracotta)", marginTop: 3, opacity: soldOut ? 0.55 : 1 }}>{sub}</div>
+
+      <div style={{ padding: "10px 11px 11px", display: "flex", flexDirection: "column", gap: 2, flex: 1 }}>
+        <div style={{ fontWeight: 700, fontSize: 14, lineHeight: 1.25, opacity: soldOut ? 0.55 : 1 }}>{name}</div>
+        <div style={{ fontSize: 12, fontWeight: 600, color: "var(--terracotta)", opacity: soldOut ? 0.55 : 1 }}>{sub}</div>
         {showHalfPrice && typeof p.halfDozenPriceCents === "number" && (
-          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", marginTop: 2 }}>
+          <div style={{ fontSize: 11, color: "rgba(59,10,10,.55)" }}>
             {t("store.halfPrice", { price: fmtCents(p.halfDozenPriceCents) })}
           </div>
         )}
-        {stock !== null && stock > 0 && stock <= 12 && (
-          <div style={{ fontSize: 11, fontWeight: 700, color: "var(--terracotta)", marginTop: 3 }}>{t("store.left", { n: stock })}</div>
+        {!soldOut && (
+          // Pushed to the bottom so the steppers line up across a row whose
+          // names wrap to a different number of lines.
+          <div style={{ marginTop: "auto", paddingTop: 9 }}>
+            <QtyStepper product={p} qty={qty} setQty={setQty} />
+          </div>
         )}
       </div>
-      {soldOut ? (
-        <span style={{ background: "rgba(59,10,10,.1)", color: "rgba(59,10,10,.55)", borderRadius: 999, padding: "7px 13px", fontSize: 12, fontWeight: 700, flex: "none" }}>
-          {t("store.soldOut")}
-        </span>
-      ) : (
-        <QtyStepper product={p} qty={qty} setQty={setQty} />
-      )}
     </div>
   );
 }
@@ -325,7 +358,7 @@ function QtyStepper({ product: p, qty, setQty }: { product: Product; qty: number
 
   if (typing) {
     return (
-      <div style={{ display: "flex", alignItems: "center", gap: 6, flex: "none" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <input
           className="field"
           inputMode="decimal"
@@ -335,7 +368,7 @@ function QtyStepper({ product: p, qty, setQty }: { product: Product; qty: number
           onKeyDown={(e) => e.key === "Enter" && commit()}
           onBlur={commit}
           aria-label={t("store.otherQtyPrompt")}
-          style={{ width: 62, padding: "7px 10px", fontSize: 14, textAlign: "center" }}
+          style={{ flex: 1, minWidth: 0, padding: "7px 10px", fontSize: 14, textAlign: "center" }}
         />
         <button
           // onBlur already commits; this is the visible way to finish on a
@@ -380,11 +413,11 @@ function QtyStepper({ product: p, qty, setQty }: { product: Product; qty: number
       style={{
         display: "flex",
         alignItems: "center",
+        justifyContent: "space-between",
         gap: 6,
         background: "var(--cream-alt)",
         borderRadius: 999,
         padding: 5,
-        flex: "none",
       }}
     >
       {btn(-step, qty <= 0, <Icon name="minus" size={16} stroke={2.4} />)}

@@ -1,0 +1,67 @@
+name: Publicar reglas de Firebase
+
+# Las reglas de Firestore y Storage viven en este repo, pero Vercel solo despliega
+# la web: hasta ahora había que pegarlas a mano en la consola, y una regla escrita
+# y no publicada no protege nada. Esto las publica solo, y únicamente cuando alguno
+# de esos archivos cambió.
+on:
+  push:
+    branches: [main]
+    paths:
+      - firestore.rules
+      - firestore.indexes.json
+      - storage.rules
+      - firebase.json
+      - .github/workflows/firebase-rules.yml
+  # También se puede lanzar a mano desde la pestaña Actions.
+  workflow_dispatch:
+
+jobs:
+  deploy-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Sin la credencial no se puede desplegar. Se avisa y se termina en verde:
+      # un repo sin el secreto configurado no debe verse como "algo se rompió".
+      - name: ¿Está configurada la credencial?
+        id: check
+        env:
+          KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "listo=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Falta el secreto FIREBASE_SERVICE_ACCOUNT — las reglas NO se publicaron. Ver LAUNCH.md §2."
+          else
+            echo "listo=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node
+        if: steps.check.outputs.listo == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Escribir la credencial
+        if: steps.check.outputs.listo == 'true'
+        env:
+          KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$KEY" > "$RUNNER_TEMP/service-account.json"
+
+      - name: Publicar reglas e índices
+        if: steps.check.outputs.listo == 'true'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/service-account.json
+          PROJECT: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: |
+          npx --yes firebase-tools@13 deploy \
+            --only firestore:rules,firestore:indexes,storage \
+            --project "$PROJECT" \
+            --non-interactive
+
+      # La credencial es una llave del proyecto: no debe sobrevivir al job ni
+      # aunque el paso anterior falle.
+      - name: Borrar la credencial
+        if: always()
+        run: rm -f "$RUNNER_TEMP/service-account.json"
