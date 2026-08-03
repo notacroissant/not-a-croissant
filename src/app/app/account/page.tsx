@@ -11,6 +11,7 @@ import type { Locale } from "@/lib/i18n";
 import PageHeader from "@/components/ui/PageHeader";
 import SectionLabel from "@/components/ui/SectionLabel";
 import SubscriptionCard from "@/components/portal/SubscriptionCard";
+import ReferralCard from "@/components/portal/ReferralCard";
 import { formatAddress } from "@/lib/format";
 import type { DeliveryAddress } from "@/lib/types";
 
@@ -163,6 +164,9 @@ export default function AccountPage() {
 
         {/* weekly subscription (real — creates a reserved order every Monday) */}
         <SubscriptionCard />
+
+        {/* invite-a-friend referral code */}
+        <ReferralCard />
 
         {isAdmin && (
           <Link

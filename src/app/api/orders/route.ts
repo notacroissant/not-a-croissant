@@ -166,6 +166,10 @@ export async function POST(req: Request) {
     if (!coupon || !check.ok) {
       return NextResponse.json({ error: check.reason || "Cupón inválido" }, { status: 400 });
     }
+    // Referral codes can't be redeemed by their own owner.
+    if (couponSnap.data()?.referrerUid === decoded.uid) {
+      return NextResponse.json({ error: "Ese código es tuyo — compartilo con un amigo 😉" }, { status: 400 });
+    }
     discountCents = discountFor(coupon, itemsCents, deliveryFeeCents);
     couponCode = rawCoupon;
   }
