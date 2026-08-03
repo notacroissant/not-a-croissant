@@ -293,19 +293,46 @@ select:focus {
 }
 
 @media (min-width: 768px) {
-  /* No longer a phone stranded on a wide screen — a centered page column. */
-  .portal-frame {
-    max-width: 820px;
-    box-shadow: 0 1px 40px rgba(59, 10, 10, 0.05);
-    border-left: 1px solid var(--line);
-    border-right: 1px solid var(--line);
+  /* Desktop = a real web page, not a phone frame:
+     full-width layout, a top nav header spanning the screen, a centered
+     content container, and natural document scroll (no locked viewport). */
+  .portal-shell {
+    --portal-max: 960px;
+    height: auto;
+    min-height: 100dvh;
+    display: block;
+    overflow: visible;
   }
-  /* The bottom tab bar becomes a top nav bar. */
+  /* Keep the flex column (so the nav's order:-1 puts it on top) but let it
+     grow with content instead of being locked to the viewport height. */
+  .portal-frame {
+    width: 100%;
+    max-width: none;
+    height: auto;
+    min-height: 100dvh;
+    background: var(--cream);
+    box-shadow: none;
+    border: none;
+    overflow: visible;
+  }
+  .portal-content {
+    flex: none;
+    min-height: 0;
+    width: 100%;
+    max-width: var(--portal-max);
+    margin-inline: auto;
+    padding: 0 24px;
+  }
+  /* The bottom tab bar becomes a full-width sticky top nav header. */
   .portal-nav {
     order: -1;
+    position: sticky;
+    top: 0;
+    z-index: 20;
     justify-content: flex-start !important;
-    gap: 6px;
-    padding: 10px 24px !important;
+    gap: 4px;
+    /* Left-align items to the same centered content column. */
+    padding: 12px max(24px, calc((100% - var(--portal-max)) / 2)) !important;
     border-top: none !important;
     border-bottom: 1px solid var(--line);
   }
@@ -315,6 +342,11 @@ select:focus {
     padding: 8px 14px !important;
     border-radius: 999px;
     font-size: 13px !important;
+  }
+  /* Inner pages assume a fixed-height column with internal scroll; on desktop
+     let them flow in the normal document instead so the page scrolls as a whole. */
+  .portal-content > * {
+    overflow: visible !important;
   }
   /* Center the two-column product grid cells nicely. */
   .portal-grid {
