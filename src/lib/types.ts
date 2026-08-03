@@ -145,6 +145,8 @@ export interface UserProfile {
   /** Saved delivery address, used to pre-fill the delivery checkout. */
   address: DeliveryAddress | null;
   notifyBatches: boolean;
+  /** Preferred UI language. Absent = fall back to browser/default. */
+  locale?: "es" | "en";
   role: "customer" | "driver" | "admin";
   createdAt: number;
 }

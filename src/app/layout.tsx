@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Archivo, Archivo_Black, Instrument_Serif } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
+import { I18nProvider } from "@/context/I18nContext";
 import { CartProvider } from "@/context/CartContext";
 import { siteBaseUrl } from "@/lib/site";
 
@@ -50,7 +51,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="es" className={`${archivo.variable} ${archivoBlack.variable} ${instrumentSerif.variable}`}>
       <body>
         <AuthProvider>
-          <CartProvider>{children}</CartProvider>
+          <I18nProvider>
+            <CartProvider>{children}</CartProvider>
+          </I18nProvider>
         </AuthProvider>
       </body>
     </html>

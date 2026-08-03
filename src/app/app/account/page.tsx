@@ -6,6 +6,8 @@ import Link from "next/link";
 import { doc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
+import { useI18n } from "@/context/I18nContext";
+import type { Locale } from "@/lib/i18n";
 import PageHeader from "@/components/ui/PageHeader";
 import SectionLabel from "@/components/ui/SectionLabel";
 import { formatAddress } from "@/lib/format";
@@ -13,6 +15,7 @@ import type { DeliveryAddress } from "@/lib/types";
 
 export default function AccountPage() {
   const { user, profile, isAdmin, isDriver, logout } = useAuth();
+  const { locale, setLocale, t } = useI18n();
   const router = useRouter();
 
   const name = profile?.name || user?.displayName || "Cliente";
@@ -56,6 +59,11 @@ export default function AccountPage() {
   async function toggleNotify() {
     if (!user) return;
     await updateDoc(doc(db, "users", user.uid), { notifyBatches: !notify });
+  }
+
+  async function chooseLocale(l: Locale) {
+    setLocale(l); // applies instantly (also for guests) + remembers the choice
+    if (user) await updateDoc(doc(db, "users", user.uid), { locale: l });
   }
 
   async function doLogout() {
@@ -126,6 +134,26 @@ export default function AccountPage() {
             >
               {notify ? "Activados" : "Desactivados"}
             </button>
+          </div>
+          <div style={{ padding: "15px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14, borderTop: "1px solid rgba(59,10,10,.08)" }}>
+            <span style={{ fontWeight: 600 }}>🌐 {t("account.language")}</span>
+            <div style={{ display: "flex", gap: 6 }}>
+              {([["es", "Español"], ["en", "English"]] as [Locale, string][]).map(([code, label]) => (
+                <button
+                  key={code}
+                  onClick={() => chooseLocale(code)}
+                  className="btn"
+                  style={{
+                    background: locale === code ? "var(--terracotta)" : "rgba(59,10,10,.12)",
+                    color: locale === code ? "#fff" : "rgba(59,10,10,.6)",
+                    padding: "6px 14px",
+                    fontSize: 12.5,
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 

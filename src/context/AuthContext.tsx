@@ -24,6 +24,7 @@ import {
 } from "firebase/auth";
 import { doc, getDoc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase/client";
+import { normalizeLocale } from "@/lib/i18n";
 import type { UserProfile } from "@/lib/types";
 
 interface AuthContextValue {
@@ -79,6 +80,8 @@ async function ensureProfile(user: User) {
       defaultPickup: null,
       address: null,
       notifyBatches: true,
+      // Seed language from the browser at first sign-in; the user can change it.
+      locale: normalizeLocale(typeof navigator !== "undefined" ? navigator.language : null) ?? "es",
       role: "customer",
       createdAt: serverTimestamp(),
     });
