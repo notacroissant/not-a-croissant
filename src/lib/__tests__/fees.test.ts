@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { cardFeeFor, orderStripeFeeCents, stripeFeeFor, totalStripeFeeCents } from "../fees";
+
+describe("stripeFeeFor", () => {
+  it("charges 2.9% + 30¢", () => {
+    expect(stripeFeeFor(10000)).toBe(320); // $100 → $2.90 + $0.30
+    expect(stripeFeeFor(2600)).toBe(105); // one dozen at $26
+  });
+
+  it("is zero for non-amounts", () => {
+    expect(stripeFeeFor(0)).toBe(0);
+    expect(stripeFeeFor(-500)).toBe(0);
+    expect(stripeFeeFor(NaN)).toBe(0);
+  });
+});
+
+describe("orderStripeFeeCents", () => {
+  const paidCard = { paymentMethod: "card", paymentStatus: "paid", totalCents: 2600, cancelledAt: null };
+
+  it("estimates the fee for card payments", () => {
+    expect(orderStripeFeeCents(paidCard)).toBe(105);
+    expect(orderStripeFeeCents({ ...paidCard, paymentMethod: "apple" })).toBe(105);
+    expect(orderStripeFeeCents({ ...paidCard, paymentMethod: "google" })).toBe(105);
+  });
+
+  it("prefers the real fee Stripe reported", () => {
+    expect(orderStripeFeeCents({ ...paidCard, stripeFeeCents: 99 })).toBe(99);
+  });
+
+  it("charges nothing for offline payments", () => {
+    expect(orderStripeFeeCents({ ...paidCard, paymentMethod: "zelle" })).toBe(0);
+    expect(orderStripeFeeCents({ ...paidCard, paymentMethod: "cash" })).toBe(0);
+    expect(orderStripeFeeCents({ ...paidCard, paymentMethod: "other" })).toBe(0);
+  });
+
+  it("charges nothing for unpaid or cancelled orders", () => {
+    expect(orderStripeFeeCents({ ...paidCard, paymentStatus: "pending" })).toBe(0);
+    expect(orderStripeFeeCents({ ...paidCard, cancelledAt: 1 })).toBe(0);
+  });
+
+  it("adds up across orders, skipping the ones that cost nothing", () => {
+    expect(
+      totalStripeFeeCents([paidCard, { ...paidCard, paymentMethod: "zelle" }, { ...paidCard, stripeFeeCents: 200 }])
+    ).toBe(305);
+  });
+});
+
+describe("cardFeeFor", () => {
+  it("is off at 0% and caps at 10%", () => {
+    expect(cardFeeFor(10000, 0)).toBe(0);
+    expect(cardFeeFor(10000, 3)).toBe(300);
+    expect(cardFeeFor(10000, 50)).toBe(1000);
+  });
+});

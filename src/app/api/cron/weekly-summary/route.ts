@@ -5,7 +5,7 @@ import { sendEmail, weeklySummaryEmail, subscriptionOrderEmail } from "@/lib/ema
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { lineTotalCents } from "@/lib/catalog";
 import { nextOrderNum } from "@/lib/orderNum";
-import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
+import { DEFAULT_DELIVERY_FEE_CENTS, totalStripeFeeCents } from "@/lib/fees";
 import { normalizeLocale } from "@/lib/i18n";
 import type { Order, OrderItem } from "@/lib/types";
 
@@ -60,9 +60,12 @@ export async function GET(req: Request) {
     .filter((e) => typeof e.date === "string" && e.date >= cutoffDate)
     .reduce((a, e) => a + (Number(e.amountCents) || 0), 0);
 
-  const netCents = revenueCents - expenseCents;
+  // Stripe's cut never lands in the expense list (it's deducted before the
+  // payout), so the net has to subtract it or it overstates the week.
+  const stripeFeeCents = totalStripeFeeCents(paid);
+  const netCents = revenueCents - stripeFeeCents - expenseCents;
 
-  const mail = weeklySummaryEmail({ paidCount, revenueCents, pendingCents, topProduct, expenseCents, netCents });
+  const mail = weeklySummaryEmail({ paidCount, revenueCents, pendingCents, topProduct, expenseCents, netCents, stripeFeeCents });
   for (const to of adminEmails()) void sendEmail({ to, ...mail });
 
   void sendAdminPush(
@@ -166,5 +169,5 @@ export async function GET(req: Request) {
     console.error("[cron] subscriptions pass failed", e);
   }
 
-  return NextResponse.json({ ok: true, paidCount, revenueCents, pendingCents, expenseCents, netCents, topProduct, subOrders });
+  return NextResponse.json({ ok: true, paidCount, revenueCents, pendingCents, stripeFeeCents, expenseCents, netCents, topProduct, subOrders });
 }

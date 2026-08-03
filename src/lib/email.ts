@@ -376,6 +376,8 @@ export function weeklySummaryEmail(s: {
   topProduct: string | null;
   expenseCents: number;
   netCents: number;
+  /** What Stripe kept on the week's card sales (already subtracted from netCents). */
+  stripeFeeCents?: number;
 }) {
   const row = (label: string, value: string) =>
     `<tr><td style="color:#8a6a52;padding:4px 12px 4px 0">${label}</td><td style="text-align:right;font-weight:700">${value}</td></tr>`;
@@ -386,7 +388,8 @@ export function weeklySummaryEmail(s: {
       <table style="width:100%;font-size:14px;line-height:1.7">
         ${row("Pedidos pagados", String(s.paidCount))}
         ${row("Ingresos", money(s.revenueCents))}
-        ${row("Gastos", money(s.expenseCents))}
+        ${s.stripeFeeCents ? row("Comisión de tarjeta", `− ${money(s.stripeFeeCents)}`) : ""}
+        ${row("Gastos", `− ${money(s.expenseCents)}`)}
         ${row("Ganancia neta", `<span style="color:${s.netCents >= 0 ? "#4a7c59" : "#c0392b"}">${money(s.netCents)}</span>`)}
         ${s.topProduct ? row("Más vendido", s.topProduct) : ""}
         ${s.pendingCents > 0 ? row("Por cobrar", money(s.pendingCents)) : ""}

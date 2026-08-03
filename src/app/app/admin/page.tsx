@@ -18,7 +18,7 @@ import SiteMediaConfig from "@/components/admin/SiteMediaConfig";
 import EquipoTab, { type TeamRole } from "@/components/admin/EquipoTab";
 import RegistroTab from "@/components/admin/RegistroTab";
 import { useStoreConfig } from "@/components/useStoreConfig";
-import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
+import { DEFAULT_DELIVERY_FEE_CENTS, STRIPE_FIXED_CENTS, STRIPE_PCT, totalStripeFeeCents } from "@/lib/fees";
 import type { Coupon, CouponType, Expense, Fulfillment, Order, Product } from "@/lib/types";
 import { AUTO_BADGE_IDS, autoBadgesFor, BUILTIN_BADGES, mergeBadges, slugifyBadge, type Badge } from "@/lib/badges";
 import type { CustomerMeta } from "@/app/api/admin/customer-meta/route";
@@ -1210,7 +1210,10 @@ function VentasTab({ orders }: { orders: Order[] }) {
     for (const o of scoped) byPay[o.paymentMethod] = (byPay[o.paymentMethod] ?? 0) + o.totalCents;
     const payments = Object.entries(byPay).sort((a, b) => b[1] - a[1]);
 
-    return { revenue, aov, orders: scoped.length, products, itemsRevenue, payments };
+    // What Stripe keeps on the card sales of this window (Zelle/cash pay none).
+    const fees = totalStripeFeeCents(scoped);
+
+    return { revenue, aov, orders: scoped.length, products, itemsRevenue, payments, fees };
   }, [paid, win, now]);
 
   return (
@@ -1259,6 +1262,28 @@ function VentasTab({ orders }: { orders: Order[] }) {
           <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.6)", marginTop: 2 }}>Pedidos pagados</div>
         </div>
       </div>
+
+      {/* Revenue is what customers paid; this is what survives Stripe's cut. */}
+      {analytics.revenue > 0 && (
+        <div className="card" style={{ padding: "12px 16px", flex: "none", display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
+          <div style={{ display: "flex", justifyContent: "space-between" }}>
+            <span style={{ color: "rgba(59,10,10,.7)" }}>Cobrado en el período</span>
+            <span style={{ fontWeight: 700 }}>{fmtCents(analytics.revenue)}</span>
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between" }}>
+            <span style={{ color: "rgba(59,10,10,.7)", display: "inline-flex", alignItems: "center", gap: 6 }}>
+              Comisión de tarjeta
+              <HelpTip text={`Stripe se queda ${STRIPE_PCT}% + ${STRIPE_FIXED_CENTS}¢ de cada cobro con tarjeta y te deposita el resto. Los pagos por Zelle o en efectivo no pagan comisión.`} />
+            </span>
+            <span style={{ fontWeight: 700 }}>− {fmtCents(analytics.fees)}</span>
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, borderTop: "1px dashed rgba(59,10,10,.25)", paddingTop: 6 }}>
+            <span>Te entra al banco</span>
+            <span style={{ color: "var(--terracotta)" }}>{fmtCents(analytics.revenue - analytics.fees)}</span>
+          </div>
+          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>Antes de tus gastos — la ganancia neta está en Gastos.</div>
+        </div>
+      )}
 
       {/* Best-sellers */}
       <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none", marginTop: 4 }}>
@@ -1425,9 +1450,13 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
   }, []);
 
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-  const ingresosMes = orders.filter((o) => o.paymentStatus === "paid" && o.createdAt >= monthStart).reduce((a, o) => a + o.totalCents, 0);
+  const pagadosMes = orders.filter((o) => o.paymentStatus === "paid" && o.createdAt >= monthStart);
+  const ingresosMes = pagadosMes.reduce((a, o) => a + o.totalCents, 0);
+  // Stripe keeps its cut before depositing, so it never reaches the expense
+  // list — subtract it here or the net profit reads higher than the bank.
+  const comisionMes = totalStripeFeeCents(pagadosMes);
   const gastosMes = expenses.filter((e) => e.date?.startsWith(monthKey)).reduce((a, e) => a + e.amountCents, 0);
-  const neto = ingresosMes - gastosMes;
+  const neto = ingresosMes - comisionMes - gastosMes;
 
   async function add() {
     const cents = Math.round(Number(amount) * 100);
@@ -1462,11 +1491,18 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
           <span style={{ fontWeight: 700 }}>{fmtCents(ingresosMes)}</span>
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
+          <span style={{ color: "rgba(59,10,10,.7)", display: "inline-flex", alignItems: "center", gap: 6 }}>
+            Comisión de tarjeta
+            <HelpTip text={`Lo que se queda Stripe por cobrar con tarjeta (${STRIPE_PCT}% + ${STRIPE_FIXED_CENTS}¢ por pago). Nunca lo ves como gasto porque te lo descuentan antes de depositarte: si no se restara acá, la ganancia se vería más alta de lo que realmente entra al banco. Zelle y efectivo no pagan comisión.`} />
+          </span>
+          <span style={{ fontWeight: 700 }}>− {fmtCents(comisionMes)}</span>
+        </div>
+        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
           <span style={{ color: "rgba(59,10,10,.7)" }}>Gastos</span>
           <span style={{ fontWeight: 700 }}>− {fmtCents(gastosMes)}</span>
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 700, borderTop: "1px dashed rgba(59,10,10,.25)", paddingTop: 8 }}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Ganancia neta <HelpTip align="right" text="Ingresos menos gastos del mes. Si te da en rojo, gastaste más de lo que entró." /></span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Ganancia neta <HelpTip align="right" text="Ingresos del mes menos la comisión de tarjeta y menos los gastos que cargaste. Es lo que de verdad te queda. Si te da en rojo, gastaste más de lo que entró." /></span>
           <span style={{ color: neto >= 0 ? "var(--terracotta)" : "#b00020" }}>{fmtCents(neto)}</span>
         </div>
       </div>

@@ -100,6 +100,10 @@ export interface Order {
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
   stripePaymentIntentId: string | null;
+  /** What Stripe actually kept on this charge (from the balance transaction).
+   *  Absent for offline payments or when the webhook couldn't read it — the
+   *  panel falls back to the 2.9% + 30¢ estimate. */
+  stripeFeeCents?: number | null;
   /** URL of the Zelle receipt photo the customer uploaded (offline payment proof). */
   zelleProofUrl: string | null;
   /** When the customer marked the Zelle payment as sent (epoch ms). */

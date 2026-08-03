@@ -54,12 +54,15 @@ export async function POST(req: Request) {
 
 async function updateOrderPayment(pi: Stripe.PaymentIntent, status: "paid" | "failed") {
   const db = adminDb();
+  const patch: Record<string, unknown> = { paymentStatus: status };
+  if (status === "paid") {
+    const fee = await stripeFeeOf(pi);
+    if (fee !== null) patch.stripeFeeCents = fee;
+  }
+
   const orderId = pi.metadata?.orderId;
   if (orderId) {
-    await db.doc(`orders/${orderId}`).set(
-      { paymentStatus: status, stripePaymentIntentId: pi.id },
-      { merge: true }
-    );
+    await db.doc(`orders/${orderId}`).set({ ...patch, stripePaymentIntentId: pi.id }, { merge: true });
     return;
   }
   // Fallback: locate the order by stored PaymentIntent id.
@@ -69,6 +72,25 @@ async function updateOrderPayment(pi: Stripe.PaymentIntent, status: "paid" | "fa
     .limit(1)
     .get();
   if (!snap.empty) {
-    await snap.docs[0].ref.set({ paymentStatus: status }, { merge: true });
+    await snap.docs[0].ref.set(patch, { merge: true });
+  }
+}
+
+/**
+ * The exact cents Stripe kept on this charge, read off the balance transaction.
+ * Best-effort: the panel estimates 2.9% + 30¢ when this comes back null, so a
+ * failure here must never block marking the order paid.
+ */
+async function stripeFeeOf(pi: Stripe.PaymentIntent): Promise<number | null> {
+  try {
+    const chargeId = typeof pi.latest_charge === "string" ? pi.latest_charge : pi.latest_charge?.id;
+    if (!chargeId) return null;
+    const charge = await stripe.charges.retrieve(chargeId, { expand: ["balance_transaction"] });
+    const bt = charge.balance_transaction;
+    if (!bt || typeof bt === "string") return null;
+    return typeof bt.fee === "number" ? bt.fee : null;
+  } catch (e) {
+    console.error("[webhook] could not read Stripe fee", e);
+    return null;
   }
 }

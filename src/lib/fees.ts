@@ -9,3 +9,44 @@ export function cardFeeFor(baseCents: number, pct: number): number {
   if (!Number.isFinite(pct) || pct <= 0) return 0;
   return Math.round((baseCents * Math.min(10, pct)) / 100);
 }
+
+/**
+ * Stripe's standard US online rate: 2.9% + 30¢ per successful charge. Stripe
+ * keeps it before depositing, so it never shows up as an expense you can log —
+ * without subtracting it the net profit reads higher than what reaches the bank.
+ */
+export const STRIPE_PCT = 2.9;
+export const STRIPE_FIXED_CENTS = 30;
+
+/** Estimated Stripe fee for a charge of `amountCents`. */
+export function stripeFeeFor(amountCents: number): number {
+  if (!Number.isFinite(amountCents) || amountCents <= 0) return 0;
+  return Math.round((amountCents * STRIPE_PCT) / 100) + STRIPE_FIXED_CENTS;
+}
+
+/** Payment methods that settle through Stripe (Zelle and cash cost nothing). */
+const STRIPE_METHODS = new Set(["card", "apple", "google"]);
+
+/**
+ * What Stripe kept on one order: the real fee when the webhook managed to read
+ * it off the balance transaction, otherwise the estimate. Unpaid, cancelled and
+ * offline orders return 0.
+ */
+export function orderStripeFeeCents(o: {
+  paymentMethod?: string;
+  paymentStatus?: string;
+  totalCents?: number;
+  cancelledAt?: number | null;
+  stripeFeeCents?: number | null;
+}): number {
+  if (o.cancelledAt) return 0;
+  if (o.paymentStatus !== "paid") return 0;
+  if (!STRIPE_METHODS.has(o.paymentMethod ?? "")) return 0;
+  if (typeof o.stripeFeeCents === "number" && o.stripeFeeCents > 0) return o.stripeFeeCents;
+  return stripeFeeFor(o.totalCents ?? 0);
+}
+
+/** Total Stripe fees across a list of orders. */
+export function totalStripeFeeCents(orders: Parameters<typeof orderStripeFeeCents>[0][]): number {
+  return orders.reduce((a, o) => a + orderStripeFeeCents(o), 0);
+}
