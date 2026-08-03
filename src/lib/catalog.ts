@@ -124,6 +124,66 @@ export function halfDozenRuleOk(lines: { qty: number; dozenFactor: number }[]): 
   return dozens >= 0.999;
 }
 
+/** Hard ceiling per cart line, shared by the shop and the order APIs. */
+export const MAX_QTY = 500;
+
+/** The dozens an order adds up to, across every line. */
+export function cartDozens(lines: { qty: number; dozenFactor: number }[]): number {
+  return lines.reduce((a, l) => a + (l.qty > 0 ? l.qty * l.dozenFactor : 0), 0);
+}
+
+/**
+ * The quantities offered as one-tap chips, in the product's own unit. Dozen
+ * products count in dozens, unit products in units — the ½-dozen chip only
+ * shows up when the owner priced it, and a unit product with a per-dozen deal
+ * leads with 6 and then whole dozens so the deal is visible from the first tap
+ * (instead of appearing after twelve presses of "+").
+ */
+export function qtyPresetsFor(p: Product): number[] {
+  if (p.unit === "dozen") return allowsHalfDozen(p) ? [0.5, 1, 2, 3] : [1, 2, 3];
+  const hasDozenDeal = typeof p.dozenPriceCents === "number" && p.dozenPriceCents > 0;
+  return hasDozenDeal ? [6, 12, 24, 36] : [1, 2, 3, 6];
+}
+
+export interface CompletionOption {
+  productId: string;
+  /** How much to ADD to that product's current quantity, in its own unit. */
+  addQty: number;
+  /** What adding it costs on top of the current cart. */
+  addCents: number;
+}
+
+/**
+ * When a half dozen is stranded below a full dozen, what could complete it.
+ * Each option is the smallest addition of that product that gets the order to a
+ * full dozen, priced as the difference against the cart as it stands (so a unit
+ * product crossing into its per-dozen deal quotes the real number). Cheapest
+ * first; empty when the cart is already fine.
+ */
+export function completionOptions(products: Product[], qty: Record<string, number>): CompletionOption[] {
+  const lines = products.map((p) => ({ qty: qty[p.id] || 0, dozenFactor: p.dozenFactor }));
+  if (halfDozenRuleOk(lines)) return [];
+
+  const missing = 1 - cartDozens(lines);
+  const out: CompletionOption[] = [];
+  for (const p of products) {
+    if (p.active === false) continue;
+    const current = qty[p.id] || 0;
+    // Smallest step of THIS product that covers what's missing.
+    const raw = missing / p.dozenFactor;
+    const step = allowsHalfDozen(p) ? 0.5 : 1;
+    const addQty = Math.ceil(raw / step - 0.001) * step;
+    if (!Number.isFinite(addQty) || addQty <= 0) continue;
+    if (typeof p.stock === "number" && current + addQty > p.stock) continue;
+    out.push({
+      productId: p.id,
+      addQty,
+      addCents: lineTotalCents(p, current + addQty) - lineTotalCents(p, current),
+    });
+  }
+  return out.sort((a, b) => a.addCents - b.addCents);
+}
+
 export const CATALOG_BY_ID: Record<string, Product> = Object.fromEntries(
   CATALOG.map((p) => [p.id, p])
 );

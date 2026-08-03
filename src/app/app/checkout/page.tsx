@@ -8,7 +8,8 @@ import { db } from "@/lib/firebase/client";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
-import { fmtCents, isPickupDateValid, minPickupDate } from "@/lib/format";
+import { fmtCents, fmtQtyUnit, isPickupDateValid, minPickupDate } from "@/lib/format";
+import { halfDozenRuleOk } from "@/lib/catalog";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import type { CouponType, DeliveryAddress, Order, PaymentMethod } from "@/lib/types";
 import { discountFor } from "@/lib/coupon";
@@ -115,7 +116,16 @@ export default function CheckoutPage() {
   const addressOk =
     fulfillment === "pickup" || (fieldsOk && (!mapsEnabled() || (addr.lat != null && addr.lng != null)));
   const storeClosed = !store.preordersOpen;
-  const canSubmit = dateOk && addressOk && phoneOk && !storeClosed;
+  // The shop blocks a lone half dozen, but "Repetir pedido" and a bookmarked URL
+  // both land here directly — re-check so the customer sees why instead of a 400.
+  const ruleOk = useMemo(
+    () =>
+      halfDozenRuleOk(
+        lines.map((l) => ({ qty: l.qty, dozenFactor: catalog.find((p) => p.id === l.productId)?.dozenFactor ?? 0 }))
+      ),
+    [lines, catalog]
+  );
+  const canSubmit = dateOk && addressOk && phoneOk && !storeClosed && ruleOk;
   const isOnline = payment === "apple" || payment === "card";
   const deliveryFee = fulfillment === "delivery" ? store.deliveryFeeCents : 0;
   const discountCents = coupon
@@ -265,8 +275,7 @@ export default function CheckoutPage() {
           {lines.map((l) => (
             <div key={l.productId} style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
               <span>
-                {l.emoji} {nameFor(l.productId, l.name)} × {l.qty}
-                {l.unit === "dozen" ? (locale === "en" ? " dz" : " doz") : ""}
+                {l.emoji} {nameFor(l.productId, l.name)} × {fmtQtyUnit(l.unit, l.qty, locale)}
               </span>
               <span style={{ fontWeight: 700 }}>{fmtCents(l.lineTotalCents)}</span>
             </div>
@@ -317,6 +326,15 @@ export default function CheckoutPage() {
               >
                 <div style={{ fontWeight: 700, marginBottom: 4 }}>{t("store.closedTitle")}</div>
                 {store.closedMessage}
+              </div>
+            )}
+            {!ruleOk && (
+              <div
+                className="card"
+                style={{ padding: "14px 16px", background: "var(--cream-alt)", border: "1px solid rgba(180,83,42,.3)", fontSize: 13, lineHeight: 1.5, flex: "none" }}
+              >
+                <div style={{ fontWeight: 700, marginBottom: 4 }}>{t("store.completeTitle")}</div>
+                {t("store.halfRule")}
               </div>
             )}
             {/* Fulfillment */}

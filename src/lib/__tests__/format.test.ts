@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fmtCents, fmtCentsShort, isPickupDateValid, formatAddress, mapsUrl, describeItems } from "../format";
+import { fmtCents, fmtCentsShort, fmtQtyUnit, isPickupDateValid, formatAddress, mapsUrl, describeItems } from "../format";
 import type { DeliveryAddress, OrderItem } from "../types";
 
 describe("money formatting", () => {
@@ -68,5 +68,23 @@ describe("describeItems", () => {
       { productId: "cf", name: "Clásicas fresh", emoji: "🥐", unit: "dozen", qty: 0, unitPriceCents: 2500, lineTotalCents: 0 },
     ];
     expect(describeItems(items)).toBe("");
+  });
+});
+
+describe("fmtQtyUnit", () => {
+  it("dice la media como fracción, no como 0.5", () => {
+    expect(fmtQtyUnit("dozen", 0.5)).toBe("½ doc");
+    expect(fmtQtyUnit("dozen", 1.5)).toBe("1½ doc");
+    expect(fmtQtyUnit("dozen", 2)).toBe("2 doc");
+  });
+  it("las unidades que suman docenas justas se leen en docenas", () => {
+    expect(fmtQtyUnit("unit", 6)).toBe("6 u");
+    expect(fmtQtyUnit("unit", 12)).toBe("1 doc");
+    expect(fmtQtyUnit("unit", 24)).toBe("2 doc");
+    expect(fmtQtyUnit("unit", 14)).toBe("14 u");
+  });
+  it("en inglés usa dz", () => {
+    expect(fmtQtyUnit("dozen", 0.5, "en")).toBe("½ dz");
+    expect(fmtQtyUnit("unit", 12, "en")).toBe("1 dz");
   });
 });

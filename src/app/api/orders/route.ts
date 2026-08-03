@@ -5,7 +5,7 @@ import { stripe } from "@/lib/stripe";
 import { normalizeCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { describeItems, isPickupDateValid } from "@/lib/format";
-import { halfDozenRuleOk, lineTotalCents, snapQty } from "@/lib/catalog";
+import { halfDozenRuleOk, lineTotalCents, MAX_QTY, snapQty } from "@/lib/catalog";
 import { normalizeLocale } from "@/lib/i18n";
 import { notifyError } from "@/lib/notifyError";
 import { sendEmail, orderConfirmationEmail, newOrderAdminEmail } from "@/lib/email";
@@ -36,7 +36,6 @@ const ONLINE_METHODS: PaymentMethod[] = ["card", "apple", "google"];
 
 // Abuse guards.
 const MAX_ITEMS = 40; // distinct cart lines
-const MAX_QTY = 500; // per line
 const MAX_NOTES = 1000; // chars
 
 export async function POST(req: Request) {

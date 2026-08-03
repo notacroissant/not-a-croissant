@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
-import { lineTotalCents, snapQty } from "@/lib/catalog";
+import { lineTotalCents, MAX_QTY, snapQty } from "@/lib/catalog";
 import { fmtCents } from "@/lib/format";
 import { nextOrderNum } from "@/lib/orderNum";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
@@ -13,7 +13,6 @@ export const runtime = "nodejs";
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MANUAL_METHODS: PaymentMethod[] = ["cash", "zelle", "card", "other"];
 const MAX_ITEMS = 40;
-const MAX_QTY = 500;
 
 function cleanStr(v: unknown): string {
   return typeof v === "string" ? v.trim() : "";

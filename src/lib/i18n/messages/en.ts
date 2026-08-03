@@ -35,10 +35,13 @@ export const en: Messages = {
   "store.checkout": "Go to checkout",
   "store.soldOut": "Sold out",
   "store.left": "Only {n} left!",
-  "store.halfDozen": "½ dz",
-  "store.dozenShort": "{n} dz",
   "store.halfRule": "A half dozen isn't sold on its own: add up to a full dozen (for example ½ clásicas + ½ rellenas).",
   "store.halfPrice": "½ dozen {price}",
+  "store.otherQty": "Other",
+  "store.otherQtyPrompt": "How many?",
+  "store.otherQtyDone": "Done",
+  "store.completeTitle": "You're close to a full dozen",
+  "store.completeAdd": "+ {qty} {name}",
 
   // Orders
   "orders.eyebrow": "Your activity",

@@ -35,10 +35,13 @@ export const es = {
   "store.checkout": "Ir al checkout",
   "store.soldOut": "Agotado",
   "store.left": "¡Quedan {n}!",
-  "store.halfDozen": "½ doc",
-  "store.dozenShort": "{n} doc",
   "store.halfRule": "La media docena no se vende sola: sumá hasta completar una docena (por ejemplo ½ de clásicas + ½ de rellenas).",
   "store.halfPrice": "½ docena {price}",
+  "store.otherQty": "Otra",
+  "store.otherQtyPrompt": "¿Cuántas?",
+  "store.otherQtyDone": "Listo",
+  "store.completeTitle": "Te falta poco para completar la docena",
+  "store.completeAdd": "+ {qty} {name}",
 
   // Pedidos
   "orders.eyebrow": "Tu actividad",

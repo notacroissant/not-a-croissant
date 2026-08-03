@@ -21,6 +21,18 @@ export function fmtQty(qty: number): string {
   return whole > 0 ? `${whole}½` : "½";
 }
 
+/**
+ * A quantity with its unit, the way the shop says it: "½ doc", "2 doc", "6 u".
+ * Unit products that cross into whole dozens read as dozens, because that's how
+ * they're priced and how the customer thinks about them.
+ */
+export function fmtQtyUnit(unit: "dozen" | "unit", qty: number, locale: Locale = "es"): string {
+  const dz = locale === "en" ? "dz" : "doc";
+  if (unit === "dozen") return `${fmtQty(qty)} ${dz}`;
+  if (qty >= 12 && qty % 12 === 0) return `${qty / 12} ${dz}`;
+  return `${fmtQty(qty)} u`;
+}
+
 /** Build the short human description used across orders, e.g. "1 doz clásicas fresh · 2× dulce de leche". */
 export function describeItems(items: OrderItem[], locale: Locale = "es"): string {
   const en = locale === "en";

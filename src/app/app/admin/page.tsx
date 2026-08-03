@@ -7,8 +7,8 @@ import { collection, doc, limit, onSnapshot, orderBy, query } from "firebase/fir
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
-import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, lineTotalCents, statusActionLabel } from "@/lib/catalog";
-import { describeItems, fmtCents, fmtCentsShort, formatAddress, formatOrderDate, mapsUrl, toDateInput } from "@/lib/format";
+import { allowsHalfDozen, CATALOG_BY_ID, STATUS_LABELS, buildCatalog, lineTotalCents, snapQty, statusActionLabel } from "@/lib/catalog";
+import { describeItems, fmtCents, fmtCentsShort, fmtQty, fmtQtyUnit, formatAddress, formatOrderDate, mapsUrl, toDateInput } from "@/lib/format";
 import { uploadImage, uploadReceipt } from "@/lib/uploadImage";
 import { waLink } from "@/lib/whatsapp";
 import PushToggle from "@/components/portal/PushToggle";
@@ -19,7 +19,7 @@ import EquipoTab, { type TeamRole } from "@/components/admin/EquipoTab";
 import RegistroTab from "@/components/admin/RegistroTab";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import { DEFAULT_DELIVERY_FEE_CENTS, STRIPE_FIXED_CENTS, STRIPE_PCT, totalStripeFeeCents } from "@/lib/fees";
-import type { Coupon, CouponType, Expense, Fulfillment, Order, Product } from "@/lib/types";
+import type { Coupon, CouponType, Expense, Fulfillment, Order, Product, ProductUnit } from "@/lib/types";
 import { AUTO_BADGE_IDS, autoBadgesFor, BUILTIN_BADGES, mergeBadges, slugifyBadge, type Badge } from "@/lib/badges";
 import type { CustomerMeta } from "@/app/api/admin/customer-meta/route";
 import type { TeamMember } from "@/app/api/admin/team/route";
@@ -718,8 +718,8 @@ function TabButton({ active, onClick, label, badge }: { active: boolean; onClick
 const effectiveDate = (o: Order) => o.confirmedDate || o.pickupDate;
 
 // Total quantity to bake per product across a set of orders.
-function bakeTotals(orders: Order[]): { key: string; emoji: string; name: string; qty: number; unit: string }[] {
-  const map: Record<string, { emoji: string; name: string; qty: number; unit: string }> = {};
+function bakeTotals(orders: Order[]): { key: string; emoji: string; name: string; qty: number; unit: ProductUnit }[] {
+  const map: Record<string, { emoji: string; name: string; qty: number; unit: ProductUnit }> = {};
   for (const o of orders) {
     for (const i of o.items) {
       if (!map[i.productId]) map[i.productId] = { emoji: i.emoji, name: i.name, qty: 0, unit: i.unit };
@@ -737,7 +737,7 @@ function BakeList({ orders }: { orders: Order[] }) {
   const bake = bakeTotals(dayOrders);
   const shareText =
     `🥐 Horneada ${date}\n` +
-    (bake.length ? bake.map((b) => `• ${b.name}: ${b.qty} ${b.unit === "dozen" ? "doc" : "u"}`).join("\n") : "Sin pedidos") +
+    (bake.length ? bake.map((b) => `• ${b.name}: ${fmtQtyUnit(b.unit, b.qty)}`).join("\n") : "Sin pedidos") +
     `\n(${dayOrders.length} pedido${dayOrders.length === 1 ? "" : "s"})`;
   const wa = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
 
@@ -764,7 +764,7 @@ function BakeList({ orders }: { orders: Order[] }) {
           {bake.map((b) => (
             <div key={b.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
               <span>{b.emoji} {b.name}</span>
-              <b>{b.qty} {b.unit === "dozen" ? "doc" : "u"}</b>
+              <b>{fmtQtyUnit(b.unit, b.qty)}</b>
             </div>
           ))}
           <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
@@ -913,8 +913,10 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
   const total = itemsCents + fee;
   const hasItems = itemsCents > 0;
 
-  function setQ(id: string, d: number) {
-    setQty((q) => ({ ...q, [id]: Math.max(0, (q[id] || 0) + d) }));
+  // Steps by the product's own unit (0.5 for ½-dozen products), so the obrador
+  // can load the lone half dozen that the customer store deliberately refuses.
+  function setQ(p: Product, d: number) {
+    setQty((q) => ({ ...q, [p.id]: snapQty(p, Math.max(0, (q[p.id] || 0) + d * (allowsHalfDozen(p) ? 0.5 : 1))) }));
   }
 
   function reset() {
@@ -994,9 +996,9 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
         <div key={p.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
           <div style={{ fontSize: 13.5, flex: 1, minWidth: 0 }}>{p.emoji} {p.nameEs} <span style={{ color: "rgba(59,10,10,.5)", fontSize: 12 }}>· {fmtCents(p.priceCents)}</span></div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, background: "var(--cream-alt)", borderRadius: 999, padding: "5px 10px" }}>
-            <span onClick={() => setQ(p.id, -1)} style={{ color: "var(--terracotta)", fontSize: 18, cursor: "pointer", userSelect: "none" }}>−</span>
-            <span style={{ minWidth: 16, textAlign: "center", fontWeight: 700 }}>{qty[p.id] || 0}</span>
-            <span onClick={() => setQ(p.id, 1)} style={{ color: "var(--terracotta)", fontSize: 18, cursor: "pointer", userSelect: "none" }}>+</span>
+            <button onClick={() => setQ(p, -1)} aria-label={`Quitar ${p.nameEs}`} style={{ background: "none", border: "none", color: "var(--terracotta)", fontSize: 18, cursor: "pointer", lineHeight: 1, padding: 0 }}>−</button>
+            <span style={{ minWidth: 24, textAlign: "center", fontWeight: 700 }}>{fmtQty(qty[p.id] || 0)}</span>
+            <button onClick={() => setQ(p, 1)} aria-label={`Agregar ${p.nameEs}`} style={{ background: "none", border: "none", color: "var(--terracotta)", fontSize: 18, cursor: "pointer", lineHeight: 1, padding: 0 }}>+</button>
           </div>
         </div>
       ))}

@@ -9,6 +9,9 @@ import {
   statusNote,
   lineTotalCents,
   halfDozenRuleOk,
+  qtyPresetsFor,
+  completionOptions,
+  cartDozens,
   MIN_LEAD_HOURS,
 } from "../catalog";
 
@@ -137,5 +140,58 @@ describe("halfDozenRuleOk", () => {
   });
   it("media de clásicas + media de clásicas también suma docena", () => {
     expect(halfDozenRuleOk([{ qty: 0.5, ...dozen }, { qty: 0.5, ...dozen }])).toBe(true);
+  });
+});
+
+describe("qtyPresetsFor", () => {
+  it("ofrece la media solo cuando el dueño le puso precio", () => {
+    expect(qtyPresetsFor(CATALOG_BY_ID["cf"])).toEqual([0.5, 1, 2, 3]);
+    expect(qtyPresetsFor({ ...CATALOG_BY_ID["cf"], halfDozenPriceCents: null })).toEqual([1, 2, 3]);
+  });
+  it("los productos por unidad con precio de docena arrancan en 6 y siguen en docenas", () => {
+    expect(qtyPresetsFor(CATALOG_BY_ID["dl"])).toEqual([6, 12, 24, 36]);
+  });
+  it("un producto por unidad sin precio de docena se pide de a poco", () => {
+    expect(qtyPresetsFor({ ...CATALOG_BY_ID["dl"], dozenPriceCents: null })).toEqual([1, 2, 3, 6]);
+  });
+});
+
+describe("cartDozens", () => {
+  it("mezcla docenas y unidades en la misma cuenta", () => {
+    expect(cartDozens([{ qty: 0.5, dozenFactor: 1 }, { qty: 6, dozenFactor: 1 / 12 }])).toBeCloseTo(1);
+  });
+  it("ignora las líneas vacías", () => {
+    expect(cartDozens([{ qty: 0, dozenFactor: 1 }])).toBe(0);
+  });
+});
+
+describe("completionOptions", () => {
+  const products = CATALOG;
+  it("no sugiere nada cuando el pedido ya está bien", () => {
+    expect(completionOptions(products, { cf: 1 })).toEqual([]);
+    expect(completionOptions(products, { cf: 0.5, dl: 6 })).toEqual([]);
+  });
+  it("con media sola, ofrece completar y cada opción deja el pedido válido", () => {
+    const opts = completionOptions(products, { cf: 0.5 });
+    expect(opts.length).toBeGreaterThan(0);
+    for (const o of opts) {
+      const next = { cf: 0.5, [o.productId]: (o.productId === "cf" ? 0.5 : 0) + o.addQty };
+      const lines = products.map((p) => ({ qty: next[p.id] || 0, dozenFactor: p.dozenFactor }));
+      expect(halfDozenRuleOk(lines)).toBe(true);
+    }
+  });
+  it("pide exactamente lo que falta: media + 3 rellenas necesita 3 rellenas más", () => {
+    const opts = completionOptions(products, { cf: 0.5, dl: 3 });
+    const dl = opts.find((o) => o.productId === "dl");
+    expect(dl?.addQty).toBe(3);
+    expect(dl?.addCents).toBe(3 * 400);
+  });
+  it("ordena de más barato a más caro", () => {
+    const opts = completionOptions(products, { cf: 0.5 });
+    expect(opts.map((o) => o.addCents)).toEqual([...opts.map((o) => o.addCents)].sort((a, b) => a - b));
+  });
+  it("no sugiere más de lo que hay en stock", () => {
+    const sinStock = products.map((p) => (p.id === "dl" ? { ...p, stock: 2 } : p));
+    expect(completionOptions(sinStock, { cf: 0.5 }).some((o) => o.productId === "dl")).toBe(false);
   });
 });

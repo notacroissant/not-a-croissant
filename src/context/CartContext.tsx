@@ -21,7 +21,8 @@ const EMPTY: CartQty = { cf: 0, cz: 0, dl: 0, jq: 0 };
 
 interface CartContextValue {
   qty: CartQty;
-  setQty: (id: string, delta: number) => void;
+  /** Set a line to an exact quantity — the shop picks amounts, it doesn't step them. */
+  setQty: (id: string, qty: number) => void;
   setCart: (qty: CartQty) => void;
   clear: () => void;
   count: number;
@@ -79,14 +80,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [qty, hydrated]);
 
   /**
-   * Change a line's quantity. `delta` is in the product's own step: 0.5 for
-   * products the owner priced by the half dozen, 1 otherwise — snapQty keeps a
-   * stale/crafted value on a legal step.
+   * Set a line to an exact quantity. snapQty keeps it on a step the product
+   * actually allows: halves only for products the owner priced by the ½ dozen,
+   * so a stale or crafted 0.5 can't survive here either.
    */
-  const setQty = (id: string, delta: number) =>
+  const setQty = (id: string, next: number) =>
     setQtyState((st) => {
       const p = catalog.find((x) => x.id === id);
-      const raw = Math.max(0, (st[id] || 0) + delta);
+      const raw = Math.max(0, next);
       return { ...st, [id]: p ? snapQty(p, raw) : Math.floor(raw) };
     });
 
@@ -100,6 +101,19 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
     return out;
   };
+
+  // A cart restored from localStorage predates the live catalog, so a saved ½
+  // can be illegal by the time it loads (the owner removed the ½ price). Re-snap
+  // whenever the catalog lands or changes, and only write when it actually moved.
+  useEffect(() => {
+    if (!hydrated || catalog.length === 0) return;
+    setQtyState((st) => {
+      const next = sanitize(st);
+      const changed = Object.keys(next).some((k) => next[k] !== st[k]);
+      return changed ? next : st;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, catalog]);
 
   const setCart = (next: CartQty) => setQtyState(sanitize({ ...EMPTY, ...next }));
   const clear = () => setQtyState(EMPTY);
