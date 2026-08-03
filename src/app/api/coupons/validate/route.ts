@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
 import { normalizeCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
+import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 
@@ -8,8 +9,16 @@ export const runtime = "nodejs";
  * Validate a coupon for display in the checkout (no auth). The authoritative
  * check + redemption happens in /api/orders when the order is created.
  * Query: ?code=XXX&itemsCents=1234&feeCents=1000
+ *
+ * Rate-limited by IP: public + unauthenticated + a "that coupon doesn't exist"
+ * answer is a perfect oracle for guessing discount codes. The message stays
+ * honest on purpose — a customer mistyping a code is an everyday event and
+ * deserves a real answer; the limit is what makes guessing impractical.
  */
 export async function GET(req: Request) {
+  const rl = await rateLimit(`coupon:${clientIp(req)}`, 20, 10 * 60 * 1000);
+  if (!rl.ok) return tooManyRequests(rl.retryAfterSec);
+
   const url = new URL(req.url);
   const code = normalizeCode(url.searchParams.get("code"));
   if (!code) return NextResponse.json({ valid: false, reason: "Ingresá un código." });

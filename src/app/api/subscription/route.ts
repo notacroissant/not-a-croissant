@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
+import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 
 export const runtime = "nodejs";
@@ -21,6 +22,10 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const decoded = await verifyBearer(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 401 });
+
+
+  const rl = await rateLimit(`subscription:${decoded.uid}`, 40, 60 * 60 * 1000);
+  if (!rl.ok) return tooManyRequests(rl.retryAfterSec);
 
   let body: { items?: Record<string, number>; fulfillment?: string; active?: boolean };
   try {

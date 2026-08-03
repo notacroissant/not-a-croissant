@@ -109,10 +109,13 @@ export async function POST(req: Request) {
   let dozens = 0;
   for (const it of items) {
     const product = catalogById[it.productId];
+    // Skip unknown/hidden products BEFORE touching them: snapQty reads p.unit,
+    // so an invented productId used to throw and turn the request into a 500.
+    if (!product || !product.active) continue;
     // snapQty keeps halves only for products the owner priced by the ½ dozen;
     // everything else is floored to whole units, so a crafted 0.5 can't sneak in.
     const qty = Math.min(snapQty(product, Number(it.qty)), MAX_QTY);
-    if (!product || !product.active || !Number.isFinite(qty) || qty <= 0) continue;
+    if (!Number.isFinite(qty) || qty <= 0) continue;
     const lineTotal = lineTotalCents(product, qty);
     totalCents += lineTotal;
     dozens += qty * product.dozenFactor;

@@ -36,6 +36,12 @@ export async function POST(req: Request) {
   if (!snap.exists) return NextResponse.json({ error: "Pedido no encontrado" }, { status: 404 });
   const order = { id: snap.id, ...(snap.data() as Omit<Order, "id">) };
 
+  // A cancelled order is done. Without this the obrador could cancel one and
+  // then advance it by mistake, emailing the customer "your order is ready".
+  if (order.cancelledAt) {
+    return NextResponse.json({ error: "Este pedido está cancelado." }, { status: 409 });
+  }
+
   // Drivers only touch delivery orders.
   if (role === "driver" && order.fulfillment !== "delivery") {
     return NextResponse.json({ error: "Sin permiso para este pedido" }, { status: 403 });

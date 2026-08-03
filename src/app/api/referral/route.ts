@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
+import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 
@@ -11,6 +12,9 @@ export const runtime = "nodejs";
 export async function GET(req: Request) {
   const decoded = await verifyBearer(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 401 });
+
+  const rl = await rateLimit(`referral:${decoded.uid}`, 60, 60 * 60 * 1000);
+  if (!rl.ok) return tooManyRequests(rl.retryAfterSec);
 
   const db = adminDb();
   const userRef = db.doc(`users/${decoded.uid}`);

@@ -77,9 +77,11 @@ export async function POST(req: Request) {
   let dozens = 0;
   for (const it of items) {
     const product = catalogById[it.productId];
+    // Skip unknown products BEFORE snapQty, which reads p.unit and would throw.
+    if (!product) continue;
     // The obrador CAN load a lone half dozen (halfDozenRuleOk is customer-only).
     const qty = Math.min(snapQty(product, Number(it.qty)), MAX_QTY);
-    if (!product || !Number.isFinite(qty) || qty <= 0) continue;
+    if (!Number.isFinite(qty) || qty <= 0) continue;
     const lineTotal = lineTotalCents(product, qty);
     totalCents += lineTotal;
     dozens += qty * product.dozenFactor;

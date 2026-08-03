@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
+import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import { stripe } from "@/lib/stripe";
 import { cardFeeFor } from "@/lib/fees";
 import type { Order } from "@/lib/types";
@@ -14,6 +15,9 @@ export const runtime = "nodejs";
 export async function POST(req: Request) {
   const decoded = await verifyBearer(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+
+  const rl = await rateLimit(`pay:${decoded.uid}`, 30, 60 * 60 * 1000);
+  if (!rl.ok) return tooManyRequests(rl.retryAfterSec);
 
   let orderId = "";
   let method = "";
