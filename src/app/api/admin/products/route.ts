@@ -1,10 +1,46 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { CATALOG_BY_ID } from "@/lib/catalog";
+import { auditLog, actorFrom } from "@/lib/audit";
+import { fmtCents } from "@/lib/format";
 
 export const runtime = "nodejs";
 
 const CORE_IDS = new Set(Object.keys(CATALOG_BY_ID)); // cf/cz/dl/jq — can't be deleted, only hidden.
+
+/** One-line Spanish summary of a product save, written for the owner. */
+function describeProductSave(name: string, update: Record<string, unknown>, created: boolean): string {
+  const bits: string[] = [];
+  if (typeof update.priceCents === "number") bits.push(`precio ${fmtCents(update.priceCents)}`);
+  if (typeof update.dozenPriceCents === "number") bits.push(`precio por docena ${fmtCents(update.dozenPriceCents)}`);
+  else if (update.dozenPriceCents === null) bits.push("sin precio por docena");
+  if (typeof update.stock === "number") bits.push(`stock ${update.stock}`);
+  else if (update.stock === null) bits.push("stock ilimitado");
+  if (typeof update.active === "boolean") bits.push(update.active ? "visible" : "oculto");
+
+  if (created) return `Creó el producto ${name}${bits.length ? ` (${bits.join(", ")})` : ""}`;
+  // The two most common one-off edits get a phrase that reads like a sentence.
+  if (bits.length === 1 && typeof update.priceCents === "number") {
+    return `Cambió el precio de ${name} a ${fmtCents(update.priceCents)}`;
+  }
+  if (bits.length === 1 && typeof update.active === "boolean") {
+    return `${update.active ? "Mostró" : "Ocultó"} ${name}`;
+  }
+  return bits.length ? `Cambió ${name}: ${bits.join(", ")}` : `Editó ${name}`;
+}
+
+/** Structured detail for the audit entry — the keys touched plus the money/stock ones. */
+function productMeta(id: string, name: string, update: Record<string, unknown>): Record<string, unknown> {
+  const meta: Record<string, unknown> = {
+    id,
+    name,
+    changed: Object.keys(update).filter((k) => k !== "updatedAt"),
+  };
+  for (const k of ["priceCents", "dozenPriceCents", "stock", "active"] as const) {
+    if (k in update) meta[k] = update[k];
+  }
+  return meta;
+}
 
 function slugify(s: string): string {
   return s
@@ -70,6 +106,14 @@ export async function POST(req: Request) {
   if (isCore) {
     if (!id) return NextResponse.json({ error: "Producto desconocido" }, { status: 400 });
     await adminDb().doc(`products/${id}`).set(update, { merge: true });
+    const name = CATALOG_BY_ID[id]?.nameEs ?? id;
+    await auditLog({
+      action: "product.save",
+      actor: actorFrom(decoded),
+      summary: describeProductSave(name, update, false),
+      meta: productMeta(id, name, update),
+      flagged: false,
+    });
     return NextResponse.json({ ok: true, id });
   }
 
@@ -94,7 +138,16 @@ export async function POST(req: Request) {
     update.slug = slugify(String(update.nameEs));
   }
 
+  const created = !existing.exists;
   await ref.set(update, { merge: true });
+  const name = String(update.nameEs ?? existing.data()?.nameEs ?? id);
+  await auditLog({
+    action: "product.save",
+    actor: actorFrom(decoded),
+    summary: describeProductSave(name, update, created),
+    meta: productMeta(id, name, update),
+    flagged: false,
+  });
   return NextResponse.json({ ok: true, id });
 }
 
@@ -108,6 +161,20 @@ export async function DELETE(req: Request) {
   if (CORE_IDS.has(id)) {
     return NextResponse.json({ error: "Este producto no se puede borrar, solo ocultar." }, { status: 400 });
   }
-  await adminDb().doc(`products/${id}`).delete();
+  // Read the name before it's gone — best-effort, never blocks the delete.
+  const ref = adminDb().doc(`products/${id}`);
+  const name = await ref
+    .get()
+    .then((s) => (s.data()?.nameEs as string | undefined) ?? id)
+    .catch(() => id);
+  await ref.delete();
+
+  await auditLog({
+    action: "product.delete",
+    actor: actorFrom(decoded),
+    summary: `Borró el producto ${name}`,
+    meta: { id, name },
+    flagged: true,
+  });
   return NextResponse.json({ ok: true });
 }

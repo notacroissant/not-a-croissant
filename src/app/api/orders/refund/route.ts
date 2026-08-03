@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { stripe } from "@/lib/stripe";
 import { sendEmail, refundEmail } from "@/lib/email";
+import { auditLog, actorFrom } from "@/lib/audit";
+import { fmtCents } from "@/lib/format";
 import type { Order } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -68,6 +70,21 @@ export async function POST(req: Request) {
     const mail = refundEmail(order.orderNum, amountCents, isPartial, isOnline, order.locale);
     void sendEmail({ to: order.customerEmail, ...mail });
   }
+
+  // Always flagged: a refund moves real money out.
+  await auditLog({
+    action: "order.refund",
+    actor: actorFrom(decoded),
+    summary: `Reembolsó ${fmtCents(amountCents)} (${isPartial ? "parcial" : "total"}) del pedido ${order.orderNum}`,
+    meta: {
+      orderId,
+      orderNum: order.orderNum,
+      amountCents,
+      isPartial,
+      fullyRefunded,
+    },
+    flagged: true,
+  });
 
   return NextResponse.json({ ok: true, refundedCents, fullyRefunded });
 }

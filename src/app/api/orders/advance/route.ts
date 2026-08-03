@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
-import { nextStatus } from "@/lib/catalog";
+import { auditLog, actorFrom } from "@/lib/audit";
+import { nextStatus, STATUS_LABELS } from "@/lib/catalog";
 import { sendEmail, statusChangeEmail } from "@/lib/email";
 import type { Fulfillment, Order, OrderStatus } from "@/lib/types";
 
@@ -47,6 +48,14 @@ export async function POST(req: Request) {
 
   await ref.update({ status: next });
   void notifyCustomer(order, next);
+
+  await auditLog({
+    action: "order.advance",
+    actor: actorFrom(decoded),
+    summary: `Avanzó el pedido ${order.orderNum} a ${STATUS_LABELS[next]}`,
+    meta: { orderId, orderNum: order.orderNum, fromStatus: order.status, toStatus: next },
+    flagged: false,
+  });
 
   return NextResponse.json({ status: next });
 }

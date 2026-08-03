@@ -1,7 +1,24 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
+import { auditLog, actorFrom } from "@/lib/audit";
 
 export const runtime = "nodejs";
+
+/** Plain-Spanish name for each setting, so the audit line reads like a sentence. */
+const CONFIG_LABELS: Record<string, string> = {
+  preordersOpen: "abrir/cerrar tienda",
+  closedMessage: "mensaje de tienda cerrada",
+  zelleRecipient: "datos de Zelle",
+  zelleName: "datos de Zelle",
+  pickupPoints: "puntos de retiro",
+  maxDozensPerDay: "tope de docenas",
+  deliveryFeeCents: "costo de envío",
+  cardFeePct: "recargo por tarjeta",
+  heroUrl: "fotos de la página",
+  storyUrl: "fotos de la página",
+  processUrl: "fotos de la página",
+  gallery: "fotos de la página",
+};
 
 /** Admin toggles store config (currently: whether pre-orders are open). */
 export async function POST(req: Request) {
@@ -56,6 +73,51 @@ export async function POST(req: Request) {
     update.gallery = body.gallery.map((u) => String(u).trim()).filter(Boolean).slice(0, 8);
   }
 
-  await adminDb().doc("config/store").set(update, { merge: true });
+  // Snapshot the money-related settings BEFORE writing, so the audit entry can
+  // show the old → new pair (e.g. which Zelle account the payments used to go to).
+  const ref = adminDb().doc("config/store");
+  const prev = ((await ref.get()).data() ?? {}) as Record<string, unknown>;
+  await ref.set(update, { merge: true });
+
+  // Name what changed, de-duped (Zelle and the photos are several keys each).
+  const changed = Object.keys(update).filter((k) => k !== "updatedAt");
+  const labels: string[] = [];
+  for (const k of changed) {
+    // The store toggle is worth spelling out which way it went, and the Zelle
+    // recipient (where ALL the customers' money goes) names the new value.
+    const label =
+      k === "preordersOpen"
+        ? update.preordersOpen
+          ? "tienda abierta"
+          : "tienda cerrada"
+        : k === "zelleRecipient"
+          ? `datos de Zelle → ${String(update.zelleRecipient).slice(0, 60) || "(vacío)"}`
+          : CONFIG_LABELS[k];
+    if (label && !labels.includes(label)) labels.push(label);
+  }
+  // Keep the detail readable: trim long strings, count list items.
+  const values: Record<string, unknown> = {};
+  for (const k of changed) {
+    const v = update[k];
+    values[k] = Array.isArray(v) ? v.length : typeof v === "string" ? v.slice(0, 80) : v;
+  }
+  // Old → new for the settings that decide where/how much money moves.
+  const before: Record<string, unknown> = {};
+  for (const k of ["zelleRecipient", "zelleName", "deliveryFeeCents", "cardFeePct"]) {
+    if (changed.includes(k)) before[k] = typeof prev[k] === "string" ? String(prev[k]).slice(0, 80) : prev[k] ?? null;
+  }
+
+  // Anything that touches sales or money is worth a second look:
+  // open/close, card surcharge, the Zelle account, and the delivery fee.
+  const SENSITIVE = ["preordersOpen", "cardFeePct", "zelleRecipient", "zelleName", "deliveryFeeCents"];
+  await auditLog({
+    action: "config.save",
+    actor: actorFrom(decoded),
+    summary: labels.length
+      ? `Cambió los ajustes del negocio: ${labels.join(", ")}`
+      : "Guardó los ajustes del negocio (sin cambios)",
+    meta: { changed, values, ...(Object.keys(before).length ? { before } : {}) },
+    flagged: changed.some((k) => SENSITIVE.includes(k)),
+  });
   return NextResponse.json({ ok: true });
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
+import { auditLog, actorFrom } from "@/lib/audit";
 import { sendEmail, dateConfirmedEmail } from "@/lib/email";
 import type { Fulfillment, Order } from "@/lib/types";
 
@@ -31,11 +32,19 @@ export async function POST(req: Request) {
 
   await ref.update({ confirmedDate: date, dateConfirmedAt: Date.now() });
 
+  const needsPayment = order.fulfillment === "delivery" && order.paymentStatus !== "paid";
   if (order.customerEmail) {
-    const needsPayment = order.fulfillment === "delivery" && order.paymentStatus !== "paid";
     const mail = dateConfirmedEmail(order.orderNum, date, order.fulfillment as Fulfillment, needsPayment, order.id, order.locale);
     void sendEmail({ to: order.customerEmail, ...mail });
   }
+
+  await auditLog({
+    action: "order.confirm-date",
+    actor: actorFrom(decoded),
+    summary: `Confirmó la fecha ${date} del pedido ${order.orderNum}`,
+    meta: { orderId, orderNum: order.orderNum, date, needsPayment },
+    flagged: false,
+  });
 
   return NextResponse.json({ ok: true });
 }

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
+import { auditLog, actorFrom } from "@/lib/audit";
+import { fmtCents } from "@/lib/format";
 
 export const runtime = "nodejs";
 
@@ -50,16 +52,24 @@ export async function POST(req: Request) {
   const rawDate = String(body.date ?? "").trim();
   const date = DATE_RE.test(rawDate) ? rawDate : new Date().toISOString().slice(0, 10);
 
+  const receiptUrl = validReceiptUrl(body.receiptUrl);
   const ref = await adminDb().collection("expenses").add({
     amountCents,
     category,
     note,
     date,
-    receiptUrl: validReceiptUrl(body.receiptUrl),
+    receiptUrl,
     createdAt: Date.now(),
     createdBy: decoded.email ?? decoded.uid,
   });
 
+  await auditLog({
+    action: "expense.save",
+    actor: actorFrom(decoded),
+    summary: `Cargó un gasto de ${fmtCents(amountCents)} (${category})`,
+    meta: { id: ref.id, amountCents, category, date, hasReceipt: Boolean(receiptUrl) },
+    flagged: false,
+  });
   return NextResponse.json({ ok: true, id: ref.id });
 }
 
@@ -70,6 +80,22 @@ export async function DELETE(req: Request) {
 
   const id = new URL(req.url).searchParams.get("id")?.trim() || "";
   if (!id) return NextResponse.json({ error: "Falta id" }, { status: 400 });
-  await adminDb().doc(`expenses/${id}`).delete();
+  // Read the amount before it's gone — best-effort, never blocks the delete.
+  const ref = adminDb().doc(`expenses/${id}`);
+  const prev = await ref
+    .get()
+    .then((s) => (s.data() as Record<string, unknown> | undefined) ?? null)
+    .catch(() => null);
+  await ref.delete();
+
+  const amountCents = Math.round(Number(prev?.amountCents)) || 0;
+  const category = String(prev?.category ?? "").trim();
+  await auditLog({
+    action: "expense.delete",
+    actor: actorFrom(decoded),
+    summary: `Borró el gasto de ${fmtCents(amountCents)}${category ? ` (${category})` : ""}`,
+    meta: { id, amountCents, category: category || null, date: prev?.date ?? null },
+    flagged: true,
+  });
   return NextResponse.json({ ok: true });
 }

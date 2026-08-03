@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { sendEmail, announcementEmail } from "@/lib/email";
+import { auditLog, actorFrom } from "@/lib/audit";
 
 export const runtime = "nodejs";
 
@@ -51,5 +52,15 @@ export async function POST(req: Request) {
     sent += results.filter(Boolean).length;
   }
 
+  // Un email masivo no se puede deshacer: siempre queda marcado para revisar.
+  await auditLog({
+    action: "broadcast.send",
+    actor: actorFrom(decoded),
+    summary: `Envió el anuncio “${subject}” a ${sent} ${sent === 1 ? "suscriptor" : "suscriptores"}${
+      sent < emails.length ? ` (de ${emails.length})` : ""
+    }`,
+    meta: { subject, sent, total: emails.length },
+    flagged: true,
+  });
   return NextResponse.json({ ok: true, sent, total: emails.length });
 }

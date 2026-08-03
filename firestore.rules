@@ -28,10 +28,20 @@ service cloud.firestore {
     // themselves (that only happens server-side via the Admin SDK, which bypasses rules).
     match /users/{uid} {
       allow read: if request.auth.uid == uid || isAdmin();
+      // The profile is created on first sign-in: role must start as 'customer'
+      // and `email` must be the one on the verified token (no impersonating a
+      // pinned ADMIN_EMAILS address).
       allow create: if request.auth.uid == uid
-        && request.resource.data.role == 'customer';
+        && request.resource.data.role == 'customer'
+        && request.resource.data.email == (request.auth.token.email == null ? '' : request.auth.token.email);
+      // Clients may only touch their own PROFILE fields. Everything else —
+      // role, email, and the role provenance stamps — is server-owned:
+      // `email` in particular must not be client-writable, because it identifies
+      // the account against ADMIN_EMAILS/DRIVER_EMAILS; letting a user set it
+      // would let them impersonate a pinned address and become undemotable.
       allow update: if request.auth.uid == uid
-        && request.resource.data.role == resource.data.role; // role is immutable client-side
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['name', 'phone', 'address', 'defaultPickup', 'notifyBatches', 'locale']);
       allow delete: if false;
     }
 
@@ -86,6 +96,23 @@ service cloud.firestore {
 
     // ── Admin push notification tokens ── server-side only (registered via API).
     match /adminPushTokens/{token} {
+      allow read, write: if false;
+    }
+
+    // ── Audit log ── append-only record of every sensitive admin action.
+    // Admins read it (the panel goes through /api/admin/audit, but reading it
+    // directly is harmless); nobody writes it from the client — only the Admin
+    // SDK appends, which is what makes the record trustworthy.
+    match /auditLog/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // ── Weekly subscriptions ── read and written server-side only
+    // (/api/subscription), like counters and order numbers. There is no
+    // catch-all rule in this file, so an unmatched collection is already denied;
+    // this spells it out so a future reader doesn't assume it was forgotten.
+    match /subscriptions/{uid} {
       allow read, write: if false;
     }
   }

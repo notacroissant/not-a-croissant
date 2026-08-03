@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
+import { auditLog, actorFrom } from "@/lib/audit";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { lineTotalCents } from "@/lib/catalog";
+import { fmtCents } from "@/lib/format";
 import { nextOrderNum } from "@/lib/orderNum";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
@@ -154,6 +156,17 @@ export async function POST(req: Request) {
       })
       .catch(() => {});
   }
+
+  await auditLog({
+    action: "order.manual-create",
+    actor: actorFrom(decoded),
+    summary: `Creó el pedido manual ${orderNum} de ${customerName} (${fmtCents(totalCents)}), ${
+      paid ? "marcado como cobrado" : "pendiente de cobro"
+    }`,
+    meta: { orderId: orderRef.id, orderNum, customerName, totalCents, paid, paymentMethod, fulfillment },
+    // Marking it already collected declares money taken outside the system.
+    flagged: paid,
+  });
 
   return NextResponse.json({ ok: true, orderId: orderRef.id, orderNum });
 }

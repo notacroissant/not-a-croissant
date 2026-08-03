@@ -1,9 +1,18 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { normalizeCode, couponFromData } from "@/lib/coupon";
+import { auditLog, actorFrom } from "@/lib/audit";
+import { fmtCents } from "@/lib/format";
 import type { CouponType } from "@/lib/types";
 
 export const runtime = "nodejs";
+
+/** The coupon's deal in plain Spanish, e.g. "10% de descuento" / "$5.00 de descuento" / "envío gratis". */
+function describeDeal(type: CouponType, value: number): string {
+  if (type === "percent") return `${value}% de descuento`;
+  if (type === "fixed") return `${fmtCents(value)} de descuento`;
+  return "envío gratis";
+}
 
 /** List coupons (admin only). */
 export async function GET(req: Request) {
@@ -66,6 +75,17 @@ export async function POST(req: Request) {
     { merge: true }
   );
 
+  await auditLog({
+    action: "coupon.save",
+    actor: actorFrom(decoded),
+    summary: `${existing.exists ? "Editó" : "Creó"} el cupón ${code} (${describeDeal(type, value)})${
+      active ? "" : ", desactivado"
+    }`,
+    meta: { code, type, value, active, minCents, usageLimit, expiresAt },
+    // An aggressive coupon gives money away the moment it exists: half-off or
+    // more, or an active discount with no redemption cap, deserves the ⚠️.
+    flagged: active && ((type === "percent" && value >= 50) || (type === "fixed" && value >= 2000) || usageLimit === 0),
+  });
   return NextResponse.json({ ok: true, code });
 }
 
@@ -77,5 +97,13 @@ export async function DELETE(req: Request) {
   const code = normalizeCode(new URL(req.url).searchParams.get("code"));
   if (!code) return NextResponse.json({ error: "Falta el código" }, { status: 400 });
   await adminDb().doc(`coupons/${code}`).delete();
+
+  await auditLog({
+    action: "coupon.delete",
+    actor: actorFrom(decoded),
+    summary: `Borró el cupón ${code}`,
+    meta: { code },
+    flagged: true,
+  });
   return NextResponse.json({ ok: true });
 }

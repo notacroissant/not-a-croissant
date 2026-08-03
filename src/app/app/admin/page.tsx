@@ -15,11 +15,15 @@ import PushToggle from "@/components/portal/PushToggle";
 import SectionLabel from "@/components/ui/SectionLabel";
 import HelpTip from "@/components/ui/HelpTip";
 import SiteMediaConfig from "@/components/admin/SiteMediaConfig";
+import EquipoTab, { type TeamRole } from "@/components/admin/EquipoTab";
+import RegistroTab from "@/components/admin/RegistroTab";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 import type { Coupon, CouponType, Expense, Fulfillment, Order, Product } from "@/lib/types";
 import { AUTO_BADGE_IDS, autoBadgesFor, BUILTIN_BADGES, mergeBadges, slugifyBadge, type Badge } from "@/lib/badges";
 import type { CustomerMeta } from "@/app/api/admin/customer-meta/route";
+import type { TeamMember } from "@/app/api/admin/team/route";
+import type { AuditRow } from "@/app/api/admin/audit/route";
 
 const PAY_LABEL: Record<string, string> = {
   apple: "Apple Pay",
@@ -32,7 +36,7 @@ const PAY_LABEL: Record<string, string> = {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-type Section = "hoy" | "pedidos" | "pagos" | "ventas" | "gastos" | "catalogo" | "cupones" | "clientes" | "anuncio";
+type Section = "hoy" | "pedidos" | "pagos" | "ventas" | "gastos" | "catalogo" | "cupones" | "clientes" | "equipo" | "anuncio" | "registro";
 type Domain = "obrador" | "admin" | "usuarios";
 
 // Which domain each section belongs to (the active domain is derived from the section).
@@ -45,14 +49,16 @@ const DOMAIN_OF: Record<Section, Domain> = {
   catalogo: "admin",
   cupones: "admin",
   clientes: "usuarios",
+  equipo: "usuarios",
   anuncio: "usuarios",
+  registro: "usuarios",
 };
 
 // Top-level domains and their sub-sections (drives the nav UI).
 const DOMAINS: { key: Domain; label: string; sections: { key: Section; label: string }[] }[] = [
   { key: "obrador", label: "Obrador", sections: [{ key: "hoy", label: "Hoy" }, { key: "pedidos", label: "Pedidos" }] },
   { key: "admin", label: "Administración", sections: [{ key: "pagos", label: "Pagos" }, { key: "ventas", label: "Ventas" }, { key: "gastos", label: "Gastos" }, { key: "cupones", label: "Cupones" }, { key: "catalogo", label: "Catálogo" }] },
-  { key: "usuarios", label: "Usuarios", sections: [{ key: "clientes", label: "Clientes" }, { key: "anuncio", label: "Anuncio" }] },
+  { key: "usuarios", label: "Usuarios", sections: [{ key: "clientes", label: "Clientes" }, { key: "equipo", label: "Equipo" }, { key: "anuncio", label: "Anuncio" }, { key: "registro", label: "Registro" }] },
 ];
 
 // Orientation shown at the top of each section: a one-line "what this is" plus a
@@ -98,10 +104,20 @@ const SECTION_INFO: Record<Section, { title: string; desc: string; help: string 
     desc: "Fichas de tus clientes con badges, notas y contacto.",
     help: "Cada ficha muestra cuánto compró, sus badges y su historial. Los badges “Nuevo” y “Frecuente” se asignan solos; el resto los ponés vos con un toque. Podés dejar notas internas, corregir sus datos a mano y escribirle por WhatsApp.",
   },
+  equipo: {
+    title: "Equipo",
+    desc: "Quién puede entrar al panel y quién reparte.",
+    help: "Hay tres roles. Admin: ve y cambia todo (pedidos, pagos, precios, cupones, clientes) — dáselo solo a alguien de máxima confianza. Repartidor: ve los pedidos que tiene que entregar y las direcciones, pero no los pagos ni los precios. Cliente: es una persona común que compra, no ve nada del panel. Para sumar a alguien buscala por email (tiene que haber entrado a la app al menos una vez). Todo cambio de rol queda registrado con tu nombre en el Registro de actividad.",
+  },
   anuncio: {
     title: "Anuncio",
     desc: "Mandá un email a todos los suscriptores de una vez.",
     help: "Escribís un asunto y un mensaje y se envía por email a toda la lista de suscriptores (por ejemplo, para avisar una horneada nueva). Te pide confirmación antes de mandarlo.",
+  },
+  registro: {
+    title: "Registro de actividad",
+    desc: "Qué se hizo en el panel, quién lo hizo y cuándo.",
+    help: "Cada acción importante del panel (marcar un pago, cancelar o reembolsar un pedido, cambiar un precio, borrar un cupón, cambiar un rol) deja una línea acá con el nombre de quien la hizo. Las marcadas con ⚠️ son las que conviene mirar dos veces, como marcar pagado un pedido sin comprobante. El registro no se puede editar ni borrar: ni vos ni nadie, es a prueba de arrepentimientos.",
   },
 };
 
@@ -422,6 +438,45 @@ export default function AdminPage() {
   }
   const customerMetaActions = { list: listCustomerMeta, save: saveCustomerMeta };
 
+  // Team (roles) + audit log. Both are admin-only reads; the role change returns
+  // the API's own Spanish message so the panel can show exactly why it refused.
+  // On failure these THROW (with the API's Spanish message when there is one):
+  // an error must never render as "empty team" / "clean audit log ✓".
+  async function listTeam(q?: string): Promise<{ team: TeamMember[]; results: TeamMember[] }> {
+    const token = await getToken();
+    if (!token) throw new Error("No pudimos verificar tu sesión. Recargá la página.");
+    const url = q ? `/api/admin/team?q=${encodeURIComponent(q)}` : "/api/admin/team";
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof data.error === "string" && data.error ? data.error : "No se pudo cargar el equipo.");
+    return { team: (data.team ?? []) as TeamMember[], results: (data.results ?? []) as TeamMember[] };
+  }
+  async function setTeamRole(uid: string, role: TeamRole): Promise<string | null> {
+    const token = await getToken();
+    if (!token) return "No pudimos verificar tu sesión. Recargá la página y probá de nuevo.";
+    const res = await fetch("/api/admin/team", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ uid, role }),
+    });
+    if (res.ok) return null;
+    const data = await res.json().catch(() => ({}));
+    return typeof data.error === "string" && data.error ? data.error : "No se pudo cambiar el rol.";
+  }
+  const teamActions = { list: listTeam, setRole: setTeamRole };
+
+  async function listAudit(onlyFlagged: boolean): Promise<{ entries: AuditRow[]; truncated: boolean }> {
+    const token = await getToken();
+    if (!token) throw new Error("No pudimos verificar tu sesión. Recargá la página.");
+    const res = await fetch(`/api/admin/audit?limit=150${onlyFlagged ? "&flagged=1" : ""}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof data.error === "string" && data.error ? data.error : "No se pudo cargar el registro.");
+    return { entries: (data.entries ?? []) as AuditRow[], truncated: data.truncated === true };
+  }
+  const auditActions = { list: listAudit };
+
   async function orderAction(path: string, orderId: string, extra?: Record<string, unknown>) {
     const token = await getToken();
     if (!token) return false;
@@ -572,6 +627,10 @@ export default function AdminPage() {
               <CatalogoTab actions={productActions} />
             ) : section === "anuncio" ? (
               <AnuncioTab onSend={sendBroadcast} />
+            ) : section === "equipo" ? (
+              <EquipoTab actions={teamActions} meUid={user?.uid ?? ""} />
+            ) : section === "registro" ? (
+              <RegistroTab actions={auditActions} />
             ) : (
               <ClientesTab orders={orders} badgeActions={badgeActions} metaActions={customerMetaActions} seed={customerSeed} />
             )}
@@ -1492,7 +1551,7 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
 
 // ── Pagos (Zelle verification + per-customer) ────────────────────────
 function PagosTab({ orders, onVerify }: { orders: Order[]; onVerify: (o: Order) => Promise<void> }) {
-  const zellePending = orders.filter((o) => o.paymentMethod === "zelle" && o.paymentStatus === "pending");
+  const zellePending = orders.filter((o) => o.paymentMethod === "zelle" && o.paymentStatus === "pending" && !o.cancelledAt);
   return (
     <>
       <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
@@ -2117,7 +2176,18 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta }: {
 
 function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
+  // No receipt = there is nothing to check the transfer against. Stop and make
+  // it a deliberate decision; with a receipt on screen we don't get in the way.
+  const noProof = !o.zelleProofUrl;
   async function go() {
+    if (
+      noProof &&
+      !confirm(
+        `⚠️ Este pedido NO tiene comprobante de Zelle.\n\nSolo marcalo pagado si verificaste vos misma que la transferencia llegó a la cuenta.\n\nEsta acción queda registrada a tu nombre.\n\n¿Marcar el pedido ${o.orderNum} como pagado igual?`
+      )
+    ) {
+      return;
+    }
     setBusy(true);
     try {
       await onVerify();
@@ -2146,14 +2216,25 @@ function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () =>
           <div style={{ fontSize: 11, color: "var(--terracotta)", marginTop: 4, fontWeight: 700 }}>Ver comprobante en grande →</div>
         </a>
       ) : (
-        <div style={{ fontSize: 12, color: "rgba(59,10,10,.55)", fontStyle: "italic", marginBottom: 4 }}>
-          El cliente todavía no subió el comprobante.
+        <div style={{ fontSize: 12, color: "var(--terracotta)", lineHeight: 1.45, background: "rgba(180,83,42,.08)", border: "1px solid rgba(180,83,42,.28)", borderRadius: 10, padding: "9px 11px" }}>
+          <b>⚠️ Sin comprobante.</b> El cliente todavía no subió la captura de la transferencia. Antes de marcarlo pagado, mirá vos misma en tu cuenta de Zelle que la plata haya llegado.
         </div>
       )}
-      <button onClick={go} className="btn btn-primary" disabled={busy} style={{ width: "100%", padding: 11, fontSize: 12.5, marginTop: 10 }}>
-        {busy ? "..." : "✓ Marcar como pagado"}
+      <button
+        onClick={go}
+        className={noProof ? "btn" : "btn btn-primary"}
+        disabled={busy}
+        style={{
+          width: "100%",
+          padding: 11,
+          fontSize: 12.5,
+          marginTop: 10,
+          ...(noProof ? { background: "transparent", border: "1.5px solid var(--terracotta)", color: "var(--terracotta)", fontWeight: 700 } : null),
+        }}
+      >
+        {busy ? "..." : noProof ? "✓ Marcar como pagado sin comprobante" : "✓ Marcar como pagado"}
       </button>
-      <HelpTip align="right" text="Confirmá esto solo después de ver que la transferencia de Zelle llegó realmente a tu cuenta. Marca el pedido como pagado y le avisa al cliente." />
+      <HelpTip align="right" text="Confirmá esto solo después de ver que la transferencia de Zelle llegó realmente a tu cuenta. Marca el pedido como pagado y le avisa al cliente. Queda registrado a tu nombre en el Registro de actividad." />
     </div>
   );
 }

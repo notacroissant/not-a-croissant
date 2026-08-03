@@ -36,8 +36,10 @@ export function badgeFromData(d: Record<string, unknown>): Badge | null {
   const label = String(d.label ?? "").trim().slice(0, 24);
   if (!id || !label) return null;
   const color = /^#[0-9a-fA-F]{6}$/.test(String(d.color)) ? String(d.color) : "#8a6a52";
-  const emoji = typeof d.emoji === "string" ? d.emoji.slice(0, 4) : undefined;
-  return { id, label, color, emoji, builtin: false };
+  const emoji = typeof d.emoji === "string" ? d.emoji.slice(0, 4) : "";
+  // Omit the key entirely when there's no emoji: these objects are stored
+  // inside an array in Firestore, which rejects undefined values.
+  return { id, label, color, ...(emoji ? { emoji } : {}), builtin: false };
 }
 
 /** Merge builtin + custom badges, custom after builtin, de-duped by id. */

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { stripe } from "@/lib/stripe";
 import { sendEmail, orderCancelledEmail } from "@/lib/email";
+import { auditLog, actorFrom } from "@/lib/audit";
+import { fmtCents } from "@/lib/format";
 import type { Order } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -60,6 +62,20 @@ export async function POST(req: Request) {
     const mail = orderCancelledEmail(order.orderNum, refunded ? order.totalCents : null, isOnline, order.locale);
     void sendEmail({ to: order.customerEmail, ...mail });
   }
+
+  // Always flagged: cancelling kills a sale and may move money back.
+  await auditLog({
+    action: "order.cancel",
+    actor: actorFrom(decoded),
+    summary: `Canceló el pedido ${order.orderNum} (${fmtCents(order.totalCents)}) ${refunded ? "con reembolso" : "sin reembolso"}`,
+    meta: {
+      orderId,
+      orderNum: order.orderNum,
+      totalCents: order.totalCents,
+      refunded,
+    },
+    flagged: true,
+  });
 
   return NextResponse.json({ ok: true, refunded });
 }

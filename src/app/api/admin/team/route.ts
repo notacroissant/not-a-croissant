@@ -1,0 +1,262 @@
+import { NextResponse } from "next/server";
+import type { Firestore } from "firebase-admin/firestore";
+import { adminAuth, adminDb, isAdminEmail, isDriverEmail, verifyAdmin } from "@/lib/firebase/admin";
+import { auditLog, actorFrom } from "@/lib/audit";
+
+export const runtime = "nodejs";
+
+/**
+ * Team management. Roles live in users/{uid}.role and are ONLY ever written here
+ * (Admin SDK) — the Firestore rules make the field immutable client-side.
+ */
+
+type Role = "customer" | "driver" | "admin";
+
+function isRole(v: string): v is Role {
+  return v === "customer" || v === "driver" || v === "admin";
+}
+
+/** Role in plain Spanish, for the audit lines the owner reads. */
+const ROLE_ES: Record<Role, string> = {
+  customer: "cliente",
+  driver: "repartidor",
+  admin: "admin",
+};
+
+/** How many search hits we return, and how many team members we list. */
+const SEARCH_LIMIT = 20;
+const TEAM_LIMIT = 100;
+
+export interface TeamMember {
+  uid: string;
+  email: string;
+  name: string;
+  role: Role;
+  createdAt: number | null;
+  /**
+   * true = this email is in ADMIN_EMAILS / DRIVER_EMAILS, so /api/ensure-admin
+   * re-applies that role on every sign-in and the panel can't take it away.
+   */
+  envLocked: boolean;
+}
+
+/** users/{uid}.createdAt is a serverTimestamp; normalize it to millis for JSON. */
+function toMillis(v: unknown): number | null {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  const ts = v as { toMillis?: () => number } | null;
+  if (ts && typeof ts.toMillis === "function") return ts.toMillis();
+  return null;
+}
+
+function roleOf(data: Record<string, unknown> | undefined): Role {
+  const r = String(data?.role ?? "customer");
+  return isRole(r) ? r : "customer";
+}
+
+/**
+ * `authEmail` is the address Firebase Auth holds for the account — the ONLY
+ * trustworthy one. users/{uid}.email is a display cache the client used to be
+ * able to write, so it must never drive an access decision (nor be shown while
+ * granting admin). Falls back to the cached value only when Auth has none.
+ */
+function toMember(uid: string, data: Record<string, unknown>, authEmail?: string): TeamMember {
+  const email = authEmail ?? String(data.email ?? "");
+  return {
+    uid,
+    email,
+    name: String(data.name ?? ""),
+    role: roleOf(data),
+    createdAt: toMillis(data.createdAt),
+    envLocked: isAdminEmail(email) || isDriverEmail(email),
+  };
+}
+
+/** Code point above any character we'd see in an email — closes a prefix range. */
+const HIGH = "\uf8ff";
+
+/**
+ * Look up users by email. Firestore has no "contains" search, so we use a prefix
+ * range (email >= q, email <= q + HIGH) plus an exact match. The range is
+ * case-sensitive, so we run it for the text as typed AND lowercased, then keep
+ * only the rows that really match.
+ */
+async function searchUsers(db: Firestore, q: string): Promise<TeamMember[]> {
+  const lower = q.toLowerCase();
+  const terms = Array.from(new Set([q, lower]));
+  const col = db.collection("users");
+
+  const snaps = await Promise.all([
+    ...terms.map((t) => col.where("email", ">=", t).where("email", "<=", `${t}${HIGH}`).limit(SEARCH_LIMIT).get()),
+    ...terms.map((t) => col.where("email", "==", t).limit(5).get()),
+  ]);
+
+  // Candidates come from the (client-writable) cached email, so re-check every
+  // hit against the real Auth address before returning or displaying it.
+  const candidates = new Map<string, Record<string, unknown>>();
+  for (const snap of snaps) {
+    for (const d of snap.docs) candidates.set(d.id, d.data() as Record<string, unknown>);
+  }
+  const emails = await authEmails([...candidates.keys()]);
+  const byUid = new Map<string, TeamMember>();
+  for (const [uid, data] of candidates) {
+    const member = toMember(uid, data, emails.get(uid));
+    if (member.email.toLowerCase().startsWith(lower)) byUid.set(uid, member);
+  }
+  return Array.from(byUid.values())
+    .sort((a, b) => a.email.localeCompare(b.email))
+    .slice(0, SEARCH_LIMIT);
+}
+
+/**
+ * Resolve the real (Firebase Auth) email for a batch of uids. getUsers takes up
+ * to 100 identifiers per call; missing accounts simply don't come back.
+ */
+async function authEmails(uids: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (uids.length === 0) return out;
+  try {
+    for (let i = 0; i < uids.length; i += 100) {
+      const { users } = await adminAuth().getUsers(uids.slice(i, i + 100).map((uid) => ({ uid })));
+      for (const u of users) out.set(u.uid, u.email ?? "");
+    }
+  } catch (e) {
+    console.error("[team] could not resolve auth emails", e);
+  }
+  return out;
+}
+
+/** Admins first, then drivers; alphabetical inside each group. */
+const RANK: Record<Role, number> = { admin: 0, driver: 1, customer: 2 };
+
+/** The team (admins + drivers) and, with ?q=, users matching that email. */
+export async function GET(req: Request) {
+  const decoded = await verifyAdmin(req.headers.get("authorization"));
+  if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
+
+  const db = adminDb();
+  const snap = await db.collection("users").where("role", "in", ["admin", "driver"]).limit(TEAM_LIMIT).get();
+  const teamEmails = await authEmails(snap.docs.map((d) => d.id));
+  const team = snap.docs
+    .map((d) => toMember(d.id, d.data() as Record<string, unknown>, teamEmails.get(d.id)))
+    .sort((a, b) => RANK[a.role] - RANK[b.role] || a.email.localeCompare(b.email));
+
+  const q = (new URL(req.url).searchParams.get("q") ?? "").trim();
+  const results = q ? await searchUsers(db, q) : [];
+  return NextResponse.json({ team, results });
+}
+
+/** One line for the audit log, written for the owner and not for a programmer. */
+function describeChange(who: string, from: Role, to: Role): string {
+  if (from === to) return `Dejó a ${who} como ${ROLE_ES[to]} (sin cambios)`;
+  if (to === "admin") return `Hizo admin a ${who} (antes ${ROLE_ES[from]})`;
+  if (from === "admin") return `Sacó como admin a ${who} (ahora ${ROLE_ES[to]})`;
+  if (to === "driver") return `Hizo repartidor a ${who} (antes ${ROLE_ES[from]})`;
+  return `Pasó a ${who} a ${ROLE_ES[to]} (antes ${ROLE_ES[from]})`;
+}
+
+/** Change someone's role (admin only). */
+export async function POST(req: Request) {
+  const decoded = await verifyAdmin(req.headers.get("authorization"));
+  if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
+
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
+  }
+
+  const uid = String(body.uid ?? "").trim();
+  const role = String(body.role ?? "");
+  if (!uid) return NextResponse.json({ error: "Falta el uid de la persona" }, { status: 400 });
+  if (!isRole(role)) {
+    return NextResponse.json({ error: "Rol inválido: usá cliente, repartidor o admin" }, { status: 400 });
+  }
+
+  // (a) Nobody changes their own role — that's how you accidentally lock yourself out.
+  if (uid === decoded.uid) {
+    return NextResponse.json({ error: "No podés cambiar tu propio rol. Pedíselo a otra admin." }, { status: 400 });
+  }
+
+  const db = adminDb();
+  const ref = db.doc(`users/${uid}`);
+  const snap = await ref.get();
+  // (d) The target has to exist — the doc is created on their first sign-in.
+  if (!snap.exists) {
+    return NextResponse.json(
+      { error: "No encontramos a esa persona. Tiene que iniciar sesión una vez y después la buscás por email." },
+      { status: 400 }
+    );
+  }
+
+  const data = snap.data() as Record<string, unknown>;
+  const fromRole = roleOf(data);
+  // Authoritative identity: never the cached users/{uid}.email, which the client
+  // could write — otherwise anyone could claim a pinned ADMIN_EMAILS address and
+  // make themselves undemotable from this very endpoint.
+  const targetEmail = await adminAuth()
+    .getUser(uid)
+    .then((u) => u.email ?? "")
+    .catch(() => "");
+
+  // (c) Emails pinned in the server config always win: /api/ensure-admin re-applies
+  // that role on every sign-in, so allowing the change here would be a lie — it
+  // would silently revert. Note a DRIVER_EMAILS address CAN be promoted to admin:
+  // ensure-admin never downgrades an existing admin, so that change does stick.
+  if (isAdminEmail(targetEmail) && role !== "admin") {
+    return NextResponse.json(
+      {
+        error: `El email ${targetEmail} está fijado como admin en la configuración del servidor (variable ADMIN_EMAILS en Vercel). Sacalo de ahí primero: si no, vuelve a ser admin la próxima vez que inicie sesión.`,
+      },
+      { status: 409 }
+    );
+  }
+  if (isDriverEmail(targetEmail) && role === "customer") {
+    return NextResponse.json(
+      {
+        error: `El email ${targetEmail} está fijado como repartidor en la configuración del servidor (variable DRIVER_EMAILS en Vercel). Sacalo de ahí primero: si no, vuelve a ser repartidor la próxima vez que inicie sesión.`,
+      },
+      { status: 409 }
+    );
+  }
+
+  // (b) Never leave the business without admins. Counting and writing happen in
+  // ONE transaction: with a plain read-then-write, two admins demoting each
+  // other at the same time would both see "there are 2" and both commit,
+  // leaving zero admins and nobody able to get back into the panel.
+  const demoting = fromRole === "admin" && role !== "admin";
+  try {
+    await db.runTransaction(async (tx) => {
+      if (demoting) {
+        const admins = await tx.get(db.collection("users").where("role", "==", "admin").limit(2));
+        if (admins.size <= 1) throw new Error("LAST_ADMIN");
+      }
+      tx.set(
+        ref,
+        {
+          role,
+          // Provenance only (who touched the role by hand, and when). Nothing reads
+          // these for access decisions — the role field itself is the source of truth.
+          roleUpdatedAt: Date.now(),
+          roleUpdatedBy: decoded.uid,
+        },
+        { merge: true }
+      );
+    });
+  } catch (e) {
+    if ((e as Error).message === "LAST_ADMIN") {
+      return NextResponse.json({ error: "Tiene que quedar al menos una admin." }, { status: 409 });
+    }
+    throw e;
+  }
+
+  await auditLog({
+    action: "role.change",
+    actor: actorFrom(decoded),
+    summary: describeChange(targetEmail || uid, fromRole, role),
+    meta: { targetUid: uid, targetEmail, fromRole, toRole: role },
+    flagged: true,
+  });
+
+  return NextResponse.json({ ok: true, uid, role });
+}

@@ -1,7 +1,17 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
+import { auditLog, actorFrom } from "@/lib/audit";
 
 export const runtime = "nodejs";
+
+/** Plain-Spanish name for each field of the customer card, for the audit line. */
+const META_LABELS: Record<string, string> = {
+  note: "nota",
+  badges: "etiquetas",
+  nameOverride: "nombre",
+  phoneOverride: "teléfono",
+  emailOverride: "email",
+};
 
 export interface CustomerMeta {
   key: string;
@@ -50,5 +60,17 @@ export async function POST(req: Request) {
   if (body.email !== undefined) patch.emailOverride = String(body.email ?? "").trim().toLowerCase().slice(0, 200) || null;
 
   await adminDb().doc(`customerMeta/${docId(key)}`).set(patch, { merge: true });
+
+  const changed = Object.keys(patch).filter((k) => k !== "updatedAt");
+  const labels = changed.map((k) => META_LABELS[k]).filter(Boolean);
+  await auditLog({
+    action: "customer.meta-save",
+    actor: actorFrom(decoded),
+    summary: labels.length
+      ? `Editó la ficha del cliente ${key} (${labels.join(", ")})`
+      : `Guardó la ficha del cliente ${key} (sin cambios)`,
+    meta: { key, changed, badges: patch.badges },
+    flagged: false,
+  });
   return NextResponse.json({ ok: true });
 }
