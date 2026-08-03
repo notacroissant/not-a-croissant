@@ -10,7 +10,7 @@ import { normalizeLocale } from "@/lib/i18n";
 import { notifyError } from "@/lib/notifyError";
 import { sendEmail, orderConfirmationEmail, newOrderAdminEmail } from "@/lib/email";
 import { sendAdminPush } from "@/lib/push";
-import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
+import { DEFAULT_DELIVERY_FEE_CENTS, cardFeeFor } from "@/lib/fees";
 import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import { nextOrderNum } from "@/lib/orderNum";
 import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
@@ -239,6 +239,11 @@ export async function POST(req: Request) {
   // A fully-discounted (0-total) order skips the online charge entirely.
   const chargeUpfront = fulfillment === "pickup" && ONLINE_METHODS.includes(paymentMethod) && totalCents > 0;
   const isOnline = chargeUpfront;
+
+  // Optional card surcharge (config/store.cardFeePct, 0 = off) on upfront
+  // online charges. Included in totalCents; itemized as cardFeeCents.
+  const cardFeeCents = chargeUpfront ? cardFeeFor(totalCents, Number(cfg.cardFeePct) || 0) : 0;
+  totalCents += cardFeeCents;
   const orderNum = await nextOrderNum();
   const orderRef = adminDb().collection("orders").doc();
 
@@ -261,6 +266,7 @@ export async function POST(req: Request) {
     address,
     customerPhone,
     deliveryFeeCents,
+    cardFeeCents,
     couponCode,
     discountCents,
     totalCents,

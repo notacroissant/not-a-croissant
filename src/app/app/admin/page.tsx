@@ -2170,6 +2170,7 @@ interface BizConfig {
   pickupPoints: string[];
   maxDozensPerDay: number;
   deliveryFeeCents: number;
+  cardFeePct: number;
   closedMessage: string;
 }
 
@@ -2180,6 +2181,7 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
   const [pickups, setPickups] = useState(config.pickupPoints.join("\n"));
   const [maxDozens, setMaxDozens] = useState(config.maxDozensPerDay ? String(config.maxDozensPerDay) : "");
   const [deliveryFee, setDeliveryFee] = useState(String((config.deliveryFeeCents ?? DEFAULT_DELIVERY_FEE_CENTS) / 100));
+  const [cardFee, setCardFee] = useState(config.cardFeePct ? String(config.cardFeePct) : "");
   const [closedMessage, setClosedMessage] = useState(config.closedMessage);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -2191,6 +2193,7 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
     setPickups(config.pickupPoints.join("\n"));
     setMaxDozens(config.maxDozensPerDay ? String(config.maxDozensPerDay) : "");
     setDeliveryFee(String((config.deliveryFeeCents ?? DEFAULT_DELIVERY_FEE_CENTS) / 100));
+    setCardFee(config.cardFeePct ? String(config.cardFeePct) : "");
     setClosedMessage(config.closedMessage);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config.zelleRecipient, config.zelleName, joined, config.maxDozensPerDay, config.deliveryFeeCents, config.closedMessage]);
@@ -2205,6 +2208,7 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
         pickupPoints: pickups.split(/[\n,]/).map((s) => s.trim()).filter(Boolean),
         maxDozensPerDay: Math.max(0, Math.floor(Number(maxDozens)) || 0),
         deliveryFeeCents: Math.max(0, Math.round((Number(deliveryFee) || 0) * 100)),
+        cardFeePct: Math.max(0, Math.min(10, Number(cardFee) || 0)),
         closedMessage: closedMessage.trim(),
       });
       if (ok) {
@@ -2238,6 +2242,16 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
         </CfgField>
         <CfgField label="Zelle · titular">
           <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Not a Croissant" />
+        </CfgField>
+        <CfgField
+          label={
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              Recargo por tarjeta (%, 0 = sin recargo)
+              <HelpTip align="left" text="Se suma este % al total SOLO cuando pagan con tarjeta/Apple/Google (Zelle nunca lo paga) y se muestra como línea aparte antes de pagar. Ojo: las reglas de Visa/Mastercard no permiten recargos en tarjetas de DÉBITO y NY exige mostrarlo claro — muchos negocios prefieren dejarlo en 0 e incentivar Zelle." />
+            </span>
+          }
+        >
+          <input className="field" inputMode="decimal" value={cardFee} onChange={(e) => setCardFee(e.target.value)} placeholder="0" style={{ maxWidth: 110 }} />
         </CfgField>
       </CfgGroup>
 
@@ -2287,7 +2301,7 @@ function CfgGroup({ label, hint, children }: { label: React.ReactNode; hint?: st
   );
 }
 
-function CfgField({ label, children }: { label: string; children: React.ReactNode }) {
+function CfgField({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return (
     <label style={{ display: "block" }}>
       <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".05em", textTransform: "uppercase", color: "rgba(59,10,10,.5)", marginBottom: 5 }}>{label}</div>
@@ -2299,7 +2313,7 @@ function CfgField({ label, children }: { label: string; children: React.ReactNod
 function CatalogoTab({ actions }: { actions: ProductActions }) {
   const [docs, setDocs] = useState<Record<string, Record<string, unknown>>>({});
   const [preordersOpen, setPreordersOpen] = useState(true);
-  const [cfg, setCfg] = useState<BizConfig>({ zelleRecipient: "", zelleName: "", pickupPoints: [], maxDozensPerDay: 0, deliveryFeeCents: DEFAULT_DELIVERY_FEE_CENTS, closedMessage: "" });
+  const [cfg, setCfg] = useState<BizConfig>({ zelleRecipient: "", zelleName: "", pickupPoints: [], maxDozensPerDay: 0, deliveryFeeCents: DEFAULT_DELIVERY_FEE_CENTS, cardFeePct: 0, closedMessage: "" });
 
   useEffect(() => {
     const unsub = onSnapshot(
@@ -2326,6 +2340,7 @@ function CatalogoTab({ actions }: { actions: ProductActions }) {
           pickupPoints: Array.isArray(d.pickupPoints) ? (d.pickupPoints as unknown[]).filter((x): x is string => typeof x === "string") : [],
           maxDozensPerDay: Number(d.maxDozensPerDay) || 0,
           deliveryFeeCents: typeof d.deliveryFeeCents === "number" ? d.deliveryFeeCents : DEFAULT_DELIVERY_FEE_CENTS,
+          cardFeePct: typeof d.cardFeePct === "number" && d.cardFeePct > 0 ? d.cardFeePct : 0,
           closedMessage: typeof d.closedMessage === "string" ? d.closedMessage : "",
         });
       },

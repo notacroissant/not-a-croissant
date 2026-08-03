@@ -121,7 +121,13 @@ export default function CheckoutPage() {
   const discountCents = coupon
     ? discountFor({ type: coupon.type, value: coupon.value } as import("@/lib/types").Coupon, totalCents, deliveryFee)
     : 0;
-  const grandTotal = Math.max(0, totalCents + deliveryFee - discountCents);
+  const baseTotal = Math.max(0, totalCents + deliveryFee - discountCents);
+  // Optional card surcharge (config) — pickup paid online upfront only (mirrors the server).
+  const cardFee =
+    fulfillment === "pickup" && isOnline && store.cardFeePct > 0 && baseTotal > 0
+      ? Math.round((baseTotal * store.cardFeePct) / 100)
+      : 0;
+  const grandTotal = baseTotal + cardFee;
 
   async function applyCoupon() {
     const code = couponInput.trim();
@@ -282,6 +288,12 @@ export default function CheckoutPage() {
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "var(--terracotta)" }}>
                 <span>🏷️ {coupon.code}</span>
                 <span style={{ fontWeight: 700 }}>−{fmtCents(discountCents)}</span>
+              </div>
+            )}
+            {cardFee > 0 && (
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "rgba(59,10,10,.7)" }}>
+                <span>{t("checkout.cardFee", { pct: store.cardFeePct })}</span>
+                <span style={{ fontWeight: 700, color: "var(--ink)" }}>{fmtCents(cardFee)}</span>
               </div>
             )}
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 15, fontWeight: 700 }}>

@@ -90,6 +90,8 @@ export interface Order {
   locale?: "es" | "en";
   /** Flat delivery fee applied to this order in cents (0 for pickup). Included in totalCents. */
   deliveryFeeCents: number;
+  /** Card-processing surcharge in cents (0/absent = none). Included in totalCents. */
+  cardFeeCents?: number;
   totalCents: number;
   dozens: number;
   paymentMethod: PaymentMethod;

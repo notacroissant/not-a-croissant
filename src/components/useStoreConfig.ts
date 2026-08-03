@@ -14,6 +14,8 @@ export interface StoreConfig {
   zelleName: string;
   pickupPoints: string[];
   deliveryFeeCents: number;
+  /** Optional card-surcharge percent (0 = disabled). Applied to online card payments. */
+  cardFeePct: number;
 }
 
 /** Default message when the obrador closes the store without writing one. */
@@ -29,6 +31,7 @@ export function useStoreConfig(): StoreConfig {
     zelleName: ZELLE.name,
     pickupPoints: [],
     deliveryFeeCents: DEFAULT_DELIVERY_FEE_CENTS,
+    cardFeePct: 0,
   });
 
   useEffect(() => {
@@ -46,6 +49,7 @@ export function useStoreConfig(): StoreConfig {
           zelleName: typeof d.zelleName === "string" && d.zelleName ? d.zelleName : ZELLE.name,
           pickupPoints: Array.isArray(d.pickupPoints) ? (d.pickupPoints as unknown[]).filter((x): x is string => typeof x === "string") : [],
           deliveryFeeCents: typeof d.deliveryFeeCents === "number" && d.deliveryFeeCents >= 0 ? Math.floor(d.deliveryFeeCents) : DEFAULT_DELIVERY_FEE_CENTS,
+          cardFeePct: typeof d.cardFeePct === "number" && d.cardFeePct > 0 ? Math.min(10, d.cardFeePct) : 0,
         });
       },
       () => {}

@@ -144,6 +144,11 @@ function PayInner() {
         <>
           <button onClick={() => payWith("card")} disabled={busy} className="btn btn-terracotta" style={{ padding: 16, fontSize: 15 }}>
             {t("pay.payCard")}
+            {store.cardFeePct > 0 && (
+              <span style={{ display: "block", fontSize: 11, fontWeight: 600, opacity: 0.85, marginTop: 2 }}>
+                {t("pay.cardFeeNote", { pct: store.cardFeePct })}
+              </span>
+            )}
           </button>
           <button onClick={() => payWith("zelle")} disabled={busy} className="btn" style={{ padding: 16, fontSize: 15, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", fontWeight: 700 }}>
             {t("pay.payZelle")}

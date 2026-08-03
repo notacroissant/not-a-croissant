@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { stripe } from "@/lib/stripe";
+import { cardFeeFor } from "@/lib/fees";
 import type { Order } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -42,22 +43,36 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Este pedido todavía no está habilitado para pagar." }, { status: 409 });
   }
 
+  const priorFee = Number(order.cardFeeCents) || 0;
+
   if (method === "zelle") {
-    await ref.update({ paymentMethod: "zelle" });
+    // Switching (back) to Zelle drops any card surcharge that was applied.
+    await ref.update({
+      paymentMethod: "zelle",
+      ...(priorFee > 0 ? { totalCents: order.totalCents - priorFee, cardFeeCents: 0 } : {}),
+    });
     return NextResponse.json({ ok: true, method: "zelle" });
   }
 
   // Card / wallet — create a PaymentIntent (the webhook flips paymentStatus to paid).
+  // Optional card surcharge (config/store.cardFeePct) applies once, at pay time.
+  const cfg = ((await adminDb().doc("config/store").get()).data() ?? {}) as Record<string, unknown>;
+  const fee = priorFee > 0 ? 0 : cardFeeFor(order.totalCents, Number(cfg.cardFeePct) || 0);
+  const amount = order.totalCents + fee;
   try {
     const intent = await stripe.paymentIntents.create({
-      amount: order.totalCents,
+      amount,
       currency: "usd",
       automatic_payment_methods: { enabled: true },
       metadata: { orderId: order.id, orderNum: order.orderNum, userId: order.userId },
       receipt_email: order.customerEmail || undefined,
       description: `Not a Croissant ${order.orderNum}`,
     });
-    await ref.update({ paymentMethod: "card", stripePaymentIntentId: intent.id });
+    await ref.update({
+      paymentMethod: "card",
+      stripePaymentIntentId: intent.id,
+      ...(fee > 0 ? { cardFeeCents: fee, totalCents: amount } : {}),
+    });
     return NextResponse.json({ ok: true, method: "card", clientSecret: intent.client_secret });
   } catch (e) {
     console.error("[pay] Stripe PaymentIntent failed", e);
