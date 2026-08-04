@@ -8,12 +8,11 @@
 // "CROISSANT" clipped off the bottom edge. The rules that avoid repeating that
 // are written down below as code.
 //
-// The icon is the MEDIALUNA on its own — the croissant drawn inside the
-// logotype, lifted out and filled. Not the whole logotype (at 16px "NOT A
-// CROISSANT" set in two lines is a smudge) and not the mascot (it has legs).
-// See medialuna() for why each of those was tried and dropped.
+// The icon is the MEDIALUNA on its own (public/medialuna.svg, the sticker from
+// the brand kit). Not the whole logotype — at 16px "NOT A CROISSANT" set in two
+// lines is a smudge — and not the mascot, which has legs. See medialuna().
 
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
@@ -26,6 +25,11 @@ const app = (f) => path.join(root, "src", "app", f);
 const MAROON = "#3b0a0a";
 /** --cream from globals.css. */
 const CREAM = "#f6efe4";
+/** The brand artwork's dark ink (logotype and stickers alike). */
+const INK = "#490000";
+/** The light fill inside the sticker artwork. */
+const STICKER_FILL = "#f6ddbe";
+
 /**
  * A rounded tile the medialuna sits on. Radius is a share of the size so the
  * corners look the same at 32px and at 512px.
@@ -49,129 +53,36 @@ async function solidify(input, color) {
     .toBuffer();
 }
 
-/**
- * Locate the croissant drawn inside the logotype: it sits to the right of
- * "NOT A", above the word "CROISSANT". Found rather than hard-coded, by taking
- * the last block of content in the lockup's top half.
- */
-async function glyphBox() {
-  const src = sharp(pub("logo-wordmark.png")).ensureAlpha();
-  const { data, info } = await src.raw().toBuffer({ resolveWithObject: true });
-  const on = (x, y) => data[(y * info.width + x) * 4 + 3] > 40;
-  const band = Math.round(info.height * 0.55); // above "CROISSANT"
-  const runs = [];
-  let cur = null;
-  for (let x = 0; x < info.width; x++) {
-    let filled = false;
-    for (let y = 0; y < band && !filled; y++) filled = on(x, y);
-    if (filled) {
-      if (!cur) cur = { a: x };
-      cur.b = x;
-    } else if (cur) {
-      runs.push(cur);
-      cur = null;
-    }
-  }
-  if (cur) runs.push(cur);
-  const g = runs[runs.length - 1];
-  let top = Infinity;
-  let bot = -1;
-  for (let y = 0; y < band; y++)
-    for (let x = g.a; x <= g.b; x++)
-      if (on(x, y)) {
-        if (y < top) top = y;
-        if (y > bot) bot = y;
-      }
-  return { left: g.a, top, width: g.b - g.a + 1, height: bot - top + 1 };
-}
-
 /** Cached: the mark is the same drawing at every size. */
 let markCache = null;
 
 /**
- * The MEDIALUNA: the croissant from the logotype, filled, in cream, with its
- * own outlines left in as seams.
+ * The MEDIALUNA, inverted: what the artwork draws in dark ink becomes cream,
+ * and its cream fills drop back to the tile colour.
  *
- * Why this one and not the mascot — the walking medialuna reads beautifully at
- * 512px, but its legs cannot be separated from its body (mascot.svg is five
- * paths and the legs live inside the same one), and they pass BEHIND the pastry,
- * so any horizontal cut either keeps a stub of leg or slices the croissant flat
- * across the bottom. Both were rendered and looked at. This glyph has no legs at
- * all.
+ * `public/medialuna.svg` is the sticker from the brand kit (02_Stickers) — the
+ * pastry on its own. Two things that were tried first and did not work, so
+ * nobody repeats them: the LOGOTYPE is unreadable at 16px (two lines of text),
+ * and the MASCOT has legs that can't be removed — mascot.svg is five paths with
+ * the legs inside the body's, and they pass behind the pastry, so every
+ * horizontal cut either leaves a stub or slices the croissant flat.
  *
- * Why it has to be filled: measured, the glyph is only 17% opaque — it is line
- * art, and at 16px thin strokes fall under a pixel and dissolve into a faint
- * ring. So the outside gets flood-filled away and everything the flood cannot
- * reach becomes the solid shape. The original strokes then go back on top in the
- * tile colour, which is what keeps the lobes separate instead of one blob.
+ * The inversion is needed because the sticker is drawn for a light background:
+ * dropped on the maroon tile as-is, the body would vanish into it.
  */
 async function medialuna(px) {
   if (!markCache) {
-    const box = await glyphBox();
-    // A transparent margin, so the flood fill has a way around the outside.
-    const pad = 4;
-    const glyph = await sharp(pub("logo-wordmark.png"))
-      .extract(box)
-      .extend({ top: pad, bottom: pad, left: pad, right: pad, background: { r: 0, g: 0, b: 0, alpha: 0 } })
-      .ensureAlpha()
-      .raw()
-      .toBuffer({ resolveWithObject: true });
-    const { width: W, height: H } = glyph.info;
-
-    const ink = new Uint8Array(W * H);
-    for (let i = 0; i < W * H; i++) ink[i] = glyph.data[i * 4 + 3] > 40 ? 1 : 0;
-
-    // Flood the outside inwards from the border; ink blocks it.
-    const outside = new Uint8Array(W * H);
-    const stack = [];
-    const flood = (x, y) => {
-      if (x < 0 || y < 0 || x >= W || y >= H) return;
-      const i = y * W + x;
-      if (outside[i] || ink[i]) return;
-      outside[i] = 1;
-      stack.push(i);
-    };
-    for (let x = 0; x < W; x++) {
-      flood(x, 0);
-      flood(x, H - 1);
-    }
-    for (let y = 0; y < H; y++) {
-      flood(0, y);
-      flood(W - 1, y);
-    }
-    while (stack.length) {
-      const i = stack.pop();
-      const x = i % W;
-      const y = (i / W) | 0;
-      flood(x + 1, y);
-      flood(x - 1, y);
-      flood(x, y + 1);
-      flood(x, y - 1);
-    }
-
-    const bodyAlpha = Buffer.alloc(W * H);
-    const seamAlpha = Buffer.alloc(W * H);
-    for (let i = 0; i < W * H; i++) {
-      bodyAlpha[i] = outside[i] ? 0 : 255;
-      seamAlpha[i] = ink[i] ? 255 : 0;
-    }
-    const raw1 = { raw: { width: W, height: H, channels: 1 } };
-    const body = await sharp({ create: { width: W, height: H, channels: 3, background: CREAM } })
-      .joinChannel(bodyAlpha, raw1)
+    const raw = await readFile(pub("medialuna.svg"), "utf8");
+    const svg = raw.replaceAll(INK, "__D__").replaceAll(STICKER_FILL, MAROON).replaceAll("__D__", CREAM);
+    const big = await sharp(Buffer.from(svg))
+      .resize(1024, 1024, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
       .png()
       .toBuffer();
-    const seams = await sharp({ create: { width: W, height: H, channels: 3, background: MAROON } })
-      .joinChannel(seamAlpha, raw1)
-      .png()
-      .toBuffer();
-    // Two passes on purpose: trimming in the same chain runs before the
-    // composite and shrinks the base out from under the overlay.
-    const merged = await sharp(body).composite([{ input: seams }]).png().toBuffer();
-    markCache = await sharp(merged).trim({ threshold: 1 }).png().toBuffer();
+    // Its 1000×1000 viewBox has empty margins — the same trap the logo fell
+    // into. Without this trim, asking for 86% of the tile gets you far less.
+    markCache = await sharp(big).trim({ threshold: 1 }).png().toBuffer();
     const m = await sharp(markCache).metadata();
-    const filled = bodyAlpha.reduce((a, v) => a + (v ? 1 : 0), 0);
-    const strokes = seamAlpha.reduce((a, v) => a + (v ? 1 : 0), 0);
-    console.log(`· medialuna ${m.width}×${m.height} — filled ${filled}px from ${strokes}px of outline`);
+    console.log(`· medialuna ${m.width}×${m.height}`);
   }
   return sharp(markCache)
     .resize(px, px, { fit: "inside", background: { r: 0, g: 0, b: 0, alpha: 0 } })
@@ -180,12 +91,11 @@ async function medialuna(px) {
 }
 
 /**
- * @param inner how much of the canvas the medialuna fills. Without its legs the
- *   mark is wider than tall, so it needs more width than a square one would to
- *   avoid looking small. The maskable stays much smaller: Android crops it to a
- *   circle, and a wide mark's diagonal eats that margin fast.
+ * @param inner how much of the canvas the medialuna fills. The maskable stays
+ *   much smaller: Android crops it to a circle, and only the inner 80% is
+ *   guaranteed to survive.
  */
-async function icon(out, size, { inner = 0.8, radiusRatio = 0.22 } = {}) {
+async function icon(out, size, { inner = 0.86, radiusRatio = 0.22 } = {}) {
   const art = await medialuna(Math.round(size * inner));
   const buf = await sharp(tile(size, radiusRatio))
     .composite([{ input: art, gravity: "center" }])
