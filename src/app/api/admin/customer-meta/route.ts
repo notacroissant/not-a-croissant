@@ -21,6 +21,12 @@ export interface CustomerMeta {
   phoneOverride?: string | null;
   emailOverride?: string | null;
   updatedAt?: number;
+  /**
+   * Set when the account behind this card was deleted. The card itself stays —
+   * it is built from orders, which survive on purpose — so this is what tells
+   * the panel to show "cuenta borrada" and stop offering the delete button.
+   */
+  deletedAt?: number | null;
 }
 
 const docId = (key: string) => encodeURIComponent(key).slice(0, 300);

@@ -38,7 +38,10 @@ export type AuditAction =
   | "role.change"
   | "invite.send"
   | "invite.accept"
-  | "invite.revoke";
+  | "invite.revoke"
+  // Accounts. Covers customers too, not just staff — it's the only irreversible
+  // action in the panel, so it is always flagged.
+  | "user.delete";
 
 export interface AuditActor {
   uid: string;

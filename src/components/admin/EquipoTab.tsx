@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import HelpTip from "@/components/ui/HelpTip";
+import DeleteAccountBlock, { type DeleteAccountActions } from "@/components/admin/DeleteAccountBlock";
 import type { TeamMember } from "@/app/api/admin/team/route";
 import type { InviteRow } from "@/app/api/admin/invites/route";
 
@@ -19,6 +20,8 @@ export interface TeamActions {
   list: (q?: string) => Promise<{ team: TeamMember[]; results: TeamMember[] }>;
   /** Returns null on success, or the (Spanish) error the API sent back. */
   setRole: (uid: string, role: TeamRole) => Promise<string | null>;
+  /** Look up + delete an account for good. */
+  account: DeleteAccountActions;
   invites: InviteActions;
 }
 
@@ -218,7 +221,7 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
                 <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.55)" }}>Esa persona ya está en el equipo, más abajo.</div>
               )}
               {extraResults.map((m) => (
-                <PersonRow key={m.uid} m={m} busy={busyUid === m.uid} isMe={m.uid === meUid} onChange={(to) => changeRole(m, to)} />
+                <PersonRow key={m.uid} m={m} busy={busyUid === m.uid} isMe={m.uid === meUid} onChange={(to) => changeRole(m, to)} account={actions.account} onDeleted={() => { setDone(`Se borró la cuenta de ${who(m)}.`); void reload(q).catch(() => {}); }} />
               ))}
             </div>
           )
@@ -256,7 +259,7 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
       ) : (
         <div className="admin-2col">
           {team.map((m) => (
-            <PersonRow key={m.uid} m={m} busy={busyUid === m.uid} isMe={m.uid === meUid} onChange={(to) => changeRole(m, to)} card />
+            <PersonRow key={m.uid} m={m} busy={busyUid === m.uid} isMe={m.uid === meUid} onChange={(to) => changeRole(m, to)} account={actions.account} onDeleted={() => { setDone(`Se borró la cuenta de ${who(m)}.`); void reload(q).catch(() => {}); }} card />
           ))}
         </div>
       )}
@@ -264,12 +267,14 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
   );
 }
 
-function PersonRow({ m, busy, isMe = false, onChange, card = false }: {
+function PersonRow({ m, busy, isMe = false, onChange, account, onDeleted, card = false }: {
   m: TeamMember;
   busy: boolean;
   /** The viewer's own row: role select disabled (the API rejects self-changes anyway). */
   isMe?: boolean;
   onChange: (to: TeamRole) => void;
+  account: DeleteAccountActions;
+  onDeleted: () => void;
   card?: boolean;
 }) {
   const initial = (m.name || m.email || "?").charAt(0).toUpperCase();
@@ -328,6 +333,15 @@ function PersonRow({ m, busy, isMe = false, onChange, card = false }: {
           </select>
           {isMe && <HelpTip align="right" text="Tu propio rol lo tiene que cambiar otra admin — así nadie se saca el acceso (ni se lo agranda) a sí misma." />}
         </div>
+        {/* Nobody deletes themselves, and an env-pinned address can't be freed
+            from here — those two we know for sure client-side. Everything else
+            (last admin, orders still owed) is a server fact, so we let the API
+            answer instead of guessing, exactly like optionBlocked above. */}
+        {!isMe && !m.envLocked && (
+          <div style={{ marginTop: 8 }}>
+            <DeleteAccountBlock uid={m.uid} fallbackName={who(m)} actions={account} onDeleted={onDeleted} />
+          </div>
+        )}
       </div>
     </div>
   );

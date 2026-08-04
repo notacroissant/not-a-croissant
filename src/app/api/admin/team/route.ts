@@ -3,7 +3,18 @@ import type { Firestore } from "firebase-admin/firestore";
 import { adminAuth, adminDb, isAdminEmail, isDriverEmail, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { ROLE_ES } from "@/lib/invites";
+import {
+  DELETE_BLOCK,
+  blockMessage,
+  blockReason,
+  isAccountId,
+  openOrdersOf,
+  type DeleteBlock,
+} from "@/lib/userDelete";
 import type { UserRole } from "@/lib/types";
+
+/** For the messages that don't interpolate anything (the "not a user" one). */
+const EMPTY_CTX = { email: "", name: "", n: 0, pinnedAs: "admin" as const };
 
 export const runtime = "nodejs";
 
@@ -123,12 +134,130 @@ async function authEmails(uids: string[]): Promise<Map<string, string>> {
 /** Admins first, then editors, then drivers; alphabetical inside each group. */
 const RANK: Record<Role, number> = { admin: 0, editor: 1, driver: 2, customer: 3 };
 
-/** The team (admins + drivers) and, with ?q=, users matching that email. */
+/**
+ * Everything the panel needs to show — and to gate — a delete, resolved on the
+ * server because none of it can be trusted from the client: the email shown on
+ * a customer card is an admin-editable override, and "is this the last admin"
+ * and "does she still owe orders" are facts only the server holds.
+ */
+export interface DeletableUser {
+  uid: string;
+  /** From Firebase Auth. The one the confirmation must be typed against. */
+  email: string;
+  name: string;
+  role: Role;
+  envLocked: boolean;
+  existsInAuth: boolean;
+  existsInDb: boolean;
+  orderCount: number;
+  openOrders: number;
+  /** Admins other than this person that really exist in Auth. */
+  otherAdmins: number;
+  /** null = deletable; otherwise the reason and the sentence to show. */
+  block: DeleteBlock | null;
+  blockMessage: string;
+}
+
+/**
+ * Count admins OTHER than `uid` that really exist in Firebase Auth.
+ *
+ * Counting Firestore docs alone is not enough: a users doc whose Auth account
+ * was deleted straight from the Firebase console still says role "admin", and
+ * would let the last REAL admin be deleted — locking everyone out of the panel
+ * with no way back except the ADMIN_EMAILS variable.
+ */
+async function countOtherAdmins(db: Firestore, uid: string): Promise<number> {
+  const snap = await db.collection("users").where("role", "==", "admin").limit(10).get();
+  const others = snap.docs.map((d) => d.id).filter((id) => id !== uid);
+  if (others.length === 0) return 0;
+  try {
+    const { users } = await adminAuth().getUsers(others.map((u) => ({ uid: u })));
+    return users.length;
+  } catch (e) {
+    // Fail SAFE: if we can't confirm the others exist, assume they don't and
+    // let the last-admin guard refuse. Better a refused delete than a lockout.
+    console.error("[team] could not verify other admins", e);
+    return 0;
+  }
+}
+
+/** Orders belonging to a uid: how many, and how many are still owed. */
+async function ordersOf(db: Firestore, uid: string): Promise<{ total: number; open: number }> {
+  const snap = await db.collection("orders").where("userId", "==", uid).get();
+  const rows = snap.docs.map((d) => {
+    const o = d.data() as Record<string, unknown>;
+    return {
+      status: Number(o.status ?? 0),
+      paymentStatus: String(o.paymentStatus ?? ""),
+      cancelledAt: (o.cancelledAt as number | null) ?? null,
+    };
+  });
+  return { total: rows.length, open: openOrdersOf(rows) };
+}
+
+/** Resolve identity + every delete guard for one person. */
+async function inspectUser(db: Firestore, uid: string, actorUid: string): Promise<DeletableUser> {
+  const authUser = await adminAuth().getUser(uid).catch(() => null);
+  const snap = await db.doc(`users/${uid}`).get();
+  const data = (snap.data() ?? {}) as Record<string, unknown>;
+  const email = authUser?.email ?? String(data.email ?? "");
+  const role = roleOf(snap.exists ? data : undefined);
+  const name = authUser?.displayName || String(data.name ?? "");
+
+  const [{ total, open }, otherAdmins] = await Promise.all([
+    ordersOf(db, uid),
+    role === "admin" ? countOtherAdmins(db, uid) : Promise.resolve(1),
+  ]);
+
+  const envPinned = isAdminEmail(email) || isDriverEmail(email);
+  const block = blockReason({
+    targetUid: uid,
+    actorUid,
+    targetRole: role,
+    envPinned,
+    otherAdmins,
+    openOrders: open,
+  });
+
+  return {
+    uid,
+    email,
+    name,
+    role,
+    envLocked: envPinned,
+    existsInAuth: !!authUser,
+    existsInDb: snap.exists,
+    orderCount: total,
+    openOrders: open,
+    otherAdmins,
+    block,
+    blockMessage: block
+      ? blockMessage(block, {
+          email,
+          name: name || email || "Esta persona",
+          n: open,
+          pinnedAs: isAdminEmail(email) ? "admin" : "driver",
+        })
+      : "",
+  };
+}
+
+/** The team (admins + drivers); with ?q=, users matching that email; with ?uid=, one person's delete check. */
 export async function GET(req: Request) {
   const decoded = await verifyAdmin(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
 
   const db = adminDb();
+
+  // ?uid= — everything needed to render (and gate) the delete panel.
+  const uid = (new URL(req.url).searchParams.get("uid") ?? "").trim();
+  if (uid) {
+    if (!isAccountId(uid)) {
+      return NextResponse.json({ error: DELETE_BLOCK["not-a-user"].message(EMPTY_CTX) }, { status: 400 });
+    }
+    return NextResponse.json(await inspectUser(db, uid, decoded.uid));
+  }
+
   const snap = await db.collection("users").where("role", "in", ["admin", "editor", "driver"]).limit(TEAM_LIMIT).get();
   const teamEmails = await authEmails(snap.docs.map((d) => d.id));
   const team = snap.docs
@@ -255,4 +384,155 @@ export async function POST(req: Request) {
   });
 
   return NextResponse.json({ ok: true, uid, role });
+}
+
+/**
+ * Delete an account for good (admin only).
+ *
+ * The order below is deliberate, and each step is chosen for what it leaves
+ * behind when the NEXT one fails:
+ *
+ *  1. disable + revoke  — idempotent and reversible. The person is locked out
+ *     from this moment on, so every later failure still leaves them out.
+ *  2. delete users/{uid} in a transaction — this is what actually gates access
+ *     (roleOfUid returns "customer" when the doc is missing, and the Storage
+ *     isStaff() rule fails closed on it). Doing it BEFORE the Auth account
+ *     means a failure at step 4 leaves someone with a login and no powers,
+ *     rather than an orphan doc granting admin to nobody — which would also
+ *     inflate the admin count and fool the last-admin guard.
+ *  3. satellites — only after the transaction has committed, so a refused
+ *     delete (LAST_ADMIN) never destroys a subscription or a customer note.
+ *  4. delete the Auth account.
+ *
+ * Orders are deliberately NOT touched: the sale already happened and the books
+ * have to keep adding up. That means this deletes the ACCOUNT, not the person —
+ * their name, phone and address stay denormalized on every past order.
+ */
+export async function DELETE(req: Request) {
+  const decoded = await verifyAdmin(req.headers.get("authorization"));
+  if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
+
+  const uid = (new URL(req.url).searchParams.get("uid") ?? "").trim();
+  if (!uid) return NextResponse.json({ error: "Falta el uid de la persona" }, { status: 400 });
+
+  const db = adminDb();
+  const info = await inspectUser(db, uid, decoded.uid);
+
+  // Neither half exists — nothing to do. Note this is NOT "the doc must exist":
+  // a half-finished delete (doc gone, account left) has to stay retriable, and
+  // an account whose profile never got written has to stay cleanable.
+  if (!info.existsInAuth && !info.existsInDb) {
+    return NextResponse.json({ error: "Esa cuenta ya no existe." }, { status: 404 });
+  }
+
+  if (info.block) {
+    return NextResponse.json({ error: info.blockMessage }, { status: DELETE_BLOCK[info.block].status });
+  }
+
+  const steps: Record<string, boolean> = {};
+
+  // 1. Lock them out first, reversibly, before anything is destroyed.
+  if (info.existsInAuth) {
+    try {
+      await adminAuth().updateUser(uid, { disabled: true });
+      await adminAuth().revokeRefreshTokens(uid);
+      steps.lockedOut = true;
+    } catch (e) {
+      console.error("[team] could not lock the account before deleting", e);
+    }
+  }
+
+  // 2. The role doc, guarded against leaving the business with zero admins.
+  // Counting and deleting share ONE transaction so two admins deleting each
+  // other at the same time can't both read "there are 2" and both commit.
+  try {
+    await db.runTransaction(async (tx) => {
+      const cur = await tx.get(db.doc(`users/${uid}`));
+      if (!cur.exists) return; // already gone; we're here to finish the Auth half
+      if (roleOf(cur.data() as Record<string, unknown>) === "admin") {
+        const admins = await tx.get(db.collection("users").where("role", "==", "admin").limit(2));
+        if (admins.size <= 1) throw new Error("LAST_ADMIN");
+      }
+      tx.delete(db.doc(`users/${uid}`));
+    });
+    steps.profileDeleted = true;
+  } catch (e) {
+    if ((e as Error).message === "LAST_ADMIN") {
+      return NextResponse.json({ error: "Tiene que quedar al menos una admin." }, { status: 409 });
+    }
+    throw e;
+  }
+
+  // 3. The leftovers. Best-effort: none of them is worth failing the delete for,
+  // and step 1 already means the person is out either way.
+  await Promise.allSettled([
+    // An orphaned subscription would sit active forever and be silently skipped
+    // by the weekly cron every Monday.
+    db.doc(`subscriptions/${uid}`).delete().then(() => { steps.subscriptionDeleted = true; }),
+    // A tombstone, NOT a delete: the customer card is built from orders, which
+    // survive, so the card stays on screen. Without this marker the owner would
+    // press "borrar" again and get a confusing 404. Overwrites (no merge) so the
+    // hand-typed note and overrides really go.
+    db.doc(`customerMeta/${encodeURIComponent(uid)}`).set({
+      key: uid,
+      deletedAt: Date.now(),
+      note: null,
+      badges: [],
+      nameOverride: null,
+      phoneOverride: null,
+      emailOverride: null,
+      updatedAt: Date.now(),
+    }).then(() => { steps.metaTombstoned = true; }),
+    // Their referral code is a live discount anyone could still redeem, and it
+    // would let them redeem their own code if they ever registered again (the
+    // self-referral check compares referrerUid to the CURRENT uid). Orders keep
+    // couponCode/discountCents denormalized, so the books don't move.
+    db.collection("coupons").where("referrerUid", "==", uid).get().then(async (snap) => {
+      await Promise.all(snap.docs.map((d) => d.ref.delete()));
+      steps.couponsDeleted = true;
+    }),
+    db.collection("adminPushTokens").where("uid", "==", uid).get().then(async (snap) => {
+      await Promise.all(snap.docs.map((d) => d.ref.delete()));
+      steps.pushTokensDeleted = true;
+    }),
+    ...(info.email
+      ? [db.doc(`subscribers/${encodeURIComponent(info.email)}`).delete().then(() => { steps.newsletterDeleted = true; })]
+      : []),
+  ]);
+
+  // 4. The account itself.
+  if (info.existsInAuth) {
+    try {
+      await adminAuth().deleteUser(uid);
+      steps.authDeleted = true;
+    } catch (e) {
+      // Two admins pressing the button at once: the loser sees "already gone",
+      // which is the outcome they wanted.
+      if ((e as { code?: string })?.code === "auth/user-not-found") steps.authDeleted = true;
+      else console.error("[team] could not delete the auth account", e);
+    }
+  }
+
+  // Written whatever happened: a HALF-done irreversible delete is exactly the
+  // thing you want a record of, and after this there's nothing left to query.
+  await auditLog({
+    action: "user.delete",
+    actor: actorFrom(decoded),
+    summary:
+      info.orderCount > 0
+        ? `Borró la cuenta de ${info.email || uid} (${ROLE_ES[info.role]}) — sus ${info.orderCount} pedidos quedan`
+        : `Borró la cuenta de ${info.email || uid} (${ROLE_ES[info.role]})`,
+    meta: {
+      targetUid: uid,
+      targetEmail: info.email,
+      targetName: info.name,
+      role: info.role,
+      orderCount: info.orderCount,
+      steps,
+    },
+    flagged: true,
+  });
+
+  const complete = steps.profileDeleted && (!info.existsInAuth || steps.authDeleted);
+  return NextResponse.json({ ok: true, complete, steps });
 }

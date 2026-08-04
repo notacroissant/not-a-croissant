@@ -22,6 +22,9 @@ import { DEFAULT_DELIVERY_FEE_CENTS, STRIPE_FIXED_CENTS, STRIPE_PCT, totalStripe
 import type { Coupon, CouponType, Expense, Fulfillment, Order, Product, ProductUnit } from "@/lib/types";
 import { AUTO_BADGE_IDS, autoBadgesFor, BUILTIN_BADGES, mergeBadges, slugifyBadge, type Badge } from "@/lib/badges";
 import type { CustomerMeta } from "@/app/api/admin/customer-meta/route";
+import type { DeletableUser } from "@/app/api/admin/team/route";
+import DeleteAccountBlock, { type DeleteAccountActions } from "@/components/admin/DeleteAccountBlock";
+import { isAccountId } from "@/lib/userDelete";
 import type { TeamMember } from "@/app/api/admin/team/route";
 import type { AuditRow } from "@/app/api/admin/audit/route";
 import type { PayoutRow, PayoutsResponse } from "@/app/api/admin/payouts/route";
@@ -524,7 +527,34 @@ export default function AdminPage() {
       return res.ok;
     },
   };
-  const teamActions = { list: listTeam, setRole: setTeamRole, invites: inviteActions };
+  // Looking up + deleting an account. Shared by Equipo and by the customer
+  // cards, so both sides ask the same server the same question.
+  const accountActions: DeleteAccountActions = {
+    // THROWS on failure: a lookup that quietly failed must never render as a
+    // deletable account (same discipline as listTeam / listAudit).
+    inspect: async (uid: string) => {
+      const token = await getToken();
+      if (!token) throw new Error("No pudimos verificar tu sesión. Recargá la página.");
+      const res = await fetch(`/api/admin/team?uid=${encodeURIComponent(uid)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No pudimos revisar esta cuenta.");
+      return data as DeletableUser;
+    },
+    remove: async (uid: string) => {
+      const token = await getToken();
+      if (!token) return "No pudimos verificar tu sesión. Recargá la página.";
+      const res = await fetch(`/api/admin/team?uid=${encodeURIComponent(uid)}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return data.error || "No se pudo borrar la cuenta.";
+      return null;
+    },
+  };
+  const teamActions = { list: listTeam, setRole: setTeamRole, account: accountActions, invites: inviteActions };
 
   async function listAudit(onlyFlagged: boolean): Promise<{ entries: AuditRow[]; truncated: boolean }> {
     const token = await getToken();
@@ -708,7 +738,7 @@ export default function AdminPage() {
             ) : section === "registro" ? (
               <RegistroTab actions={auditActions} />
             ) : (
-              <ClientesTab orders={orders} badgeActions={badgeActions} metaActions={customerMetaActions} seed={customerSeed} />
+              <ClientesTab orders={orders} badgeActions={badgeActions} metaActions={customerMetaActions} accountActions={accountActions} seed={customerSeed} />
             )}
           </>
         )}
@@ -2074,7 +2104,14 @@ interface CustomerMetaActions {
   save: (patch: Record<string, unknown>) => Promise<boolean>;
 }
 
-type CustomerRow = CustomerAgg & { badges: string[]; manualBadges: string[]; autoBadges: string[]; note: string | null };
+type CustomerRow = CustomerAgg & {
+  badges: string[];
+  manualBadges: string[];
+  autoBadges: string[];
+  note: string | null;
+  /** Set when the account was deleted. The card stays — it's built from orders. */
+  deletedAt: number | null;
+};
 
 const AVATAR_COLORS = ["#c65d3b", "#4a7c59", "#3b82f6", "#7c3aed", "#e0a458", "#0891b2", "#db2777"];
 function avatarColor(s: string): string {
@@ -2103,7 +2140,7 @@ function BadgePill({ badge, active = true, onClick }: { badge: Badge; active?: b
   );
 }
 
-function ClientesTab({ orders, badgeActions, metaActions, seed }: { orders: Order[]; badgeActions: BadgeActions; metaActions: CustomerMetaActions; seed?: { q: string; n: number } | null }) {
+function ClientesTab({ orders, badgeActions, metaActions, accountActions, seed }: { orders: Order[]; badgeActions: BadgeActions; metaActions: CustomerMetaActions; accountActions: DeleteAccountActions; seed?: { q: string; n: number } | null }) {
   const [q, setQ] = useState("");
   const [filterBadge, setFilterBadge] = useState<string | null>(null);
 
@@ -2121,6 +2158,15 @@ function ClientesTab({ orders, badgeActions, metaActions, seed }: { orders: Orde
   const badgeById = useMemo(() => Object.fromEntries(allBadges.map((b) => [b.id, b])), [allBadges]);
 
   const reloadBadges = async () => setCustom(await badgeActions.list());
+  // Orders survive a deletion on purpose, so the card doesn't disappear by
+  // itself — re-reading the metas is what makes the "cuenta borrada" tombstone
+  // show up without a reload.
+  const reloadMetas = async () => {
+    const list = await metaActions.list();
+    const map: Record<string, CustomerMeta> = {};
+    for (const m of list) map[m.key] = m;
+    setMetas(map);
+  };
   useEffect(() => {
     void reloadBadges();
     void (async () => {
@@ -2177,6 +2223,7 @@ function ClientesTab({ orders, badgeActions, metaActions, seed }: { orders: Orde
         autoBadges,
         badges: Array.from(new Set([...autoBadges, ...manualBadges])),
         note: m?.note ?? null,
+        deletedAt: m?.deletedAt ?? null,
       };
     });
     rows.sort((a, b) => {
@@ -2222,7 +2269,7 @@ function ClientesTab({ orders, badgeActions, metaActions, seed }: { orders: Orde
       ) : (
         <div className="admin-2col">
           {shown.map((c) => (
-            <CustomerCard key={c.key} c={c} allBadges={allBadges} badgeById={badgeById} onSaveMeta={saveMeta} />
+            <CustomerCard key={c.key} c={c} allBadges={allBadges} badgeById={badgeById} onSaveMeta={saveMeta} accountActions={accountActions} onDeleted={() => void reloadMetas().catch(() => {})} />
           ))}
         </div>
       )}
@@ -2294,11 +2341,13 @@ function BadgeManager({ custom, actions, onReload }: { custom: Badge[]; actions:
   );
 }
 
-function CustomerCard({ c, allBadges, badgeById, onSaveMeta }: {
+function CustomerCard({ c, allBadges, badgeById, onSaveMeta, accountActions, onDeleted }: {
   c: CustomerRow;
   allBadges: Badge[];
   badgeById: Record<string, Badge>;
   onSaveMeta: (key: string, patch: Partial<CustomerMeta> & { name?: string; phone?: string; email?: string }) => Promise<void>;
+  accountActions: DeleteAccountActions;
+  onDeleted: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -2346,6 +2395,13 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta }: {
           <div style={{ fontSize: 11, color: "rgba(59,10,10,.55)", marginTop: 4 }}>
             {c.count} {c.count === 1 ? "pedido" : "pedidos"}{c.pending > 0 ? ` · ${c.pending} pend.` : ""} · últ. {formatOrderDate(c.lastAt)}
           </div>
+          {/* The card outlives the account on purpose (it's built from orders),
+              so it has to say so — otherwise you'd try to delete it twice. */}
+          {c.deletedAt && (
+            <div style={{ display: "inline-block", marginTop: 5, background: "rgba(59,10,10,.1)", color: "rgba(59,10,10,.6)", fontSize: 9.5, fontWeight: 700, letterSpacing: ".04em", padding: "2px 7px", borderRadius: 999 }}>
+              CUENTA BORRADA
+            </div>
+          )}
         </div>
       </button>
 
@@ -2412,6 +2468,20 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta }: {
               </div>
             ))}
           </div>
+
+          {/* Deleting the account. Only offered on a card that IS an account:
+              hand-entered orders all share one userId, so that card is every
+              walk-in customer at once and must never grow this button. */}
+          {isAccountId(c.key) && !c.deletedAt && (
+            <div style={{ borderTop: "1px solid rgba(59,10,10,.08)", paddingTop: 10 }}>
+              <DeleteAccountBlock
+                uid={c.key}
+                fallbackName={c.name}
+                actions={accountActions}
+                onDeleted={onDeleted}
+              />
+            </div>
+          )}
         </div>
       )}
     </div>

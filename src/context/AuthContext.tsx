@@ -4,6 +4,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -96,6 +97,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  /**
+   * The uid whose profile doc we have actually seen exist. It's what tells a
+   * DELETED account ("it was there, now it isn't") apart from a BRAND-NEW one
+   * ("it isn't there yet") — the profile listener can fire before
+   * `ensureProfile` has finished writing.
+   */
+  const seenProfile = useRef<string | null>(null);
 
   // Complete a redirect-based sign-in when the page loads back from the provider.
   // onAuthStateChanged handles the user/profile; this just surfaces any error.
@@ -128,9 +136,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Live-subscribe to the profile doc so role/pickup changes reflect immediately.
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      seenProfile.current = null;
+      return;
+    }
     const unsub = onSnapshot(doc(db, "users", user.uid), (snap) => {
-      if (snap.exists()) setProfile(snap.data() as UserProfile);
+      if (snap.exists()) {
+        seenProfile.current = user.uid;
+        setProfile(snap.data() as UserProfile);
+        return;
+      }
+      // The doc is GONE. Never keep the last value: an admin whose account was
+      // just deleted would keep `isAdmin` in this tab until they reloaded.
+      setProfile(null);
+      // It existed a moment ago and now doesn't — the account was deleted, so
+      // end the session instead of leaving them on a panel that can never load.
+      // `seenProfile` is what makes this safe on a FIRST sign-in, where this
+      // listener legitimately fires before ensureProfile() has written the doc.
+      if (seenProfile.current === user.uid) {
+        seenProfile.current = null;
+        void signOut(auth);
+      }
     });
     return unsub;
   }, [user]);

@@ -42,6 +42,10 @@ service cloud.firestore {
       allow update: if request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['name', 'phone', 'address', 'defaultPickup', 'notifyBatches', 'locale']);
+      // Deleting an account IS possible — but only from the server, through
+      // DELETE /api/admin/team, which checks that you're an admin, that you're
+      // not deleting yourself or the last admin, and that the person doesn't
+      // still owe orders. Never from a client.
       allow delete: if false;
     }
 
