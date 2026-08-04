@@ -37,7 +37,7 @@ export function checkCoupon(c: Coupon, itemsCents: number, now: number): CouponC
   if (c.expiresAt && now > c.expiresAt) return { ok: false, reason: "Ese cupón venció." };
   if (c.usageLimit > 0 && c.usedCount >= c.usageLimit) return { ok: false, reason: "Ese cupón ya no tiene usos." };
   if (c.minCents > 0 && itemsCents < c.minCents) {
-    return { ok: false, reason: `Necesitás un mínimo de $${(c.minCents / 100).toFixed(2)} para ese cupón.` };
+    return { ok: false, reason: `Necesitas un mínimo de $${(c.minCents / 100).toFixed(2)} para ese cupón.` };
   }
   return { ok: true };
 }

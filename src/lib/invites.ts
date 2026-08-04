@@ -38,9 +38,9 @@ export const ROLE_EN: Record<UserRole, string> = {
  * genuinely locked out of orders, customers and money.
  */
 export const ROLE_BLURB_ES: Record<UserRole, string> = {
-  customer: "Podés hacer pedidos como cualquier cliente.",
-  driver: "Vas a ver las entregas del día con la dirección y el teléfono de cada cliente, y las vas marcando a medida que las hacés.",
-  editor: "Vas a cuidar cómo se ve la tienda: fotos, nombres, stock y los anuncios. Los pedidos, los clientes y la plata no los ves.",
+  customer: "Puedes hacer pedidos como cualquier cliente.",
+  driver: "Vas a ver las entregas del día con la dirección y el teléfono de cada cliente, y las vas marcando a medida que las haces.",
+  editor: "Vas a cuidar cómo se ve la tienda: fotos, nombres, stock y los anuncios. Los pedidos, los clientes y el dinero no los ves.",
   admin: "Vas a manejar todo: pedidos, pagos, precios, clientes y cupones.",
 };
 
@@ -70,9 +70,9 @@ export type InviteState = "ok" | "missing" | "expired" | "used";
 
 /** Why a token can't be used, said the way the invited person will read it. */
 export const INVITE_ERROR: Record<Exclude<InviteState, "ok">, string> = {
-  missing: "Esta invitación no existe. Pedile a quien te invitó que te mande una nueva.",
-  expired: "Esta invitación venció. Pedile a quien te invitó que te mande una nueva.",
-  used: "Esta invitación ya se usó. Si la cuenta es tuya, entrá con tu email y contraseña.",
+  missing: "Esta invitación no existe. Pídele a quien te invitó que te mande una nueva.",
+  expired: "Esta invitación venció. Pídele a quien te invitó que te mande una nueva.",
+  used: "Esta invitación ya se usó. Si la cuenta es tuya, entra con tu email y contraseña.",
 };
 
 /** Whether a token is still good, checked server-side on both read and accept. */

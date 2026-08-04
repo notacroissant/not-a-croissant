@@ -90,7 +90,7 @@ export default function SiteMediaConfig({ onSave }: { onSave: (patch: Record<str
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <span style={{ fontWeight: 700, fontSize: 14, display: "inline-flex", alignItems: "center", gap: 6 }}>
           🖼️ Fotos de la página
-          <HelpTip align="left" text="Estas fotos son las que ve cualquiera que entra a la página principal. Sacalas del celular o subilas desde la compu: se aplican solas (pueden tardar unos minutos en verse). Sirven fotos comunes (JPG/PNG); si tenés HEIC del iPhone, compartila como “archivo JPG” o mandátela por WhatsApp primero." />
+          <HelpTip align="left" text="Estas fotos son las que ve cualquiera que entra a la página principal. Sacalas del teléfono o subilas desde la compu: se aplican solas (pueden tardar unos minutos en verse). Sirven fotos comunes (JPG/PNG); si tienes HEIC del iPhone, compartila como “archivo JPG” o mandátela por WhatsApp primero." />
         </span>
         <button onClick={() => setOpen(false)} className="btn" style={{ background: "transparent", color: "var(--terracotta)", padding: "4px 8px", fontSize: 12.5, fontWeight: 700 }}>
           ocultar ▲
@@ -104,7 +104,7 @@ export default function SiteMediaConfig({ onSave }: { onSave: (patch: Record<str
       <div>
         <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.5)", marginBottom: 7, display: "inline-flex", alignItems: "center", gap: 6 }}>
           Galería (hasta 8)
-          <HelpTip align="left" text="Se muestran en una grilla en la página principal, debajo de la historia. Si no subís ninguna, la sección no aparece." />
+          <HelpTip align="left" text="Se muestran en una grilla en la página principal, debajo de la historia. Si no subes ninguna, la sección no aparece." />
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           {gallery.map((url) => (
@@ -143,7 +143,7 @@ function MediaSlot({ label, url, busy, onPick }: { label: string; url: string; b
       )}
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 13, fontWeight: 700 }}>{label}</div>
-        <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>{url ? "Tocá “Cambiar” para reemplazarla" : "Sin foto propia — se usa la actual del sitio"}</div>
+        <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>{url ? "Toca “Cambiar” para reemplazarla" : "Sin foto propia — se usa la actual del sitio"}</div>
       </div>
       <PickButton busy={busy} onPick={onPick} label={url ? "Cambiar" : "Subir"} />
     </div>

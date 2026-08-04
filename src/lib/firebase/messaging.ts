@@ -29,7 +29,7 @@ async function registerSw(): Promise<ServiceWorkerRegistration | null> {
 export async function enablePush(): Promise<string> {
   if (!VAPID_KEY) throw new Error("Falta configurar la clave VAPID (NEXT_PUBLIC_FIREBASE_VAPID_KEY).");
   if (!(await isSupported())) {
-    throw new Error("Este navegador no soporta notificaciones. En iPhone, agregá la web a la pantalla de inicio primero.");
+    throw new Error("Este navegador no soporta notificaciones. En iPhone, agrega la web a la pantalla de inicio primero.");
   }
   const permission = await Notification.requestPermission();
   if (permission !== "granted") throw new Error("Permiso de notificaciones denegado.");

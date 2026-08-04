@@ -28,7 +28,7 @@ describe("targetDimensions", () => {
 });
 
 describe("needsCompression", () => {
-  it("agarra la foto de celular que antes no dejaba subir", () => {
+  it("agarra la foto de teléfono que antes no dejaba subir", () => {
     expect(needsCompression({ type: "image/jpeg", size: 8 * MB }, PHOTO_OPTS)).toBe(true);
   });
 

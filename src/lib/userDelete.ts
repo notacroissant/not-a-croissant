@@ -97,7 +97,7 @@ export const DELETE_BLOCK: Record<
   },
   self: {
     status: 400,
-    message: () => "No podés borrar tu propia cuenta. Pedíselo a otra admin.",
+    message: () => "No puedes borrar tu propia cuenta. Pídeselo a otra admin.",
   },
   "env-pinned": {
     status: 409,
@@ -105,8 +105,8 @@ export const DELETE_BLOCK: Record<
     // registers it next gets promoted by /api/ensure-admin on first sign-in.
     message: (c) =>
       c.pinnedAs === "admin"
-        ? `El email ${c.email} está fijado como admin en la configuración del servidor (variable ADMIN_EMAILS en Vercel). Si borrás la cuenta, ese email queda libre y quien lo registre después entra como admin. Sacalo de ADMIN_EMAILS primero.`
-        : `El email ${c.email} está fijado como repartidor en la configuración del servidor (variable DRIVER_EMAILS en Vercel). Si borrás la cuenta, ese email queda libre y quien lo registre después entra como repartidor. Sacalo de DRIVER_EMAILS primero.`,
+        ? `El email ${c.email} está fijado como admin en la configuración del servidor (variable ADMIN_EMAILS en Vercel). Si borras la cuenta, ese email queda libre y quien lo registre después entra como admin. Quítalo de ADMIN_EMAILS primero.`
+        : `El email ${c.email} está fijado como repartidor en la configuración del servidor (variable DRIVER_EMAILS en Vercel). Si borras la cuenta, ese email queda libre y quien lo registre después entra como repartidor. Quítalo de DRIVER_EMAILS primero.`,
   },
   "last-admin": {
     // Same words as the role-change guard — the two must never disagree.
@@ -116,7 +116,7 @@ export const DELETE_BLOCK: Record<
   "open-orders": {
     status: 409,
     message: (c) =>
-      `${c.name} tiene ${c.n} pedido${c.n === 1 ? "" : "s"} sin cerrar (sin entregar o sin pagar). Si borrás la cuenta no va a poder verlos ni pagarlos. Entregalos, cobralos o cancelalos primero.`,
+      `${c.name} tiene ${c.n} pedido${c.n === 1 ? "" : "s"} sin cerrar (sin entregar o sin pagar). Si borras la cuenta no va a poder verlos ni pagarlos. Entrégalos, cóbralos o cancélalos primero.`,
   },
 };
 

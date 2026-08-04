@@ -62,7 +62,7 @@ function confirmText(m: TeamMember, to: TeamRole): string {
     return `¿Hacer REPARTIDOR a ${name}?\n\nVa a ver los pedidos que tiene que entregar y las direcciones, pero no los pagos ni los precios.${tail}`;
   }
   if (to === "editor") {
-    return `¿Hacer EDITOR a ${name}?\n\nVa a poder cambiar el catálogo (fotos, nombres, stock, mostrar/ocultar), las fotos del sitio y mandar anuncios. NO ve pedidos, clientes ni plata, y no puede tocar precios.${tail}`;
+    return `¿Hacer EDITOR a ${name}?\n\nVa a poder cambiar el catálogo (fotos, nombres, stock, mostrar/ocultar), las fotos del sitio y mandar anuncios. NO ve pedidos, clientes ni dinero, y no puede tocar precios.${tail}`;
   }
   if (m.role === "admin") {
     return `¿Sacarle el acceso de admin a ${name}?\n\nVuelve a ser cliente común: pierde el panel, los pagos y los precios.${tail}`;
@@ -85,7 +85,7 @@ function optionBlocked(m: TeamMember, role: TeamRole): boolean {
 }
 
 const LOCK_HELP =
-  "Este email está escrito a mano en la configuración del servidor (las variables ADMIN_EMAILS / DRIVER_EMAILS en Vercel). Es la lista de emergencia: cada vez que esa persona inicia sesión, el servidor le vuelve a poner ese rol. Para sacarle el acceso de verdad hay que editar la variable en Vercel; desde acá no alcanza.";
+  "Este email está escrito a mano en la configuración del servidor (las variables ADMIN_EMAILS / DRIVER_EMAILS en Vercel). Es la lista de emergencia: cada vez que esa persona inicia sesión, el servidor le vuelve a poner ese rol. Para sacarle el acceso de verdad hay que editar la variable en Vercel; desde aquí no alcanza.";
 
 export default function EquipoTab({ actions, meUid }: { actions: TeamActions; meUid: string }) {
   const [team, setTeam] = useState<TeamMember[]>([]);
@@ -197,7 +197,7 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
       <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ fontWeight: 700, fontSize: 14, display: "inline-flex", alignItems: "center", gap: 6 }}>
           ➕ Sumar a alguien al equipo
-          <HelpTip align="left" text="Buscá por email a alguien que ya usó la app y asignale un rol. Si todavía no tiene cuenta, no aparece acá: usá “Invitar por email” más abajo y le llega un link para que se registre solo." />
+          <HelpTip align="left" text="Busca por email a alguien que ya usó la app y asignale un rol. Si todavía no tiene cuenta, no aparece aquí: usa “Invitar por email” más abajo y le llega un link para que se registre solo." />
         </div>
         <input
           className="field"
@@ -213,7 +213,7 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
             <div style={{ display: "grid", placeItems: "center", padding: 12 }}><div className="spinner" /></div>
           ) : results.length === 0 ? (
             <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.55)", lineHeight: 1.45 }}>
-              No encontramos a nadie con ese email — todavía no tiene cuenta. Invitala por email acá abajo 👇
+              No encontramos a nadie con ese email — todavía no tiene cuenta. Invitala por email aquí abajo 👇
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -254,7 +254,7 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
         </div>
       ) : team.length === 0 ? (
         <div style={{ textAlign: "center", color: "rgba(59,10,10,.55)", fontSize: 13, padding: 20, lineHeight: 1.5 }}>
-          Todavía sos la única del equipo. Buscá a alguien por email acá arriba para sumarlo.
+          Todavía eres la única del equipo. Busca a alguien por email aquí arriba para sumarlo.
         </div>
       ) : (
         <div className="admin-2col">
@@ -300,7 +300,7 @@ function PersonRow({ m, busy, isMe = false, onChange, account, onDeleted, card =
           <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{m.name || m.email || "Sin nombre"}</span>
           {isMe && (
             <span style={{ background: "var(--ink)", color: "var(--cream)", fontSize: 9.5, fontWeight: 700, letterSpacing: ".04em", padding: "2px 7px", borderRadius: 999, flex: "none" }}>
-              vos
+              tú
             </span>
           )}
         </div>
@@ -350,7 +350,7 @@ function PersonRow({ m, busy, isMe = false, onChange, account, onDeleted, card =
 /**
  * Invite by email. This is the only way to onboard someone who has never signed
  * in — role changes need an existing account, which is exactly the wall the
- * owner kept hitting ("pedile que entre una vez y después buscala").
+ * owner kept hitting ("pídele que entre una vez y después buscala").
  */
 function InviteCard({ actions }: { actions: InviteActions }) {
   const [email, setEmail] = useState("");
@@ -407,7 +407,7 @@ function InviteCard({ actions }: { actions: InviteActions }) {
         ✉️ Invitar por email
         <HelpTip
           align="left"
-          text="Para alguien que todavía no tiene cuenta. Le llega un email con un link; al tocarlo solo elige una contraseña y ya entra con el rol que le diste. El link sirve una sola vez y vence a los 7 días. Editor = catálogo y anuncios, sin ver pedidos, clientes, plata ni precios."
+          text="Para alguien que todavía no tiene cuenta. Le llega un email con un link; al tocarlo solo elige una contraseña y ya entra con el rol que le diste. El link sirve una sola vez y vence a los 7 días. Editor = catálogo y anuncios, sin ver pedidos, clientes, dinero ni precios."
         />
       </div>
       <input

@@ -157,7 +157,7 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         error:
-          "Media docena no se vende sola: sumá hasta completar una docena (por ejemplo ½ de clásicas + ½ de rellenas).",
+          "Media docena no se vende sola: suma hasta completar una docena (por ejemplo ½ de clásicas + ½ de rellenas).",
       },
       { status: 400 }
     );
@@ -223,7 +223,7 @@ export async function POST(req: Request) {
       });
       if (used + dozens > maxDozens) {
         return NextResponse.json(
-          { error: "Esa fecha ya está completa. Probá con otro día." },
+          { error: "Esa fecha ya está completa. Prueba con otro día." },
           { status: 409 }
         );
       }
@@ -256,7 +256,7 @@ export async function POST(req: Request) {
     if (m) {
       const left = Number(m[2]);
       return NextResponse.json(
-        { error: left > 0 ? `Solo quedan ${left} de "${m[1]}". Ajustá la cantidad.` : `"${m[1]}" está agotado.` },
+        { error: left > 0 ? `Solo quedan ${left} de "${m[1]}". Ajusta la cantidad.` : `"${m[1]}" está agotado.` },
         { status: 409 }
       );
     }

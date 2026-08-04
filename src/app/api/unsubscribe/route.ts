@@ -44,7 +44,7 @@ export async function GET(req: Request) {
   const title = ok ? "Listo, te sacamos de la lista" : "No pudimos procesar el link";
   const line = ok
     ? "No vas a recibir más anuncios nuestros. Los correos de tus pedidos te siguen llegando."
-    : "El link puede estar incompleto o vencido. Escribinos y lo hacemos a mano.";
+    : "El link puede estar incompleto o vencido. Escríbenos y lo hacemos a mano.";
   return new NextResponse(
     `<!doctype html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">

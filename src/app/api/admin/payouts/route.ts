@@ -56,7 +56,7 @@ const WEEKDAY_ES: Record<string, string> = {
 /** Stripe's payout schedule, said the way the obrador would say it. */
 function describeSchedule(s: Stripe.Account.Settings.Payouts.Schedule | undefined): string | null {
   if (!s) return null;
-  if (s.interval === "manual") return "a mano (los pedís vos desde Stripe)";
+  if (s.interval === "manual") return "a mano (los pides tú desde Stripe)";
   if (s.interval === "daily") return "todos los días";
   if (s.interval === "weekly") return WEEKDAY_ES[s.weekly_anchor ?? ""] ?? "una vez por semana";
   if (s.interval === "monthly") return s.monthly_anchor ? `el día ${s.monthly_anchor} de cada mes` : "una vez por mes";

@@ -45,7 +45,7 @@ export async function POST(req: Request) {
       } catch (e) {
         console.error("[cancel] Stripe refund failed", e);
         return NextResponse.json(
-          { error: "No se pudo reembolsar en Stripe. El pedido NO se canceló; probá de nuevo." },
+          { error: "No se pudo reembolsar en Stripe. El pedido NO se canceló; prueba de nuevo." },
           { status: 502 }
         );
       }

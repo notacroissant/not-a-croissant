@@ -71,9 +71,9 @@ export async function POST(req: Request) {
 
   const email = normalizeEmail(body.email);
   const role = String(body.role ?? "");
-  if (!isEmail(email)) return NextResponse.json({ error: "Escribí un email válido." }, { status: 400 });
+  if (!isEmail(email)) return NextResponse.json({ error: "Escribe un email válido." }, { status: 400 });
   if (!isInvitableRole(role)) {
-    return NextResponse.json({ error: "Elegí un rol: administrador, editor o repartidor." }, { status: 400 });
+    return NextResponse.json({ error: "Elige un rol: administrador, editor o repartidor." }, { status: 400 });
   }
 
   // Someone who already has an account doesn't need an invitation — and sending
@@ -85,7 +85,7 @@ export async function POST(req: Request) {
   if (existing) {
     return NextResponse.json(
       {
-        error: `${email} ya tiene cuenta. Buscala por email acá abajo y asignale el rol directamente.`,
+        error: `${email} ya tiene cuenta. Buscala por email aquí abajo y asignale el rol directamente.`,
         alreadyRegistered: true,
       },
       { status: 409 }

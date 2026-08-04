@@ -85,7 +85,7 @@ describe("blockReason", () => {
     expect(blockReason(ok())).toBeNull();
   });
 
-  it("no te deja borrarte a vos misma", () => {
+  it("no te deja borrarte a ti misma", () => {
     const uid = "c".repeat(28);
     expect(blockReason(ok({ targetUid: uid, actorUid: uid }))).toBe("self");
   });
@@ -121,7 +121,7 @@ describe("blockReason", () => {
     ).toBe("not-a-user");
   });
 
-  it("prioriza sos-vos sobre fijado y ultima-admin", () => {
+  it("prioriza que-eres-tú sobre fijado y ultima-admin", () => {
     const uid = "d".repeat(28);
     expect(
       blockReason(ok({ targetUid: uid, actorUid: uid, envPinned: true, targetRole: "admin", otherAdmins: 0 }))
@@ -176,7 +176,7 @@ describe("confirmMatches", () => {
     expect(confirmMatches("ana@ejemplo.co", "ana@ejemplo.com")).toBe(false);
   });
 
-  it("perdona mayusculas y espacios (el celular las mete solo)", () => {
+  it("perdona mayusculas y espacios (el teléfono las mete solo)", () => {
     expect(confirmMatches("  Ana@Ejemplo.com ", "ana@ejemplo.com")).toBe(true);
   });
 

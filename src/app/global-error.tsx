@@ -25,7 +25,7 @@ export default function GlobalError({ reset }: { error: Error & { digest?: strin
           <div style={{ fontSize: 56 }}>🥐</div>
           <h1 style={{ fontSize: 22, margin: "14px 0 8px" }}>Uy, algo se quemó en el horno</h1>
           <p style={{ fontSize: 14, lineHeight: 1.6, color: "rgba(59,10,10,.7)", margin: "0 0 18px" }}>
-            Hubo un error inesperado. Probá de nuevo — si sigue pasando, escribinos y lo arreglamos.
+            Hubo un error inesperado. Prueba de nuevo — si sigue pasando, escríbenos y lo arreglamos.
             <br />
             <span style={{ fontSize: 12.5, fontStyle: "italic" }}>Something went wrong. Please try again.</span>
           </p>

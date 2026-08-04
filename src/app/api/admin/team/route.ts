@@ -295,12 +295,12 @@ export async function POST(req: Request) {
   const role = String(body.role ?? "");
   if (!uid) return NextResponse.json({ error: "Falta el uid de la persona" }, { status: 400 });
   if (!isRole(role)) {
-    return NextResponse.json({ error: "Rol inválido: usá cliente, repartidor, editor o admin" }, { status: 400 });
+    return NextResponse.json({ error: "Rol inválido: usa cliente, repartidor, editor o admin" }, { status: 400 });
   }
 
   // (a) Nobody changes their own role — that's how you accidentally lock yourself out.
   if (uid === decoded.uid) {
-    return NextResponse.json({ error: "No podés cambiar tu propio rol. Pedíselo a otra admin." }, { status: 400 });
+    return NextResponse.json({ error: "No puedes cambiar tu propio rol. Pídeselo a otra admin." }, { status: 400 });
   }
 
   const db = adminDb();
@@ -309,7 +309,7 @@ export async function POST(req: Request) {
   // (d) The target has to exist — the doc is created on their first sign-in.
   if (!snap.exists) {
     return NextResponse.json(
-      { error: "No encontramos a esa persona. Tiene que iniciar sesión una vez y después la buscás por email." },
+      { error: "No encontramos a esa persona. Tiene que iniciar sesión una vez y después la buscas por email." },
       { status: 400 }
     );
   }
@@ -331,7 +331,7 @@ export async function POST(req: Request) {
   if (isAdminEmail(targetEmail) && role !== "admin") {
     return NextResponse.json(
       {
-        error: `El email ${targetEmail} está fijado como admin en la configuración del servidor (variable ADMIN_EMAILS en Vercel). Sacalo de ahí primero: si no, vuelve a ser admin la próxima vez que inicie sesión.`,
+        error: `El email ${targetEmail} está fijado como admin en la configuración del servidor (variable ADMIN_EMAILS en Vercel). Quítalo de ahí primero: si no, vuelve a ser admin la próxima vez que inicie sesión.`,
       },
       { status: 409 }
     );
@@ -339,7 +339,7 @@ export async function POST(req: Request) {
   if (isDriverEmail(targetEmail) && role === "customer") {
     return NextResponse.json(
       {
-        error: `El email ${targetEmail} está fijado como repartidor en la configuración del servidor (variable DRIVER_EMAILS en Vercel). Sacalo de ahí primero: si no, vuelve a ser repartidor la próxima vez que inicie sesión.`,
+        error: `El email ${targetEmail} está fijado como repartidor en la configuración del servidor (variable DRIVER_EMAILS en Vercel). Quítalo de ahí primero: si no, vuelve a ser repartidor la próxima vez que inicie sesión.`,
       },
       { status: 409 }
     );

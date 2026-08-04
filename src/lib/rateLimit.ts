@@ -44,7 +44,7 @@ export async function rateLimit(
 /** 429 response with a Retry-After header. */
 export function tooManyRequests(retryAfterSec: number) {
   return new Response(
-    JSON.stringify({ error: "Demasiadas solicitudes. Esperá un momento y probá de nuevo." }),
+    JSON.stringify({ error: "Demasiadas solicitudes. Espera un momento y prueba de nuevo." }),
     { status: 429, headers: { "Content-Type": "application/json", "Retry-After": String(retryAfterSec) } }
   );
 }

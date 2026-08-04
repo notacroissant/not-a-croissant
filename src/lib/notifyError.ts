@@ -24,7 +24,7 @@ export async function notifyError(context: string, error: unknown): Promise<void
         body: `<p style="margin:0 0 12px"><b>Algo falló en el servidor.</b></p>
           <p style="margin:0 0 12px">Dónde: <b>${esc(context)}</b></p>
           <pre style="margin:0;background:#f1e4d3;border-radius:8px;padding:10px;font-size:11px;white-space:pre-wrap;word-break:break-word">${esc(detail.slice(0, 1500))}</pre>
-          <p style="margin:12px 0 0;font-size:12px;color:#8a6a52">Si se repite, revisá los logs de Vercel. (Máx. 5 avisos por hora.)</p>`,
+          <p style="margin:12px 0 0;font-size:12px;color:#8a6a52">Si se repite, revisa los logs de Vercel. (Máx. 5 avisos por hora.)</p>`,
       });
     }
   } catch {

@@ -148,7 +148,7 @@ export default function DeleteAccountBlock({
             <div style={{ fontWeight: 800, marginBottom: 5 }}>⚠️ Borrar la cuenta de {name}</div>
             <div style={{ color: "rgba(59,10,10,.75)" }}>
               Se borra la cuenta de <b>{info.email || "(sin email)"}</b>. No se puede deshacer — ni
-              desde acá ni desde ningún lado.
+              desde aquí ni desde ningún lado.
               <ul style={{ margin: "7px 0 0", paddingLeft: 17 }}>
                 <li>
                   No va a poder volver a entrar. Su email queda libre: si se registra de nuevo, entra
@@ -170,7 +170,7 @@ export default function DeleteAccountBlock({
           {!info.block && (
             <>
               <label style={{ fontSize: 12, color: "rgba(59,10,10,.65)" }}>
-                Para confirmar, escribí <b>{expected}</b>
+                Para confirmar, escribe <b>{expected}</b>
               </label>
               <input
                 className="field"
@@ -178,7 +178,7 @@ export default function DeleteAccountBlock({
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
                 placeholder={expected}
-                aria-label={`Escribí ${expected} para confirmar que querés borrar la cuenta`}
+                aria-label={`Escribe ${expected} para confirmar que quieres borrar la cuenta`}
                 // iOS capitalizes the first letter by default, which would make
                 // a correctly-typed email never match.
                 autoCapitalize="none"

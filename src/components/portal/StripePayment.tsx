@@ -39,7 +39,7 @@ function PayForm({
 
     const { error: submitErr } = await elements.submit();
     if (submitErr) {
-      setError(submitErr.message ?? "Revisá los datos de pago.");
+      setError(submitErr.message ?? "Revisa los datos de pago.");
       setBusy(false);
       return;
     }

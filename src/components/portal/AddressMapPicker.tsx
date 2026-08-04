@@ -39,7 +39,7 @@ export default function AddressMapPicker({
         position: { lat, lng },
         map: map.current,
         draggable: true,
-        title: "Arrastrá para ajustar",
+        title: "Arrastra para ajustar",
       });
       marker.current.addListener("dragend", () => {
         const p = marker.current!.getPosition();

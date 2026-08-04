@@ -18,16 +18,16 @@ export function useZelleUpload() {
   const { user, getToken } = useAuth();
 
   return async function upload(orderId: string, file: File): Promise<void> {
-    if (!file.type.startsWith("image/")) throw new Error("Subí una imagen (foto o captura).");
+    if (!file.type.startsWith("image/")) throw new Error("Sube una imagen (foto o captura).");
     const token = await getToken();
-    if (!token || !user) throw new Error("Sesión expirada, iniciá sesión de nuevo.");
+    if (!token || !user) throw new Error("Sesión expirada, inicia sesión de nuevo.");
 
     // A receipt photographed with a phone is easily over the 5 MB the rules
     // allow — and a customer who can't upload their proof can't pay. Shrink it
     // first, with DOC_OPTS so the amount and the date stay readable.
     const small = await compressImage(file, DOC_OPTS);
     if (small.size > 5 * 1024 * 1024) {
-      throw new Error("No pudimos achicar esta imagen lo suficiente. Probá con otra foto.");
+      throw new Error("No pudimos achicar esta imagen lo suficiente. Prueba con otra foto.");
     }
 
     const ext = (small.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
@@ -58,17 +58,17 @@ function storageErrorMessage(e: unknown): string {
   const code = (e as { code?: string })?.code || "";
   switch (code) {
     case "storage/unauthorized":
-      return "No se pudo subir: revisá las reglas de Storage (deploy pendiente).";
+      return "No se pudo subir: revisa las reglas de Storage (deploy pendiente).";
     case "storage/unauthenticated":
-      return "Sesión expirada. Iniciá sesión de nuevo e intentá otra vez.";
+      return "Sesión expirada. Inicia sesión de nuevo e intenta otra vez.";
     case "storage/retry-limit-exceeded":
     case "storage/unknown":
-      return "No se pudo subir el comprobante. Revisá tu conexión o que Firebase Storage esté activo, e intentá de nuevo.";
+      return "No se pudo subir el comprobante. Revisa tu conexión o que Firebase Storage esté activo, e intenta de nuevo.";
     case "storage/quota-exceeded":
-      return "El almacenamiento está lleno. Avisanos por favor.";
+      return "El almacenamiento está lleno. Avísanos por favor.";
     default:
       return code
         ? `No se pudo subir el comprobante (${code}).`
-        : "No se pudo subir el comprobante. Intentá de nuevo.";
+        : "No se pudo subir el comprobante. Intenta de nuevo.";
   }
 }

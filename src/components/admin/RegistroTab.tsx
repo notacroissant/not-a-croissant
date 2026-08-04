@@ -82,7 +82,7 @@ export default function RegistroTab({ actions }: { actions: AuditActions }) {
         <>
         {truncated && (
           <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", flex: "none", lineHeight: 1.4 }}>
-            Mostrando la actividad más reciente — puede haber entradas más viejas que no aparecen acá.
+            Mostrando la actividad más reciente — puede haber entradas más viejas que no aparecen aquí.
           </div>
         )}
         {entries.map((e) => (

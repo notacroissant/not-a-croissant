@@ -21,7 +21,7 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const code = normalizeCode(url.searchParams.get("code"));
-  if (!code) return NextResponse.json({ valid: false, reason: "Ingresá un código." });
+  if (!code) return NextResponse.json({ valid: false, reason: "Ingresa un código." });
 
   const itemsCents = Math.max(0, Math.round(Number(url.searchParams.get("itemsCents")) || 0));
   const feeCents = Math.max(0, Math.round(Number(url.searchParams.get("feeCents")) || 0));

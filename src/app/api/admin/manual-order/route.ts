@@ -96,7 +96,7 @@ export async function POST(req: Request) {
     });
   }
   if (orderItems.length === 0 || totalCents <= 0) {
-    return NextResponse.json({ error: "Agregá al menos un producto" }, { status: 400 });
+    return NextResponse.json({ error: "Agrega al menos un producto" }, { status: 400 });
   }
 
   // Delivery fee (config override, else default). Pickup pays none.

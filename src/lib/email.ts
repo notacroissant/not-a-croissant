@@ -339,7 +339,7 @@ export function dateConfirmedEmail(
     preview: `Confirmamos ${fulfillment === "delivery" ? "la entrega" : "el retiro"} para el ${date}.`,
     body: `<p style="margin:0 0 12px">¡Listo! Confirmamos la fecha de tu pedido <b>${orderNum}</b>.</p>
       <p style="margin:0 0 12px">📅 <b>${date}</b> — ${fulfillment === "delivery" ? "te lo entregamos ese día" : "te esperamos para el retiro"}.</p>
-      ${needsPayment ? `<p style="margin:0 0 12px">Ya podés <b>completar el pago</b> (tarjeta o Zelle) para que tu pedido entre a producción.</p>` : ""}
+      ${needsPayment ? `<p style="margin:0 0 12px">Ya puedes <b>completar el pago</b> (tarjeta o Zelle) para que tu pedido entre a producción.</p>` : ""}
       <p style="margin:16px 0 0">${cta(needsPayment ? payUrl : siteUrl() + "/app/orders", needsPayment ? "Pagar ahora" : "Ver mi pedido")}</p>`,
   };
 }
@@ -364,7 +364,7 @@ export function orderCancelledEmail(orderNum: string, refundedCents: number | nu
     ? `<p style="margin:0 0 12px">Cancelamos tu pedido <b>${orderNum}</b> y procesamos el reembolso de <b>${amount}</b>.</p>
        <p style="margin:0">${isOnline ? "El importe volverá a tu método de pago en unos días hábiles." : "Coordinaremos la devolución por el mismo medio (Zelle)."} Gracias por tu comprensión. 🥐</p>`
     : `<p style="margin:0 0 12px">Cancelamos tu pedido <b>${orderNum}</b>.</p>
-       <p style="margin:0">Ante cualquier duda, respondé este correo. Gracias por tu comprensión. 🥐</p>`;
+       <p style="margin:0">Ante cualquier duda, responde este correo. Gracias por tu comprensión. 🥐</p>`;
   return {
     locale,
     subject: `Tu pedido ${orderNum} fue cancelado`,
@@ -401,11 +401,11 @@ export function paymentReminderEmail(
   }
   const msg =
     kind === "pickup-expiring"
-      ? `Tu pedido <b>${orderNum}</b> (${money(totalCents)}) sigue sin pagar. Completá el pago para mantenerlo — los pedidos sin pagar se cancelan solos a las 48 horas.`
-      : `La fecha de tu pedido <b>${orderNum}</b> ya está confirmada y el pago (${money(totalCents)}) está habilitado. Pagá para asegurar tu horneada.`;
+      ? `Tu pedido <b>${orderNum}</b> (${money(totalCents)}) sigue sin pagar. Completa el pago para mantenerlo — los pedidos sin pagar se cancelan solos a las 48 horas.`
+      : `La fecha de tu pedido <b>${orderNum}</b> ya está confirmada y el pago (${money(totalCents)}) está habilitado. Paga para asegurar tu horneada.`;
   return {
     locale,
-    subject: kind === "pickup-expiring" ? `Tu pedido ${orderNum} espera el pago ⏳` : `Recordatorio: pagá tu pedido ${orderNum} 🥐`,
+    subject: kind === "pickup-expiring" ? `Tu pedido ${orderNum} espera el pago ⏳` : `Recordatorio: paga tu pedido ${orderNum} 🥐`,
     preview: `Pedido ${orderNum} · ${money(totalCents)} pendiente de pago.`,
     body: `<p style="margin:0 0 12px">${msg}</p>
       <p style="margin:16px 0 0">${cta(payUrl, "Pagar ahora")}</p>`,
@@ -430,7 +430,7 @@ export function subscriptionOrderEmail(orderNum: string, totalCents: number, ord
     subject: `Tu pedido semanal está reservado 🥐 (${orderNum})`,
     preview: `Reservamos tus medialunas de la semana — ${money(totalCents)}.`,
     body: `<p style="margin:0 0 12px">¡Llegó tu suscripción semanal! Reservamos el pedido <b>${orderNum}</b> (${money(totalCents)}) para la horneada de esta semana.</p>
-      <p style="margin:0 0 12px">Pagalo para confirmarlo. Si esta semana no querés, simplemente no pagues — el pedido se cancela solo y no se te cobra nada. Podés pausar la suscripción cuando quieras desde “Mi cuenta”.</p>
+      <p style="margin:0 0 12px">Pagalo para confirmarlo. Si esta semana no quieres, simplemente no pagues — el pedido se cancela solo y no se te cobra nada. Puedes pausar la suscripción cuando quieras desde “Mi cuenta”.</p>
       <p style="margin:16px 0 0">${cta(payUrl, "Pagar el pedido de la semana")}</p>`,
   };
 }
@@ -519,14 +519,14 @@ export function teamInviteEmail(role: string, url: string, invitedBy: string, lo
     locale,
     footerNote: "Te llegó porque alguien del equipo te invitó.",
     subject: by ? `${by} te invitó a Not a Croissant 🥐` : `Te invitaron a Not a Croissant 🥐`,
-    preview: `Sumate como ${roleName} — elegís una contraseña y listo.`,
+    preview: `Sumate como ${roleName} — eliges una contraseña y listo.`,
     body: `${eyebrow}
-      <div style="font-size:26px;font-weight:800;line-height:1.1;margin:6px 0 12px">Vení a hornear con nosotros</div>
+      <div style="font-size:26px;font-weight:800;line-height:1.1;margin:6px 0 12px">Ven a hornear con nosotros</div>
       <p style="margin:0 0 4px">${by ? `<b>${by}</b> te invitó` : "Te invitaron"} a sumarte al equipo de <b>Not a Croissant</b>.</p>
       ${roleCard}
-      <p style="margin:0 0 4px">Tocá el botón y elegí una contraseña. Eso es todo, no hay formularios.</p>
+      <p style="margin:0 0 4px">Toca el botón y elige una contraseña. Eso es todo, no hay formularios.</p>
       <p style="margin:14px 0 0">${cta(safeUrl, "Aceptar la invitación")}</p>
-      <p style="margin:18px 0 0;font-size:12.5px;color:#8a6a52">El link sirve una sola vez y vence en 7 días. Si no lo esperabas, podés ignorar este email.</p>`,
+      <p style="margin:18px 0 0;font-size:12.5px;color:#8a6a52">El link sirve una sola vez y vence en 7 días. Si no lo esperabas, puedes ignorar este email.</p>`,
   };
 }
 

@@ -46,13 +46,13 @@ export async function POST(req: Request) {
   const active = body.active === true;
 
   if (active && Object.keys(items).length === 0) {
-    return NextResponse.json({ error: "Elegí al menos un producto." }, { status: 400 });
+    return NextResponse.json({ error: "Elige al menos un producto." }, { status: 400 });
   }
   if (active && fulfillment === "delivery") {
     // Delivery needs a saved address (the cron uses it to build the order).
     const prof = (await adminDb().doc(`users/${decoded.uid}`).get()).data();
     if (!prof?.address?.line1) {
-      return NextResponse.json({ error: "Guardá tu dirección en Mi cuenta para elegir delivery." }, { status: 400 });
+      return NextResponse.json({ error: "Guarda tu dirección en Mi cuenta para elegir delivery." }, { status: 400 });
     }
   }
 

@@ -58,8 +58,8 @@ const NAV: { key: string; label: string; icon: IconName; sections: { key: Sectio
   { key: "hoy", label: "Hoy", icon: "clock", sections: [{ key: "hoy", label: "Hoy" }] },
   { key: "pedidos", label: "Pedidos", icon: "box", sections: [{ key: "pedidos", label: "Pedidos" }] },
   {
-    key: "plata",
-    label: "Plata",
+    key: "ventas",
+    label: "Ventas",
     icon: "card",
     sections: [
       { key: "pagos", label: "Pagos" },
@@ -108,42 +108,42 @@ const SECTION_INFO: Record<Section, { title: string; desc: string; help: string 
   hoy: {
     title: "Hoy",
     desc: "Tu resumen del día: qué hornear, qué cobrar y qué coordinar.",
-    help: "Es el tablero para arrancar el día. Los cuadros de arriba te llevan a lo que necesita acción (Zelle por verificar, pedidos por coordinar). Abajo tenés la lista de horneada del día y los pedidos de hoy.",
+    help: "Es el tablero para arrancar el día. Los cuadros de arriba te llevan a lo que necesita acción (Zelle por verificar, pedidos por coordinar). Abajo tienes la lista de horneada del día y los pedidos de hoy.",
   },
   pedidos: {
     title: "Pedidos",
-    desc: "Todos los pedidos: avanzá el estado, confirmá fechas y cargá los manuales.",
-    help: "Cada pedido se avanza con el botón grande (Empezar a hornear → Listo → Entregado). Con “Gestionar” confirmás la fecha, dejás una nota interna, reembolsás o cancelás. Con “+ Pedido manual” cargás los pedidos de Instagram o boca a boca.",
+    desc: "Todos los pedidos: avanza el estado, confirma fechas y carga los manuales.",
+    help: "Cada pedido se avanza con el botón grande (Empezar a hornear → Listo → Entregado). Con “Gestionar” confirmas la fecha, dejas una nota interna, reembolsas o cancelas. Con “+ Pedido manual” cargas los pedidos de Instagram o boca a boca.",
   },
   pagos: {
     title: "Pagos",
-    desc: "Verificá los pagos por Zelle mirando el comprobante.",
-    help: "Zelle es una transferencia manual, así que la confirmás vos: acá ves el comprobante que subió el cliente y, si la plata llegó, tocás “Marcar como pagado”. Los pagos con tarjeta se confirman solos.",
+    desc: "Verifica los pagos por Zelle mirando el comprobante.",
+    help: "Zelle es una transferencia manual, así que la confirmas tú: aquí ves el comprobante que subió el cliente y, si el dinero llegó, tocas “Marcar como pagado”. Los pagos con tarjeta se confirman solos.",
   },
   ventas: {
     title: "Ventas",
     desc: "Cuánto vendiste, qué se vende más y el detalle por período.",
-    help: "Los cuadros muestran los ingresos por período (hoy, 7 y 30 días, total). La analítica te da el ticket promedio, los más vendidos y el desglose por método de pago. En “Depósitos” ves cuánta plata te está por depositar Stripe en el banco y cuándo. Podés descargar todo en CSV para tu contabilidad.",
+    help: "Los cuadros muestran los ingresos por período (hoy, 7 y 30 días, total). La analítica te da el ticket promedio, los más vendidos y el desglose por método de pago. En “Depósitos” ves cuánto dinero te está por depositar Stripe en el banco y cuándo. Puedes descargar todo en CSV para tu contabilidad.",
   },
   gastos: {
     title: "Gastos",
-    desc: "Cargá los gastos para ver tu ganancia neta real.",
-    help: "Ingresos menos gastos = ganancia neta. Registrá cada gasto con su categoría (y una foto de la factura si querés). El cuadro “Este mes” te muestra la ganancia neta al instante. También exportás en CSV.",
+    desc: "Carga los gastos para ver tu ganancia neta real.",
+    help: "Ingresos menos gastos = ganancia neta. Registra cada gasto con su categoría (y una foto de la factura si quieres). El cuadro “Este mes” te muestra la ganancia neta al instante. También exportas en CSV.",
   },
   cupones: {
     title: "Cupones",
-    desc: "Creá códigos de descuento para el checkout.",
-    help: "Un cupón puede ser % de descuento, monto fijo en $ o envío gratis. Podés ponerle un mínimo de compra, un límite de usos y una fecha de vencimiento. Después lo pausás, reactivás o borrás cuando quieras.",
+    desc: "Crea códigos de descuento para el checkout.",
+    help: "Un cupón puede ser % de descuento, monto fijo en $ o envío gratis. Puedes ponerle un mínimo de compra, un límite de usos y una fecha de vencimiento. Después lo pausas, reactivas o borras cuando quieras.",
   },
   catalogo: {
     title: "Catálogo",
-    desc: "Editá productos y precios, y los ajustes del negocio.",
-    help: "Cambiá el precio, la foto o la disponibilidad de cada producto (se aplica al instante en la tienda). En “Ajustes del negocio” configurás Zelle, los puntos de retiro, el costo de envío, el tope de docenas por día y el mensaje que se ve con la tienda cerrada.",
+    desc: "Edita productos y precios, y los ajustes del negocio.",
+    help: "Cambia el precio, la foto o la disponibilidad de cada producto (se aplica al instante en la tienda). En “Ajustes del negocio” configuras Zelle, los puntos de retiro, el costo de envío, el tope de docenas por día y el mensaje que se ve con la tienda cerrada.",
   },
   clientes: {
     title: "Clientes",
     desc: "Fichas de tus clientes con badges, notas y contacto.",
-    help: "Cada ficha muestra cuánto compró, sus badges y su historial. Los badges “Nuevo” y “Frecuente” se asignan solos; el resto los ponés vos con un toque. Podés dejar notas internas, corregir sus datos a mano y escribirle por WhatsApp.",
+    help: "Cada ficha muestra cuánto compró, sus badges y su historial. Los badges “Nuevo” y “Frecuente” se asignan solos; el resto los pones tú con un toque. Puedes dejar notas internas, corregir sus datos a mano y escribirle por WhatsApp.",
   },
   equipo: {
     title: "Equipo",
@@ -152,13 +152,13 @@ const SECTION_INFO: Record<Section, { title: string; desc: string; help: string 
   },
   anuncio: {
     title: "Anuncio",
-    desc: "Mandá un email a todos los suscriptores de una vez.",
-    help: "Escribís un asunto y un mensaje y se envía por email a toda la lista de suscriptores (por ejemplo, para avisar una horneada nueva). Te pide confirmación antes de mandarlo.",
+    desc: "Manda un email a todos los suscriptores de una vez.",
+    help: "Escribes un asunto y un mensaje y se envía por email a toda la lista de suscriptores (por ejemplo, para avisar una horneada nueva). Te pide confirmación antes de mandarlo.",
   },
   registro: {
     title: "Registro de actividad",
     desc: "Qué se hizo en el panel, quién lo hizo y cuándo.",
-    help: "Cada acción importante del panel (marcar un pago, cancelar o reembolsar un pedido, cambiar un precio, borrar un cupón, cambiar un rol) deja una línea acá con el nombre de quien la hizo. Las marcadas con ⚠️ son las que conviene mirar dos veces, como marcar pagado un pedido sin comprobante. El registro no se puede editar ni borrar: ni vos ni nadie, es a prueba de arrepentimientos.",
+    help: "Cada acción importante del panel (marcar un pago, cancelar o reembolsar un pedido, cambiar un precio, borrar un cupón, cambiar un rol) deja una línea aquí con el nombre de quien la hizo. Las marcadas con ⚠️ son las que conviene mirar dos veces, como marcar pagado un pedido sin comprobante. El registro no se puede editar ni borrar: ni tú ni nadie, es a prueba de arrepentimientos.",
   },
 };
 
@@ -299,7 +299,7 @@ export default function AdminPage() {
       },
       (err) => {
         console.error("[admin] orders listener failed", err);
-        setError("No pudimos cargar los pedidos. Revisá tu conexión y recargá.");
+        setError("No pudimos cargar los pedidos. Revisa tu conexión y recarga.");
         setReady(true);
       }
     );
@@ -495,7 +495,7 @@ export default function AdminPage() {
   // an error must never render as "empty team" / "clean audit log ✓".
   async function listTeam(q?: string): Promise<{ team: TeamMember[]; results: TeamMember[] }> {
     const token = await getToken();
-    if (!token) throw new Error("No pudimos verificar tu sesión. Recargá la página.");
+    if (!token) throw new Error("No pudimos verificar tu sesión. Recarga la página.");
     const url = q ? `/api/admin/team?q=${encodeURIComponent(q)}` : "/api/admin/team";
     const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
     const data = await res.json().catch(() => ({}));
@@ -504,7 +504,7 @@ export default function AdminPage() {
   }
   async function setTeamRole(uid: string, role: TeamRole): Promise<string | null> {
     const token = await getToken();
-    if (!token) return "No pudimos verificar tu sesión. Recargá la página y probá de nuevo.";
+    if (!token) return "No pudimos verificar tu sesión. Recarga la página y prueba de nuevo.";
     const res = await fetch("/api/admin/team", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -518,7 +518,7 @@ export default function AdminPage() {
   const inviteActions = {
     list: async () => {
       const token = await getToken();
-      if (!token) throw new Error("No pudimos verificar tu sesión. Recargá la página.");
+      if (!token) throw new Error("No pudimos verificar tu sesión. Recarga la página.");
       const res = await fetch("/api/admin/invites", { headers: { Authorization: `Bearer ${token}` } });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof data.error === "string" && data.error ? data.error : "No se pudieron cargar las invitaciones.");
@@ -526,7 +526,7 @@ export default function AdminPage() {
     },
     send: async (email: string, role: TeamRole): Promise<string | null> => {
       const token = await getToken();
-      if (!token) return "No pudimos verificar tu sesión. Recargá la página y probá de nuevo.";
+      if (!token) return "No pudimos verificar tu sesión. Recarga la página y prueba de nuevo.";
       const res = await fetch("/api/admin/invites", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -537,7 +537,7 @@ export default function AdminPage() {
         // Resend can be unconfigured (dev, unverified domain) — say so instead of
         // leaving the owner waiting for an email that never left.
         return data.emailSent === false
-          ? "La invitación quedó creada, pero el email no salió (revisá la configuración de Resend)."
+          ? "La invitación quedó creada, pero el email no salió (revisa la configuración de Resend)."
           : null;
       }
       return typeof data.error === "string" && data.error ? data.error : "No se pudo enviar la invitación.";
@@ -559,7 +559,7 @@ export default function AdminPage() {
     // deletable account (same discipline as listTeam / listAudit).
     inspect: async (uid: string) => {
       const token = await getToken();
-      if (!token) throw new Error("No pudimos verificar tu sesión. Recargá la página.");
+      if (!token) throw new Error("No pudimos verificar tu sesión. Recarga la página.");
       const res = await fetch(`/api/admin/team?uid=${encodeURIComponent(uid)}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -569,7 +569,7 @@ export default function AdminPage() {
     },
     remove: async (uid: string) => {
       const token = await getToken();
-      if (!token) return "No pudimos verificar tu sesión. Recargá la página.";
+      if (!token) return "No pudimos verificar tu sesión. Recarga la página.";
       const res = await fetch(`/api/admin/team?uid=${encodeURIComponent(uid)}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
@@ -583,7 +583,7 @@ export default function AdminPage() {
 
   async function listAudit(onlyFlagged: boolean): Promise<{ entries: AuditRow[]; truncated: boolean }> {
     const token = await getToken();
-    if (!token) throw new Error("No pudimos verificar tu sesión. Recargá la página.");
+    if (!token) throw new Error("No pudimos verificar tu sesión. Recarga la página.");
     const res = await fetch(`/api/admin/audit?limit=150${onlyFlagged ? "&flagged=1" : ""}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -596,7 +596,7 @@ export default function AdminPage() {
   /** Stripe deposits (read-only). Throws so a failure never reads as "no deposits". */
   async function listPayouts(): Promise<PayoutsResponse> {
     const token = await getToken();
-    if (!token) throw new Error("No pudimos verificar tu sesión. Recargá la página.");
+    if (!token) throw new Error("No pudimos verificar tu sesión. Recarga la página.");
     const res = await fetch("/api/admin/payouts", { headers: { Authorization: `Bearer ${token}` } });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(typeof data.error === "string" && data.error ? data.error : "No se pudieron cargar los depósitos.");
@@ -1026,7 +1026,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
   async function submit() {
     setMsg("");
     if (!name.trim()) { setMsg("Falta el nombre."); return; }
-    if (!hasItems) { setMsg("Agregá al menos un producto."); return; }
+    if (!hasItems) { setMsg("Agrega al menos un producto."); return; }
     if (fulfillment === "delivery" && (!addr.line1.trim() || !addr.city.trim() || !addr.zip.trim())) {
       setMsg("Para delivery: calle, ciudad y código postal."); return;
     }
@@ -1045,7 +1045,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
         notes: notes.trim() || null,
       });
       if (ok) { setMsg("✓ Pedido creado"); reset(); setTimeout(() => { setMsg(""); setOpen(false); }, 1200); }
-      else setMsg("No se pudo crear. Probá de nuevo.");
+      else setMsg("No se pudo crear. Prueba de nuevo.");
     } finally {
       setBusy(false);
     }
@@ -1062,7 +1062,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
   return (
     <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 11 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ fontWeight: 700, fontSize: 15 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>➕ Pedido manual <HelpTip align="left" text="Cargá acá los pedidos que te llegan por fuera de la app (Instagram, WhatsApp, boca a boca). Entran al mismo flujo que los demás: lista de horneada, pipeline y ventas." /></span></div>
+        <div style={{ fontWeight: 700, fontSize: 15 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>➕ Pedido manual <HelpTip align="left" text="Carga aquí los pedidos que te llegan por fuera de la app (Instagram, WhatsApp, boca a boca). Entran al mismo flujo que los demás: lista de horneada, pipeline y ventas." /></span></div>
         <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", color: "rgba(59,10,10,.5)", cursor: "pointer", fontSize: 13 }}>cerrar ▲</button>
       </div>
 
@@ -1133,7 +1133,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
         <select className="field" value={method} onChange={(e) => setMethod(e.target.value)} style={{ flex: 1 }}>
           {MANUAL_PAY.map((m) => <option key={m.v} value={m.v}>{m.l}</option>)}
         </select>
-        <HelpTip align="right" text="Marcá “✓ Cobrado” solo si ya te pagaron. Si no, dejalo en “A cobrar” y lo cobrás después. El método (efectivo/Zelle/tarjeta/otro) es cómo te pagaron o van a pagar." />
+        <HelpTip align="right" text="Marca “✓ Cobrado” solo si ya te pagaron. Si no, déjalo en “A cobrar” y lo cobras después. El método (efectivo/Zelle/tarjeta/otro) es cómo te pagaron o van a pagar." />
       </div>
 
       <input className="field" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Nota (ej. pedido por IG @...)" />
@@ -1342,13 +1342,13 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
 
       {pendingCents > 0 && (
         <div className="card" style={{ padding: "12px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 13 }}>
-          ⏳ <b>{fmtCents(pendingCents)}</b> en pagos pendientes de confirmar (mirá la pestaña Pagos).
+          ⏳ <b>{fmtCents(pendingCents)}</b> en pagos pendientes de confirmar (mira la pestaña Pagos).
         </div>
       )}
 
       {/* ── Analytics ── */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none", marginTop: 4 }}>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><SectionLabel>Analítica</SectionLabel><HelpTip align="left" text="Elegí el período (7 días, 30 días o todo) para ver el ticket promedio, los productos más vendidos y el desglose por método de pago." /></span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><SectionLabel>Analítica</SectionLabel><HelpTip align="left" text="Elige el período (7 días, 30 días o todo) para ver el ticket promedio, los productos más vendidos y el desglose por método de pago." /></span>
         <div style={{ display: "flex", gap: 4, background: "var(--cream-alt)", borderRadius: 999, padding: 3 }}>
           {([[7, "7d"], [30, "30d"], [0, "Todo"]] as [AnalyticsWindow, string][]).map(([w, lbl]) => (
             <button
@@ -1560,7 +1560,7 @@ function DepositosCard({ load }: { load: () => Promise<PayoutsResponse> }) {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none", marginTop: 4 }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
           <SectionLabel>Depósitos</SectionLabel>
-          <HelpTip align="left" text="Cuando un cliente paga con tarjeta, la plata queda unos días en Stripe y después se deposita sola en la cuenta del banco. Acá ves lo que está por caer y lo que ya cayó. El banco no está conectado a la web: esto es lo que informa Stripe." />
+          <HelpTip align="left" text="Cuando un cliente paga con tarjeta, el dinero queda unos días en Stripe y después se deposita sola en la cuenta del banco. Aquí ves lo que está por caer y lo que ya cayó. El banco no está conectado a la web: esto es lo que informa Stripe." />
         </span>
         <button onClick={() => void reload()} className="btn" disabled={loading} style={{ padding: "5px 12px", fontSize: 11.5, fontWeight: 700, borderRadius: 999, background: "#fff", border: "1px solid var(--line)", color: "var(--terracotta)" }}>
           {loading ? "Cargando…" : "Actualizar"}
@@ -1577,7 +1577,7 @@ function DepositosCard({ load }: { load: () => Promise<PayoutsResponse> }) {
         </div>
       ) : !data?.configured ? (
         <div className="card" style={{ padding: "12px 16px", flex: "none", fontSize: 13, background: "var(--cream-alt)" }}>
-          Todavía no podemos leer los depósitos.{data?.reason ? ` ${data.reason}` : ""} Cuando la cuenta de Stripe esté activa, acá vas a ver cuánto te depositan y cuándo.
+          Todavía no podemos leer los depósitos.{data?.reason ? ` ${data.reason}` : ""} Cuando la cuenta de Stripe esté activa, aquí vas a ver cuánto te depositan y cuándo.
         </div>
       ) : (
         <>
@@ -1596,7 +1596,7 @@ function DepositosCard({ load }: { load: () => Promise<PayoutsResponse> }) {
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, borderTop: "1px dashed rgba(59,10,10,.2)", paddingTop: 8 }}>
               <span style={{ color: "rgba(59,10,10,.7)", display: "inline-flex", alignItems: "center", gap: 6 }}>
                 Listo para depositar
-                <HelpTip text="Plata ya cobrada y liberada, esperando el próximo depósito automático." />
+                <HelpTip text="Dinero ya cobrada y liberada, esperando el próximo depósito automático." />
               </span>
               <span style={{ fontWeight: 700 }}>{fmtCents(data.availableCents)}</span>
             </div>
@@ -1733,7 +1733,7 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
           <span style={{ color: "rgba(59,10,10,.7)", display: "inline-flex", alignItems: "center", gap: 6 }}>
             Comisión de tarjeta
-            <HelpTip text={`Lo que se queda Stripe por cobrar con tarjeta (${STRIPE_PCT}% + ${STRIPE_FIXED_CENTS}¢ por pago). Nunca lo ves como gasto porque te lo descuentan antes de depositarte: si no se restara acá, la ganancia se vería más alta de lo que realmente entra al banco. Zelle y efectivo no pagan comisión.`} />
+            <HelpTip text={`Lo que se queda Stripe por cobrar con tarjeta (${STRIPE_PCT}% + ${STRIPE_FIXED_CENTS}¢ por pago). Nunca lo ves como gasto porque te lo descuentan antes de depositarte: si no se restara aquí, la ganancia se vería más alta de lo que realmente entra al banco. Zelle y efectivo no pagan comisión.`} />
           </span>
           <span style={{ fontWeight: 700 }}>− {fmtCents(comisionMes)}</span>
         </div>
@@ -1773,7 +1773,7 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
             <button onClick={() => fileRef.current?.click()} className="btn" disabled={uploading} style={{ background: "#fff", border: "1px dashed var(--line-strong)", color: "rgba(59,10,10,.7)", padding: 12, fontSize: 12.5, fontWeight: 700 }}>
               {uploading ? "Subiendo…" : "📎 Adjuntar factura (foto o PDF)"}
             </button>
-            <HelpTip align="left" text="Opcional: guardá la foto o el PDF de la factura junto al gasto, para tenerlo a mano después." />
+            <HelpTip align="left" text="Opcional: guarda la foto o el PDF de la factura junto al gasto, para tenerlo a mano después." />
           </>
         )}
         {uploadErr && <div style={{ fontSize: 11.5, color: "var(--terracotta)" }}>{uploadErr}</div>}
@@ -1906,7 +1906,7 @@ function CuponesTab({ actions }: { actions: CouponActions }) {
     if (type === "percent") val = Math.round(Number(value) || 0);
     else if (type === "fixed") val = Math.round((Number(value) || 0) * 100);
     if (type !== "shipping" && val <= 0) {
-      setError("Ingresá un valor válido.");
+      setError("Ingresa un valor válido.");
       return;
     }
     setBusy(true);
@@ -1983,7 +1983,7 @@ function CuponesTab({ actions }: { actions: CouponActions }) {
         )}
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <label style={{ display: "block", flex: 1, minWidth: 120 }}>
-            <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Mínimo (USD, opc.) <HelpTip align="left" text="Compra mínima para que el cupón aplique. Dejalo vacío si no querés mínimo." /></span></div>
+            <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Mínimo (USD, opc.) <HelpTip align="left" text="Compra mínima para que el cupón aplique. Déjalo vacío si no quieres mínimo." /></span></div>
             <input className="field" inputMode="decimal" value={minDollars} onChange={(e) => setMinDollars(e.target.value)} placeholder="0" />
           </label>
           <label style={{ display: "block", flex: 1, minWidth: 120 }}>
@@ -2056,7 +2056,7 @@ function AnuncioTab({ onSend }: { onSend: (subject: string, message: string) => 
     try {
       const r = await onSend(subject.trim(), message.trim());
       if (!r) {
-        setError("No se pudo enviar. Revisá que el email esté configurado (Resend).");
+        setError("No se pudo enviar. Revisa que el email esté configurado (Resend).");
         return;
       }
       setResult(r.total === 0 ? "No hay suscriptores todavía." : `✓ Enviado a ${r.sent} de ${r.total} suscriptores.`);
@@ -2065,7 +2065,7 @@ function AnuncioTab({ onSend }: { onSend: (subject: string, message: string) => 
         setMessage("");
       }
     } catch {
-      setError("No se pudo enviar. Intentá de nuevo.");
+      setError("No se pudo enviar. Intenta de nuevo.");
     } finally {
       setBusy(false);
     }
@@ -2084,7 +2084,7 @@ function AnuncioTab({ onSend }: { onSend: (subject: string, message: string) => 
         </label>
         <label style={{ display: "block" }}>
           <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Mensaje</div>
-          <textarea className="field" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={4000} rows={6} placeholder="Contá la novedad… (los saltos de línea se respetan)" style={{ width: "100%", resize: "vertical" }} />
+          <textarea className="field" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={4000} rows={6} placeholder="Cuenta la novedad… (los saltos de línea se respetan)" style={{ width: "100%", resize: "vertical" }} />
         </label>
         {error && <div style={{ fontSize: 12.5, color: "var(--terracotta)" }}>⚠ {error}</div>}
         {result && <div style={{ fontSize: 12.5, color: "var(--ink)", fontWeight: 600 }}>{result}</div>}
@@ -2305,7 +2305,7 @@ function BadgeManager({ custom, actions, onReload }: { custom: Badge[]; actions:
         <button onClick={() => setOpen(true)} className="btn" style={{ background: "#fff", border: "1px solid rgba(59,10,10,.2)", color: "var(--ink)", padding: "11px 14px", fontSize: 13, fontWeight: 700, textAlign: "left" }}>
           🏷️ Administrar badges ▾
         </button>
-        <HelpTip align="left" text="Los badges son etiquetas para organizar clientes (VIP, Debe, Mayorista…). Creá los tuyos con nombre, emoji y color. “Nuevo” y “Frecuente” se asignan solos." />
+        <HelpTip align="left" text="Los badges son etiquetas para organizar clientes (VIP, Debe, Mayorista…). Crea los tuyos con nombre, emoji y color. “Nuevo” y “Frecuente” se asignan solos." />
       </span>
     );
   }
@@ -2330,7 +2330,7 @@ function BadgeManager({ custom, actions, onReload }: { custom: Badge[]; actions:
           </span>
         ))}
       </div>
-      <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>Creá los tuyos:</div>
+      <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>Crea los tuyos:</div>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <input className="field" value={emoji} onChange={(e) => setEmoji(e.target.value)} placeholder="🙂" maxLength={2} style={{ width: 56, textAlign: "center" }} />
         <input className="field" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Nombre del badge" style={{ flex: 1, minWidth: 120 }} maxLength={24} />
@@ -2411,7 +2411,7 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta, accountActions, onD
         <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 12 }}>
           {/* Assign badges */}
           <div>
-            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.5)", marginBottom: 6 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Badges <HelpTip align="left" text="Tocá un badge para ponérselo o sacárselo. Los marcados como “auto” (Nuevo, Frecuente) se calculan solos según sus pedidos y no se editan a mano." /></span></div>
+            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.5)", marginBottom: 6 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Badges <HelpTip align="left" text="Toca un badge para ponérselo o sacárselo. Los marcados como “auto” (Nuevo, Frecuente) se calculan solos según sus pedidos y no se editan a mano." /></span></div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
               {allBadges.map((b) => {
                 const isAuto = autoSet.has(b.id);
@@ -2430,7 +2430,7 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta, accountActions, onD
 
           {/* Note */}
           <div>
-            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.5)", marginBottom: 6 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Nota interna <HelpTip align="left" text="Anotá lo que quieras recordar de este cliente (ej. alergias, preferencias). Es privado, solo para el equipo." /></span></div>
+            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.5)", marginBottom: 6 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Nota interna <HelpTip align="left" text="Anota lo que quieras recordar de este cliente (ej. alergias, preferencias). Es privado, solo para el equipo." /></span></div>
             <textarea className="field" value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Ej. siempre pide sin azúcar" style={{ width: "100%", resize: "vertical" }} />
             <button onClick={saveNote} className="btn" style={{ marginTop: 6, background: "var(--ink)", color: "var(--cream)", padding: "7px 14px", fontSize: 12, fontWeight: 700 }}>
               {noteSaved ? "✓ Guardado" : "Guardar nota"}
@@ -2499,7 +2499,7 @@ function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () =>
     if (
       noProof &&
       !confirm(
-        `⚠️ Este pedido NO tiene comprobante de Zelle.\n\nSolo marcalo pagado si verificaste vos misma que la transferencia llegó a la cuenta.\n\nEsta acción queda registrada a tu nombre.\n\n¿Marcar el pedido ${o.orderNum} como pagado igual?`
+        `⚠️ Este pedido NO tiene comprobante de Zelle.\n\nSolo márcalo pagado si verificaste tú misma que la transferencia llegó a la cuenta.\n\nEsta acción queda registrada a tu nombre.\n\n¿Marcar el pedido ${o.orderNum} como pagado igual?`
       )
     ) {
       return;
@@ -2533,7 +2533,7 @@ function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () =>
         </a>
       ) : (
         <div style={{ fontSize: 12, color: "var(--terracotta)", lineHeight: 1.45, background: "rgba(180,83,42,.08)", border: "1px solid rgba(180,83,42,.28)", borderRadius: 10, padding: "9px 11px" }}>
-          <b>⚠️ Sin comprobante.</b> El cliente todavía no subió la captura de la transferencia. Antes de marcarlo pagado, mirá vos misma en tu cuenta de Zelle que la plata haya llegado.
+          <b>⚠️ Sin comprobante.</b> El cliente todavía no subió la captura de la transferencia. Antes de marcarlo pagado, mira tú misma en tu cuenta de Zelle que el dinero haya llegado.
         </div>
       )}
       <button
@@ -2550,7 +2550,7 @@ function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () =>
       >
         {busy ? "..." : noProof ? "✓ Marcar como pagado sin comprobante" : "✓ Marcar como pagado"}
       </button>
-      <HelpTip align="right" text="Confirmá esto solo después de ver que la transferencia de Zelle llegó realmente a tu cuenta. Marca el pedido como pagado y le avisa al cliente. Queda registrado a tu nombre en el Registro de actividad." />
+      <HelpTip align="right" text="Confirma esto solo después de ver que la transferencia de Zelle llegó realmente a tu cuenta. Marca el pedido como pagado y le avisa al cliente. Queda registrado a tu nombre en el Registro de actividad." />
     </div>
   );
 }
@@ -2667,14 +2667,14 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
       </CfgGroup>
 
       {/* Producción */}
-      <CfgGroup label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>🔥 Producción <HelpTip align="left" text="Tope de docenas que aceptás por día. Cuando se llega al tope, la tienda deja de tomar pedidos para ese día. 0 = sin límite." /></span>} hint="Tope de docenas que podés hornear por día.">
+      <CfgGroup label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>🔥 Producción <HelpTip align="left" text="Tope de docenas que aceptas por día. Cuando se llega al tope, la tienda deja de tomar pedidos para ese día. 0 = sin límite." /></span>} hint="Tope de docenas que puedes hornear por día.">
         <CfgField label="Máx. docenas por día (0 = sin límite)">
           <input className="field" inputMode="numeric" value={maxDozens} onChange={(e) => setMaxDozens(e.target.value)} placeholder="0" style={{ maxWidth: 120 }} />
         </CfgField>
       </CfgGroup>
 
       {/* Tienda cerrada */}
-      <CfgGroup label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>😴 Tienda cerrada <HelpTip align="left" text="Este mensaje se le muestra al cliente cuando cerrás la tienda (por vacaciones, etc.). Para cerrarla, usá el interruptor de arriba." /></span>} hint="Se muestra a los clientes cuando cerrás la tienda (arriba).">
+      <CfgGroup label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>😴 Tienda cerrada <HelpTip align="left" text="Este mensaje se le muestra al cliente cuando cierras la tienda (por vacaciones, etc.). Para cerrarla, usa el interruptor de arriba." /></span>} hint="Se muestra a los clientes cuando cierras la tienda (arriba).">
         <CfgField label="Mensaje">
           <textarea className="field" value={closedMessage} onChange={(e) => setClosedMessage(e.target.value)} rows={2} placeholder="Estamos cerrados por vacaciones. Volvemos el 15." style={{ width: "100%", resize: "vertical" }} />
         </CfgField>
@@ -2778,7 +2778,7 @@ function CatalogoTab({ actions, canPrice }: { actions: ProductActions; canPrice:
       <div style={{ flex: "none" }}>
         <SectionLabel>Productos</SectionLabel>
         <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)", marginTop: 4 }}>
-          Cambiá precio, imagen o disponibilidad. Se aplica al instante en la tienda y en el cobro.
+          Cambia precio, imagen o disponibilidad. Se aplica al instante en la tienda y en el cobro.
         </div>
       </div>
       {products.map((p) => (
@@ -2986,7 +2986,7 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
         <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => onImage(e.target.files?.[0] ?? null)} />
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 700, fontSize: 14 }}>{nameEs.trim() || product.nameEs}</div>
-          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>Tocá la foto para cambiarla</div>
+          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>Toca la foto para cambiarla</div>
         </div>
         <button
           onClick={() => setActive((a) => !a)}
@@ -3020,7 +3020,7 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
 
         <span style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
           Nombre en inglés
-          <HelpTip text="Lo que ve quien tiene la app en inglés. Si lo dejás vacío se usa el nombre en español, así nunca queda un producto sin nombre." />
+          <HelpTip text="Lo que ve quien tiene la app en inglés. Si lo dejas vacío se usa el nombre en español, así nunca queda un producto sin nombre." />
         </span>
         <input
           className="field"
@@ -3063,7 +3063,7 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
               {busy ? "..." : "Quitarlo y mostrar el precio"}
             </button>
           ) : (
-            <div style={{ marginTop: 5, fontStyle: "italic" }}>Pedile a una admin que lo saque.</div>
+            <div style={{ marginTop: 5, fontStyle: "italic" }}>Pídele a una admin que lo saque.</div>
           )}
         </div>
       ) : null}
@@ -3083,8 +3083,8 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
             label={product.unit === "dozen" ? "Precio de la docena" : "Precio de una unidad"}
             help={
               product.unit === "dozen"
-                ? "Este producto se vende POR DOCENA, así que acá va lo que sale la docena entera (12 medialunas), no lo que sale una."
-                : "Este producto se vende POR UNIDAD, así que acá va lo que sale UNA medialuna, no la docena. El precio de la docena, si le hacés precio especial, va en el campo de abajo."
+                ? "Este producto se vende POR DOCENA, así que aquí va lo que sale la docena entera (12 medialunas), no lo que sale una."
+                : "Este producto se vende POR UNIDAD, así que aquí va lo que sale UNA medialuna, no la docena. El precio de la docena, si le haces precio especial, va en el campo de abajo."
             }
             value={dollars}
             onChange={setDollars}
@@ -3094,7 +3094,7 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
           {product.unit === "dozen" && (
             <PriceField
               label="Precio de la ½ docena"
-              help="Lo que sale media docena (6 medialunas). Ponerlo es lo que habilita la opción “½ doc” en la tienda; dejalo vacío y solo se venden docenas enteras. No se calcula solo: el precio lo elegís vos."
+              help="Lo que sale media docena (6 medialunas). Ponerlo es lo que habilita la opción “½ doc” en la tienda; déjalo vacío y solo se venden docenas enteras. No se calcula solo: el precio lo eliges tú."
               value={hdStr}
               onChange={setHdStr}
               valid={validHd}
@@ -3154,8 +3154,8 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
           <HelpTip
             text={
               product.unit === "dozen"
-                ? "La cantidad más chica que un cliente puede pedir, en docenas. Escribí “½” y la media docena se puede vender sola, sin tener que completar la docena con otro producto. Escribí “1” y solo se venden docenas enteras (desaparece la opción ½ de la tienda). Vacío = como hasta ahora: se puede elegir ½, pero el pedido tiene que sumar una docena entre productos. Desde “Pedido manual” vos cargás lo que quieras igual."
-                : "La cantidad más chica que un cliente puede pedir, en unidades. Sirve para lo que no rinde hacer de a uno — la crema pastelera va de a 3 porque la crema la hacen ustedes. La tienda no lo deja pedir por debajo y se lo explica. Vacío = sin mínimo. Desde “Pedido manual” vos cargás lo que quieras igual."
+                ? "La cantidad más chica que un cliente puede pedir, en docenas. Escribe “½” y la media docena se puede vender sola, sin tener que completar la docena con otro producto. Escribe “1” y solo se venden docenas enteras (desaparece la opción ½ de la tienda). Vacío = como hasta ahora: se puede elegir ½, pero el pedido tiene que sumar una docena entre productos. Desde “Pedido manual” tú cargas lo que quieras igual."
+                : "La cantidad más chica que un cliente puede pedir, en unidades. Sirve para lo que no rinde hacer de a uno — la crema pastelera va de a 3 porque la crema la hacen ustedes. La tienda no lo deja pedir por debajo y se lo explica. Vacío = sin mínimo. Desde “Pedido manual” tú cargas lo que quieras igual."
             }
           />
         </span>
@@ -3193,7 +3193,7 @@ function AddProductForm({ onSave }: { onSave: (patch: Record<string, unknown>) =
 
   async function add() {
     if (!name.trim() || !validPrice) {
-      setErr("Poné nombre y un precio válido.");
+      setErr("Pon nombre y un precio válido.");
       return;
     }
     setBusy(true);
@@ -3391,7 +3391,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
       return;
     }
     const input = prompt(
-      `Monto a reembolsar del pedido ${o.orderNum} (máx ${fmtCents(remaining)}).\nDejá el valor para reembolsar todo, o poné un monto menor para parcial.`,
+      `Monto a reembolsar del pedido ${o.orderNum} (máx ${fmtCents(remaining)}).\nDeja el valor para reembolsar todo, o pon un monto menor para parcial.`,
       (remaining / 100).toFixed(2)
     );
     if (input === null) return; // cancelled
@@ -3484,7 +3484,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
         <div style={{ borderTop: "1px solid rgba(59,10,10,.1)", marginTop: 8, paddingTop: 10, display: "flex", flexDirection: "column", gap: 10 }}>
           <div>
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Confirmar fecha {o.confirmedDate ? "✅" : "· a coordinar"} <HelpTip align="left" text="Poné la fecha final acordada. Al confirmarla se le avisa al cliente y, en los pedidos de delivery, se habilita el pago (hasta ese momento el delivery queda reservado sin pagar)." /></span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Confirmar fecha {o.confirmedDate ? "✅" : "· a coordinar"} <HelpTip align="left" text="Pon la fecha final acordada. Al confirmarla se le avisa al cliente y, en los pedidos de delivery, se habilita el pago (hasta ese momento el delivery queda reservado sin pagar)." /></span>
             </div>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <input type="date" className="field" value={dateVal} onChange={(e) => setDateVal(e.target.value)} style={{ flex: 1 }} />
@@ -3518,7 +3518,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
                 <button onClick={doRefund} className="btn" disabled={actionBusy === "refund"} style={{ flex: 1, padding: 10, fontSize: 12, background: "#fff", border: "1px solid var(--terracotta)", color: "var(--terracotta)", fontWeight: 700 }}>
                   {actionBusy === "refund" ? "..." : "↩︎ Reembolsar"}
                 </button>
-                <HelpTip align="right" text="Devolvés todo o una parte. Con tarjeta el reembolso es automático por Stripe; con Zelle lo coordinás a mano. Al cliente se le avisa por email." />
+                <HelpTip align="right" text="Devuelves todo o una parte. Con tarjeta el reembolso es automático por Stripe; con Zelle lo coordinas a mano. Al cliente se le avisa por email." />
               </>
             )}
             {!cancelled && (
