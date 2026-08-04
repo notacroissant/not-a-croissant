@@ -420,13 +420,68 @@ select:focus {
   }
 }
 
+/* ── Invitation (/invite) ───────────────────────────────────────────────
+   Opening the link is somebody's first moment inside the business, so the page
+   is staged instead of instant: a wax seal breathes while the token is being
+   checked, then lifts and the invitation rises into place behind it. The seal
+   IS the loading state — the wait becomes the anticipation instead of a
+   spinner. */
+.invite-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 26px 20px;
+  background: radial-gradient(120% 80% at 50% 0%, #fbf5ea 0%, var(--surface) 62%), var(--surface);
+}
+
+.invite-seal {
+  width: 116px;
+  height: 116px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 35% 30%, #f3d9ae, var(--gold));
+  box-shadow: 0 10px 30px rgba(180, 83, 42, 0.28), inset 0 0 0 3px rgba(255, 255, 255, 0.35);
+  animation: nac-seal 2.6s ease-in-out infinite;
+}
+@keyframes nac-seal {
+  0%, 100% { transform: scale(1); box-shadow: 0 10px 30px rgba(180,83,42,.28), inset 0 0 0 3px rgba(255,255,255,.35); }
+  50% { transform: scale(1.04); box-shadow: 0 14px 38px rgba(180,83,42,.36), inset 0 0 0 3px rgba(255,255,255,.5); }
+}
+
+/* Breaking the seal: it swells, then lifts away as the card arrives. */
+.invite-seal.is-open {
+  animation: nac-seal-open 0.62s cubic-bezier(0.2, 1.1, 0.35, 1) forwards;
+}
+@keyframes nac-seal-open {
+  0% { transform: scale(1); opacity: 1; }
+  35% { transform: scale(1.18); opacity: 1; }
+  100% { transform: scale(1.9) translateY(-26px); opacity: 0; }
+}
+
+/* Each piece of the invitation rises in turn (stagger via inline delay). */
+.invite-rise {
+  animation: nac-rise 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+@keyframes nac-rise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+
 /* Respect users who prefer reduced motion — keep the state, drop the movement. */
 @media (prefers-reduced-motion: reduce) {
   .nac-walk,
   .nac-steam,
   .nac-pulse-ring,
-  .nac-pop {
+  .nac-pop,
+  .invite-seal,
+  .invite-seal.is-open,
+  .invite-rise {
     animation: none !important;
+  }
+  /* Without the open animation the seal would sit on top of the card forever. */
+  .invite-seal.is-open {
+    display: none;
   }
 }
 

@@ -46,6 +46,10 @@ export const es = {
   "store.completeAdd": "+ {qty} {name}",
 
   // Invitación al equipo
+  "invite.eyebrow": "Invitación al equipo",
+  "invite.tagline": "72 horas. A mano. Sin atajos.",
+  "invite.welcome": "¡Ya sos parte!",
+  "invite.welcomeSub": "Te llevamos al panel…",
   "invite.loading": "Buscando la invitación…",
   "invite.title": "Vení a hornear con nosotros",
   "invite.subtitle": "{by} te invitó a sumarte al equipo.",

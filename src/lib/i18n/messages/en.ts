@@ -46,6 +46,10 @@ export const en: Messages = {
   "store.completeAdd": "+ {qty} {name}",
 
   // Team invitation
+  "invite.eyebrow": "Team invitation",
+  "invite.tagline": "72 hours. By hand. No shortcuts.",
+  "invite.welcome": "You're in!",
+  "invite.welcomeSub": "Taking you to the panel…",
   "invite.loading": "Looking up your invitation…",
   "invite.title": "Come bake with us",
   "invite.subtitle": "{by} invited you to join the team.",
