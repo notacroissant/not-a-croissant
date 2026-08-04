@@ -242,6 +242,13 @@ select:focus {
   gap: 44px;
   align-items: start;
 }
+/* A grid item defaults to `min-width: auto`, i.e. it refuses to shrink below
+   its content's minimum. That is why the carta was 392px wide inside a 320px
+   column on a 360px phone and pushed the WHOLE PAGE into horizontal scroll.
+   Letting it shrink is what makes the price text wrap instead. */
+.order-grid > * {
+  min-width: 0;
+}
 .footer-grid {
   display: grid;
   grid-template-columns: 1.4fr 1fr 1fr;
@@ -260,9 +267,28 @@ select:focus {
   /* On mobile, stack the image below the text in the process section. */
 }
 
+/* The logotype in the landing nav. Height here, width from the aspect ratio —
+   the source is 1225×411 (2.98:1). */
+.nav-logo {
+  height: 42px;
+}
+
 @media (max-width: 640px) {
   nav .nav-link {
     display: none;
+  }
+  /* The row is logo + ES/EN + "Ordenar online" on ~350px of usable width, and
+     it only ever fit because the logo was rendering at a twelfth of its box.
+     At the real size it needs the space back. */
+  .nav-logo {
+    height: 30px;
+  }
+  nav > div {
+    gap: 12px !important;
+  }
+  nav .btn-primary {
+    padding: 10px 16px !important;
+    font-size: 13px !important;
   }
 }
 

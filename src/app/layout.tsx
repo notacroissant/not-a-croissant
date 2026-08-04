@@ -35,8 +35,11 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteBaseUrl()),
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Not a Croissant", statusBarStyle: "default" },
-  // iOS flattens transparency to black — use the opaque (cream) icon for Apple.
-  icons: { apple: "/icon-maskable-512.png" },
+  // No `icons` field on purpose. The tab icon and the iOS one come from
+  // src/app/icon.png and src/app/apple-icon.png (App Router file conventions),
+  // and declaring `icons` here OVERRIDES those — which is why this site shipped
+  // with no tab icon at all: it declared only `icons.apple`, and that one line
+  // suppressed the rest. Both files are built by `npm run icons`.
   openGraph: {
     title: "Not a Croissant™",
     description: "Medialunas, made in New York. 72 hours. By hand. No shortcuts.",

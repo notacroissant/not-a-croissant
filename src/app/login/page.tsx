@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import type { MessageKey } from "@/lib/i18n";
@@ -75,8 +76,9 @@ function LoginInner() {
           gap: 14,
         }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="Not a Croissant" style={{ height: 64, alignSelf: "center", marginBottom: 6 }} />
+        {/* The trimmed wordmark: the square logo.png is 80% empty, so a 64px
+            box only ever showed a 13px mark. */}
+        <Image src="/logo-wordmark.png" alt="Not a Croissant" width={137} height={46} priority style={{ alignSelf: "center", marginBottom: 6 }} />
         <div className="display" style={{ fontSize: 26, textAlign: "center", lineHeight: 1.05 }}>
           {mode === "login" ? (
             <>{t("login.welcomeBack1")}<br />{t("login.welcomeBack2")}</>

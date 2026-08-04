@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import type { ReactNode } from "react";
 import { t, type Locale } from "@/lib/i18n";
 
@@ -24,8 +25,8 @@ export default function LegalPage({
   return (
     <main style={{ maxWidth: 760, margin: "0 auto", padding: "36px clamp(20px,5vw,40px) 80px" }}>
       <Link href="/" style={{ fontSize: 13.5, color: "var(--terracotta)", fontWeight: 700 }}>{t(locale, "legal.back")}</Link>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/logo.png" alt="Not a Croissant" style={{ height: 48, display: "block", margin: "22px 0 14px" }} />
+      {/* The trimmed wordmark — logo.png is a mostly-empty square. */}
+      <Image src="/logo-wordmark.png" alt="Not a Croissant" width={101} height={34} style={{ display: "block", margin: "22px 0 14px" }} />
       <h1 className="display" style={{ fontSize: "clamp(32px,6vw,46px)", lineHeight: 1.05, margin: 0 }}>{title}</h1>
       <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.5)", margin: "8px 0 20px" }}>{t(locale, "legal.updatedLabel")} {updated}</div>
       {children}

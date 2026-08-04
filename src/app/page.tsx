@@ -78,9 +78,13 @@ export default async function HomePage() {
           borderBottom: "1px solid rgba(59,10,10,.15)",
         }}
       >
-        <a href="#hero">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="Not a Croissant™" style={{ height: 58, display: "block", margin: "-10px 0" }} />
+        {/* logo-wordmark.png, not logo.png: the square original is 2001×2001
+            with the mark occupying 20% of its height, so asking for 58px of box
+            drew a 12px logo. Same fix AppHeader already had. Ratio 2.98:1; the
+            .nav-logo class sizes it (smaller on a phone, where the row is
+            tight). */}
+        <a href="#hero" className="nav-logo" style={{ display: "flex", alignItems: "center" }}>
+          <Image src="/logo-wordmark.png" alt="Not a Croissant™" width={125} height={42} priority style={{ display: "block", height: "100%", width: "auto" }} />
         </a>
         <div
           style={{
@@ -397,7 +401,9 @@ export default async function HomePage() {
                     <span style={{ fontSize: 30 }}>{row.emoji}</span>
                   )}
                 </div>
-                <div>
+                {/* minWidth 0: a flex child won't shrink past its own content
+                    either, and this text is what was making the row too wide. */}
+                <div style={{ minWidth: 0 }}>
                   <div style={{ fontWeight: 700, fontSize: 17 }}>{row.title}</div>
                   <div style={{ fontSize: 14, color: "rgba(59,10,10,.7)", marginTop: 3 }}>{row.sub}</div>
                 </div>
@@ -449,8 +455,16 @@ export default async function HomePage() {
       <footer style={{ background: "var(--maroon)", color: "var(--cream)", padding: "64px clamp(20px,5vw,56px) 36px" }}>
         <div className="footer-grid">
           <div>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="Not a Croissant™" style={{ height: 64, display: "block", margin: "0 0 18px -6px" }} />
+            {/* The cream cut. The footer is --maroon (#2e0808) and the logo's
+                own ink is #490000: a contrast ratio of 1.1:1, so until now the
+                logo down here was a dark smudge on a dark background. */}
+            <Image
+              src="/logo-wordmark-cream.png"
+              alt="Not a Croissant™"
+              width={131}
+              height={44}
+              style={{ display: "block", margin: "0 0 18px" }}
+            />
             <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: "rgba(246,239,228,.7)" }}>
               {t(locale, "landing.footer.tagline1")}
               <br />

@@ -196,12 +196,15 @@ export default function PreorderForm({ locale, menu }: { locale: Locale; menu: s
             {t(locale, "preorder.addProduct")}
           </button>
         </div>
+        {/* minWidth 0 on both columns: a grid item won't shrink past its own
+            content, and "🚗 Delivery" was wide enough to push the whole page
+            into horizontal scroll on a 360px phone. */}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-          <div>
+          <div style={{ minWidth: 0 }}>
             <div style={labelStyle}>{t(locale, "preorder.date")}</div>
-            <input required type="date" style={inputStyle} value={form.date} onChange={upd("date")} />
+            <input required type="date" style={{ ...inputStyle, maxWidth: "100%" }} value={form.date} onChange={upd("date")} />
           </div>
-          <div>
+          <div style={{ minWidth: 0 }}>
             <div style={labelStyle}>{t(locale, "preorder.fulfillment")}</div>
             <div style={{ display: "flex", gap: 8 }}>
               {(["pickup", "delivery"] as const).map((f) => {
@@ -212,6 +215,7 @@ export default function PreorderForm({ locale, menu }: { locale: Locale; menu: s
                     onClick={() => setFulfillment(f)}
                     style={{
                       flex: 1,
+                      minWidth: 0,
                       textAlign: "center",
                       cursor: "pointer",
                       borderRadius: 10,
