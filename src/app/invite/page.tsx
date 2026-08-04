@@ -1,15 +1,25 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { signInWithCustomToken } from "firebase/auth";
+import {
+  AnimatePresence,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+  useTransform,
+} from "motion/react";
 import { auth } from "@/lib/firebase/client";
 import { useI18n } from "@/context/I18nContext";
 import { MIN_PASSWORD, ROLE_BLURB_EN, ROLE_BLURB_ES } from "@/lib/invites";
 import type { MessageKey } from "@/lib/i18n";
 import type { UserRole } from "@/lib/types";
 import Mascot from "@/components/Mascot";
+import WaxSeal from "@/components/invite/WaxSeal";
+import FlourField, { type FlourHandle } from "@/components/invite/FlourField";
 
 /** Where each role lands once they're in. */
 const HOME_FOR: Record<string, string> = { admin: "/app/admin", editor: "/app/admin", driver: "/app/driver" };
@@ -28,10 +38,30 @@ interface InviteInfo {
   invitedByEmail?: string;
 }
 
+/** sealed → the wax gives → the letter opens → (on success) they're welcomed in. */
+type Phase = "sealed" | "breaking" | "open" | "welcome";
+
+/** The seal is the loading state, so it gets a floor: a 40ms answer still reads. */
+const SEAL_DWELL_MS = 1150;
+/** How long the wax takes to fall away before the letter starts to open. */
+const BREAK_MS = 560;
+/** A beat to land "you're in" before the panel takes over. */
+const WELCOME_MS = 2000;
+
+/** Expo-out: fast departure, long graceful settle. The whole page is timed on it. */
+const EXPO = [0.16, 1, 0.3, 1] as const;
+
+/** The flaps swing wide, then fade — otherwise they'd sit edge-on forever. */
+const FLAP = {
+  rotateX: { duration: 1.15, ease: EXPO },
+  opacity: { duration: 0.4, delay: 0.45 },
+} as const;
+
 function InviteInner() {
   const { t, locale } = useI18n();
   const router = useRouter();
   const token = useSearchParams().get("token") ?? "";
+  const reduced = !!useReducedMotion();
 
   const [info, setInfo] = useState<InviteInfo | null>(null);
   const [name, setName] = useState("");
@@ -40,10 +70,10 @@ function InviteInner() {
   const [error, setError] = useState("");
   /** Set when the address already had an account: they sign in as usual. */
   const [existing, setExisting] = useState(false);
-  /** The seal stays sealed until the token comes back — the wait IS the reveal. */
-  const [opened, setOpened] = useState(false);
-  /** Brief "you're in" beat before we drop them into the panel. */
-  const [welcome, setWelcome] = useState(false);
+  const [phase, setPhase] = useState<Phase>(reduced ? "open" : "sealed");
+
+  const flour = useRef<FlourHandle | null>(null);
+  const stage = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -62,13 +92,46 @@ function InviteInner() {
     void load();
   }, [token, load, t]);
 
-  // Break the seal once we know what the invitation says. The floor keeps the
-  // beat readable when the answer comes back in 80ms; the seal never lingers.
+  // The choreography: once we know what the letter says, break the wax, throw a
+  // puff of flour from where the seal was, then let the letter open.
   useEffect(() => {
-    if (!info) return;
-    const t0 = setTimeout(() => setOpened(true), 420);
-    return () => clearTimeout(t0);
-  }, [info]);
+    if (!info || reduced || phase !== "sealed") return;
+    const toBreak = setTimeout(() => {
+      setPhase("breaking");
+      const box = stage.current?.getBoundingClientRect();
+      if (box) flour.current?.burst(box.left + box.width / 2, box.top + box.height / 2, 54);
+    }, SEAL_DWELL_MS);
+    return () => clearTimeout(toBreak);
+  }, [info, reduced, phase]);
+
+  useEffect(() => {
+    if (phase !== "breaking") return;
+    const toOpen = setTimeout(() => setPhase("open"), BREAK_MS);
+    return () => clearTimeout(toOpen);
+  }, [phase]);
+
+  // Desktop only: the letter leans toward the pointer, the way you'd tilt paper
+  // to catch the light. Touch devices get nothing — there's no pointer to follow.
+  const px = useMotionValue(0);
+  const py = useMotionValue(0);
+  const sx = useSpring(px, { stiffness: 110, damping: 18, mass: 0.6 });
+  const sy = useSpring(py, { stiffness: 110, damping: 18, mass: 0.6 });
+  const tiltY = useTransform(sx, [-0.5, 0.5], [7, -7]);
+  const tiltX = useTransform(sy, [-0.5, 0.5], [-6, 6]);
+  const [tiltOn, setTiltOn] = useState(false);
+  useEffect(() => {
+    if (reduced) return;
+    setTiltOn(window.matchMedia("(pointer: fine)").matches);
+  }, [reduced]);
+  useEffect(() => {
+    if (!tiltOn || phase !== "open") return;
+    const onMove = (e: PointerEvent) => {
+      px.set(e.clientX / window.innerWidth - 0.5);
+      py.set(e.clientY / window.innerHeight - 0.5);
+    };
+    window.addEventListener("pointermove", onMove);
+    return () => window.removeEventListener("pointermove", onMove);
+  }, [tiltOn, phase, px, py]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -85,9 +148,9 @@ function InviteInner() {
 
       if (data.customToken) {
         await signInWithCustomToken(auth, data.customToken);
-        // A beat to land the moment before the panel takes over.
-        setWelcome(true);
-        setTimeout(() => router.replace(HOME_FOR[data.role] ?? "/app"), 1400);
+        setPhase("welcome");
+        flour.current?.burst(window.innerWidth / 2, window.innerHeight * 0.45, 90);
+        setTimeout(() => router.replace(HOME_FOR[data.role] ?? "/app"), reduced ? 400 : WELCOME_MS);
         return;
       }
       // The account already existed — we granted the role but never touched
@@ -101,153 +164,254 @@ function InviteInner() {
   }
 
   const roleLabel = info?.role ? t(ROLE_KEY[info.role] ?? "invite.roleAdmin") : "";
-
   const roleBlurb = (locale === "en" ? ROLE_BLURB_EN : ROLE_BLURB_ES)[(info?.role ?? "admin") as UserRole];
-  /** Stagger: each piece of the invitation arrives just after the last. */
-  const rise = (i: number) => ({ animationDelay: `${0.42 + i * 0.09}s` });
+  const opened = phase === "open" || phase === "welcome";
+
+  // Motion vocabulary, shared by every piece of the letter.
+  const list = useMemo(
+    () => ({ hidden: {}, show: { transition: { staggerChildren: 0.06, delayChildren: 0.14 } } }),
+    []
+  );
+  const rise = useMemo(
+    () =>
+      reduced
+        ? { hidden: { opacity: 1 }, show: { opacity: 1 } }
+        : {
+            hidden: { opacity: 0, y: 20, filter: "blur(5px)" },
+            show: { opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.66, ease: EXPO } },
+          },
+    [reduced]
+  );
+  const words = useMemo(
+    () => ({ hidden: {}, show: { transition: { staggerChildren: 0.055 } } }),
+    []
+  );
 
   return (
     <div className="invite-page">
-      {/* The seal sits over everything until the token resolves. */}
-      {!welcome && (
-        <div
-          aria-hidden
-          style={{
-            position: "fixed",
-            inset: 0,
-            display: "grid",
-            placeItems: "center",
-            pointerEvents: "none",
-            zIndex: 2,
-          }}
-        >
-          <div className={`invite-seal${opened ? " is-open" : ""}`}>
-            <Mascot size={62} />
-          </div>
-        </div>
-      )}
+      {!reduced && <FlourField handleRef={flour} />}
 
-      <div
-        style={{
-          width: "100%",
-          maxWidth: 400,
-          background: "var(--cream)",
-          borderRadius: 28,
-          padding: "34px 28px 30px",
-          boxShadow: "0 18px 50px rgba(59,10,10,.13)",
-          display: "flex",
-          flexDirection: "column",
-          gap: 13,
-          // Hidden behind the seal until it breaks, so nothing flashes past it.
-          visibility: opened || welcome ? "visible" : "hidden",
-        }}
-      >
-        {welcome ? (
-          // The payoff: they're in. A beat, then the panel.
-          <div style={{ textAlign: "center", padding: "26px 0" }}>
-            <div className="nac-pop" style={{ display: "inline-block" }}>
-              <Mascot size={76} />
-            </div>
-            <div className="display" style={{ fontSize: 27, lineHeight: 1.05, marginTop: 14 }}>
-              {t("invite.welcome")}
-            </div>
-            <div className="serif-italic" style={{ fontSize: 16, color: "var(--terracotta)", marginTop: 6 }}>
-              {t("invite.welcomeSub")}
-            </div>
-          </div>
-        ) : existing ? (
-          <>
-            <div className="display invite-rise" style={{ fontSize: 24, textAlign: "center", lineHeight: 1.08, ...rise(0) }}>
-              {t("invite.readyTitle")}
-            </div>
-            <div className="invite-rise" style={{ fontSize: 13.5, color: "rgba(59,10,10,.65)", textAlign: "center", ...rise(1) }}>
-              {t("invite.readyBody", { role: roleLabel })}
-            </div>
-            <Link href="/login" className="btn btn-primary invite-rise" style={{ padding: 16, fontSize: 15, textAlign: "center", ...rise(2) }}>
-              {t("invite.goSignIn")}
-            </Link>
-          </>
-        ) : !info?.valid ? (
-          <>
-            <div className="display invite-rise" style={{ fontSize: 24, textAlign: "center", lineHeight: 1.08, ...rise(0) }}>
-              {t("invite.invalidTitle")}
-            </div>
-            <div className="invite-rise" style={{ fontSize: 13.5, color: "rgba(59,10,10,.65)", textAlign: "center", ...rise(1) }}>
-              {info?.reason}
-            </div>
-            <Link href="/" className="btn invite-rise" style={{ padding: 14, fontSize: 14, textAlign: "center", background: "#fff", border: "1px solid var(--line)", ...rise(2) }}>
-              {t("invite.backHome")}
-            </Link>
-          </>
-        ) : (
-          <>
-            <div className="invite-rise" style={{ textAlign: "center", ...rise(0) }}>
-              <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--terracotta)" }}>
-                {t("invite.eyebrow")}
-              </div>
-              <div className="display" style={{ fontSize: 27, lineHeight: 1.04, marginTop: 7 }}>
-                {t("invite.title")}
-              </div>
-            </div>
+      {/* The seal doubles as the loading announcement for screen readers. */}
+      <p className="sr-only" role="status">
+        {phase === "sealed" ? t("invite.loading") : phase === "welcome" ? t("invite.welcome") : t("invite.title")}
+      </p>
 
-            <div className="invite-rise" style={{ fontSize: 13.5, color: "rgba(59,10,10,.65)", textAlign: "center", ...rise(1) }}>
-              {info.invitedByEmail ? t("invite.subtitle", { by: info.invitedByEmail }) : t("invite.subtitleNoBy")}
-            </div>
-
-            {/* The same role card as the invitation email, from the same copy —
-                so what you were promised is what the screen tells you. */}
-            <div className="invite-rise" style={{ display: "flex", gap: 12, background: "var(--cream-alt)", borderRadius: 14, padding: "13px 15px", ...rise(2) }}>
-              <div style={{ width: 3, borderRadius: 3, background: "var(--gold)", flex: "none" }} />
-              <div>
-                <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: ".12em", textTransform: "uppercase", color: "var(--terracotta)" }}>
-                  {t("invite.yourRole")}
-                </div>
-                <div style={{ fontSize: 16, fontWeight: 800, marginTop: 2, textTransform: "capitalize" }}>{roleLabel}</div>
-                <div style={{ fontSize: 12.5, lineHeight: 1.5, color: "rgba(59,10,10,.7)", marginTop: 4 }}>{roleBlurb}</div>
-              </div>
-            </div>
-
-            <div className="invite-rise" style={{ fontSize: 12.5, textAlign: "center", color: "rgba(59,10,10,.6)", ...rise(3) }}>
-              {info.email}
-            </div>
-
-            <form onSubmit={submit} className="invite-rise" style={{ display: "flex", flexDirection: "column", gap: 13, ...rise(4) }}>
-              <input
-                className="field"
-                type="text"
-                placeholder={t("invite.namePlaceholder")}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
-              <input
-                className="field"
-                type="password"
-                placeholder={t("invite.passwordPlaceholder", { n: MIN_PASSWORD })}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                minLength={MIN_PASSWORD}
-                required
-              />
-              {error && <div style={{ color: "var(--terracotta)", fontSize: 13, textAlign: "center" }}>{error}</div>}
-              <button type="submit" className="btn btn-primary" disabled={busy} style={{ padding: 16, fontSize: 15 }}>
-                {busy ? "…" : t("invite.submit")}
-              </button>
-            </form>
-
-            <div className="invite-rise" style={{ fontSize: 12, color: "rgba(59,10,10,.5)", textAlign: "center", ...rise(5) }}>
-              {t("invite.footnote")}
-            </div>
-
-            {/* The line the whole business is built on — it belongs here. */}
-            <div
-              className="serif-italic invite-rise"
-              style={{ fontSize: 13.5, color: "var(--terracotta)", textAlign: "center", marginTop: 4, ...rise(6) }}
+      <div className="invite-stage" ref={stage}>
+        <AnimatePresence mode="wait">
+          {phase === "welcome" ? (
+            <motion.div
+              key="welcome"
+              className="invite-welcome"
+              initial={reduced ? false : { opacity: 0, scale: 0.94 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.6, ease: EXPO }}
             >
-              {t("invite.tagline")}
-            </div>
-          </>
-        )}
+              <motion.div
+                initial={reduced ? false : { scale: 0.3, rotate: -14, opacity: 0 }}
+                animate={{ scale: 1, rotate: 0, opacity: 1 }}
+                transition={{ type: "spring", stiffness: 190, damping: 12, mass: 0.8 }}
+                style={{ display: "inline-block" }}
+              >
+                <Mascot size={104} />
+              </motion.div>
+              <motion.div
+                className="display invite-welcome-title"
+                initial={reduced ? false : { opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.6, ease: EXPO, delay: 0.16 }}
+              >
+                {t("invite.welcome")}
+              </motion.div>
+              <motion.div
+                className="serif-italic invite-welcome-sub"
+                initial={reduced ? false : { opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.6, ease: EXPO, delay: 0.28 }}
+              >
+                {t("invite.welcomeSub")}
+              </motion.div>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="letter"
+              className="invite-letter"
+              exit={reduced ? undefined : { opacity: 0, scale: 0.95, y: -18, transition: { duration: 0.45, ease: EXPO } }}
+              style={tiltOn ? { rotateX: tiltX, rotateY: tiltY } : undefined}
+            >
+              {/* The invitation itself, revealed as the flaps swing away. */}
+              <motion.div
+                className="invite-card"
+                variants={list}
+                initial={reduced ? "show" : "hidden"}
+                animate={opened ? "show" : "hidden"}
+                transition={{ duration: 0.8, ease: EXPO }}
+                style={
+                  reduced
+                    ? undefined
+                    : {
+                        opacity: opened ? 1 : 0,
+                        // visibility (not just opacity) so the fields under a
+                        // shut letter can't be reached by Tab either.
+                        visibility: opened ? "visible" : "hidden",
+                        transition: "opacity .5s ease .12s",
+                      }
+                }
+              >
+                {existing ? (
+                  <>
+                    <motion.div variants={rise} className="display invite-h1">
+                      {t("invite.readyTitle")}
+                    </motion.div>
+                    <motion.div variants={rise} className="invite-muted">
+                      {t("invite.readyBody", { role: roleLabel })}
+                    </motion.div>
+                    <motion.div variants={rise}>
+                      <Link href="/login" className="btn btn-primary invite-cta">
+                        {t("invite.goSignIn")}
+                      </Link>
+                    </motion.div>
+                  </>
+                ) : !info?.valid ? (
+                  <>
+                    <motion.div variants={rise} className="display invite-h1">
+                      {t("invite.invalidTitle")}
+                    </motion.div>
+                    <motion.div variants={rise} className="invite-muted">
+                      {info?.reason}
+                    </motion.div>
+                    <motion.div variants={rise}>
+                      <Link href="/" className="btn invite-cta invite-cta-ghost">
+                        {t("invite.backHome")}
+                      </Link>
+                    </motion.div>
+                  </>
+                ) : (
+                  <>
+                    <motion.div variants={rise} className="invite-eyebrow">
+                      {t("invite.eyebrow")}
+                    </motion.div>
+
+                    {/* The headline arrives a word at a time, like it's being written. */}
+                    <motion.h1 className="display invite-h1" variants={words}>
+                      {t("invite.title")
+                        .split(" ")
+                        .map((w, i) => (
+                          <motion.span key={`${w}-${i}`} variants={rise} className="invite-word">
+                            {w}
+                          </motion.span>
+                        ))}
+                    </motion.h1>
+
+                    <motion.div variants={rise} className="invite-muted">
+                      {info.invitedByEmail ? t("invite.subtitle", { by: info.invitedByEmail }) : t("invite.subtitleNoBy")}
+                    </motion.div>
+
+                    {/* The same role card as the invitation email, from the same
+                        copy — what you were promised is what the screen says. */}
+                    <motion.div variants={rise} className="invite-role">
+                      <motion.span
+                        className="invite-role-rule"
+                        initial={reduced ? false : { scaleY: 0 }}
+                        animate={opened ? { scaleY: 1 } : { scaleY: 0 }}
+                        transition={{ duration: 0.7, ease: EXPO, delay: 0.5 }}
+                      />
+                      <span>
+                        <span className="invite-role-label">{t("invite.yourRole")}</span>
+                        <span className="invite-role-name">{roleLabel}</span>
+                        <span className="invite-role-blurb">{roleBlurb}</span>
+                      </span>
+                    </motion.div>
+
+                    <motion.div variants={rise} className="invite-email">
+                      {info.email}
+                    </motion.div>
+
+                    <motion.form onSubmit={submit} variants={rise} className="invite-form">
+                      <input
+                        className="field"
+                        type="text"
+                        placeholder={t("invite.namePlaceholder")}
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        required
+                      />
+                      <input
+                        className="field"
+                        type="password"
+                        placeholder={t("invite.passwordPlaceholder", { n: MIN_PASSWORD })}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        minLength={MIN_PASSWORD}
+                        required
+                      />
+                      {error && <div className="invite-error">{error}</div>}
+                      <button type="submit" className="btn btn-primary invite-cta" disabled={busy}>
+                        {busy ? "…" : t("invite.submit")}
+                      </button>
+                    </motion.form>
+
+                    <motion.div variants={rise} className="invite-footnote">
+                      {t("invite.footnote")}
+                    </motion.div>
+
+                    {/* The line the whole business is built on — it belongs here. */}
+                    <motion.div variants={rise} className="serif-italic invite-tagline">
+                      {t("invite.tagline")}
+                    </motion.div>
+                  </>
+                )}
+              </motion.div>
+
+              {/* The closed letter: two flaps meeting under the seal. They swing
+                  outward along the very seam the wax just gave way on. */}
+              {!reduced && (
+                <div className="invite-flaps" aria-hidden>
+                  <motion.div
+                    className="invite-flap invite-flap-top"
+                    initial={false}
+                    animate={{ rotateX: opened ? -108 : 0, opacity: opened ? 0 : 1 }}
+                    transition={FLAP}
+                  >
+                    <div className="invite-flap-inner invite-flap-inner-top" />
+                  </motion.div>
+                  <motion.div
+                    className="invite-flap invite-flap-bottom"
+                    initial={false}
+                    animate={{ rotateX: opened ? 108 : 0, opacity: opened ? 0 : 1 }}
+                    transition={FLAP}
+                  >
+                    <div className="invite-flap-inner invite-flap-inner-bottom" />
+                  </motion.div>
+                </div>
+              )}
+
+              {/* The wax sits on the seam until it breaks. */}
+              <AnimatePresence>
+                {!reduced && phase !== "open" && (
+                  <motion.div
+                    key="seal"
+                    className="invite-seal-slot"
+                    exit={{ opacity: 0, transition: { duration: 0.3 } }}
+                  >
+                    <WaxSeal broken={phase === "breaking"} reduced={reduced} />
+                    <motion.p
+                      className="serif-italic invite-seal-line"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: phase === "sealed" ? 1 : 0 }}
+                      // Slow to arrive, quick to leave: once the wax gives, the
+                      // line has no business still sitting there.
+                      transition={
+                        phase === "sealed" ? { duration: 0.7, delay: 0.5 } : { duration: 0.18 }
+                      }
+                    >
+                      {t("invite.sealLine")}
+                    </motion.p>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </div>
   );

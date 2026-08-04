@@ -421,67 +421,374 @@ select:focus {
 }
 
 /* ── Invitation (/invite) ───────────────────────────────────────────────
-   Opening the link is somebody's first moment inside the business, so the page
-   is staged instead of instant: a wax seal breathes while the token is being
-   checked, then lifts and the invitation rises into place behind it. The seal
-   IS the loading state — the wait becomes the anticipation instead of a
-   spinner. */
+   Opening this link is somebody's first moment inside the business, so it is
+   staged like a real invitation instead of shown like a form: a wax seal holds
+   the letter shut while the token is checked (the wait becomes anticipation
+   instead of a spinner), the wax cracks along a seam, and the letter opens on
+   that same seam. Motion lives in motion/react; this file owns the paper.
+
+   Everything here is decoration on top of a page that already works: with
+   reduced motion the flaps, seal and flour never mount at all. */
 .invite-page {
   min-height: 100dvh;
   display: grid;
   place-items: center;
-  padding: 26px 20px;
-  background: radial-gradient(120% 80% at 50% 0%, #fbf5ea 0%, var(--surface) 62%), var(--surface);
+  padding: 30px 20px;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(112% 62% at 50% 8%, rgba(255, 249, 240, 0.95) 0%, rgba(246, 239, 228, 0) 64%),
+    radial-gradient(78% 52% at 78% 96%, rgba(224, 163, 116, 0.2) 0%, rgba(224, 163, 116, 0) 70%),
+    radial-gradient(70% 48% at 14% 88%, rgba(180, 83, 42, 0.12) 0%, rgba(180, 83, 42, 0) 70%),
+    var(--surface);
 }
 
-.invite-seal {
-  width: 116px;
-  height: 116px;
-  border-radius: 50%;
+/* Flour in the air, behind everything and immune to clicks. */
+.invite-flour {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.invite-stage {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 404px;
+  /* The depth every 3D transform on this page is read through. */
+  perspective: 1500px;
+  perspective-origin: 50% 50%;
+  /* Holds the letter's footprint while the token loads, so nothing jumps when
+     the real content arrives and decides the card's true height. */
+  min-height: 468px;
   display: grid;
   place-items: center;
-  background: radial-gradient(circle at 35% 30%, #f3d9ae, var(--gold));
-  box-shadow: 0 10px 30px rgba(180, 83, 42, 0.28), inset 0 0 0 3px rgba(255, 255, 255, 0.35);
-  animation: nac-seal 2.6s ease-in-out infinite;
-}
-@keyframes nac-seal {
-  0%, 100% { transform: scale(1); box-shadow: 0 10px 30px rgba(180,83,42,.28), inset 0 0 0 3px rgba(255,255,255,.35); }
-  50% { transform: scale(1.04); box-shadow: 0 14px 38px rgba(180,83,42,.36), inset 0 0 0 3px rgba(255,255,255,.5); }
 }
 
-/* Breaking the seal: it swells, then lifts away as the card arrives. */
-.invite-seal.is-open {
-  animation: nac-seal-open 0.62s cubic-bezier(0.2, 1.1, 0.35, 1) forwards;
-}
-@keyframes nac-seal-open {
-  0% { transform: scale(1); opacity: 1; }
-  35% { transform: scale(1.18); opacity: 1; }
-  100% { transform: scale(1.9) translateY(-26px); opacity: 0; }
-}
-
-/* Each piece of the invitation rises in turn (stagger via inline delay). */
-.invite-rise {
-  animation: nac-rise 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) both;
-}
-@keyframes nac-rise {
-  from { opacity: 0; transform: translateY(16px); }
-  to { opacity: 1; transform: none; }
+.invite-letter {
+  position: relative;
+  width: 100%;
+  transform-style: preserve-3d;
+  /* The closed letter keeps letter proportions no matter how little the card
+     inside it ends up saying — an expired invitation is three lines, and without
+     this floor the sealed envelope came out as a squat box with the wax spilling
+     over its edge. The card is centred in that footprint so the seam the wax
+     sits on is also the card's midline. */
+  min-height: 460px;
+  display: flex;
+  align-items: center;
 }
 
-/* Respect users who prefer reduced motion — keep the state, drop the movement. */
+/* ── The invitation itself ─────────────────────────────────────────────── */
+.invite-card {
+  position: relative;
+  width: 100%;
+  background: linear-gradient(168deg, #fdf8ef 0%, var(--cream) 58%, #f2e7d7 100%);
+  border-radius: 26px;
+  padding: 34px 28px 30px;
+  box-shadow:
+    0 2px 0 rgba(255, 255, 255, 0.6) inset,
+    0 26px 60px rgba(59, 10, 10, 0.16),
+    0 4px 14px rgba(59, 10, 10, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+/* A thin gold rule just inside the edge — the formal-invitation cue, done with
+   a pseudo-element so it costs no markup. */
+.invite-card::after {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border: 1px solid rgba(224, 163, 116, 0.42);
+  border-radius: 19px;
+  pointer-events: none;
+}
+
+.invite-eyebrow {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--terracotta);
+  text-align: center;
+}
+.invite-h1 {
+  font-size: 29px;
+  line-height: 1.04;
+  text-align: center;
+  margin: 3px 0 0;
+}
+/* Each word animates on its own, so it needs to be its own inline block. */
+.invite-word {
+  display: inline-block;
+  margin-right: 0.26em;
+}
+.invite-word:last-child {
+  margin-right: 0;
+}
+.invite-muted {
+  font-size: 13.5px;
+  color: rgba(59, 10, 10, 0.65);
+  text-align: center;
+}
+.invite-email {
+  font-size: 12.5px;
+  text-align: center;
+  color: rgba(59, 10, 10, 0.6);
+}
+.invite-form {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.invite-error {
+  color: var(--terracotta);
+  font-size: 13px;
+  text-align: center;
+}
+.invite-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 16px;
+  font-size: 15px;
+  text-align: center;
+}
+.invite-cta-ghost {
+  background: #fff;
+  border: 1px solid var(--line);
+}
+.invite-footnote {
+  font-size: 12px;
+  color: rgba(59, 10, 10, 0.5);
+  text-align: center;
+}
+.invite-tagline {
+  font-size: 13.5px;
+  color: var(--terracotta);
+  text-align: center;
+  margin-top: 4px;
+}
+
+/* The role card: same copy as the invitation email, so the promise matches. */
+.invite-role {
+  display: flex;
+  gap: 12px;
+  background: var(--cream-alt);
+  border-radius: 14px;
+  padding: 13px 15px;
+}
+.invite-role > span {
+  display: block;
+}
+.invite-role-rule {
+  width: 3px;
+  border-radius: 3px;
+  background: var(--gold);
+  flex: none;
+  align-self: stretch;
+  transform-origin: 50% 0%;
+}
+.invite-role-label {
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--terracotta);
+}
+.invite-role-name {
+  display: block;
+  font-size: 16px;
+  font-weight: 800;
+  margin-top: 2px;
+  text-transform: capitalize;
+}
+.invite-role-blurb {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: rgba(59, 10, 10, 0.7);
+  margin-top: 4px;
+}
+
+/* ── The closed letter: two flaps meeting under the seal ───────────────── */
+.invite-flaps {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  /* Lifted off the card so it covers it inside the 3D scene. */
+  transform: translateZ(1px);
+  /* Decoration only, and it MUST stay that way: an inset:0 overlay is hit-tested
+     even with no background, so without this the flaps kept swallowing every
+     click on the form underneath long after they'd faded out — the invitation
+     was impossible to accept. */
+  pointer-events: none;
+}
+.invite-flap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+  overflow: hidden;
+  backface-visibility: visible;
+}
+.invite-flap-top {
+  top: 0;
+  transform-origin: 50% 0%;
+}
+.invite-flap-bottom {
+  bottom: 0;
+  transform-origin: 50% 100%;
+}
+/* Each flap holds a full-height copy of the closed letter, anchored to its own
+   outer edge — that's what keeps the gold rule and the rounded corners
+   continuous across the seam while the letter is still shut. */
+.invite-flap-inner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 200%;
+  border-radius: 26px;
+  background: linear-gradient(168deg, #fdf8ef 0%, var(--cream) 58%, #f2e7d7 100%);
+  box-shadow:
+    0 2px 0 rgba(255, 255, 255, 0.6) inset,
+    0 26px 60px rgba(59, 10, 10, 0.16);
+}
+.invite-flap-inner::after {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border: 1px solid rgba(224, 163, 116, 0.42);
+  border-radius: 19px;
+}
+.invite-flap-inner-top {
+  top: 0;
+}
+.invite-flap-inner-bottom {
+  bottom: 0;
+}
+
+/* ── The wax seal ──────────────────────────────────────────────────────── */
+.invite-seal-slot {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  transform: translateZ(3px);
+  pointer-events: none;
+}
+.invite-seal-line {
+  position: absolute;
+  top: calc(50% + 88px);
+  font-size: 14px;
+  color: rgba(59, 10, 10, 0.5);
+  text-align: center;
+  margin: 0;
+}
+
+.invite-seal-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+/* Two clipped copies of the same face; the clip boundary is the crack. */
+.invite-seal-half {
+  position: absolute;
+  inset: 0;
+}
+.invite-seal-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  /* Wax is never a perfect circle — the uneven radii are what sell it. */
+  border-radius: 47% 53% 51% 49% / 49% 46% 54% 51%;
+  /* Real sealing wax, not gold leaf: the brand's terracotta is what reads as
+     wax on cream paper. The pale gold version disappeared into the letter. */
+  background:
+    radial-gradient(circle at 33% 26%, rgba(255, 226, 196, 0.6) 0%, rgba(255, 226, 196, 0) 45%),
+    radial-gradient(circle at 68% 78%, rgba(74, 20, 6, 0.45) 0%, rgba(74, 20, 6, 0) 58%),
+    linear-gradient(150deg, #dc8b53 0%, var(--terracotta) 46%, #7f3418 100%);
+  box-shadow:
+    0 14px 32px rgba(96, 38, 16, 0.42),
+    0 3px 7px rgba(96, 38, 16, 0.34),
+    inset 0 0 0 4px rgba(255, 226, 196, 0.2),
+    inset 0 -7px 16px rgba(74, 20, 6, 0.4),
+    inset 0 7px 14px rgba(255, 226, 196, 0.34);
+}
+/* The medialuna, pressed into the wax rather than sitting on top of it.
+   Deliberately NOT mix-blend-mode: blending inside the seal's own composited
+   layer made Chromium flatten the group and paint a visible square around it. */
+.invite-seal-stamp {
+  opacity: 0.92;
+  filter: drop-shadow(0 1.5px 0 rgba(255, 226, 196, 0.4)) drop-shadow(0 -1px 1px rgba(74, 20, 6, 0.45));
+}
+/* The light that escapes the moment the wax gives way. */
+.invite-seal-bloom {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 246, 231, 0.95) 0%, rgba(233, 176, 128, 0.5) 30%, rgba(224, 163, 116, 0) 62%);
+}
+
+/* ── They're in ────────────────────────────────────────────────────────── */
+.invite-welcome {
+  text-align: center;
+  padding: 30px 0;
+}
+.invite-welcome-title {
+  font-size: 32px;
+  line-height: 1.04;
+  margin-top: 16px;
+}
+.invite-welcome-sub {
+  font-size: 16px;
+  color: var(--terracotta);
+  margin-top: 7px;
+}
+
+@media (max-width: 420px) {
+  .invite-stage {
+    min-height: 440px;
+  }
+  .invite-h1 {
+    font-size: 26px;
+  }
+  .invite-card {
+    padding: 30px 22px 26px;
+  }
+}
+
+/* Announced to screen readers, invisible to everyone else. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Respect users who prefer reduced motion — keep the state, drop the movement.
+   The invitation's seal, flaps and flour are not rendered at all in that case
+   (see /invite), so there is nothing here to switch off for them. */
 @media (prefers-reduced-motion: reduce) {
   .nac-walk,
   .nac-steam,
   .nac-pulse-ring,
-  .nac-pop,
-  .invite-seal,
-  .invite-seal.is-open,
-  .invite-rise {
+  .nac-pop {
     animation: none !important;
-  }
-  /* Without the open animation the seal would sit on top of the card forever. */
-  .invite-seal.is-open {
-    display: none;
   }
 }
 

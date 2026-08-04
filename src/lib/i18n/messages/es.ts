@@ -51,6 +51,7 @@ export const es = {
   "invite.welcome": "¡Ya sos parte!",
   "invite.welcomeSub": "Te llevamos al panel…",
   "invite.loading": "Buscando la invitación…",
+  "invite.sealLine": "Una carta del obrador",
   "invite.title": "Vení a hornear con nosotros",
   "invite.subtitle": "{by} te invitó a sumarte al equipo.",
   "invite.subtitleNoBy": "Te invitaron a sumarte al equipo.",
