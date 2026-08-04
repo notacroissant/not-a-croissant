@@ -15,6 +15,24 @@ export function fmtQty(qty: number): string {
 }
 
 /**
+ * Read a quantity the way a person would type it, and the round-trip partner of
+ * `fmtQty`: "½", "1½", "0.5", ",5" and "2" all land where you'd expect. Returns
+ * NaN for anything it can't read, so callers can show the field as invalid.
+ */
+export function parseQty(raw: string): number {
+  const s = raw.trim().replace(",", ".");
+  if (s === "") return NaN;
+  if (s.endsWith("½")) {
+    const head = s.slice(0, -1).trim();
+    if (head === "") return 0.5;
+    const n = Number(head);
+    return Number.isFinite(n) ? n + 0.5 : NaN;
+  }
+  const n = Number(s);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+/**
  * A quantity with its unit, the way the shop says it: "½ doc", "2 doc", "6 u".
  * Unit products that cross into whole dozens read as dozens, because that's how
  * they're priced and how the customer thinks about them.

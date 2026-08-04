@@ -120,10 +120,43 @@ export function menuLine(p: Product, locale: Locale = "es"): string {
   return `${p.emoji} ${productName(p, locale)} — ${priceLabel(p, locale)}`;
 }
 
-/** Smallest amount a customer may order of this product (1 = no minimum). */
+/**
+ * The smallest amount this product can be sold in at all — half a dozen when the
+ * owner priced the half, one unit otherwise. This is the FLOOR, independent of
+ * any minimum the owner sets on top.
+ */
+export function smallestStep(p: Product): number {
+  return allowsHalfDozen(p) ? 0.5 : 1;
+}
+
+/**
+ * Smallest amount a customer may order of this product.
+ *
+ * Defaults to `smallestStep` — NOT to 1. A dozen product priced by the half can
+ * be bought by the half, and defaulting to 1 here silently rounded every ½ up to
+ * a full dozen, which quietly killed the half-dozen feature.
+ *
+ * An explicit `minQty` raises it: on clásicas, "½ doc" means half a dozen is a
+ * complete sale on its own, "1 doc" takes the half off the shelf entirely, "2"
+ * means two dozen minimum.
+ */
 export function minQtyOf(p: Product): number {
-  const n = typeof p.minQty === "number" ? Math.floor(p.minQty) : 1;
-  return Number.isFinite(n) && n > 1 ? n : 1;
+  const floor = smallestStep(p);
+  const raw = typeof p.minQty === "number" ? p.minQty : 0;
+  if (!Number.isFinite(raw) || raw <= 0) return floor;
+  // Snap the owner's number to something the product can actually be sold in.
+  const snapped = allowsHalfDozen(p) ? Math.round(raw * 2) / 2 : Math.floor(raw);
+  return Math.max(snapped, floor);
+}
+
+/**
+ * Whether a lone half dozen of this product is a complete sale. True only when
+ * the owner explicitly set the minimum to half a dozen — saying "the smallest I
+ * sell is half" is the same as saying "half on its own is fine". Everything else
+ * still has to add up to a full dozen across the order.
+ */
+export function soloHalfOk(p: Product): boolean {
+  return allowsHalfDozen(p) && typeof p.minQty === "number" && p.minQty > 0 && p.minQty <= 0.5;
 }
 
 /**
@@ -201,9 +234,15 @@ export function belowMinimum(products: Product[], qty: Record<string, number>): 
  *
  * Only applies to what customers order: the obrador can load a lone half dozen
  * from the panel (/api/admin/manual-order does not call this).
+ *
+ * A product whose minimum IS half a dozen (`soloHalfOk`) is exempt: the owner
+ * already declared that half of it is a complete sale.
  */
-export function halfDozenRuleOk(lines: { qty: number; dozenFactor: number }[]): boolean {
-  const hasHalf = lines.some((l) => l.qty > 0 && Math.abs(l.qty - Math.round(l.qty)) > 0.001);
+export function halfDozenRuleOk(lines: { qty: number; dozenFactor: number; soloOk?: boolean }[]): boolean {
+  // A half from a product the owner sells by the half doesn't strand anything.
+  const hasHalf = lines.some(
+    (l) => l.qty > 0 && !l.soloOk && Math.abs(l.qty - Math.round(l.qty)) > 0.001
+  );
   if (!hasHalf) return true;
   const dozens = lines.reduce((a, l) => a + l.qty * l.dozenFactor, 0);
   // Tolerate float dust (0.5 + 6×(1/12) is 0.9999999…).
@@ -369,8 +408,8 @@ export function applyProductOverride(base: Product, data: DocData): Product {
   else if (data.dozenPriceCents === null) out.dozenPriceCents = null;
   if (typeof data.halfDozenPriceCents === "number" && data.halfDozenPriceCents > 0) out.halfDozenPriceCents = Math.round(data.halfDozenPriceCents);
   else if (data.halfDozenPriceCents === null) out.halfDozenPriceCents = null;
-  if (typeof data.minQty === "number" && data.minQty > 1) out.minQty = Math.round(data.minQty);
-  else if (data.minQty === null || data.minQty === 0 || data.minQty === 1) out.minQty = null;
+  if (typeof data.minQty === "number" && data.minQty > 0) out.minQty = Math.round(data.minQty * 2) / 2;
+  else if (data.minQty === null || data.minQty === 0) out.minQty = null;
   return out;
 }
 
@@ -395,7 +434,7 @@ export function productFromDoc(id: string, data: DocData): Product | null {
     imageUrl: typeof data.imageUrl === "string" ? data.imageUrl || null : null,
     stock: typeof data.stock === "number" && data.stock >= 0 ? Math.round(data.stock) : null,
     dozenPriceCents: typeof data.dozenPriceCents === "number" && data.dozenPriceCents > 0 ? Math.round(data.dozenPriceCents) : null,
-    minQty: typeof data.minQty === "number" && data.minQty > 1 ? Math.round(data.minQty) : null,
+    minQty: typeof data.minQty === "number" && data.minQty > 0 ? Math.round(data.minQty * 2) / 2 : null,
     halfDozenPriceCents: typeof data.halfDozenPriceCents === "number" && data.halfDozenPriceCents > 0 ? Math.round(data.halfDozenPriceCents) : null,
   };
 }

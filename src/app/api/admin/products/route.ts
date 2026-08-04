@@ -96,12 +96,14 @@ export async function POST(req: Request) {
   if (body.unit === "dozen" || body.unit === "unit") update.unit = body.unit;
   if (typeof body.dozenFactor === "number") update.dozenFactor = body.dozenFactor;
   if (typeof body.sortOrder === "number") update.sortOrder = body.sortOrder;
-  // Minimum a customer may order: >1 sets it, null/0/1 clears it.
+  // Minimum a customer may order, in the product's own unit. Halves are
+  // meaningful here: "½" on a dozen product is how the owner says a lone half
+  // dozen is a complete sale, so it must not be rounded away.
   if (body.minQty === null) update.minQty = null;
   else if (body.minQty !== undefined) {
-    const m = Math.round(Number(body.minQty));
+    const m = Math.round(Number(body.minQty) * 2) / 2;
     if (!Number.isFinite(m) || m < 0) return NextResponse.json({ error: "Mínimo inválido" }, { status: 400 });
-    update.minQty = m > 1 ? m : null;
+    update.minQty = m > 0 ? m : null;
   }
   // Stock: number >= 0 (0 = sold out) or null to clear (= unlimited).
   if (body.stock === null) update.stock = null;

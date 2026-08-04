@@ -9,7 +9,7 @@ import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { fmtCents, fmtQtyUnit, isPickupDateValid, minPickupDate } from "@/lib/format";
-import { halfDozenRuleOk } from "@/lib/catalog";
+import { halfDozenRuleOk, soloHalfOk } from "@/lib/catalog";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import type { CouponType, DeliveryAddress, Order, PaymentMethod } from "@/lib/types";
 import { discountFor } from "@/lib/coupon";
@@ -121,7 +121,10 @@ export default function CheckoutPage() {
   const ruleOk = useMemo(
     () =>
       halfDozenRuleOk(
-        lines.map((l) => ({ qty: l.qty, dozenFactor: catalog.find((p) => p.id === l.productId)?.dozenFactor ?? 0 }))
+        lines.map((l) => {
+          const p = catalog.find((x) => x.id === l.productId);
+          return { qty: l.qty, dozenFactor: p?.dozenFactor ?? 0, soloOk: p ? soloHalfOk(p) : false };
+        })
       ),
     [lines, catalog]
   );

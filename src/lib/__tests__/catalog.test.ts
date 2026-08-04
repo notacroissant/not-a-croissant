@@ -11,6 +11,8 @@ import {
   halfDozenRuleOk,
   priceLabel,
   minQtyOf,
+  smallestStep,
+  soloHalfOk,
   snapQty,
   stepDown,
   belowMinimum,
@@ -245,5 +247,84 @@ describe("minimo por producto", () => {
     const opts = completionOptions(CATALOG, { cf: 0.5, cp: 2, dl: 3 });
     const cpOpt = opts.find((o) => o.productId === "cp");
     if (cpOpt) expect(2 + cpOpt.addQty).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("minimo de media docena", () => {
+  const cf = CATALOG_BY_ID["cf"]; // clasicas, con precio de ½ docena
+
+  // Regresion: al agregar el campo "Minimo" el piso por defecto quedo en 1
+  // docena, asi que snapQty redondeaba el ½ para arriba y la media docena
+  // dejaba de existir en la tienda aunque el boton siguiera ahi.
+  it("sin minimo cargado, la media docena sigue siendo elegible", () => {
+    expect(minQtyOf(cf)).toBe(0.5);
+    expect(snapQty(cf, 0.5)).toBe(0.5);
+    expect(smallestStep(cf)).toBe(0.5);
+  });
+
+  it("un producto por docena sin precio de ½ no baja de la docena entera", () => {
+    const soloEnteras = { ...cf, halfDozenPriceCents: null };
+    expect(smallestStep(soloEnteras)).toBe(1);
+    expect(minQtyOf(soloEnteras)).toBe(1);
+    expect(snapQty(soloEnteras, 1.5)).toBe(1); // la media no existe: se descarta
+    expect(snapQty(soloEnteras, 0.5)).toBe(0);
+  });
+
+  it("minimo ½ habilita vender una media sola", () => {
+    const mediaSuelta = { ...cf, minQty: 0.5 };
+    expect(soloHalfOk(mediaSuelta)).toBe(true);
+    expect(minQtyOf(mediaSuelta)).toBe(0.5);
+    expect(snapQty(mediaSuelta, 0.5)).toBe(0.5);
+    expect(halfDozenRuleOk([{ qty: 0.5, dozenFactor: 1, soloOk: true }])).toBe(true);
+    expect(belowMinimum([mediaSuelta], { cf: 0.5 })).toEqual([]);
+  });
+
+  it("sin ese minimo, la media sola sigue teniendo que completar la docena", () => {
+    expect(soloHalfOk(cf)).toBe(false);
+    expect(halfDozenRuleOk([{ qty: 0.5, dozenFactor: 1, soloOk: false }])).toBe(false);
+  });
+
+  it("minimo 1 saca la media docena de la tienda", () => {
+    const soloEnteras = { ...cf, minQty: 1 };
+    expect(soloHalfOk(soloEnteras)).toBe(false);
+    expect(minQtyOf(soloEnteras)).toBe(1);
+    expect(snapQty(soloEnteras, 0.5)).toBe(1);
+    expect(belowMinimum([soloEnteras], { cf: 0.5 }).map((p) => p.id)).toEqual(["cf"]);
+  });
+
+  it("minimo 2 pide dos docenas y respeta el paso de ½", () => {
+    const dosDocenas = { ...cf, minQty: 2 };
+    expect(minQtyOf(dosDocenas)).toBe(2);
+    expect(snapQty(dosDocenas, 0.5)).toBe(2);
+    expect(snapQty(dosDocenas, 2.5)).toBe(2.5);
+    expect(stepDown(dosDocenas, 2, 0.5)).toBe(0);
+  });
+
+  it("la media habilitada se puede combinar sin tener que llegar a la docena", () => {
+    // ½ de clasicas (habilitada sola) + 3 rellenas = 9 unidades. Antes esto se
+    // rechazaba por no llegar a 12; ahora las dos partes son validas por si solas.
+    expect(
+      halfDozenRuleOk([
+        { qty: 0.5, dozenFactor: 1, soloOk: true },
+        { qty: 3, dozenFactor: 1 / 12 },
+      ])
+    ).toBe(true);
+  });
+
+  it("la habilitacion es por producto, no por carrito", () => {
+    // La media de cf puede ir sola, pero la de cz no: sumadas llegan a la docena
+    // y pasan; la de cz sola contra 3 rellenas sigue sin alcanzar.
+    expect(
+      halfDozenRuleOk([
+        { qty: 0.5, dozenFactor: 1, soloOk: true },
+        { qty: 0.5, dozenFactor: 1, soloOk: false },
+      ])
+    ).toBe(true);
+    expect(
+      halfDozenRuleOk([
+        { qty: 0.5, dozenFactor: 1, soloOk: false },
+        { qty: 3, dozenFactor: 1 / 12 },
+      ])
+    ).toBe(false);
   });
 });

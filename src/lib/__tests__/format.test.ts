@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fmtCents, fmtCentsShort, fmtQtyUnit, isPickupDateValid, formatAddress, mapsUrl, describeItems } from "../format";
+import { fmtCents, fmtCentsShort, fmtQty, fmtQtyUnit, parseQty, isPickupDateValid, formatAddress, mapsUrl, describeItems } from "../format";
 import type { DeliveryAddress, OrderItem } from "../types";
 
 describe("money formatting", () => {
@@ -86,5 +86,24 @@ describe("fmtQtyUnit", () => {
   it("en inglés usa dz", () => {
     expect(fmtQtyUnit("dozen", 0.5, "en")).toBe("½ dz");
     expect(fmtQtyUnit("unit", 12, "en")).toBe("1 dz");
+  });
+});
+
+describe("parseQty", () => {
+  it("lee la media escrita como fraccion, como decimal y con coma", () => {
+    expect(parseQty("½")).toBe(0.5);
+    expect(parseQty("0.5")).toBe(0.5);
+    expect(parseQty(",5")).toBe(0.5);
+    expect(parseQty(" 0,5 ")).toBe(0.5);
+  });
+  it("hace ida y vuelta con fmtQty", () => {
+    for (const n of [0.5, 1, 1.5, 2, 2.5, 3, 10.5]) {
+      expect(parseQty(fmtQty(n))).toBe(n);
+    }
+  });
+  it("devuelve NaN para lo que no se puede leer", () => {
+    expect(parseQty("")).toBeNaN();
+    expect(parseQty("dos")).toBeNaN();
+    expect(parseQty("x½")).toBeNaN();
   });
 });

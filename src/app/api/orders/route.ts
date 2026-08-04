@@ -4,8 +4,8 @@ import { adminDb, adminEmails, verifyBearer } from "@/lib/firebase/admin";
 import { stripe } from "@/lib/stripe";
 import { normalizeCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
-import { describeItems, isPickupDateValid } from "@/lib/format";
-import { belowMinimum, halfDozenRuleOk, lineTotalCents, MAX_QTY, minQtyOf, snapQty } from "@/lib/catalog";
+import { describeItems, fmtQtyUnit, isPickupDateValid } from "@/lib/format";
+import { belowMinimum, halfDozenRuleOk, lineTotalCents, MAX_QTY, minQtyOf, snapQty, soloHalfOk } from "@/lib/catalog";
 import { normalizeLocale } from "@/lib/i18n";
 import { notifyError } from "@/lib/notifyError";
 import { sendEmail, orderConfirmationEmail, newOrderAdminEmail } from "@/lib/email";
@@ -136,10 +136,10 @@ export async function POST(req: Request) {
 
   // A half dozen never travels alone: the order has to add up to a full dozen.
   // (The obrador can still load a lone half from the panel — manual-order skips this.)
-  const ruleLines = orderItems.map((it) => ({
-    qty: it.qty,
-    dozenFactor: catalogById[it.productId]?.dozenFactor ?? 0,
-  }));
+  const ruleLines = orderItems.map((it) => {
+    const p = catalogById[it.productId];
+    return { qty: it.qty, dozenFactor: p?.dozenFactor ?? 0, soloOk: p ? soloHalfOk(p) : false };
+  });
   // Per-product minimum (the pastry cream is made from scratch, so it goes in
   // threes). Customer-only, like the half-dozen rule — manual-order skips it.
   const qtyById: Record<string, number> = {};
@@ -148,7 +148,7 @@ export async function POST(req: Request) {
   if (short.length > 0) {
     const p = short[0];
     return NextResponse.json(
-      { error: `El pedido mínimo de ${p.nameEs} es ${minQtyOf(p)} unidades.` },
+      { error: `El pedido mínimo de ${p.nameEs} es ${fmtQtyUnit(p.unit, minQtyOf(p))}.` },
       { status: 400 }
     );
   }

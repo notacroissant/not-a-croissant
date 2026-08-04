@@ -8,7 +8,7 @@ import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { allowsHalfDozen, CATALOG_BY_ID, STATUS_LABELS, buildCatalog, lineTotalCents, snapQty, statusActionLabel } from "@/lib/catalog";
-import { describeItems, fmtCents, fmtCentsShort, fmtQty, fmtQtyUnit, formatAddress, formatOrderDate, mapsUrl, toDateInput } from "@/lib/format";
+import { describeItems, fmtCents, fmtCentsShort, fmtQty, fmtQtyUnit, formatAddress, formatOrderDate, mapsUrl, parseQty, toDateInput } from "@/lib/format";
 import { uploadImage, uploadReceipt } from "@/lib/uploadImage";
 import { waLink } from "@/lib/whatsapp";
 import PushToggle from "@/components/portal/PushToggle";
@@ -2728,7 +2728,9 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
   // Per-HALF-dozen price for dozen products ("" = only whole dozens in the shop).
   const [hdStr, setHdStr] = useState(typeof product.halfDozenPriceCents === "number" ? (product.halfDozenPriceCents / 100).toString() : "");
   // Smallest amount a customer may order ("" or 1 = no minimum).
-  const [minStr, setMinStr] = useState(typeof product.minQty === "number" && product.minQty > 1 ? String(product.minQty) : "");
+  const [minStr, setMinStr] = useState(
+    typeof product.minQty === "number" && product.minQty > 0 ? fmtQty(product.minQty) : ""
+  );
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [imgBusy, setImgBusy] = useState(false);
@@ -2749,9 +2751,13 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
   const dzVal: number | null = dzStr.trim() === "" ? null : Math.round(parseFloat(dzStr) * 100);
   const dzDirty = dzVal !== (typeof product.dozenPriceCents === "number" ? product.dozenPriceCents : null);
   const validDz = dzStr.trim() === "" || (Number.isFinite(parseFloat(dzStr)) && parseFloat(dzStr) > 0);
-  const minVal: number | null = minStr.trim() === "" ? null : Math.max(0, Math.round(Number(minStr)));
-  const validMin = minStr.trim() === "" || (Number.isFinite(Number(minStr)) && Number(minStr) >= 0);
-  const minDirty = minVal !== (typeof product.minQty === "number" && product.minQty > 1 ? product.minQty : null);
+  // "½" is the whole point for a dozen product, so accept it as typed as well
+  // as "0.5" or ",5" — the owner shouldn't have to know which one we parse.
+  const minEmpty = minStr.trim() === "";
+  const minNum = parseQty(minStr);
+  const minVal: number | null = minEmpty ? null : Math.max(0, minNum);
+  const validMin = minEmpty || (Number.isFinite(minNum) && minNum >= 0);
+  const minDirty = minVal !== (typeof product.minQty === "number" && product.minQty > 0 ? product.minQty : null);
   const hdVal: number | null = hdStr.trim() === "" ? null : Math.round(parseFloat(hdStr) * 100);
   const hdDirty = hdVal !== (typeof product.halfDozenPriceCents === "number" ? product.halfDozenPriceCents : null);
   const validHd = hdStr.trim() === "" || (Number.isFinite(parseFloat(hdStr)) && parseFloat(hdStr) > 0);
@@ -2876,13 +2882,19 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
           style={{ maxWidth: 64 }}
         />
         <span style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
-          Mínimo
-          <HelpTip text="Cantidad más chica que un cliente puede pedir de este producto. Sirve para lo que no rinde hacer de a uno — la crema pastelera va de a 3 porque la crema la hacen ustedes. La tienda no lo deja pedir por debajo y se lo explica. Vacío o 1 = sin mínimo. Desde “Pedido manual” vos podés cargar la cantidad que quieras igual." />
+          {product.unit === "dozen" ? "Mínimo (doc)" : "Mínimo (u)"}
+          <HelpTip
+            text={
+              product.unit === "dozen"
+                ? "La cantidad más chica que un cliente puede pedir, en docenas. Escribí “½” y la media docena se puede vender sola, sin tener que completar la docena con otro producto. Escribí “1” y solo se venden docenas enteras (desaparece la opción ½ de la tienda). Vacío = como hasta ahora: se puede elegir ½, pero el pedido tiene que sumar una docena entre productos. Desde “Pedido manual” vos cargás lo que quieras igual."
+                : "La cantidad más chica que un cliente puede pedir, en unidades. Sirve para lo que no rinde hacer de a uno — la crema pastelera va de a 3 porque la crema la hacen ustedes. La tienda no lo deja pedir por debajo y se lo explica. Vacío = sin mínimo. Desde “Pedido manual” vos cargás lo que quieras igual."
+            }
+          />
         </span>
         <input
           className="field"
-          inputMode="numeric"
-          placeholder="—"
+          inputMode="decimal"
+          placeholder={product.unit === "dozen" ? "½" : "—"}
           value={minStr}
           onChange={(e) => setMinStr(e.target.value)}
           style={{ maxWidth: 64 }}

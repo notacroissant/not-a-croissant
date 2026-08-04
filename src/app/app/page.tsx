@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { fmtCents, fmtQty, fmtQtyUnit } from "@/lib/format";
-import { allowsHalfDozen, belowMinimum, completionOptions, halfDozenRuleOk, MAX_QTY, minQtyOf, priceLabel, snapQty, stepDown } from "@/lib/catalog";
+import { allowsHalfDozen, belowMinimum, completionOptions, halfDozenRuleOk, MAX_QTY, minQtyOf, priceLabel, smallestStep, snapQty, soloHalfOk, stepDown } from "@/lib/catalog";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
@@ -31,7 +31,7 @@ export default function ShopPage() {
 
   // A half dozen can't be sold on its own — the cart has to reach a full dozen.
   const ruleOk = halfDozenRuleOk(
-    products.map((p) => ({ qty: qty[p.id] || 0, dozenFactor: p.dozenFactor }))
+    products.map((p) => ({ qty: qty[p.id] || 0, dozenFactor: p.dozenFactor, soloOk: soloHalfOk(p) }))
   );
   // What the customer could add to get there — empty when the cart is already fine.
   const completions = completionOptions(products, qty);
@@ -163,7 +163,7 @@ export default function ShopPage() {
             <div>
               {short.map((p) => (
                 <div key={p.id} style={{ marginBottom: 2 }}>
-                  {t("store.minQty", { name: productText(p, locale).name, n: minQtyOf(p) })}
+                  {t("store.minQty", { name: productText(p, locale).name, n: fmtQtyUnit(p.unit, minQtyOf(p), locale) })}
                 </div>
               ))}
             </div>
@@ -175,7 +175,7 @@ export default function ShopPage() {
                   className="btn"
                   style={{ padding: "8px 12px", fontSize: 12, fontWeight: 700, borderRadius: 999, background: "#fff", border: "1px solid rgba(180,83,42,.4)", color: "var(--terracotta)" }}
                 >
-                  {t("store.minQtyFix", { n: minQtyOf(p), name: productText(p, locale).name })}
+                  {t("store.minQtyFix", { n: fmtQtyUnit(p.unit, minQtyOf(p), locale), name: productText(p, locale).name })}
                 </button>
               ))}
             </div>
@@ -338,8 +338,10 @@ function ProductCard({ product: p, qty, setQty }: { product: Product; qty: numbe
       <div style={{ padding: "10px 11px 11px", display: "flex", flexDirection: "column", gap: 2, flex: 1 }}>
         <div style={{ fontWeight: 700, fontSize: 14, lineHeight: 1.25, opacity: soldOut ? 0.55 : 1 }}>{name}</div>
         <div style={{ fontSize: 12, fontWeight: 600, color: "var(--terracotta)", opacity: soldOut ? 0.55 : 1 }}>{sub}</div>
-        {min > 1 && !soldOut && (
-          <div style={{ fontSize: 11, color: "rgba(59,10,10,.55)" }}>{t("store.minLabel", { n: min })}</div>
+        {min > smallestStep(p) && !soldOut && (
+          <div style={{ fontSize: 11, color: "rgba(59,10,10,.55)" }}>
+            {t("store.minLabel", { n: fmtQtyUnit(p.unit, min, locale) })}
+          </div>
         )}
         {!soldOut && (
           // Pushed to the bottom so the steppers line up across a row whose
