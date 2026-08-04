@@ -7,7 +7,8 @@ import { collection, doc, limit, onSnapshot, orderBy, query } from "firebase/fir
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
-import { allowsHalfDozen, CATALOG_BY_ID, STATUS_LABELS, buildCatalog, lineTotalCents, snapQty, statusActionLabel } from "@/lib/catalog";
+import { allowsHalfDozen, CATALOG_BY_ID, STATUS_LABELS, buildCatalog, lineTotalCents, priceLabel, snapQty, statusActionLabel } from "@/lib/catalog";
+import { priceWarnings } from "@/lib/priceWarnings";
 import { describeItems, fmtCents, fmtCentsShort, fmtQty, fmtQtyUnit, formatAddress, formatOrderDate, mapsUrl, parseQty, toDateInput } from "@/lib/format";
 import { uploadImage, uploadReceipt } from "@/lib/uploadImage";
 import { waLink } from "@/lib/whatsapp";
@@ -2789,6 +2790,49 @@ function CatalogoTab({ actions, canPrice }: { actions: ProductActions; canPrice:
   );
 }
 
+/**
+ * One price, with a label that names its unit.
+ *
+ * The whole point: the same box used to say only "$" and mean the price of a
+ * DOZEN on clásicas and the price of ONE medialuna on rellenas.
+ */
+function PriceField({ label, help, value, onChange, valid, placeholder, optional }: {
+  label: string;
+  help: string;
+  value: string;
+  onChange: (v: string) => void;
+  valid: boolean;
+  placeholder?: string;
+  optional?: boolean;
+}) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <span style={{ flex: 1, fontSize: 12.5, color: "rgba(59,10,10,.7)", display: "inline-flex", alignItems: "center", gap: 5 }}>
+        {label}
+        <HelpTip align="left" text={help} />
+      </span>
+      <span style={{ fontSize: 14, fontWeight: 700, color: valid ? "var(--ink)" : "var(--terracotta)" }}>$</span>
+      <input
+        className="field"
+        inputMode="decimal"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={label}
+        style={{
+          maxWidth: 92,
+          padding: "8px 10px",
+          fontSize: 13.5,
+          textAlign: "right",
+          borderColor: valid ? undefined : "var(--terracotta)",
+        }}
+      />
+      {optional && <span style={{ fontSize: 10.5, color: "rgba(59,10,10,.4)", width: 46 }}>opcional</span>}
+      {!optional && <span style={{ width: 46 }} />}
+    </div>
+  );
+}
+
 function ProductRow({ product, actions, isCore, canPrice }: { product: Product; actions: ProductActions; isCore: boolean; canPrice: boolean }) {
   const [dollars, setDollars] = useState((product.priceCents / 100).toString());
   const [active, setActive] = useState(product.active);
@@ -2806,8 +2850,10 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
   // never showed them, so the catalog was effectively read-only except photos.
   const [nameEs, setNameEs] = useState(product.nameEs);
   const [nameEn, setNameEn] = useState(product.nameEn);
-  // Free text under the name in the shop. Empty = the price line writes itself
-  // from the numbers, which is what you want almost always.
+  // Kept only so the "this is covering your price" warning disappears the
+  // moment you clear it. There is no input for it any more: it replaces the
+  // whole price line in the shop while the cart keeps charging the numbers,
+  // which is a way to advertise one price and charge another.
   const [sub, setSub] = useState(product.sub ?? "");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -2842,12 +2888,23 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
   const hdVal: number | null = hdStr.trim() === "" ? null : Math.round(parseFloat(hdStr) * 100);
   const hdDirty = hdVal !== (typeof product.halfDozenPriceCents === "number" ? product.halfDozenPriceCents : null);
   const validHd = hdStr.trim() === "" || (Number.isFinite(parseFloat(hdStr)) && parseFloat(hdStr) > 0);
-  const textDirty =
-    nameEs.trim() !== product.nameEs || nameEn.trim() !== product.nameEn || sub.trim() !== (product.sub ?? "");
+  const textDirty = nameEs.trim() !== product.nameEs || nameEn.trim() !== product.nameEn;
   const dirty = Math.round(parseFloat(dollars) * 100) !== product.priceCents || active !== product.active || stockDirty || dzDirty || hdDirty || minDirty || textDirty;
   const validPrice = Number.isFinite(parseFloat(dollars)) && parseFloat(dollars) > 0;
 
   const validName = nameEs.trim() !== "";
+
+  // What the shop would print if you saved right now — built with the very
+  // same priceLabel() the shop calls, so the two can't drift apart.
+  const typed: Product = {
+    ...product,
+    sub: "",
+    priceCents: validPrice ? Math.round(parseFloat(dollars) * 100) : product.priceCents,
+    halfDozenPriceCents: validHd ? hdVal : (product.halfDozenPriceCents ?? null),
+    dozenPriceCents: validDz ? dzVal : (product.dozenPriceCents ?? null),
+  };
+  const preview = priceLabel(typed);
+  const warnings = priceWarnings(typed);
 
   async function save() {
     if (!validPrice || !validStock || !validDz || !validHd || !validMin || !validName) return;
@@ -2867,9 +2924,22 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
           // Falls back to the Spanish name so an English customer never sees a
           // blank where a product should be.
           nameEn: nameEn.trim() || nameEs.trim(),
-          sub: sub.trim(),
         })
       ) {
+        setSaved(true);
+        setTimeout(() => setSaved(false), 2000);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Drop the free-text line that's covering this product's real price. */
+  async function clearSub() {
+    setBusy(true);
+    try {
+      if (await actions.save({ id: product.id, sub: "" })) {
+        setSub("");
         setSaved(true);
         setTimeout(() => setSaved(false), 2000);
       }
@@ -2916,7 +2986,7 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
         <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => onImage(e.target.files?.[0] ?? null)} />
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 700, fontSize: 14 }}>{nameEs.trim() || product.nameEs}</div>
-          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>por {product.unit === "dozen" ? "docena" : "unidad"} · tocá la imagen para cambiarla</div>
+          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>Tocá la foto para cambiarla</div>
         </div>
         <button
           onClick={() => setActive((a) => !a)}
@@ -2961,61 +3031,112 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
           style={{ padding: "9px 12px", fontSize: 13 }}
         />
 
-        <span style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
-          Texto bajo el nombre
-          <HelpTip text="La línea chica que va debajo del nombre en la tienda. Si la dejás vacía se arma sola con los precios que cargaste (“$30 / docena · ½ docena $15”), que es lo que conviene casi siempre. Escribí algo acá solo si querés decir otra cosa — por ejemplo “recién horneadas los sábados”. Ojo: mientras tenga texto, deja de mostrarse el precio." />
-        </span>
-        <input
-          className="field"
-          value={sub}
-          onChange={(e) => setSub(e.target.value)}
-          placeholder="Se arma solo con los precios"
-          aria-label="Texto bajo el nombre"
-          style={{ padding: "9px 12px", fontSize: 13 }}
-        />
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-        {/* Prices belong to the owner — the server ignores them from an editor,
-            and showing a field that silently does nothing would be worse. */}
-        {canPrice && (
-          <>
-            <span style={{ fontSize: 15, fontWeight: 700 }}>$</span>
-            <input className="field" inputMode="decimal" value={dollars} onChange={(e) => setDollars(e.target.value)} style={{ maxWidth: 90 }} />
-          </>
-        )}
-        {canPrice && product.unit === "dozen" && (
-          <>
-            <span style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
-              $ ½ doc
-              <HelpTip text="Precio de media docena (6 unidades). Ponerlo es lo que habilita la opción “½ doc” en la tienda; dejalo vacío y solo se venden docenas enteras. No se calcula solo: el precio lo elegís vos. Recordá que al cliente la media nunca se le vende sola — el pedido tiene que sumar una docena." />
-            </span>
-            <input
-              className="field"
-              inputMode="decimal"
-              placeholder="—"
+      {/* A price the owner can't see is a price they can't fix. `sub` overrides
+          the whole price line, so when one is set it gets said out loud with a
+          one-tap way out — the input that used to write it is gone. */}
+      {sub ? (
+        <div
+          style={{
+            marginTop: 12,
+            color: "var(--terracotta)",
+            background: "rgba(180,83,42,.08)",
+            border: "1px solid rgba(180,83,42,.28)",
+            borderRadius: 10,
+            padding: "10px 12px",
+            fontSize: 12.5,
+            lineHeight: 1.5,
+          }}
+        >
+          <b>⚠️ Este producto tiene un texto propio que tapa el precio.</b>
+          <div style={{ marginTop: 3 }}>
+            En la tienda el cliente ve «{sub}» en vez de tus precios.
+          </div>
+          {canPrice ? (
+            <button
+              onClick={clearSub}
+              className="btn"
+              disabled={busy}
+              style={{ marginTop: 8, padding: "7px 12px", fontSize: 12, background: "#fff", border: "1px solid var(--terracotta)", color: "var(--terracotta)", fontWeight: 700 }}
+            >
+              {busy ? "..." : "Quitarlo y mostrar el precio"}
+            </button>
+          ) : (
+            <div style={{ marginTop: 5, fontStyle: "italic" }}>Pedile a una admin que lo saque.</div>
+          )}
+        </div>
+      ) : null}
+
+      {/* ── Precios ──────────────────────────────────────────────────────
+          One labelled row per field, each naming its unit. The old layout had
+          a bare "$" that meant the price of a DOZEN on clásicas and the price
+          of ONE medialuna on rellenas, with nothing on screen saying which —
+          and typing into the wrong one silently mispriced the product. */}
+      {canPrice && (
+        <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 9 }}>
+          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.5)" }}>
+            Precios
+          </div>
+
+          <PriceField
+            label={product.unit === "dozen" ? "Precio de la docena" : "Precio de una unidad"}
+            help={
+              product.unit === "dozen"
+                ? "Este producto se vende POR DOCENA, así que acá va lo que sale la docena entera (12 medialunas), no lo que sale una."
+                : "Este producto se vende POR UNIDAD, así que acá va lo que sale UNA medialuna, no la docena. El precio de la docena, si le hacés precio especial, va en el campo de abajo."
+            }
+            value={dollars}
+            onChange={setDollars}
+            valid={validPrice}
+          />
+
+          {product.unit === "dozen" && (
+            <PriceField
+              label="Precio de la ½ docena"
+              help="Lo que sale media docena (6 medialunas). Ponerlo es lo que habilita la opción “½ doc” en la tienda; dejalo vacío y solo se venden docenas enteras. No se calcula solo: el precio lo elegís vos."
               value={hdStr}
-              onChange={(e) => setHdStr(e.target.value)}
-              style={{ maxWidth: 70 }}
-            />
-          </>
-        )}
-        {canPrice && product.unit === "unit" && (
-          <>
-            <span style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
-              $/doc
-              <HelpTip text="Precio especial por docena completa (12 unidades). Ej.: unidad $4 pero la docena $42 — el cliente paga $42 por cada 12 y el precio por unidad por las sueltas. Vacío = sin precio de docena." />
-            </span>
-            <input
-              className="field"
-              inputMode="decimal"
+              onChange={setHdStr}
+              valid={validHd}
               placeholder="—"
-              value={dzStr}
-              onChange={(e) => setDzStr(e.target.value)}
-              style={{ maxWidth: 70 }}
+              optional
             />
-          </>
-        )}
+          )}
+
+          {product.unit === "unit" && (
+            <PriceField
+              label="Precio de la docena (12 unidades)"
+              help="Precio especial por llevar 12. Ej.: la unidad $4.75 pero la docena $50 — el cliente paga $50 por cada 12 y el precio de unidad por las sueltas. Vacío = sin precio especial, se cobran 12 × el precio de unidad."
+              value={dzStr}
+              onChange={setDzStr}
+              valid={validDz}
+              placeholder="—"
+              optional
+            />
+          )}
+
+          {/* The one thing that makes the fields above unambiguous: the exact
+              line the shop will print, built with the same priceLabel() the
+              shop uses, updating as you type. */}
+          <div style={{ background: "var(--cream-alt)", borderRadius: 12, padding: "9px 12px" }}>
+            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.5)" }}>
+              Así lo ve el cliente
+            </div>
+            <div style={{ fontSize: 13.5, fontWeight: 700, color: "var(--terracotta)", marginTop: 3 }}>
+              {preview || "—"}
+            </div>
+          </div>
+
+          {/* Warn, never block: the owner may have a reason. */}
+          {warnings.map((w) => (
+            <div key={w} style={{ fontSize: 12, color: "var(--terracotta)", lineHeight: 1.45 }}>
+              ⚠ {w}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
         <span style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
           Stock
           <HelpTip text="Cuántas unidades quedan a la venta. Al llegar a 0 la tienda muestra “Agotado”. Vacío = sin límite. Se descuenta solo con cada pedido." />

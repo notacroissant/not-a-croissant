@@ -83,7 +83,7 @@ Put your own email in `ADMIN_EMAILS` so your account becomes the obrador admin o
 ### 5. Seed the catalog & deploy rules
 
 ```bash
-npm run seed                        # writes the 4 products + order counter
+npm run seed                        # order counter only (the catalog lives in src/lib/catalog.ts)
 npx firebase deploy --only firestore:rules   # (needs firebase-tools + `firebase login`)
 ```
 

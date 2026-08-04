@@ -1,5 +1,21 @@
-// Seed the Firestore `products` collection. Run with:  npm run seed
+// One-time Firestore setup. Run with:  npm run seed
 // (uses --env-file=.env.local, so Node 20+ is required)
+//
+// It does NOT write products, on purpose.
+//
+// The catalog lives in `src/lib/catalog.ts`, and Firestore only holds the edits
+// the owner makes from the panel: `getCatalogById()` starts from the code and
+// merges whatever the `products` docs override on top. So a product doc is not
+// needed for the shop to work — and writing one freezes that day's prices into
+// the database.
+//
+// That is exactly what went wrong here: this script kept seeding "$25 / docena"
+// and priceCents 2500 long after the real prices became $30, and the `sub`
+// string it wrote takes over the whole price line (priceLabel returns it
+// verbatim and never reads the numbers). The shop would advertise one price
+// while the cart charged another. Prices belong in the code seed and in the
+// panel — not in a script nobody remembers to update.
+
 import { initializeApp, cert, getApps } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 
@@ -17,25 +33,18 @@ if (!getApps().length) {
 }
 const db = getFirestore();
 
-const PRODUCTS = [
-  { id: "cf", slug: "clasicas-fresh", emoji: "🥐", nameEs: "Clásicas fresh", nameEn: "Classic fresh", sub: "$25 / docena", priceCents: 2500, unit: "dozen", dozenFactor: 1, active: true, sortOrder: 0 },
-  { id: "cz", slug: "clasicas-frozen", emoji: "❄️", nameEs: "Clásicas frozen", nameEn: "Classic frozen", sub: "$20 / docena", priceCents: 2000, unit: "dozen", dozenFactor: 1, active: true, sortOrder: 1 },
-  { id: "dl", slug: "rellenas-dulce-de-leche", emoji: "🍫", nameEs: "Rellenas dulce de leche", nameEn: "Dulce de leche filled", sub: "$4 / unidad · $42 docena", priceCents: 400, unit: "unit", dozenFactor: 1 / 12, active: true, sortOrder: 2 },
-  { id: "jq", slug: "rellenas-jamon-queso", emoji: "🧀", nameEs: "Rellenas jamón & queso", nameEn: "Ham & cheese filled", sub: "$4 / unidad · $42 docena", priceCents: 400, unit: "unit", dozenFactor: 1 / 12, active: true, sortOrder: 3 },
-];
-
 async function main() {
-  const batch = db.batch();
-  for (const p of PRODUCTS) {
-    batch.set(db.collection("products").doc(p.id), p, { merge: true });
-  }
   // Initialize the order-number counter (starts at 42, like the prototype).
   const counterRef = db.doc("counters/orders");
   const counterSnap = await counterRef.get();
-  if (!counterSnap.exists) batch.set(counterRef, { next: 42 });
-
-  await batch.commit();
-  console.log(`✓ Seeded ${PRODUCTS.length} products` + (counterSnap.exists ? "" : " and order counter (#0042)"));
+  if (counterSnap.exists) {
+    console.log("✓ Nothing to do — the order counter already exists.");
+  } else {
+    await counterRef.set({ next: 42 });
+    console.log("✓ Order counter created (#0042).");
+  }
+  console.log("  Products are NOT seeded: the catalog lives in src/lib/catalog.ts,");
+  console.log("  and Firestore only stores what you change from the panel.");
   process.exit(0);
 }
 

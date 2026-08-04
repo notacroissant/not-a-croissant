@@ -88,7 +88,11 @@ export async function POST(req: Request) {
     update.priceCents = cents;
   }
   if (typeof body.active === "boolean") update.active = body.active;
-  if (typeof body.sub === "string") update.sub = body.sub.trim();
+  // `sub` IS a price: priceLabel() returns it verbatim and never looks at the
+  // numbers, so whoever can write it decides what every customer is quoted.
+  // It belongs behind the same gate as priceCents — otherwise an editor who
+  // can't move a cent can still make the shop advertise anything.
+  if (typeof body.sub === "string" && canPrice) update.sub = body.sub.trim();
   if (typeof body.emoji === "string") update.emoji = body.emoji.trim();
   if (typeof body.nameEs === "string") update.nameEs = body.nameEs.trim();
   if (typeof body.nameEn === "string") update.nameEn = body.nameEn.trim();

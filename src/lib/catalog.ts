@@ -396,7 +396,10 @@ export function applyProductOverride(base: Product, data: DocData): Product {
   const out = { ...base };
   if (typeof data.priceCents === "number" && data.priceCents > 0) out.priceCents = Math.round(data.priceCents);
   if (typeof data.active === "boolean") out.active = data.active;
+  // Same clear-me-out branch every other optional field has: without it, a
+  // price-covering override saved once could never be removed again.
   if (typeof data.sub === "string" && data.sub.trim()) out.sub = data.sub.trim();
+  else if (data.sub === "") out.sub = "";
   if (typeof data.nameEs === "string" && data.nameEs.trim()) out.nameEs = data.nameEs.trim();
   if (typeof data.nameEn === "string" && data.nameEn.trim()) out.nameEn = data.nameEn.trim();
   if (typeof data.emoji === "string" && data.emoji.trim()) out.emoji = data.emoji.trim();
