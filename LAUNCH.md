@@ -73,6 +73,32 @@ push a `main` que las toque. Necesita dos secretos en GitHub:
 - [ ] `RESEND_API_KEY` cargada en Vercel.
 - [ ] Hacé un pedido de prueba y confirmá que llegan: email al cliente + email al obrador.
 
+### Que no caigan en Spam ni en la pestaña "Promociones"
+
+El nombre del remitente ya no depende de la variable: el código siempre manda
+**Not a Croissant**, use lo que use `RESEND_FROM` (por eso antes salía otro nombre).
+Cada mail lleva además su versión en texto plano y un `Reply-To` de verdad, y los
+anuncios llevan el "cancelar suscripción" de un clic que Gmail premia.
+
+**Lo que falta es DNS, y sin eso lo demás no alcanza.** En Resend → *Domains* →
+`notacroissant.com` te da tres registros para cargar donde tengas el dominio:
+
+- [ ] **SPF** (un `TXT` en la raíz) — dice qué servidores pueden mandar como vos.
+- [ ] **DKIM** (un `TXT`, a veces `CNAME`) — firma cada mail para que no se pueda falsificar.
+- [ ] **DMARC** — un `TXT` en `_dmarc.notacroissant.com` con
+      `v=DMARC1; p=none; rua=mailto:hola@notacroissant.com`. Arrancá en `p=none`
+      (solo observa); cuando veas que todo pasa, subilo a `p=quarantine`.
+- [ ] Esperá a que Resend los marque **Verified** (suele ser menos de una hora).
+- [ ] `RESEND_REPLY_TO` (opcional) — a dónde contestan los clientes. Si no la
+      ponés se usa el primer email de `ADMIN_EMAILS`.
+
+Después de eso: mandate un pedido de prueba **a un Gmail** y fijate que caiga en
+*Principal*. Si sigue cayendo en *Promociones*, abrí el mail → los tres puntitos →
+"Mostrar original" y mirá que `SPF`, `DKIM` y `DMARC` digan **PASS**.
+
+> Ojo: el **anuncio** a suscriptores *sí* corresponde que vaya a Promociones — es
+> publicidad. Lo que tiene que llegar a Principal son los mails de pedido.
+
 ## 5. Notificaciones push (opcional pero recomendado)
 
 - [ ] En Firebase **Project Settings → Cloud Messaging**, generá/copiá la **Web Push certificate

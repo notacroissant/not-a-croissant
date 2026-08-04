@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyStaff } from "@/lib/firebase/admin";
 import { sendEmail, announcementEmail } from "@/lib/email";
+import { unsubscribeUrl } from "@/lib/unsubscribe";
 import { auditLog, actorFrom } from "@/lib/audit";
 
 export const runtime = "nodejs";
@@ -50,7 +51,12 @@ export async function POST(req: Request) {
   let sent = 0;
   for (let i = 0; i < emails.length; i += BATCH) {
     const chunk = emails.slice(i, i + BATCH);
-    const results = await Promise.all(chunk.map((to) => sendEmail({ to, ...mail })));
+    // This one IS a mailing list, so every copy carries its own one-click
+    // unsubscribe — it's what keeps announcements out of the spam folder, and
+    // the only honest thing to offer someone who didn't ask for this.
+    const results = await Promise.all(
+      chunk.map((to) => sendEmail({ to, ...mail, unsubscribeUrl: unsubscribeUrl(to) }))
+    );
     sent += results.filter(Boolean).length;
   }
 

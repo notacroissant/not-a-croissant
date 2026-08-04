@@ -792,6 +792,153 @@ select:focus {
   }
 }
 
+/* ── Admin panel bottom bar ─────────────────────────────────────────────
+   The panel is run one-handed from a phone in a bakery, so the four things
+   touched every day live where the thumb already is instead of costing a row
+   of screen at the top all day. Same shape as the customer tab bar, so it's
+   one thing to learn, not two. */
+.admin-bar {
+  /* Its own height, so the "Más" sheet can stop exactly on top of it. */
+  --admin-bar-h: calc(54px + env(safe-area-inset-bottom));
+  flex: none;
+  display: flex;
+  border-top: 1px solid var(--line);
+  background: rgba(255, 253, 249, 0.94);
+  backdrop-filter: blur(10px);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.admin-bar-item {
+  flex: 1;
+  border: none;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 9px 4px 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: rgba(59, 10, 10, 0.5);
+  transition: color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.admin-bar-item.is-on {
+  color: var(--terracotta);
+}
+.admin-bar-item:active {
+  transform: scale(0.96);
+}
+/* Count of what needs you: orders to coordinate, Zelle left to check. */
+.admin-bar-dot {
+  position: absolute;
+  top: -5px;
+  right: -8px;
+  background: var(--terracotta);
+  color: #fff;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-bar-glyph {
+  position: relative;
+  display: inline-flex;
+}
+
+/* The "Más" list: a sheet over the panel, anchored to the bar it came from. */
+.admin-more {
+  position: absolute;
+  /* Stops ABOVE the bar instead of covering it: the last item would otherwise
+     sit under "Registro"'s own tab, and leaving the bar reachable means the
+     same button that opened the sheet also closes it. */
+  inset: 0 0 calc(54px + env(safe-area-inset-bottom)) 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background: rgba(59, 10, 10, 0.35);
+}
+.admin-more .nac-sheet {
+  background: var(--cream);
+  border-radius: 22px 22px 0 0;
+  padding: 10px 12px 14px;
+  max-height: 78%;
+  overflow-y: auto;
+}
+.admin-more-grip {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(59, 10, 10, 0.18);
+  margin: 0 auto 12px;
+}
+.admin-more-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+  border-radius: 14px;
+  padding: 12px 14px;
+  -webkit-tap-highlight-color: transparent;
+}
+.admin-more-item.is-on {
+  background: #fff;
+  box-shadow: var(--card-shadow);
+}
+.admin-more-item:active {
+  background: rgba(59, 10, 10, 0.05);
+}
+.admin-more-title {
+  display: block;
+  font-weight: 700;
+  font-size: 14.5px;
+  color: var(--ink);
+}
+.admin-more-item.is-on .admin-more-title {
+  color: var(--terracotta);
+}
+.admin-more-desc {
+  display: block;
+  font-size: 12px;
+  color: rgba(59, 10, 10, 0.55);
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+/* The "Más" sheet slides up from the bar it belongs to. */
+.nac-sheet {
+  animation: nac-sheet-up 0.26s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  box-shadow: 0 -10px 40px rgba(59, 10, 10, 0.18);
+}
+@keyframes nac-sheet-up {
+  from {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nac-sheet {
+    animation: none;
+  }
+}
+
 /* ── Help tips ("?" popover) used across the admin panel (HelpTip.tsx) ── */
 .helptip {
   position: relative;

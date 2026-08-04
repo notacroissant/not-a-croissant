@@ -24,9 +24,17 @@ export type IconName =
   | "chevronRight"
   | "x"
   | "truck"
-  | "bell";
+  | "bell"
+  | "dots";
 
 const PATHS: Record<IconName, ReactElement> = {
+  dots: (
+    <>
+      <circle cx="5" cy="12" r="1" />
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="19" cy="12" r="1" />
+    </>
+  ),
   store: (
     <>
       <path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7" />

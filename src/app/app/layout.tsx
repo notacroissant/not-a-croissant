@@ -5,8 +5,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import TabBar from "@/components/portal/TabBar";
 
-// Screens where the bottom tab bar is hidden (matches the prototype).
-const NO_TABS = ["/app/checkout", "/app/confirm", "/app/pay"];
+// Screens where the CUSTOMER tab bar is hidden. The admin panel is on the list
+// because it carries its own bottom bar — two of them would be one too many.
+const NO_TABS = ["/app/checkout", "/app/confirm", "/app/pay", "/app/admin"];
 
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();

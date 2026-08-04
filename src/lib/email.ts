@@ -25,6 +25,13 @@ interface SendArgs {
    * about an order, like a team invitation.
    */
   footerNote?: string;
+  /**
+   * Set ONLY on genuine mailing-list sends (announcements, newsletter). Adds the
+   * one-click unsubscribe headers Gmail and Yahoo look for. Order emails must
+   * NOT carry it: they aren't a list, and offering to unsubscribe from your own
+   * receipt is nonsense.
+   */
+  unsubscribeUrl?: string;
 }
 
 /** Brand-styled HTML wrapper matching the site's cream/ink/terracotta palette. */
@@ -55,15 +62,92 @@ ${preview ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">${
 </table></body></html>`;
 }
 
-export async function sendEmail({ to, subject, body, preview, locale = "es", footerNote }: SendArgs): Promise<boolean> {
+/** The name every recipient sees in their inbox. */
+const BRAND = "Not a Croissant";
+
+/**
+ * Force the sender's display name.
+ *
+ * Resend takes `Nombre <casilla@dominio>`. RESEND_FROM often ends up holding
+ * just the address, or whatever name the mail provider filled in by default —
+ * and THAT is the name every customer sees. The brand is not something an
+ * environment variable should be able to get wrong, so we always rebuild the
+ * header from the configured address plus the name above.
+ */
+export function fromHeader(raw: string): string {
+  const inAngles = raw.match(/<([^>]+)>/);
+  const addr = (inAngles ? inAngles[1] : raw).trim();
+  return `${BRAND} <${addr}>`;
+}
+
+/**
+ * A plain-text version of the email. Sending HTML with no text alternative is
+ * one of the things spam filters count against you, and it's what a watch or a
+ * screen reader falls back to.
+ */
+export function htmlToText(html: string): string {
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<a\b[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, "$2 ($1)")
+    .replace(/<br\s*\/?>/gi, "\n")
+    // Paragraphs and headings get a blank line after them; rows and list items
+    // just break, so a list reads as a list and not as one run-on block.
+    .replace(/<\/(p|h1|h2|h3)>/gi, "\n\n")
+    .replace(/<\/(div|tr|li)>/gi, "\n")
+    .replace(/<li\b[^>]*>/gi, "· ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+export async function sendEmail({
+  to,
+  subject,
+  body,
+  preview,
+  locale = "es",
+  footerNote,
+  unsubscribeUrl,
+}: SendArgs): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.RESEND_FROM;
   if (!key || !from || !to) return false;
+  const html = shell(body, preview, locale, footerNote);
+  // Somewhere a person actually reads. A From: nobody can answer is both rude
+  // and a spam signal.
+  const replyTo =
+    process.env.RESEND_REPLY_TO?.trim() ||
+    (process.env.ADMIN_EMAILS ?? "").split(",")[0]?.trim() ||
+    "";
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from, to, subject, html: shell(body, preview, locale, footerNote) }),
+      body: JSON.stringify({
+        from: fromHeader(from),
+        to,
+        subject,
+        html,
+        text: htmlToText(body),
+        ...(replyTo ? { reply_to: replyTo } : {}),
+        // One-click unsubscribe, on the ones that are actually a mailing list.
+        // Gmail and Yahoo both reward it, and it keeps announcements out of the
+        // spam folder instead of just out of sight.
+        ...(unsubscribeUrl
+          ? {
+              headers: {
+                "List-Unsubscribe": `<${unsubscribeUrl}>`,
+                "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+              },
+            }
+          : {}),
+      }),
     });
     if (!res.ok) {
       console.error("[email] Resend responded", res.status, await res.text().catch(() => ""));

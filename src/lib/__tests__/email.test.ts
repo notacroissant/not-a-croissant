@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 // email.ts is server-only and reads the site URL from the env.
 vi.mock("server-only", () => ({}));
 
-import { escapeHtml, newOrderAdminEmail, announcementEmail } from "../email";
+import { escapeHtml, newOrderAdminEmail, announcementEmail, fromHeader, htmlToText } from "../email";
 
 /** What a customer could type as their name at sign-up. */
 const EVIL = '<a href="https://phishing.example">Ver pedido</a>';
@@ -57,5 +57,32 @@ describe("announcementEmail", () => {
     const mail = announcementEmail("Novedad", EVIL);
     expect(mail.body).not.toContain("<a href=\"https://phishing.example\"");
     expect(mail.preview).not.toContain("<a href");
+  });
+});
+
+describe("fromHeader", () => {
+  it("pone el nombre de la marca aunque la variable traiga solo la casilla", () => {
+    expect(fromHeader("hola@notacroissant.com")).toBe("Not a Croissant <hola@notacroissant.com>");
+  });
+  it("pisa el nombre que venga escrito (de ahi salia “Luna”)", () => {
+    expect(fromHeader("Luna <hola@notacroissant.com>")).toBe("Not a Croissant <hola@notacroissant.com>");
+  });
+  it("aguanta espacios de mas", () => {
+    expect(fromHeader("  Otra Cosa < hola@notacroissant.com > ")).toBe("Not a Croissant <hola@notacroissant.com>");
+  });
+});
+
+describe("htmlToText", () => {
+  it("deja el texto legible sin etiquetas", () => {
+    expect(htmlToText("<p>Hola <b>Ana</b></p><p>Tu pedido <i>#0042</i></p>")).toBe("Hola Ana\n\nTu pedido #0042");
+  });
+  it("conserva el destino de los links", () => {
+    expect(htmlToText('<a href="https://x.com/a">Pagar</a>')).toBe("Pagar (https://x.com/a)");
+  });
+  it("convierte las listas en vinetas", () => {
+    expect(htmlToText("<ul><li>Uno</li><li>Dos</li></ul>")).toBe("· Uno\n· Dos");
+  });
+  it("devuelve las entidades a su caracter", () => {
+    expect(htmlToText("<p>Pan &amp; queso &quot;rico&quot;</p>")).toBe('Pan & queso "rico"');
   });
 });

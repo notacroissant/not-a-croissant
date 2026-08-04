@@ -14,6 +14,8 @@ import { waLink } from "@/lib/whatsapp";
 import PushToggle from "@/components/portal/PushToggle";
 import SectionLabel from "@/components/ui/SectionLabel";
 import HelpTip from "@/components/ui/HelpTip";
+import { type IconName } from "@/components/ui/Icon";
+import AdminBar from "@/components/admin/AdminBar";
 import SiteMediaConfig from "@/components/admin/SiteMediaConfig";
 import EquipoTab, { type TeamRole } from "@/components/admin/EquipoTab";
 import RegistroTab from "@/components/admin/RegistroTab";
@@ -42,39 +44,61 @@ const PAY_LABEL: Record<string, string> = {
 const DAY = 24 * 60 * 60 * 1000;
 
 type Section = "hoy" | "pedidos" | "pagos" | "ventas" | "gastos" | "catalogo" | "cupones" | "clientes" | "equipo" | "anuncio" | "registro";
-type Domain = "obrador" | "admin" | "usuarios";
-
-// Which domain each section belongs to (the active domain is derived from the section).
-const DOMAIN_OF: Record<Section, Domain> = {
-  hoy: "obrador",
-  pedidos: "obrador",
-  pagos: "admin",
-  ventas: "admin",
-  gastos: "admin",
-  catalogo: "admin",
-  cupones: "admin",
-  clientes: "usuarios",
-  equipo: "usuarios",
-  anuncio: "usuarios",
-  registro: "usuarios",
-};
-
-// Top-level domains and their sub-sections (drives the nav UI).
-const DOMAINS: { key: Domain; label: string; sections: { key: Section; label: string }[] }[] = [
-  { key: "obrador", label: "Obrador", sections: [{ key: "hoy", label: "Hoy" }, { key: "pedidos", label: "Pedidos" }] },
-  { key: "admin", label: "Administración", sections: [{ key: "pagos", label: "Pagos" }, { key: "ventas", label: "Ventas" }, { key: "gastos", label: "Gastos" }, { key: "cupones", label: "Cupones" }, { key: "catalogo", label: "Catálogo" }] },
-  { key: "usuarios", label: "Usuarios", sections: [{ key: "clientes", label: "Clientes" }, { key: "equipo", label: "Equipo" }, { key: "anuncio", label: "Anuncio" }, { key: "registro", label: "Registro" }] },
+/**
+ * The nav, as a bottom bar.
+ *
+ * The panel is run one-handed from a phone in a bakery, so the four things
+ * touched every day sit where the thumb already is, and everything else lives
+ * behind "Más" — reached in two taps instead of costing a row of screen all
+ * day. Order matters: it's the order of a shift (what's due today → the queue →
+ * the money).
+ */
+const NAV: { key: string; label: string; icon: IconName; sections: { key: Section; label: string }[] }[] = [
+  { key: "hoy", label: "Hoy", icon: "clock", sections: [{ key: "hoy", label: "Hoy" }] },
+  { key: "pedidos", label: "Pedidos", icon: "box", sections: [{ key: "pedidos", label: "Pedidos" }] },
+  {
+    key: "plata",
+    label: "Plata",
+    icon: "card",
+    sections: [
+      { key: "pagos", label: "Pagos" },
+      { key: "ventas", label: "Ventas" },
+      { key: "gastos", label: "Gastos" },
+      { key: "cupones", label: "Cupones" },
+    ],
+  },
+  {
+    key: "mas",
+    label: "Más",
+    icon: "dots",
+    sections: [
+      { key: "catalogo", label: "Catálogo" },
+      { key: "clientes", label: "Clientes" },
+      { key: "equipo", label: "Equipo" },
+      { key: "anuncio", label: "Anuncio" },
+      { key: "registro", label: "Registro" },
+    ],
+  },
 ];
+
+/** Which bar item owns a section. */
+const GROUP_OF: Record<Section, string> = Object.fromEntries(
+  NAV.flatMap((g) => g.sections.map((s) => [s.key, g.key]))
+) as Record<Section, string>;
 
 /** What an editor may open: content and catalog, nothing about orders or money. */
 const EDITOR_SECTIONS = new Set<Section>(["catalogo", "anuncio"]);
 
-/** The nav an actual role gets — an editor sees one domain with two sections. */
-function domainsFor(editor: boolean) {
-  if (!editor) return DOMAINS;
-  return DOMAINS.map((d) => ({ ...d, sections: d.sections.filter((x) => EDITOR_SECTIONS.has(x.key)) })).filter(
-    (d) => d.sections.length > 0
-  );
+/**
+ * The bar an actual role gets. An editor only has two sections, so they become
+ * the bar itself — burying two items under "Más" would be absurd.
+ */
+function navFor(editor: boolean) {
+  if (!editor) return NAV;
+  return [
+    { key: "catalogo", label: "Catálogo", icon: "store" as IconName, sections: [{ key: "catalogo" as Section, label: "Catálogo" }] },
+    { key: "anuncio", label: "Anuncio", icon: "bell" as IconName, sections: [{ key: "anuncio" as Section, label: "Anuncio" }] },
+  ];
 }
 
 // Orientation shown at the top of each section: a one-line "what this is" plus a
@@ -601,11 +625,15 @@ export default function AdminPage() {
   const toCoordinateCount = orders.filter((o) => o.status < 4 && !o.cancelledAt && !o.confirmedDate).length;
 
   const sectionBadge = (s: Section) => (s === "pedidos" ? toCoordinateCount : s === "pagos" ? zellePendingCount : 0);
-  // The nav an editor sees is a subset, so every lookup goes through it.
-  const domains = domainsFor(isEditor);
-  const domainBadge = (d: Domain) => domains.find((x) => x.key === d)?.sections.reduce((n, s) => n + sectionBadge(s.key), 0) ?? 0;
-  const activeDomain = DOMAIN_OF[section];
-  const domainMeta = domains.find((d) => d.key === activeDomain) ?? domains[0];
+  // The bar an editor sees is a different shape, so every lookup goes through it.
+  const nav = navFor(isEditor);
+  // "Más" opens a list of the sections you touch now and then. A list can show
+  // each one's one-line description; five pills squeezed into a phone can't.
+  const [moreOpen, setMoreOpen] = useState(false);
+  const groupBadge = (key: string) =>
+    nav.find((g) => g.key === key)?.sections.reduce((n, s) => n + sectionBadge(s.key), 0) ?? 0;
+  const activeGroup = isEditor ? section : GROUP_OF[section];
+  const groupMeta = nav.find((g) => g.key === activeGroup) ?? nav[0];
 
   return (
     <>
@@ -613,28 +641,12 @@ export default function AdminPage() {
         <div>
           <SectionLabel>Panel</SectionLabel>
           <div className="display" style={{ fontSize: 24, lineHeight: 1, marginTop: 3 }}>
-            {domainMeta.label}
+            {groupMeta.label}
           </div>
         </div>
         <Link href="/app" className="serif-italic" style={{ fontSize: 14.5, color: "var(--terracotta)" }}>
           ver tienda →
         </Link>
-      </div>
-
-      {/* Domain switcher (top level) */}
-      <div
-        className="hide-scroll"
-        style={{ display: "flex", gap: 7, padding: "4px 20px 10px", flex: "none", overflowX: "auto" }}
-      >
-        {domains.map((d) => (
-          <TabButton
-            key={d.key}
-            active={activeDomain === d.key}
-            onClick={() => setSection(d.sections[0].key)}
-            label={d.label}
-            badge={domainBadge(d.key)}
-          />
-        ))}
       </div>
 
       {/* Global search — find an order or customer from any tab. Editors have
@@ -667,10 +679,10 @@ export default function AdminPage() {
       </div>
       )}
 
-      {/* Sub-sections of the active domain (segmented control; hidden when only one) */}
-      {domainMeta.sections.length > 1 && (
+      {/* Sub-sections of the active bar item (hidden when there's only one) */}
+      {groupMeta.sections.length > 1 && (
         <div style={{ display: "flex", gap: 4, margin: "0 20px 12px", background: "var(--cream-alt)", borderRadius: 999, padding: 4, flex: "none" }}>
-          {domainMeta.sections.map((s) => {
+          {groupMeta.sections.map((s) => {
             const b = sectionBadge(s.key);
             const on = section === s.key;
             return (
@@ -757,7 +769,8 @@ export default function AdminPage() {
           style={{
             position: "fixed",
             right: 18,
-            bottom: 18,
+            // Clear of the bottom bar (and the phone's home indicator).
+            bottom: "calc(74px + env(safe-area-inset-bottom))",
             zIndex: 45,
             width: 54,
             height: 54,
@@ -778,42 +791,26 @@ export default function AdminPage() {
           ＋
         </button>
       )}
+
+      <AdminBar
+        nav={nav}
+        section={section}
+        activeGroup={activeGroup}
+        moreOpen={moreOpen}
+        badgeOf={groupBadge}
+        titleOf={(k) => SECTION_INFO[k].title}
+        descOf={(k) => SECTION_INFO[k].desc}
+        onPick={(sec) => {
+          setMoreOpen(false);
+          setSection(sec);
+        }}
+        onToggleMore={() => setMoreOpen((v) => !v)}
+        onCloseMore={() => setMoreOpen(false)}
+      />
     </>
   );
 }
 
-function TabButton({ active, onClick, label, badge }: { active: boolean; onClick: () => void; label: string; badge?: number }) {
-  return (
-    <button
-      onClick={onClick}
-      className="btn"
-      style={{
-        padding: "9px 15px",
-        fontSize: 12.5,
-        fontWeight: 700,
-        borderRadius: 999,
-        background: active ? "var(--ink)" : "#fff",
-        color: active ? "var(--cream)" : "rgba(59,10,10,.6)",
-        border: `1px solid ${active ? "var(--ink)" : "var(--line-strong)"}`,
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 6,
-        flex: "none",
-      }}
-    >
-      {label}
-      {badge ? (
-        <span style={{ background: "var(--terracotta)", color: "#fff", borderRadius: 999, fontSize: 10.5, fontWeight: 700, minWidth: 16, height: 16, padding: "0 5px", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
-          {badge}
-        </span>
-      ) : null}
-    </button>
-  );
-}
-
-const effectiveDate = (o: Order) => o.confirmedDate || o.pickupDate;
-
-// Total quantity to bake per product across a set of orders.
 function bakeTotals(orders: Order[]): { key: string; emoji: string; name: string; qty: number; unit: ProductUnit }[] {
   const map: Record<string, { emoji: string; name: string; qty: number; unit: ProductUnit }> = {};
   for (const o of orders) {
@@ -826,6 +823,10 @@ function bakeTotals(orders: Order[]): { key: string; emoji: string; name: string
 }
 
 // ── Lista de horneada del día (fecha seleccionable + compartir) ──────
+
+/** The date an order actually happens on: the confirmed one, else the requested one. */
+const effectiveDate = (o: Order) => o.confirmedDate || o.pickupDate;
+
 function BakeList({ orders }: { orders: Order[] }) {
   const [date, setDate] = useState(() => toDateInput(new Date()));
   const [copied, setCopied] = useState(false);
@@ -2801,6 +2802,13 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
   const [minStr, setMinStr] = useState(
     typeof product.minQty === "number" && product.minQty > 0 ? fmtQty(product.minQty) : ""
   );
+  // What the product is CALLED. The API always accepted these; the form just
+  // never showed them, so the catalog was effectively read-only except photos.
+  const [nameEs, setNameEs] = useState(product.nameEs);
+  const [nameEn, setNameEn] = useState(product.nameEn);
+  // Free text under the name in the shop. Empty = the price line writes itself
+  // from the numbers, which is what you want almost always.
+  const [sub, setSub] = useState(product.sub ?? "");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [imgBusy, setImgBusy] = useState(false);
@@ -2813,7 +2821,10 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
     setStockStr(typeof product.stock === "number" ? String(product.stock) : "");
     setDzStr(typeof product.dozenPriceCents === "number" ? (product.dozenPriceCents / 100).toString() : "");
     setHdStr(typeof product.halfDozenPriceCents === "number" ? (product.halfDozenPriceCents / 100).toString() : "");
-  }, [product.priceCents, product.active, product.stock, product.dozenPriceCents, product.halfDozenPriceCents]);
+    setNameEs(product.nameEs);
+    setNameEn(product.nameEn);
+    setSub(product.sub ?? "");
+  }, [product.priceCents, product.active, product.stock, product.dozenPriceCents, product.halfDozenPriceCents, product.nameEs, product.nameEn, product.sub]);
 
   const stockVal: number | null = stockStr.trim() === "" ? null : Math.max(0, Math.round(Number(stockStr)));
   const stockDirty = stockVal !== (typeof product.stock === "number" ? product.stock : null);
@@ -2831,15 +2842,34 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
   const hdVal: number | null = hdStr.trim() === "" ? null : Math.round(parseFloat(hdStr) * 100);
   const hdDirty = hdVal !== (typeof product.halfDozenPriceCents === "number" ? product.halfDozenPriceCents : null);
   const validHd = hdStr.trim() === "" || (Number.isFinite(parseFloat(hdStr)) && parseFloat(hdStr) > 0);
-  const dirty = Math.round(parseFloat(dollars) * 100) !== product.priceCents || active !== product.active || stockDirty || dzDirty || hdDirty || minDirty;
+  const textDirty =
+    nameEs.trim() !== product.nameEs || nameEn.trim() !== product.nameEn || sub.trim() !== (product.sub ?? "");
+  const dirty = Math.round(parseFloat(dollars) * 100) !== product.priceCents || active !== product.active || stockDirty || dzDirty || hdDirty || minDirty || textDirty;
   const validPrice = Number.isFinite(parseFloat(dollars)) && parseFloat(dollars) > 0;
 
+  const validName = nameEs.trim() !== "";
+
   async function save() {
-    if (!validPrice || !validStock || !validDz || !validHd || !validMin) return;
+    if (!validPrice || !validStock || !validDz || !validHd || !validMin || !validName) return;
     setBusy(true);
     setSaved(false);
     try {
-      if (await actions.save({ id: product.id, priceCents: Math.round(parseFloat(dollars) * 100), active, stock: stockVal, dozenPriceCents: dzVal, halfDozenPriceCents: hdVal, minQty: minVal })) {
+      if (
+        await actions.save({
+          id: product.id,
+          priceCents: Math.round(parseFloat(dollars) * 100),
+          active,
+          stock: stockVal,
+          dozenPriceCents: dzVal,
+          halfDozenPriceCents: hdVal,
+          minQty: minVal,
+          nameEs: nameEs.trim(),
+          // Falls back to the Spanish name so an English customer never sees a
+          // blank where a product should be.
+          nameEn: nameEn.trim() || nameEs.trim(),
+          sub: sub.trim(),
+        })
+      ) {
         setSaved(true);
         setTimeout(() => setSaved(false), 2000);
       }
@@ -2885,7 +2915,7 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
         </button>
         <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => onImage(e.target.files?.[0] ?? null)} />
         <div style={{ flex: 1 }}>
-          <div style={{ fontWeight: 700, fontSize: 14 }}>{product.nameEs}</div>
+          <div style={{ fontWeight: 700, fontSize: 14 }}>{nameEs.trim() || product.nameEs}</div>
           <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>por {product.unit === "dozen" ? "docena" : "unidad"} · tocá la imagen para cambiarla</div>
         </div>
         <button
@@ -2898,6 +2928,53 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
         <HelpTip align="right" text="“Oculto” saca el producto de la tienda sin borrarlo. Útil cuando se agota algo por un tiempo." />
       </div>
       {imgErr && <div style={{ fontSize: 11, color: "var(--terracotta)", marginTop: 6 }}>{imgErr}</div>}
+
+      {/* What it's called. Editors change how the shop reads; only the owner
+          changes what it costs — the price fields below are gated separately. */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 7, marginTop: 12 }}>
+        <span style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
+          Nombre
+          <HelpTip text="Como se llama el producto en la tienda, en el checkout, en la lista de horneada y en los mails. Cambialo cuando quieras: los pedidos viejos conservan el nombre que tenían cuando se hicieron." />
+        </span>
+        <input
+          className="field"
+          value={nameEs}
+          onChange={(e) => setNameEs(e.target.value)}
+          placeholder="Clásicas fresh"
+          aria-label="Nombre del producto"
+          style={{ padding: "9px 12px", fontSize: 13 }}
+        />
+        {!validName && (
+          <span style={{ fontSize: 11, color: "var(--terracotta)" }}>El nombre no puede quedar vacío.</span>
+        )}
+
+        <span style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
+          Nombre en inglés
+          <HelpTip text="Lo que ve quien tiene la app en inglés. Si lo dejás vacío se usa el nombre en español, así nunca queda un producto sin nombre." />
+        </span>
+        <input
+          className="field"
+          value={nameEn}
+          onChange={(e) => setNameEn(e.target.value)}
+          placeholder={nameEs.trim() || "Fresh classic"}
+          aria-label="Nombre en inglés"
+          style={{ padding: "9px 12px", fontSize: 13 }}
+        />
+
+        <span style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
+          Texto bajo el nombre
+          <HelpTip text="La línea chica que va debajo del nombre en la tienda. Si la dejás vacía se arma sola con los precios que cargaste (“$30 / docena · ½ docena $15”), que es lo que conviene casi siempre. Escribí algo acá solo si querés decir otra cosa — por ejemplo “recién horneadas los sábados”. Ojo: mientras tenga texto, deja de mostrarse el precio." />
+        </span>
+        <input
+          className="field"
+          value={sub}
+          onChange={(e) => setSub(e.target.value)}
+          placeholder="Se arma solo con los precios"
+          aria-label="Texto bajo el nombre"
+          style={{ padding: "9px 12px", fontSize: 13 }}
+        />
+      </div>
+
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
         {/* Prices belong to the owner — the server ignores them from an editor,
             and showing a field that silently does nothing would be worse. */}
@@ -2969,7 +3046,7 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
           onChange={(e) => setMinStr(e.target.value)}
           style={{ maxWidth: 64 }}
         />
-        <button onClick={save} className="btn btn-primary" disabled={busy || !dirty || !validPrice || !validStock || !validDz || !validHd || !validMin} style={{ padding: "9px 14px", fontSize: 12.5 }}>
+        <button onClick={save} className="btn btn-primary" disabled={busy || !dirty || !validPrice || !validStock || !validDz || !validHd || !validMin || !validName} style={{ padding: "9px 14px", fontSize: 12.5 }}>
           {busy ? "..." : saved ? "✓" : "Guardar"}
         </button>
         {!isCore && canPrice && (
