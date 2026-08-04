@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
@@ -17,7 +18,12 @@ import Mascot from "@/components/Mascot";
 import AppHeader from "@/components/ui/AppHeader";
 import SectionLabel from "@/components/ui/SectionLabel";
 import Icon from "@/components/ui/Icon";
+import AnimatedCents, { RollingNumber } from "@/components/ui/Animated";
+import Collapse from "@/components/ui/Collapse";
 import type { Order, Product } from "@/lib/types";
+
+/** The gap of the column the notices live in — see .nac-collapse in globals.css. */
+const COLUMN_GAP = 12;
 
 export default function ShopPage() {
   const { qty, setQty, count, totalCents, hasItems, catalog } = useCart();
@@ -38,6 +44,21 @@ export default function ShopPage() {
   // Products in the cart below their own minimum (the pastry cream goes in threes).
   const short = belowMinimum(products, qty);
   const canCheckout = ruleOk && short.length === 0;
+
+  // The notices now close at their own height instead of disappearing, which
+  // means they stay mounted while empty — so hold on to the last thing they
+  // said until they've finished closing, or they collapse as a blank box.
+  const shortShown = useLastNonEmpty(short);
+  const completionsShown = useLastNonEmpty(completions);
+
+  // The mascot in the header reacts when something lands in the cart. Starts at
+  // null so restoring a saved cart on load doesn't look like an add.
+  const [bump, setBump] = useState(0);
+  const prevCount = useRef<number | null>(null);
+  useEffect(() => {
+    if (prevCount.current !== null && count > prevCount.current) setBump((b) => b + 1);
+    prevCount.current = count;
+  }, [count]);
 
   // Surface orders waiting on the customer (pay / upload proof) right on the shop.
   const [pendingCount, setPendingCount] = useState(0);
@@ -79,9 +100,13 @@ export default function ShopPage() {
               transition: "opacity .2s, transform .2s",
             }}
           >
-            <Mascot size={38} />
+            {/* Re-keyed on every add, which is what replays the nudge. */}
+            <span key={bump} className={bump > 0 ? "nac-nudge" : undefined}>
+              <Mascot size={38} />
+            </span>
             {hasItems && (
               <span
+                className="nac-pop"
                 style={{
                   position: "absolute",
                   top: -2,
@@ -95,7 +120,7 @@ export default function ShopPage() {
                   boxShadow: "0 2px 6px rgba(180,83,42,.4)",
                 }}
               >
-                {fmtQty(count)}
+                <RollingNumber value={count} text={fmtQty(count)} />
               </span>
             )}
           </Link>
@@ -147,32 +172,53 @@ export default function ShopPage() {
           </div>
         </div>
 
-        <div className="portal-grid">
-          {products.map((p) => (
-            <ProductCard key={p.id} product={p} qty={qty[p.id] || 0} setQty={(n) => setQty(p.id, n)} />
-          ))}
-        </div>
+        {products.length === 0 ? (
+          /* Every product deactivated from the panel. Until now this was a blank
+             hole where the shop should be. */
+          <div
+            className="card nac-rise"
+            style={{ padding: "34px 24px", textAlign: "center", flex: "none", display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}
+          >
+            <Mascot size={64} />
+            <div className="display" style={{ fontSize: 19, lineHeight: 1.1 }}>{t("store.emptyTitle")}</div>
+            <div style={{ fontSize: 13.5, lineHeight: 1.55, color: "rgba(59,10,10,.62)", maxWidth: 280 }}>
+              {t("store.emptyBody")}
+            </div>
+          </div>
+        ) : (
+          <div className="portal-grid">
+            {products.map((p, i) => (
+              <ProductCard
+                key={p.id}
+                index={i}
+                product={p}
+                qty={qty[p.id] || 0}
+                setQty={(n) => setQty(p.id, n)}
+              />
+            ))}
+          </div>
+        )}
 
         {/* Some products aren't worth making one of. Say it here, with the fix
             one tap away, instead of letting the server refuse at checkout. */}
-        {short.length > 0 && (
+        <Collapse open={short.length > 0} gap={COLUMN_GAP}>
           <div
             className="card"
-            style={{ padding: "12px 14px", background: "var(--cream-alt)", border: "1px solid rgba(180,83,42,.3)", fontSize: 12.5, lineHeight: 1.5, flex: "none", display: "flex", flexDirection: "column", gap: 9 }}
+            style={{ padding: "12px 14px", background: "var(--cream-alt)", border: "1px solid rgba(180,83,42,.3)", fontSize: 12.5, lineHeight: 1.5, display: "flex", flexDirection: "column", gap: 9 }}
           >
             <div>
-              {short.map((p) => (
+              {shortShown.map((p) => (
                 <div key={p.id} style={{ marginBottom: 2 }}>
                   {t("store.minQty", { name: productText(p, locale).name, n: fmtQtyUnit(p.unit, minQtyOf(p), locale) })}
                 </div>
               ))}
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              {short.map((p) => (
+              {shortShown.map((p) => (
                 <button
                   key={p.id}
                   onClick={() => setQty(p.id, minQtyOf(p))}
-                  className="btn"
+                  className="btn nac-press"
                   style={{ padding: "8px 12px", fontSize: 12, fontWeight: 700, borderRadius: 999, background: "#fff", border: "1px solid rgba(180,83,42,.4)", color: "var(--terracotta)" }}
                 >
                   {t("store.minQtyFix", { n: fmtQtyUnit(p.unit, minQtyOf(p), locale), name: productText(p, locale).name })}
@@ -180,29 +226,29 @@ export default function ShopPage() {
               ))}
             </div>
           </div>
-        )}
+        </Collapse>
 
         {/* A half dozen can't go alone. Rather than just blocking, offer the
             cheapest ways out — one tap and the order is valid. */}
-        {hasItems && !ruleOk && (
+        <Collapse open={hasItems && !ruleOk} gap={COLUMN_GAP}>
           <div
             className="card"
-            style={{ padding: "12px 14px", background: "var(--cream-alt)", border: "1px solid rgba(180,83,42,.3)", fontSize: 12.5, lineHeight: 1.5, flex: "none", display: "flex", flexDirection: "column", gap: 9 }}
+            style={{ padding: "12px 14px", background: "var(--cream-alt)", border: "1px solid rgba(180,83,42,.3)", fontSize: 12.5, lineHeight: 1.5, display: "flex", flexDirection: "column", gap: 9 }}
           >
             <div>
               <div style={{ fontWeight: 700, marginBottom: 3 }}>{t("store.completeTitle")}</div>
               {t("store.halfRule")}
             </div>
-            {completions.length > 0 && (
+            {completionsShown.length > 0 && (
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                {completions.slice(0, 3).map((c) => {
+                {completionsShown.slice(0, 3).map((c) => {
                   const p = products.find((x) => x.id === c.productId);
                   if (!p) return null;
                   return (
                     <button
                       key={c.productId}
                       onClick={() => setQty(c.productId, (qty[c.productId] || 0) + c.addQty)}
-                      className="btn"
+                      className="btn nac-press"
                       style={{ padding: "8px 12px", fontSize: 12, fontWeight: 700, borderRadius: 999, background: "#fff", border: "1px solid rgba(180,83,42,.4)", color: "var(--terracotta)" }}
                     >
                       {t("store.completeAdd", {
@@ -216,11 +262,12 @@ export default function ShopPage() {
               </div>
             )}
           </div>
-        )}
+        </Collapse>
 
         {/* Sticky checkout bar */}
         {hasItems && (
           <div
+            className="nac-bar-up"
             style={{
               position: "sticky",
               bottom: 0,
@@ -233,16 +280,18 @@ export default function ShopPage() {
           >
             <button
               onClick={() => router.push("/app/checkout")}
-              className="btn btn-primary"
+              className="btn btn-primary nac-press"
               disabled={!canCheckout}
               style={{ width: "100%", padding: "16px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 15, opacity: canCheckout ? 1 : 0.5 }}
             >
               <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span style={{ background: "rgba(246,239,228,.18)", borderRadius: 999, padding: "2px 9px", fontSize: 13 }}>{fmtQty(count)}</span>
+                <span style={{ background: "rgba(246,239,228,.18)", borderRadius: 999, padding: "2px 9px", fontSize: 13 }}>
+                  <RollingNumber value={count} text={fmtQty(count)} />
+                </span>
                 {t("store.checkout")}
               </span>
               <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                {fmtCents(totalCents)}
+                <AnimatedCents cents={totalCents} />
                 <Icon name="arrowRight" size={18} />
               </span>
             </button>
@@ -259,11 +308,111 @@ function productText(p: Product, locale: Locale): { name: string; sub: string } 
 }
 
 /**
+ * Keep the last non-empty list. A <Collapse> is still on screen while it shuts,
+ * so without this it would spend the whole closing animation as an empty box.
+ */
+function useLastNonEmpty<T>(items: T[]): T[] {
+  const last = useRef<T[]>(items);
+  if (items.length > 0) last.current = items;
+  return items.length > 0 ? items : last.current;
+}
+
+/* Hosts next/image is allowed to optimize — must stay in step with
+   `images.remotePatterns` in next.config.mjs. Anything else (an address the
+   owner pasted by hand) falls back to a plain <img>: a photo that loads
+   unoptimized beats a photo that 400s. */
+const OPTIMIZABLE_HOSTS = ["firebasestorage.googleapis.com", "www.notacroissant.com"];
+function canOptimize(url: string): boolean {
+  if (url.startsWith("/")) return true;
+  try {
+    return OPTIMIZABLE_HOSTS.includes(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The product photo — the thing being sold, so it gets the tile.
+ *
+ * It fades in when the file has actually arrived instead of appearing raw
+ * mid-decode, and a product with no photo stops being a 40px system emoji
+ * adrift in a beige box: warm brand gradient with the mascot watermarked
+ * behind it.
+ */
+function ProductPhoto({ product: p, name }: { product: Product; name: string }) {
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const box = useRef<HTMLDivElement | null>(null);
+
+  // A cached photo can finish decoding before React attaches onLoad, and then
+  // the tile would stay blank forever. Ask the element directly on mount.
+  useEffect(() => {
+    const img = box.current?.querySelector("img");
+    if (img?.complete) setLoaded(true);
+  }, []);
+
+  // No photo, or one that didn't load. A dead URL used to leave a broken-image
+  // glyph with the alt text spilling out of the tile; the brand backdrop is a
+  // better answer than the browser's.
+  if (!p.imageUrl || failed) {
+    // Stable per product, so a tile doesn't rearrange itself between visits.
+    const variant = [...p.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 3;
+    return (
+      <div className="nac-photo-empty" style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center" }}>
+        <span className={`nac-photo-mark${variant ? ` v${variant}` : ""}`}>
+          <Mascot size={96} title="" />
+        </span>
+        <span style={{ position: "relative", fontSize: 38 }}>{p.emoji}</span>
+      </div>
+    );
+  }
+
+  const cls = `nac-photo${loaded ? " is-in" : ""}`;
+
+  return (
+    <div ref={box} style={{ position: "absolute", inset: 0 }}>
+      {canOptimize(p.imageUrl) ? (
+        <Image
+          src={p.imageUrl}
+          alt={name}
+          fill
+          sizes="(min-width: 768px) 320px, 50vw"
+          className={cls}
+          style={{ objectFit: "cover" }}
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={p.imageUrl}
+          alt={name}
+          className={cls}
+          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
  * A product tile: the photo on top, then the name, the price and the stepper.
  * The medialuna is what's being sold, so it gets the room — a 60px thumbnail
  * next to a line of text was showing almost nothing of it.
  */
-function ProductCard({ product: p, qty, setQty }: { product: Product; qty: number; setQty: (qty: number) => void }) {
+function ProductCard({
+  product: p,
+  index,
+  qty,
+  setQty,
+}: {
+  product: Product;
+  index: number;
+  qty: number;
+  setQty: (qty: number) => void;
+}) {
   const { locale, t } = useI18n();
   const { name, sub } = productText(p, locale);
   const selected = qty > 0;
@@ -272,7 +421,7 @@ function ProductCard({ product: p, qty, setQty }: { product: Product; qty: numbe
   const min = minQtyOf(p);
   return (
     <div
-      className="card"
+      className={`card nac-rise nac-lift${selected ? " is-on" : ""}`}
       style={{
         padding: 0,
         overflow: "hidden",
@@ -280,8 +429,10 @@ function ProductCard({ product: p, qty, setQty }: { product: Product; qty: numbe
         flexDirection: "column",
         flex: "none",
         borderColor: selected ? "rgba(180,83,42,.4)" : "var(--line)",
-        transition: "border-color .15s ease",
-      }}
+        // Capped so the last tile of a long catalog doesn't keep the customer
+        // waiting for a decoration.
+        "--i": Math.min(index, 5),
+      } as React.CSSProperties}
     >
       <div
         style={{
@@ -291,16 +442,15 @@ function ProductCard({ product: p, qty, setQty }: { product: Product; qty: numbe
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          fontSize: 40,
           overflow: "hidden",
         }}
       >
-        {p.imageUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={p.imageUrl} alt={name} style={{ width: "100%", height: "100%", objectFit: "cover", opacity: soldOut ? 0.45 : 1 }} />
-        ) : (
-          <span style={{ opacity: soldOut ? 0.45 : 1 }}>{p.emoji}</span>
-        )}
+        {/* Sold out dims the photo, not the badge that says so — hence the
+            wrapper. It also keeps the fade-in's opacity off an inline style,
+            which would win over the class and kill it. */}
+        <div style={{ position: "absolute", inset: 0, opacity: soldOut ? 0.45 : 1 }}>
+          <ProductPhoto product={p} name={name} />
+        </div>
         {soldOut && (
           <span
             style={{
@@ -402,7 +552,7 @@ function QtyStepper({ product: p, qty, setQty }: { product: Product; qty: number
           // number pad, which has no return key.
           onMouseDown={(e) => e.preventDefault()}
           onClick={commit}
-          className="btn"
+          className="btn nac-press"
           aria-label={t("store.otherQtyDone")}
           style={{ width: 30, height: 30, borderRadius: 999, background: "var(--terracotta)", border: 0, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}
         >
@@ -418,7 +568,7 @@ function QtyStepper({ product: p, qty, setQty }: { product: Product; qty: number
       // bounce it back up and the button would look stuck.
       onClick={() => setQty(delta < 0 ? stepDown(p, qty, -delta) : round(qty + delta))}
       disabled={disabled}
-      className="btn"
+      className="btn nac-press"
       style={{
         width: 30,
         height: 30,
@@ -458,7 +608,7 @@ function QtyStepper({ product: p, qty, setQty }: { product: Product; qty: number
         aria-label={t("store.otherQtyPrompt")}
         style={{ minWidth: 34, textAlign: "center", fontWeight: 700, fontSize: 15, background: "none", border: 0, color: "inherit", cursor: "pointer", padding: 0, fontFamily: "inherit" }}
       >
-        {fmtQty(qty)}
+        <RollingNumber value={qty} text={fmtQty(qty)} />
       </button>
       {btn(qty === 0 ? min : step, qty >= ceiling, <Icon name="plus" size={16} stroke={2.4} />)}
     </div>

@@ -46,6 +46,8 @@ export const es = {
   "store.otherQtyDone": "Listo",
   "store.completeTitle": "Te falta poco para completar la docena",
   "store.completeAdd": "+ {qty} {name}",
+  "store.emptyTitle": "El obrador está en pausa",
+  "store.emptyBody": "Ahora mismo no hay nada a la venta. Vuelve en un rato: la próxima horneada se anuncia por aquí.",
 
   // Invitación al equipo
   "invite.eyebrow": "Invitación al equipo",

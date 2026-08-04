@@ -18,6 +18,7 @@ import { useZelleUpload } from "@/components/portal/useZelleUpload";
 import { mapsEnabled } from "@/lib/maps";
 import Icon from "@/components/ui/Icon";
 import SectionLabel from "@/components/ui/SectionLabel";
+import AnimatedCents from "@/components/ui/Animated";
 import { AppleGlyph } from "@/components/ui/BrandGlyphs";
 
 /** Map a stored delivery address to the editable checkout field state. */
@@ -310,7 +311,12 @@ export default function CheckoutPage() {
             )}
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 15, fontWeight: 700 }}>
               <span>{t("common.total")}</span>
-              <span style={{ color: "var(--terracotta)" }}>{fmtCents(grandTotal)}</span>
+              {/* The number a coupon or a switch to delivery moves — it counts
+                  to the new amount so the change is something you watch happen
+                  rather than something you have to notice. */}
+              <span style={{ color: "var(--terracotta)" }}>
+                <AnimatedCents cents={grandTotal} />
+              </span>
             </div>
           </div>
           {fulfillment === "delivery" && (
@@ -340,8 +346,13 @@ export default function CheckoutPage() {
                 {t("store.halfRule")}
               </div>
             )}
-            {/* Fulfillment */}
-            <div style={{ display: "flex", gap: 10, flex: "none" }}>
+            {/* Fulfillment — one control with a selection that slides, instead
+                of two separate boxes taking turns going dark. */}
+            <div
+              className="nac-seg"
+              style={{ flex: "none", "--nac-seg-i": fulfillment === "delivery" ? 1 : 0 } as React.CSSProperties}
+            >
+              <span className="nac-seg-thumb" aria-hidden />
               <FulfillmentButton
                 active={fulfillment === "pickup"}
                 onClick={() => setFulfillment("pickup")}
@@ -389,7 +400,7 @@ export default function CheckoutPage() {
             )}
 
             {fulfillment === "pickup" && (
-              <div style={{ flex: "none" }}>
+              <div className="nac-rise" style={{ flex: "none" }}>
                 <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 6 }}>
                   {t("checkout.phoneLabel")}
                 </div>
@@ -553,17 +564,17 @@ function FulfillmentButton({ active, onClick, title, sub }: { active: boolean; o
   return (
     <button
       onClick={onClick}
-      className="btn"
+      // No background of its own: the sliding thumb behind it is the selection,
+      // and an opaque one here would simply cover it up.
+      className="nac-seg-item"
+      aria-pressed={active}
       style={{
-        flex: 1,
-        borderRadius: 14,
+        borderRadius: 12,
         padding: 13,
         textAlign: "center",
         fontSize: 12.5,
         fontWeight: 700,
-        background: active ? "var(--ink)" : "#fff",
         color: active ? "var(--cream)" : "rgba(59,10,10,.7)",
-        border: "1px solid rgba(59,10,10,.25)",
       }}
     >
       {title}

@@ -130,7 +130,11 @@ export default function DeliveryFields({
     setAddr((a) => ({ ...a, [k]: e.target.value }));
 
   return (
-    <div style={{ flex: "none", display: "flex", flexDirection: "column", gap: 8 }}>
+    // Mounts the moment delivery is chosen — a whole block of fields and a map
+    // landing at once. It arrives instead of appearing. (It stays conditionally
+    // mounted on purpose: the map is loaded on demand and shouldn't load for
+    // somebody who is picking up.)
+    <div className="nac-rise" style={{ flex: "none", display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)" }}>
         {t("delivery.addressTitle")}
       </div>

@@ -44,6 +44,8 @@ export const en: Messages = {
   "store.otherQtyDone": "Done",
   "store.completeTitle": "You're close to a full dozen",
   "store.completeAdd": "+ {qty} {name}",
+  "store.emptyTitle": "The bakery is on a break",
+  "store.emptyBody": "Nothing is on sale right now. Check back in a while — the next batch gets announced here.",
 
   // Team invitation
   "invite.eyebrow": "Team invitation",

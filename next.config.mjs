@@ -6,6 +6,11 @@ const nextConfig = {
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "www.notacroissant.com" },
+      // Where every uploaded photo lands: uploadImage() returns a
+      // getDownloadURL(), which is always on this host. Without it, no product
+      // photo can go through next/image — and the shop serves a 1600px file
+      // into a 180px tile on a phone.
+      { protocol: "https", hostname: "firebasestorage.googleapis.com" },
     ],
   },
   // Serve Firebase Auth's OAuth handler from THIS domain (first-party) so

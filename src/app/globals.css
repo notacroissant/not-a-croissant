@@ -21,6 +21,16 @@
   --radius-lg: 22px;
   --radius-pill: 999px;
 
+  /* Motion. One rhythm for the whole app: --dur-1 is a tap answering back,
+     --dur-2 something arriving, --dur-3 something making an entrance.
+     --ease-pop overshoots slightly — only for things that should feel alive
+     (a counter appearing), never for layout. */
+  --dur-1: 130ms;
+  --dur-2: 240ms;
+  --dur-3: 420ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.3, 1);
+  --ease-pop: cubic-bezier(0.2, 1.3, 0.4, 1);
+
   /* Status colors (reserved / paid / verifying), used across portal + admin. */
   --amber-bg: #fbe5cb;
   --amber-fg: #8a5410;
@@ -420,6 +430,216 @@ select:focus {
   }
 }
 
+/* ── The shop, alive (/app) ─────────────────────────────────────────────
+   All of this is CSS on purpose: it's the most-visited screen in the app, and
+   keyframes cost nothing to ship. motion/react only shows up next door, for the
+   two things CSS genuinely can't do (auto height with an exit, rolling numbers).
+
+   Every entrance starts from opacity 0 INSIDE its keyframes, never in the
+   element's own style. That way `animation: none` under reduced motion leaves
+   the thing visible instead of hiding it forever. */
+
+/* Cards arriving one after the other. --i is the position in the grid; the
+   caller caps it so the last tile never waits noticeably. */
+.nac-rise {
+  /* `backwards`, NOT `both`, and it matters: a filled-forwards animation keeps
+     applying its last keyframe forever, and an animated property beats any
+     declarative rule. With `both` the `transform: none` below outranked
+     .nac-lift.is-on and a selected card simply never lifted. `backwards` holds
+     the start during the delay and then gets out of the way. */
+  animation: nac-rise var(--dur-3) var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+@keyframes nac-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* A photo shouldn't snap in half-decoded. Starts hidden and slightly zoomed;
+   the component adds .is-in once the file has actually loaded. Driven by a
+   class rather than a keyframe so a cached image can't miss its cue. */
+.nac-photo {
+  opacity: 0;
+  transform: scale(1.05);
+  transition: opacity var(--dur-3) var(--ease-out), transform 620ms var(--ease-out);
+}
+.nac-photo.is-in {
+  opacity: 1;
+  transform: none;
+}
+
+/* A product with no photo used to be a 40px system emoji floating in a beige
+   box. Now it's the brand: warm gradient, the mascot watermarked behind. */
+.nac-photo-empty {
+  background:
+    radial-gradient(120% 88% at 28% 12%, rgba(255, 250, 241, 0.95) 0%, rgba(255, 250, 241, 0) 62%),
+    linear-gradient(152deg, var(--cream) 0%, var(--cream-alt) 52%, rgba(224, 163, 116, 0.42) 100%);
+}
+.nac-photo-mark {
+  position: absolute;
+  right: -9%;
+  bottom: -16%;
+  opacity: 0.17;
+  transform: rotate(-9deg);
+  pointer-events: none;
+}
+/* Until the owner uploads photos, EVERY tile is this backdrop — five identical
+   mascots in the same corner read as a stamp, not as a bakery. Two variants,
+   picked from the product id so a tile always looks the same to the same
+   customer. */
+.nac-photo-mark.v1 {
+  right: auto;
+  left: -11%;
+  bottom: -19%;
+  transform: rotate(7deg);
+  opacity: 0.15;
+}
+.nac-photo-mark.v2 {
+  right: -5%;
+  bottom: auto;
+  top: -18%;
+  transform: rotate(15deg);
+  opacity: 0.13;
+}
+
+/* Picking a product lifts it off the page. Uses --shadow-md, which was defined
+   and used nowhere: a $50 dozen and an error notice had the same weight. */
+.nac-lift {
+  transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
+}
+.nac-lift.is-on {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+/* +/− answering the thumb. Deeper than the generic .btn press because these are
+   30px targets — the small ones need the bigger reaction to register. */
+.nac-press {
+  transition: transform var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+.nac-press:active:not(:disabled) {
+  transform: scale(0.86);
+}
+
+/* The pay bar rises into place instead of materialising. */
+.nac-bar-up {
+  animation: nac-bar-up var(--dur-2) var(--ease-out) backwards;
+}
+@keyframes nac-bar-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* A number that changes shouldn't blink into its new value — it arrives from
+   the direction it moved. The caller re-keys the span so this replays, and
+   flips --nac-roll-from to -6px when the number went down. */
+.nac-roll {
+  display: inline-block;
+  animation: nac-roll var(--dur-2) var(--ease-out) backwards;
+}
+@keyframes nac-roll {
+  from {
+    opacity: 0;
+    transform: translateY(var(--nac-roll-from, 7px));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The mascot in the header reacting to something landing in the cart. */
+.nac-nudge {
+  display: inline-flex;
+  animation: nac-nudge 460ms var(--ease-pop) backwards;
+}
+@keyframes nac-nudge {
+  0% {
+    transform: none;
+  }
+  38% {
+    transform: translateY(-5px) rotate(-9deg) scale(1.07);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* Open and close at the content's own height, with no JS and no measuring:
+   0fr → 1fr on a one-row grid is animatable where `height: auto` is not.
+   Both directions animate, so notices stop making the page jump when they go.
+
+   The element stays mounted while closed, which means a flex parent still puts
+   its gap on both sides of a zero-height box — hence --nac-gap, set to that
+   parent's gap so the space collapses with it. */
+.nac-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin-bottom: calc(-1 * var(--nac-gap, 0px));
+  transition: grid-template-rows var(--dur-2) var(--ease-out), opacity var(--dur-2) var(--ease-out),
+    margin-bottom var(--dur-2) var(--ease-out);
+}
+.nac-collapse.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-bottom: 0;
+}
+.nac-collapse > * {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Segmented control (retiro / envío): one track, and the selection SLIDES
+   between the two instead of one box going dark while the other goes light.
+   Two options for the same decision now look like one control.
+   --nac-seg-i is the index of the active option. */
+.nac-seg {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  background: #fff;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  padding: 4px;
+}
+.nac-seg-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 12px;
+  background: var(--ink);
+  transform: translateX(calc(var(--nac-seg-i, 0) * 100%));
+  transition: transform var(--dur-2) var(--ease-out);
+}
+.nac-seg-item {
+  position: relative;
+  z-index: 1;
+  border: none;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+  transition: color var(--dur-2) var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+
 /* ── Invitation (/invite) ───────────────────────────────────────────────
    Opening this link is somebody's first moment inside the business, so it is
    staged like a real invitation instead of shown like a form: a wax seal holds
@@ -782,14 +1002,47 @@ select:focus {
 
 /* Respect users who prefer reduced motion — keep the state, drop the movement.
    The invitation's seal, flaps and flour are not rendered at all in that case
-   (see /invite), so there is nothing here to switch off for them. */
+   (see /invite), so there is nothing here to switch off for them.
+
+   The rule this file follows: nothing may become invisible or unreachable when
+   motion is off. Entrances animate FROM opacity 0 inside their keyframes, so
+   killing the animation leaves them shown; and where movement carried meaning
+   (a selected card lifting) the meaning stays and only the travel goes. */
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   .nac-walk,
   .nac-steam,
   .nac-pulse-ring,
-  .nac-pop {
+  .nac-pop,
+  .nac-rise,
+  .nac-bar-up,
+  .nac-roll,
+  .nac-nudge,
+  /* The skeleton's shimmer loops forever — the loudest thing on the page for
+     someone who asked for stillness. The block stays; only the sweep goes. */
+  .skeleton::after {
     animation: none !important;
   }
+  .nac-photo,
+  .nac-press,
+  .nac-lift,
+  .nac-seg-thumb,
+  .nac-collapse {
+    transition: none !important;
+  }
+  /* Still selected, still obviously so — just without the travel. */
+  .nac-lift.is-on {
+    transform: none;
+  }
+  .btn:active:not(:disabled),
+  .nac-press:active:not(:disabled),
+  .admin-bar-item:active {
+    transform: none;
+  }
+  /* Deliberately NOT switched off: .spinner. It is the only sign that something
+     is loading, and a frozen one reads as a hung screen. */
 }
 
 /* ── Admin panel bottom bar ─────────────────────────────────────────────
