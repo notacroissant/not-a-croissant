@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { t, type Locale, type MessageKey } from "@/lib/i18n";
+import Collapse from "@/components/ui/Collapse";
 
 // FAQ entries reference message keys; text is resolved per locale at render time.
 const FAQ_KEYS: { q: MessageKey; a: MessageKey }[] = [
@@ -20,6 +21,12 @@ const FAQ_KEYS: { q: MessageKey; a: MessageKey }[] = [
  * `menu` is the live catalog rendered as lines ("🥐 Clásicas fresh — $30 / docena").
  * Two of the answers list every product with its price; they used to be frozen
  * prose in the dictionaries, which is how they drifted from what the shop charges.
+ *
+ * The most-clicked thing on the landing, and it used to be the least cared for:
+ * each answer mounted and unmounted dry, so the page jumped under your finger
+ * every single time. Now it opens at its own height, the "+" turns into a "−",
+ * and the question is a real button — it was a <div onClick>, unreachable by
+ * keyboard, which on a page that answers "how do I pay you" is not a detail.
  */
 export default function Faq({ locale, menu }: { locale: Locale; menu: string[] }) {
   const [open, setOpen] = useState(0);
@@ -31,39 +38,26 @@ export default function Faq({ locale, menu }: { locale: Locale; menu: string[] }
         const isOpen = open === i;
         return (
           <div key={i} style={{ borderBottom: "1px solid rgba(59,10,10,.2)" }}>
-            <div
+            <button
+              type="button"
+              className="nac-faq-q"
+              aria-expanded={isOpen}
+              aria-controls={`faq-a-${i}`}
               onClick={() => setOpen(isOpen ? -1 : i)}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: 20,
-                padding: "22px 4px",
-                cursor: "pointer",
-              }}
             >
-              <div style={{ fontSize: 17, fontWeight: 700 }}>{t(locale, f.q)}</div>
-              <div
-                className="display"
-                style={{ fontSize: 20, color: "var(--terracotta)", flex: "none" }}
-              >
-                {isOpen ? "−" : "+"}
-              </div>
-            </div>
-            {isOpen && (
-              <div
-                style={{
-                  padding: "0 4px 24px",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 10,
-                }}
-              >
+              <span>{t(locale, f.q)}</span>
+              <span className={`nac-faq-sign${isOpen ? " is-open" : ""}`} aria-hidden>
+                <i />
+                <i />
+              </span>
+            </button>
+            <Collapse open={isOpen}>
+              <div id={`faq-a-${i}`} style={{ padding: "0 4px 24px" }}>
                 <p style={{ margin: 0, fontSize: 15, lineHeight: 1.65, color: "rgba(59,10,10,.8)" }}>
                   {t(locale, f.a, vars)}
                 </p>
               </div>
-            )}
+            </Collapse>
           </div>
         );
       })}

@@ -640,6 +640,162 @@ select:focus {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* ── The public page (/) ────────────────────────────────────────────────
+   Nine sections and, until now, zero movement: the only thing that moved on
+   the whole landing was `scroll-behavior: smooth`.
+
+   The hidden states here are only ever applied by Reveal.tsx, and only to
+   elements that are off-screen at the time — see the note in that file. Nothing
+   in this block may hide something a person is currently looking at. */
+.nac-reveal,
+.nac-stagger-item {
+  transition: opacity var(--dur-3) var(--ease-out), transform var(--dur-3) var(--ease-out);
+}
+.nac-reveal.is-hidden,
+.nac-stagger.is-hidden > .nac-stagger-item {
+  opacity: 0;
+  transform: translateY(22px);
+}
+.nac-reveal.is-in,
+.nac-stagger.is-in > .nac-stagger-item {
+  opacity: 1;
+  transform: none;
+}
+/* Each child waits its turn. --d is set per item by <Stagger>. */
+.nac-stagger.is-in > .nac-stagger-item {
+  transition-delay: var(--d, 0ms);
+}
+
+/* The headline arriving word by word. Above the fold, so it plays on load —
+   the words are whole words, so the sentence still reads as a sentence. */
+.nac-word {
+  display: inline-block;
+  animation: nac-word var(--dur-3) var(--ease-out) backwards;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes nac-word {
+  from {
+    opacity: 0;
+    transform: translateY(0.24em) rotate(1.5deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Nav links: the class was on four anchors in the markup and had NO rules at
+   all. Now it underlines from the middle out, and the section you're reading
+   stays underlined (ScrollSpy sets .is-current). */
+.nav-link {
+  position: relative;
+  padding-bottom: 3px;
+  transition: color var(--dur-2) var(--ease-out);
+}
+.nav-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--terracotta);
+  transform: scaleX(0);
+  transition: transform var(--dur-2) var(--ease-out);
+}
+.nav-link:hover::after,
+.nav-link.is-current::after {
+  transform: scaleX(1);
+}
+.nav-link.is-current {
+  color: var(--terracotta);
+}
+
+/* A gallery photo leans in when you point at it. The frame does the clipping so
+   the zoom never spills over the rounded corner. */
+.nac-zoom {
+  overflow: hidden;
+  border-radius: 18px;
+  /* Its own layer, so the transform below doesn't repaint the section. */
+  transform: translateZ(0);
+}
+.nac-zoom img {
+  display: block;
+  transition: transform 620ms var(--ease-out);
+}
+.nac-zoom:hover img {
+  transform: scale(1.055);
+}
+
+/* The FAQ's "+" BECOMING a "−" instead of being swapped for one: two bars, and
+   the upright one turns flat. (A text glyph can't do this — a "+" rotated is
+   still a "+".) */
+.nac-faq-sign {
+  position: relative;
+  width: 17px;
+  height: 17px;
+  flex: none;
+  transition: transform var(--dur-3) var(--ease-out);
+}
+.nac-faq-sign i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2.4px;
+  margin-top: -1.2px;
+  border-radius: 2px;
+  background: var(--terracotta);
+  transition: transform var(--dur-3) var(--ease-out);
+}
+.nac-faq-sign i:last-child {
+  transform: rotate(90deg);
+}
+.nac-faq-sign.is-open {
+  transform: rotate(180deg);
+}
+.nac-faq-sign.is-open i:last-child {
+  transform: rotate(0deg);
+}
+
+/* The question itself is a real button now, so it needs the row styling the
+   surrounding <div> used to carry. */
+.nac-faq-q {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  padding: 22px 4px;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--dur-2) var(--ease-out);
+}
+.nac-faq-q:hover {
+  color: var(--terracotta);
+}
+
+/* The card behind each product on the price list, now that the row carries a
+   real photo instead of a 30px system emoji. */
+.nac-carta-photo {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  flex: none;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--cream-alt);
+  display: grid;
+  place-items: center;
+}
+
 /* ── Invitation (/invite) ───────────────────────────────────────────────
    Opening this link is somebody's first moment inside the business, so it is
    staged like a real invitation instead of shown like a form: a wax seal holds
@@ -1020,6 +1176,7 @@ select:focus {
   .nac-bar-up,
   .nac-roll,
   .nac-nudge,
+  .nac-word,
   /* The skeleton's shimmer loops forever — the loudest thing on the page for
      someone who asked for stillness. The block stays; only the sweep goes. */
   .skeleton::after {
@@ -1029,8 +1186,24 @@ select:focus {
   .nac-press,
   .nac-lift,
   .nac-seg-thumb,
-  .nac-collapse {
+  .nac-collapse,
+  .nac-reveal,
+  .nac-stagger-item,
+  .nac-faq-sign,
+  .nac-faq-sign i,
+  .nac-zoom img,
+  .nav-link::after {
     transition: none !important;
+  }
+  /* Reveal never hides anything when motion is off (it checks first), but say
+     it in CSS too — a stuck class must not be able to blank the page. */
+  .nac-reveal.is-hidden,
+  .nac-stagger.is-hidden > .nac-stagger-item {
+    opacity: 1;
+    transform: none;
+  }
+  .nac-zoom:hover img {
+    transform: none;
   }
   /* Still selected, still obviously so — just without the travel. */
   .nac-lift.is-on {

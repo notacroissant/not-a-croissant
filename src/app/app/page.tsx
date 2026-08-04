@@ -14,6 +14,7 @@ import { useI18n } from "@/context/I18nContext";
 import type { Locale } from "@/lib/i18n";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import { needsAction } from "@/lib/orderState";
+import { canOptimize } from "@/lib/imageHost";
 import Mascot from "@/components/Mascot";
 import AppHeader from "@/components/ui/AppHeader";
 import SectionLabel from "@/components/ui/SectionLabel";
@@ -315,20 +316,6 @@ function useLastNonEmpty<T>(items: T[]): T[] {
   const last = useRef<T[]>(items);
   if (items.length > 0) last.current = items;
   return items.length > 0 ? items : last.current;
-}
-
-/* Hosts next/image is allowed to optimize — must stay in step with
-   `images.remotePatterns` in next.config.mjs. Anything else (an address the
-   owner pasted by hand) falls back to a plain <img>: a photo that loads
-   unoptimized beats a photo that 400s. */
-const OPTIMIZABLE_HOSTS = ["firebasestorage.googleapis.com", "www.notacroissant.com"];
-function canOptimize(url: string): boolean {
-  if (url.startsWith("/")) return true;
-  try {
-    return OPTIMIZABLE_HOSTS.includes(new URL(url).hostname);
-  } catch {
-    return false;
-  }
 }
 
 /**

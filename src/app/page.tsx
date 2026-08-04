@@ -1,14 +1,52 @@
 import Link from "next/link";
+import Image from "next/image";
 import Faq from "@/components/Faq";
 import NewsletterForm from "@/components/NewsletterForm";
 import PreorderForm from "@/components/PreorderForm";
 import PreorderBadge from "@/components/PreorderBadge";
 import LangToggle from "@/components/LangToggle";
+import Mascot from "@/components/Mascot";
+import Reveal, { CountUp, ScrollSpy, Stagger, Words } from "@/components/ui/Reveal";
 import { t } from "@/lib/i18n";
 import { getServerLocale } from "@/lib/i18n/server";
 import { getSiteMedia } from "@/lib/firebase/siteMediaServer";
 import { getActiveCatalog } from "@/lib/firebase/catalogServer";
 import { menuLine, priceLabel, productName } from "@/lib/catalog";
+import { canOptimize } from "@/lib/imageHost";
+
+/**
+ * A photo that fills its (positioned) parent, through next/image when the URL
+ * is on a host next.config.mjs allows and as a plain <img> when it isn't — the
+ * owner can paste any address into the admin, and an unoptimizable one has to
+ * come back heavy, not broken.
+ */
+function Photo({
+  src,
+  alt,
+  sizes,
+  priority,
+  className,
+}: {
+  src: string;
+  alt: string;
+  sizes: string;
+  priority?: boolean;
+  className?: string;
+}) {
+  if (canOptimize(src)) {
+    return <Image src={src} alt={alt} fill sizes={sizes} priority={priority} className={className} style={{ objectFit: "cover" }} />;
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={alt}
+      loading={priority ? "eager" : "lazy"}
+      className={className}
+      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
+    />
+  );
+}
 
 // Optional hero background video (mp4/webm URL). Falls back to the still image.
 const HERO_VIDEO = process.env.NEXT_PUBLIC_HERO_VIDEO || "";
@@ -67,6 +105,8 @@ export default async function HomePage() {
             {t(locale, "landing.nav.orderOnline")}
           </Link>
         </div>
+        {/* Renders nothing; underlines the link for the section you're reading. */}
+        <ScrollSpy />
       </nav>
 
       {/* HERO */}
@@ -92,27 +132,32 @@ export default async function HomePage() {
             <source src={HERO_VIDEO} />
           </video>
         ) : (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={media.heroUrl}
-            alt="Medialuna"
-            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
-          />
+          // The biggest element on the page, and until now it was a raw <img>
+          // with no priority: the browser found it late and it painted late.
+          <Photo src={media.heroUrl} alt="Medialuna" sizes="100vw" priority />
         )}
         <div
           style={{
             position: "absolute",
             inset: 0,
             background:
-              "linear-gradient(90deg,rgba(30,5,5,.82) 0%,rgba(30,5,5,.55) 45%,rgba(30,5,5,.15) 100%)",
+              // The flat left-to-right wash, plus a vignette so the corners
+              // settle and the headline sits on something instead of floating.
+              "radial-gradient(120% 90% at 18% 50%, rgba(30,5,5,.28) 0%, rgba(30,5,5,0) 55%)," +
+              "linear-gradient(90deg,rgba(30,5,5,.84) 0%,rgba(30,5,5,.55) 45%,rgba(30,5,5,.14) 100%)," +
+              "radial-gradient(140% 120% at 50% 50%, rgba(30,5,5,0) 42%, rgba(30,5,5,.45) 100%)",
           }}
         />
         <div style={{ position: "relative", padding: "80px clamp(20px,5vw,56px)", maxWidth: 760, color: "var(--cream)" }}>
           <PreorderBadge locale={locale} />
           <h1 className="display" style={{ margin: 0, fontSize: "clamp(48px,9vw,92px)", lineHeight: 0.95, letterSpacing: "-.01em" }}>
-            {t(locale, "landing.hero.title")}
+            <Words text={t(locale, "landing.hero.title")} />
             <br />
-            <span style={{ color: "var(--gold)" }}>{t(locale, "landing.hero.better")}</span>
+            <Words
+              text={t(locale, "landing.hero.better")}
+              from={t(locale, "landing.hero.title").split(" ").length}
+              style={{ color: "var(--gold)" }}
+            />
           </h1>
           <p style={{ margin: "26px 0 0", fontSize: 20, lineHeight: 1.5, maxWidth: 440, color: "rgba(246,239,228,.9)" }}>
             {t(locale, "landing.hero.subtitle")}
@@ -145,7 +190,7 @@ export default async function HomePage() {
       </section>
 
       {/* STORY */}
-      <section id="story" className="two-col" style={{ padding: "100px clamp(20px,5vw,56px)", borderBottom: "1px solid rgba(59,10,10,.15)" }}>
+      <Reveal as="section" id="story" className="two-col" style={{ padding: "100px clamp(20px,5vw,56px)", borderBottom: "1px solid rgba(59,10,10,.15)" }}>
         <div>
           <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 16 }}>
             {t(locale, "landing.story.eyebrow")}
@@ -168,24 +213,23 @@ export default async function HomePage() {
             </a>
           </div>
         </div>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={media.storyUrl}
-          alt="Medialuna detail"
-          style={{ width: "100%", height: 520, objectFit: "cover", borderRadius: 20 }}
-        />
-      </section>
+        <div className="nac-zoom" style={{ position: "relative", width: "100%", height: 520, borderRadius: 20 }}>
+          <Photo src={media.storyUrl} alt="Medialuna detail" sizes="(min-width: 860px) 50vw, 100vw" />
+        </div>
+      </Reveal>
 
       {/* GALLERY — real photos uploaded from the admin ("Fotos de la página") */}
       {media.gallery.length > 0 && (
         <section id="gallery" style={{ padding: "90px clamp(20px,5vw,56px)", borderBottom: "1px solid rgba(59,10,10,.15)" }}>
-          <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 10 }}>
-            {t(locale, "landing.gallery.eyebrow")}
-          </div>
-          <h2 className="display" style={{ margin: "0 0 34px", fontSize: "clamp(34px,5vw,50px)", lineHeight: 1 }}>
-            {t(locale, "landing.gallery.title")}
-          </h2>
-          <div
+          <Reveal>
+            <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 10 }}>
+              {t(locale, "landing.gallery.eyebrow")}
+            </div>
+            <h2 className="display" style={{ margin: "0 0 34px", fontSize: "clamp(34px,5vw,50px)", lineHeight: 1 }}>
+              {t(locale, "landing.gallery.title")}
+            </h2>
+          </Reveal>
+          <Stagger
             style={{
               display: "grid",
               gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))",
@@ -193,27 +237,19 @@ export default async function HomePage() {
             }}
           >
             {media.gallery.map((url, i) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                key={url}
-                src={url}
-                alt={`Not a Croissant ${i + 1}`}
-                loading="lazy"
-                style={{ width: "100%", height: 280, objectFit: "cover", borderRadius: 18 }}
-              />
+              <div key={url} className="nac-zoom" style={{ position: "relative", height: 280 }}>
+                <Photo src={url} alt={`Not a Croissant ${i + 1}`} sizes="(min-width: 900px) 300px, 100vw" />
+              </div>
             ))}
-          </div>
+          </Stagger>
         </section>
       )}
 
       {/* PROCESS */}
-      <section id="process" className="two-col" style={{ padding: "100px clamp(20px,5vw,56px)", background: "var(--maroon)", color: "var(--cream)" }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={media.processUrl}
-          alt="Dough being prepared"
-          style={{ width: "100%", height: 520, objectFit: "cover", borderRadius: 20 }}
-        />
+      <Reveal as="section" id="process" className="two-col" style={{ padding: "100px clamp(20px,5vw,56px)", background: "var(--maroon)", color: "var(--cream)" }}>
+        <div className="nac-zoom" style={{ position: "relative", width: "100%", height: 520, borderRadius: 20 }}>
+          <Photo src={media.processUrl} alt="Dough being prepared" sizes="(min-width: 860px) 50vw, 100vw" />
+        </div>
         <div>
           <div className="serif-italic" style={{ fontSize: 19, color: "var(--gold)", marginBottom: 16 }}>
             {t(locale, "landing.process.eyebrow")}
@@ -226,32 +262,38 @@ export default async function HomePage() {
           <p style={{ margin: "26px 0 0", fontSize: 17, lineHeight: 1.65, color: "rgba(246,239,228,.8)", maxWidth: 460 }}>
             {t(locale, "landing.process.body")}
           </p>
+          {/* The three figures climb to their value when they reach the screen —
+              except the 0, which is the punchline and doesn't count to anything. */}
           <div style={{ display: "flex", gap: 44, marginTop: 40, flexWrap: "wrap" }}>
             {[
-              ["72h", t(locale, "landing.process.stat1")],
-              ["0", t(locale, "landing.process.stat2")],
-              ["100%", t(locale, "landing.process.stat3")],
-            ].map(([n, l]) => (
-              <div key={l}>
-                <div className="display" style={{ fontSize: 40, color: "var(--gold)" }}>{n}</div>
+              { n: 72, suffix: "h", label: t(locale, "landing.process.stat1") },
+              { n: 0, suffix: "", label: t(locale, "landing.process.stat2") },
+              { n: 100, suffix: "%", label: t(locale, "landing.process.stat3") },
+            ].map((s) => (
+              <div key={s.label}>
+                <div className="display" style={{ fontSize: 40, color: "var(--gold)" }}>
+                  <CountUp value={s.n} suffix={s.suffix} />
+                </div>
                 <div style={{ fontSize: 13, fontWeight: 600, letterSpacing: ".1em", textTransform: "uppercase", opacity: 0.75, marginTop: 4 }}>
-                  {l}
+                  {s.label}
                 </div>
               </div>
             ))}
           </div>
         </div>
-      </section>
+      </Reveal>
 
       {/* HOW TO ORDER */}
       <section id="how" style={{ padding: "100px clamp(20px,5vw,56px)", borderBottom: "1px solid rgba(59,10,10,.15)" }}>
-        <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 16 }}>
-          {t(locale, "landing.how.eyebrow")}
-        </div>
-        <h2 className="display" style={{ margin: "0 0 56px", fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
-          {t(locale, "landing.how.title")}
-        </h2>
-        <div className="three-col">
+        <Reveal>
+          <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 16 }}>
+            {t(locale, "landing.how.eyebrow")}
+          </div>
+          <h2 className="display" style={{ margin: "0 0 56px", fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
+            {t(locale, "landing.how.title")}
+          </h2>
+        </Reveal>
+        <Stagger className="three-col">
           {[
             {
               n: "01",
@@ -275,6 +317,7 @@ export default async function HomePage() {
                 border: "1px solid rgba(59,10,10,.2)",
                 borderRadius: 20,
                 padding: 34,
+                height: "100%",
                 display: "flex",
                 flexDirection: "column",
                 gap: 14,
@@ -285,65 +328,95 @@ export default async function HomePage() {
               <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: "rgba(59,10,10,.75)" }}>{c.body}</p>
             </div>
           ))}
-        </div>
-        <div style={{ margin: "80px auto 0", maxWidth: 720, textAlign: "center" }}>
+        </Stagger>
+        <Reveal style={{ margin: "80px auto 0", maxWidth: 720, textAlign: "center" }}>
           <div className="serif-italic" style={{ fontSize: 30, lineHeight: 1.35, color: "var(--ink)" }}>
             {t(locale, "landing.how.quote")}
           </div>
           <div style={{ marginTop: 16, fontSize: 13, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: "rgba(59,10,10,.6)" }}>
             {t(locale, "landing.how.quoteAuthor")}
           </div>
-        </div>
+        </Reveal>
       </section>
 
       {/* ORDER */}
       <section id="order" style={{ padding: "100px clamp(20px,5vw,56px)", background: "var(--cream-alt)" }}>
-        <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 16 }}>
-          {t(locale, "landing.order.eyebrow")}
-        </div>
-        <h2 className="display" style={{ margin: "0 0 18px", fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
-          {t(locale, "landing.order.title")}
-        </h2>
-        <p style={{ margin: "0 0 56px", fontSize: 16, lineHeight: 1.6, maxWidth: 520, color: "rgba(59,10,10,.75)" }}>
-          {t(locale, "landing.order.body")}{" "}
-          <span className="serif-italic">{t(locale, "landing.order.accent")}</span>{" "}
-          <Link href="/app" style={{ color: "var(--terracotta)", fontWeight: 700 }}>
-            {t(locale, "landing.order.orderOnline")}
-          </Link>
-        </p>
+        <Reveal>
+          <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 16 }}>
+            {t(locale, "landing.order.eyebrow")}
+          </div>
+          <h2 className="display" style={{ margin: "0 0 18px", fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
+            {t(locale, "landing.order.title")}
+          </h2>
+          <p style={{ margin: "0 0 56px", fontSize: 16, lineHeight: 1.6, maxWidth: 520, color: "rgba(59,10,10,.75)" }}>
+            {t(locale, "landing.order.body")}{" "}
+            <span className="serif-italic">{t(locale, "landing.order.accent")}</span>{" "}
+            <Link href="/app" style={{ color: "var(--terracotta)", fontWeight: 700 }}>
+              {t(locale, "landing.order.orderOnline")}
+            </Link>
+          </p>
+        </Reveal>
         <div className="order-grid">
-          {/* price list */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          {/* The carta. This used to sell a $30 dozen with a 30px system emoji —
+              the 🥐 glyph the brand's own name exists to reject — while the real
+              photo sat unused in p.imageUrl. Now it shows the medialuna, and
+              falls back to the emoji only for a product with no photo yet. */}
+          <Stagger style={{ display: "flex", flexDirection: "column", gap: 16 }} step={60}>
             {[
-              ...products.map((p) => [p.emoji, productName(p, locale), priceLabel(p, locale)] as const),
-              // Delivery isn't a product, so it keeps its own copy.
-              ["🚗", t(locale, "landing.order.delivery.title"), t(locale, "landing.order.delivery.sub")] as const,
-            ].map(([emoji, title, sub]) => (
+              ...products.map((p) => ({
+                key: p.id,
+                photo: p.imageUrl || "",
+                emoji: p.emoji,
+                title: productName(p, locale),
+                sub: priceLabel(p, locale),
+              })),
+              // Delivery isn't a product, so it keeps its own copy and its icon.
+              {
+                key: "delivery",
+                photo: "",
+                emoji: "🚗",
+                title: t(locale, "landing.order.delivery.title"),
+                sub: t(locale, "landing.order.delivery.sub"),
+              },
+            ].map((row) => (
               <div
-                key={title}
+                key={row.key}
                 style={{
                   background: "var(--cream)",
                   borderRadius: 18,
-                  padding: 26,
+                  padding: 20,
                   display: "flex",
                   gap: 18,
                   alignItems: "center",
                 }}
               >
-                <span style={{ fontSize: 30 }}>{emoji}</span>
+                <div className={`nac-carta-photo ${row.photo ? "nac-zoom" : "nac-photo-empty"}`}>
+                  {row.photo ? (
+                    <Photo src={row.photo} alt={row.title} sizes="76px" />
+                  ) : (
+                    <span style={{ fontSize: 30 }}>{row.emoji}</span>
+                  )}
+                </div>
                 <div>
-                  <div style={{ fontWeight: 700, fontSize: 17 }}>{title}</div>
-                  <div style={{ fontSize: 14, color: "rgba(59,10,10,.7)", marginTop: 3 }}>{sub}</div>
+                  <div style={{ fontWeight: 700, fontSize: 17 }}>{row.title}</div>
+                  <div style={{ fontSize: 14, color: "rgba(59,10,10,.7)", marginTop: 3 }}>{row.sub}</div>
                 </div>
               </div>
             ))}
-          </div>
+          </Stagger>
           <PreorderForm locale={locale} menu={products.map((p) => menuLine(p, locale))} />
         </div>
       </section>
 
       {/* NEWSLETTER */}
-      <section style={{ padding: "90px clamp(20px,5vw,56px)", textAlign: "center", borderBottom: "1px solid rgba(59,10,10,.15)" }}>
+      <Reveal as="section" style={{ padding: "90px clamp(20px,5vw,56px)", textAlign: "center", borderBottom: "1px solid rgba(59,10,10,.15)" }}>
+        {/* The mascot's first appearance on the public page. The best asset the
+            brand has, and until now nobody who arrived here ever saw it. */}
+        <div style={{ display: "flex", justifyContent: "center", marginBottom: 10 }}>
+          <span className="nac-walk">
+            <Mascot size={64} />
+          </span>
+        </div>
         <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 14 }}>
           {t(locale, "landing.news.eyebrow")}
         </div>
@@ -357,16 +430,18 @@ export default async function HomePage() {
         <p style={{ margin: "18px 0 0", fontSize: 12, color: "rgba(59,10,10,.5)" }}>
           {t(locale, "landing.news.disclaimer")}
         </p>
-      </section>
+      </Reveal>
 
       {/* FAQ */}
       <section id="faq" style={{ padding: "100px clamp(20px,5vw,56px)", maxWidth: 820, margin: "0 auto" }}>
-        <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 14 }}>
-          {t(locale, "landing.faq.eyebrow")}
-        </div>
-        <h2 className="display" style={{ margin: "0 0 40px", fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
-          {t(locale, "landing.faq.title")}
-        </h2>
+        <Reveal>
+          <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 14 }}>
+            {t(locale, "landing.faq.eyebrow")}
+          </div>
+          <h2 className="display" style={{ margin: "0 0 40px", fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
+            {t(locale, "landing.faq.title")}
+          </h2>
+        </Reveal>
         <Faq locale={locale} menu={products.map((p) => menuLine(p, locale))} />
       </section>
 
