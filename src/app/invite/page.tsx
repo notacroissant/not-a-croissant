@@ -6,8 +6,10 @@ import Link from "next/link";
 import { signInWithCustomToken } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
 import { useI18n } from "@/context/I18nContext";
-import { MIN_PASSWORD } from "@/lib/invites";
+import { MIN_PASSWORD, ROLE_BLURB_EN, ROLE_BLURB_ES } from "@/lib/invites";
 import type { MessageKey } from "@/lib/i18n";
+import type { UserRole } from "@/lib/types";
+import Mascot from "@/components/Mascot";
 
 /** Where each role lands once they're in. */
 const HOME_FOR: Record<string, string> = { admin: "/app/admin", editor: "/app/admin", driver: "/app/driver" };
@@ -101,8 +103,9 @@ function InviteInner() {
           gap: 14,
         }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="Not a Croissant" style={{ height: 64, alignSelf: "center", marginBottom: 6 }} />
+        <div style={{ alignSelf: "center", marginBottom: 2 }}>
+          <Mascot size={64} />
+        </div>
 
         {info === null ? (
           <div style={{ textAlign: "center", fontSize: 13.5, color: "rgba(59,10,10,.65)", padding: "18px 0" }}>
@@ -135,21 +138,28 @@ function InviteInner() {
             <div className="display" style={{ fontSize: 26, textAlign: "center", lineHeight: 1.05 }}>
               {t("invite.title")}
             </div>
-            <div style={{ fontSize: 13.5, color: "rgba(59,10,10,.65)", textAlign: "center", marginBottom: 6 }}>
-              {t("invite.subtitle", { role: roleLabel })}
+            <div style={{ fontSize: 13.5, color: "rgba(59,10,10,.65)", textAlign: "center", marginBottom: 2 }}>
+              {info.invitedByEmail
+                ? t("invite.subtitle", { by: info.invitedByEmail })
+                : t("invite.subtitleNoBy")}
             </div>
-            <div
-              style={{
-                background: "var(--cream-alt)",
-                borderRadius: 14,
-                padding: "10px 14px",
-                fontSize: 13,
-                textAlign: "center",
-                fontWeight: 700,
-              }}
-            >
-              {info.email}
+
+            {/* The same role card as the invitation email, from the same copy —
+                so what you were promised is what the screen tells you. */}
+            <div style={{ display: "flex", gap: 12, background: "var(--cream-alt)", borderRadius: 14, padding: "13px 15px" }}>
+              <div style={{ width: 3, borderRadius: 3, background: "var(--gold)", flex: "none" }} />
+              <div>
+                <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: ".12em", textTransform: "uppercase", color: "var(--terracotta)" }}>
+                  {t("invite.yourRole")}
+                </div>
+                <div style={{ fontSize: 16, fontWeight: 800, marginTop: 2, textTransform: "capitalize" }}>{roleLabel}</div>
+                <div style={{ fontSize: 12.5, lineHeight: 1.5, color: "rgba(59,10,10,.7)", marginTop: 4 }}>
+                  {(locale === "en" ? ROLE_BLURB_EN : ROLE_BLURB_ES)[(info.role ?? "admin") as UserRole]}
+                </div>
+              </div>
             </div>
+
+            <div style={{ fontSize: 12.5, textAlign: "center", color: "rgba(59,10,10,.6)" }}>{info.email}</div>
 
             <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               <input

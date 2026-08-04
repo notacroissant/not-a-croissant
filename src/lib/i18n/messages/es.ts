@@ -47,8 +47,10 @@ export const es = {
 
   // Invitación al equipo
   "invite.loading": "Buscando la invitación…",
-  "invite.title": "Sumate al equipo",
-  "invite.subtitle": "Te invitaron a Not a Croissant como {role}. Elegí una contraseña y listo.",
+  "invite.title": "Vení a hornear con nosotros",
+  "invite.subtitle": "{by} te invitó a sumarte al equipo.",
+  "invite.subtitleNoBy": "Te invitaron a sumarte al equipo.",
+  "invite.yourRole": "Tu rol",
   "invite.roleAdmin": "administrador",
   "invite.roleEditor": "editor",
   "invite.roleDriver": "repartidor",

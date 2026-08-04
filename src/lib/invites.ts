@@ -31,6 +31,26 @@ export const ROLE_EN: Record<UserRole, string> = {
   admin: "administrator",
 };
 
+/**
+ * What the role actually lets you do, in plain language. Shown in the invitation
+ * email AND on the page it links to — from here, so the two can't drift and say
+ * different things. Written from the permissions that really exist: an editor is
+ * genuinely locked out of orders, customers and money.
+ */
+export const ROLE_BLURB_ES: Record<UserRole, string> = {
+  customer: "Podés hacer pedidos como cualquier cliente.",
+  driver: "Vas a ver las entregas del día con la dirección y el teléfono de cada cliente, y las vas marcando a medida que las hacés.",
+  editor: "Vas a cuidar cómo se ve la tienda: fotos, nombres, stock y los anuncios. Los pedidos, los clientes y la plata no los ves.",
+  admin: "Vas a manejar todo: pedidos, pagos, precios, clientes y cupones.",
+};
+
+export const ROLE_BLURB_EN: Record<UserRole, string> = {
+  customer: "You can order like any customer.",
+  driver: "You'll see the day's deliveries with each customer's address and phone, and tick them off as you go.",
+  editor: "You'll look after how the shop looks: photos, names, stock and announcements. Orders, customers and money stay out of your view.",
+  admin: "You'll run everything: orders, payments, prices, customers and coupons.",
+};
+
 /** How long an invitation stays valid. Long enough to sit in an inbox over a weekend. */
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 

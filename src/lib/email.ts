@@ -1,7 +1,7 @@
 import "server-only";
 import { siteBaseUrl } from "./site";
 import type { Locale } from "./i18n";
-import { ROLE_EN, ROLE_ES } from "./invites";
+import { ROLE_BLURB_EN, ROLE_BLURB_ES, ROLE_EN, ROLE_ES } from "./invites";
 import type { UserRole } from "./types";
 
 /**
@@ -19,15 +19,21 @@ interface SendArgs {
   preview?: string;
   /** Recipient language (localizes the branded shell). Defaults to Spanish. */
   locale?: Locale;
+  /**
+   * Why this email arrived, for the footer. Defaults to the order wording —
+   * which is right for most of them and plainly wrong for the ones that aren't
+   * about an order, like a team invitation.
+   */
+  footerNote?: string;
 }
 
 /** Brand-styled HTML wrapper matching the site's cream/ink/terracotta palette. */
-function shell(body: string, preview: string | undefined, locale: Locale): string {
+function shell(body: string, preview: string | undefined, locale: Locale, footerNote?: string): string {
   const tagline = locale === "en" ? "Medialunas · 72 hours · no shortcuts" : "Medialunas · 72 horas · sin atajos";
-  const footer =
-    locale === "en"
-      ? "Not a Croissant · New York · This email was sent automatically for your order."
-      : "Not a Croissant · New York · Este correo se envió automáticamente por tu pedido.";
+  const why =
+    footerNote ??
+    (locale === "en" ? "This email was sent automatically for your order." : "Este correo se envió automáticamente por tu pedido.");
+  const footer = `Not a Croissant · New York · ${why}`;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
 <body style="margin:0;background:#f5efe4;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#3b0a0a">
 ${preview ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">${preview}</div>` : ""}
@@ -49,7 +55,7 @@ ${preview ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">${
 </table></body></html>`;
 }
 
-export async function sendEmail({ to, subject, body, preview, locale = "es" }: SendArgs): Promise<boolean> {
+export async function sendEmail({ to, subject, body, preview, locale = "es", footerNote }: SendArgs): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.RESEND_FROM;
   if (!key || !from || !to) return false;
@@ -57,7 +63,7 @@ export async function sendEmail({ to, subject, body, preview, locale = "es" }: S
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from, to, subject, html: shell(body, preview, locale) }),
+      body: JSON.stringify({ from, to, subject, html: shell(body, preview, locale, footerNote) }),
     });
     if (!res.ok) {
       console.error("[email] Resend responded", res.status, await res.text().catch(() => ""));
@@ -388,25 +394,55 @@ export function announcementEmail(subject: string, message: string) {
 export function teamInviteEmail(role: string, url: string, invitedBy: string, locale: Locale = "es") {
   const by = escapeHtml(invitedBy);
   const safeUrl = encodeURI(url);
-  if (locale === "en") {
+  const en = locale === "en";
+  const roleName = (en ? ROLE_EN : ROLE_ES)[role as UserRole] ?? role;
+  const blurb = (en ? ROLE_BLURB_EN : ROLE_BLURB_ES)[role as UserRole] ?? "";
+
+  // A cream panel with a gold rule down the side: it reads as a card even with
+  // images blocked, which is how most people will open this.
+  const roleCard = `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0">
+      <tr>
+        <td style="width:4px;background:#e0a458;border-radius:4px 0 0 4px"></td>
+        <td style="background:#f5efe4;border-radius:0 12px 12px 0;padding:16px 18px">
+          <div style="font-size:10.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#b4532a">${en ? "Your role" : "Tu rol"}</div>
+          <div style="font-size:17px;font-weight:800;margin-top:3px;text-transform:capitalize">${roleName}</div>
+          <div style="font-size:13.5px;line-height:1.55;color:rgba(59,10,10,.75);margin-top:6px">${blurb}</div>
+        </td>
+      </tr>
+    </table>`;
+
+  const eyebrow = `<div style="font-size:10.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#b4532a">${
+    en ? "Team invitation" : "Invitación al equipo"
+  }</div>`;
+
+  if (en) {
     return {
       locale,
-      subject: `You've been invited to the Not a Croissant team 🥐`,
-      preview: `Join as ${ROLE_EN[role as UserRole] ?? role} — it only takes a minute.`,
-      body: `<p style="margin:0 0 12px">${by ? `<b>${by}</b> invited you` : "You've been invited"} to join the <b>Not a Croissant</b> team as <b>${ROLE_EN[role as UserRole] ?? role}</b>.</p>
-      <p style="margin:0 0 12px">Click below and pick a password — that's it, no forms.</p>
-      <p style="margin:16px 0 0">${cta(safeUrl, "Accept the invitation")}</p>
-      <p style="margin:16px 0 0;font-size:13px;color:#8a6a52">The link works once and expires in 7 days. If you weren't expecting this, you can ignore this email.</p>`,
+      footerNote: "You got this because someone on the team invited you.",
+      subject: by ? `${by} invited you to Not a Croissant 🥐` : `You've been invited to Not a Croissant 🥐`,
+      preview: `Join as ${roleName} — pick a password and you're in.`,
+      body: `${eyebrow}
+      <div style="font-size:26px;font-weight:800;line-height:1.1;margin:6px 0 12px">Come bake with us</div>
+      <p style="margin:0 0 4px">${by ? `<b>${by}</b> invited you` : "You've been invited"} to join the <b>Not a Croissant</b> team.</p>
+      ${roleCard}
+      <p style="margin:0 0 4px">Tap below and pick a password. That's it — no forms.</p>
+      <p style="margin:14px 0 0">${cta(safeUrl, "Accept the invitation")}</p>
+      <p style="margin:18px 0 0;font-size:12.5px;color:#8a6a52">The link works once and expires in 7 days. If you weren't expecting this, you can ignore this email.</p>`,
     };
   }
   return {
     locale,
-    subject: `Te invitaron al equipo de Not a Croissant 🥐`,
-    preview: `Sumate como ${ROLE_ES[role as UserRole] ?? role} — te lleva un minuto.`,
-    body: `<p style="margin:0 0 12px">${by ? `<b>${by}</b> te invitó` : "Te invitaron"} a sumarte al equipo de <b>Not a Croissant</b> como <b>${ROLE_ES[role as UserRole] ?? role}</b>.</p>
-      <p style="margin:0 0 12px">Tocá el botón y elegí una contraseña. Eso es todo, no hay formularios.</p>
-      <p style="margin:16px 0 0">${cta(safeUrl, "Aceptar la invitación")}</p>
-      <p style="margin:16px 0 0;font-size:13px;color:#8a6a52">El link sirve una sola vez y vence en 7 días. Si no lo esperabas, podés ignorar este email.</p>`,
+    footerNote: "Te llegó porque alguien del equipo te invitó.",
+    subject: by ? `${by} te invitó a Not a Croissant 🥐` : `Te invitaron a Not a Croissant 🥐`,
+    preview: `Sumate como ${roleName} — elegís una contraseña y listo.`,
+    body: `${eyebrow}
+      <div style="font-size:26px;font-weight:800;line-height:1.1;margin:6px 0 12px">Vení a hornear con nosotros</div>
+      <p style="margin:0 0 4px">${by ? `<b>${by}</b> te invitó` : "Te invitaron"} a sumarte al equipo de <b>Not a Croissant</b>.</p>
+      ${roleCard}
+      <p style="margin:0 0 4px">Tocá el botón y elegí una contraseña. Eso es todo, no hay formularios.</p>
+      <p style="margin:14px 0 0">${cta(safeUrl, "Aceptar la invitación")}</p>
+      <p style="margin:18px 0 0;font-size:12.5px;color:#8a6a52">El link sirve una sola vez y vence en 7 días. Si no lo esperabas, podés ignorar este email.</p>`,
   };
 }
 

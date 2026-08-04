@@ -47,8 +47,10 @@ export const en: Messages = {
 
   // Team invitation
   "invite.loading": "Looking up your invitation…",
-  "invite.title": "Join the team",
-  "invite.subtitle": "You've been invited to Not a Croissant as {role}. Pick a password and you're in.",
+  "invite.title": "Come bake with us",
+  "invite.subtitle": "{by} invited you to join the team.",
+  "invite.subtitleNoBy": "You've been invited to join the team.",
+  "invite.yourRole": "Your role",
   "invite.roleAdmin": "administrator",
   "invite.roleEditor": "editor",
   "invite.roleDriver": "driver",
