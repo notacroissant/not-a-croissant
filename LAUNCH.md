@@ -39,7 +39,9 @@ push a `main` que las toque. Necesita dos secretos en GitHub:
     pegá tal cual, con las llaves incluidas).
   - `FIREBASE_PROJECT_ID` = el ID del proyecto (está en la misma pantalla de configuración).
 - [ ] Listo. Para probarlo sin esperar un cambio: **Actions → Publicar reglas de Firebase → Run
-      workflow**. Si el secreto falta, el workflow avisa y no falla — pero tampoco publica nada.
+      workflow**. Si falta alguno de los dos secretos, el workflow **falla en rojo** y te dice cuál.
+      Antes avisaba y terminaba en verde, y así estuvo semanas figurando como si publicara sin
+      publicar nada: un despliegue de seguridad que no ocurrió no puede parecerse a uno que sí.
 
 > La clave de servicio es una llave del proyecto: no la mandes por WhatsApp ni la subas al repo.
 > Si se te escapa, borrala desde esa misma pantalla de Firebase y generá otra.
