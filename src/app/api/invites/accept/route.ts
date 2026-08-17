@@ -85,6 +85,27 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: INVITE_ERROR[state as "missing"] }, { status: 400 });
   }
 
+  // ORDEN IMPORTANTE: primero se quema la invitación, después se crea la cuenta.
+  //
+  // Al revés (que es como estaba), cualquier fallo entre los dos pasos dejaba
+  // una cuenta de Firebase Auth ya verificada, con la contraseña que mandó quien
+  // llamó, para una dirección que esa persona no controla. Y como el correo
+  // queda "verificado", esa cuenta pasa después por buena.
+  //
+  // Reclamar primero invierte el sentido del fallo: lo peor que puede pasar es
+  // que una invitación se gaste sin cuenta creada, y eso se arregla invitando de
+  // nuevo. Nunca queda una cuenta de más.
+  const claimed = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return false;
+    if ((snap.data() as InviteDoc).acceptedAt) return false;
+    tx.update(ref, { acceptedAt: Date.now() });
+    return true;
+  });
+  if (!claimed) {
+    return NextResponse.json({ error: INVITE_ERROR.used }, { status: 400 });
+  }
+
   // If the address gained an account between the invitation and this click, do
   // NOT set a password on it: a forwarded invitation would become a takeover.
   // Grant the role and send them through the normal sign-in.
@@ -94,32 +115,33 @@ export async function POST(req: Request) {
 
   let uid: string;
   let created = false;
-  if (existing) {
-    uid = existing.uid;
-  } else {
-    const user = await adminAuth().createUser({
-      email: invite.email,
-      password,
-      displayName: name || undefined,
-      // They proved they control the inbox by opening the link, and
-      // /api/ensure-admin refuses to promote an unverified address.
-      emailVerified: true,
-    });
-    uid = user.uid;
-    created = true;
+  try {
+    if (existing) {
+      uid = existing.uid;
+    } else {
+      const user = await adminAuth().createUser({
+        email: invite.email,
+        password,
+        displayName: name || undefined,
+        // They proved they control the inbox by opening the link, and
+        // /api/ensure-admin refuses to promote an unverified address.
+        emailVerified: true,
+      });
+      uid = user.uid;
+      created = true;
+    }
+  } catch (e) {
+    // Devolver la invitación si la cuenta no se llegó a crear: reservar y
+    // liberar, igual que el stock en /api/orders. Sin esto, un error pasajero
+    // de Firebase quemaba la invitación para siempre y había que invitar de
+    // nuevo a mano.
+    await ref.update({ acceptedAt: null }).catch(() => {});
+    throw e;
   }
 
-  // Single use: claim the invitation transactionally so two clicks can't both win.
-  const claimed = await db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists) return false;
-    if ((snap.data() as InviteDoc).acceptedAt) return false;
-    tx.update(ref, { acceptedAt: Date.now(), acceptedUid: uid });
-    return true;
-  });
-  if (!claimed) {
-    return NextResponse.json({ error: INVITE_ERROR.used }, { status: 400 });
-  }
+  // El uid recién se conoce aquí, así que se estampa ahora (la invitación ya
+  // estaba reclamada, que es lo único que hacía falta para el uso único).
+  await ref.update({ acceptedUid: uid });
 
   await db.doc(`users/${uid}`).set(
     {

@@ -295,9 +295,14 @@ export function newOrderAdminEmail(o: {
   const email = escapeHtml(o.customerEmail);
   const items = escapeHtml(o.itemsText);
   const payLabel: Record<string, string> = { card: "Tarjeta", apple: "Apple Pay", google: "Google Pay", zelle: "Zelle" };
+  // El método de pago también llega en el body del pedido, así que el fallback
+  // es texto escrito por una persona y va escapado igual que el nombre. Sin
+  // esto, cualquier cliente con cuenta metía un <a href> en la fila "Pago" del
+  // correo que lee el obrador: phishing que parece salir de la propia tienda.
   const payValue = o.reservation
     ? "Reserva — paga al confirmar la fecha"
-    : (payLabel[o.paymentMethod] ?? o.paymentMethod) + (o.isZellePending ? " — <b>pendiente de verificar comprobante</b>" : "");
+    : (payLabel[o.paymentMethod] ?? escapeHtml(o.paymentMethod)) +
+      (o.isZellePending ? " — <b>pendiente de verificar comprobante</b>" : "");
   return {
     subject: `🥐 Nuevo pedido ${o.orderNum} · ${money(o.totalCents)}${o.reservation ? " · confirmar fecha" : o.isZellePending ? " · verificar Zelle" : ""}`,
     preview: `${name} — ${items}`,
@@ -307,7 +312,7 @@ export function newOrderAdminEmail(o: {
         <tr><td style="color:#8a6a52;padding-right:12px">Pedido</td><td>${items}</td></tr>
         <tr><td style="color:#8a6a52;padding-right:12px">Total</td><td><b>${money(o.totalCents)}</b></td></tr>
         <tr><td style="color:#8a6a52;padding-right:12px">Pago</td><td>${payValue}</td></tr>
-        <tr><td style="color:#8a6a52;padding-right:12px">Entrega</td><td>${o.fulfillment === "delivery" ? "Delivery" : "Pickup"}${o.pickupDate ? " · " + o.pickupDate : ""}</td></tr>
+        <tr><td style="color:#8a6a52;padding-right:12px">Entrega</td><td>${o.fulfillment === "delivery" ? "Delivery" : "Pickup"}${o.pickupDate ? " · " + escapeHtml(o.pickupDate) : ""}</td></tr>
       </table>
       <p style="margin:16px 0 0">${cta(siteUrl() + "/app/admin", "Abrir el obrador")}</p>`,
   };

@@ -36,6 +36,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, alreadyRefunded: true });
   }
 
+  // No se devuelve lo que nunca se cobró: en un pedido por Zelle sin verificar
+  // esto sólo lo marcaba como reembolsado y le mandaba al cliente un correo
+  // diciéndole que le devolvimos dinero que nunca pagó.
+  if (order.paymentStatus !== "paid") {
+    return NextResponse.json(
+      { error: `El pedido ${order.orderNum} no está pagado — no hay nada que reembolsar.` },
+      { status: 409 }
+    );
+  }
+
   // How much has already been refunded, and how much is left.
   const alreadyRefunded = Math.max(0, Math.floor(Number(order.refundedCents) || 0));
   const remaining = Math.max(0, order.totalCents - alreadyRefunded);
@@ -58,13 +68,22 @@ export async function POST(req: Request) {
     }
   }
 
-  const refundedCents = alreadyRefunded + amountCents;
-  const fullyRefunded = refundedCents >= order.totalCents;
-  await ref.update({
-    refundedCents,
-    // Only flip the payment status once the whole order is covered.
-    ...(fullyRefunded ? { paymentStatus: "refunded" } : {}),
+  // El acumulado se suma leyendo el valor de AHORA, dentro de una transacción.
+  // Leerlo antes y escribirlo después hacía que dos reembolsos parciales a la
+  // vez pisaran el total: Stripe cobraba los dos, pero en los libros quedaba
+  // anotado uno solo.
+  const refundedCents = await adminDb().runTransaction(async (tx) => {
+    const cur = await tx.get(ref);
+    const prev = Math.max(0, Math.floor(Number(cur.data()?.refundedCents) || 0));
+    const total = prev + amountCents;
+    tx.update(ref, {
+      refundedCents: total,
+      // Only flip the payment status once the whole order is covered.
+      ...(total >= order.totalCents ? { paymentStatus: "refunded" } : {}),
+    });
+    return total;
   });
+  const fullyRefunded = refundedCents >= order.totalCents;
 
   if (order.customerEmail) {
     const mail = refundEmail(order.orderNum, amountCents, isPartial, isOnline, order.locale);

@@ -33,6 +33,10 @@ function cleanStr(v: unknown): string {
 }
 
 const ONLINE_METHODS: PaymentMethod[] = ["card", "apple", "google"];
+// Los cuatro métodos que existen. El body llegaba sin validar, así que cualquier
+// texto quedaba guardado en el pedido y salía tal cual en el panel y en el correo
+// del obrador. Ahora lo que no está en esta lista no entra.
+const PAYMENT_METHODS: PaymentMethod[] = [...ONLINE_METHODS, "zelle"];
 
 // Abuse guards.
 const MAX_ITEMS = 40; // distinct cart lines
@@ -62,6 +66,12 @@ export async function POST(req: Request) {
   }
   if (items.length > MAX_ITEMS) {
     return NextResponse.json({ error: "Demasiados productos en el pedido" }, { status: 400 });
+  }
+  if (!PAYMENT_METHODS.includes(paymentMethod)) {
+    return NextResponse.json({ error: "Método de pago inválido" }, { status: 400 });
+  }
+  if (fulfillment !== "pickup" && fulfillment !== "delivery") {
+    return NextResponse.json({ error: "Tipo de entrega inválido" }, { status: 400 });
   }
 
   // Validate delivery details: a full address + phone are required to deliver.
@@ -191,23 +201,54 @@ export async function POST(req: Request) {
 
   // Discount coupon (optional). Validate against the trusted catalog totals; a
   // provided-but-invalid code is rejected so the customer isn't silently charged full.
+  //
+  // El uso se RESERVA aquí, dentro de una transacción, no se cuenta al final.
+  // Antes se leía `usedCount`, se comparaba con el límite, y recién después de
+  // crear el pedido se hacía un increment suelto con `.catch(() => {})`: veinte
+  // pedidos a la vez con un cupón de un solo uso pasaban los veinte, y si esa
+  // escritura fallaba el cupón quedaba ilimitado para siempre sin que se notara.
   let couponCode: string | null = null;
   let discountCents = 0;
   const rawCoupon = normalizeCode(body.couponCode);
   if (rawCoupon) {
-    const couponSnap = await adminDb().doc(`coupons/${rawCoupon}`).get();
-    const coupon = couponSnap.exists ? couponFromData(rawCoupon, couponSnap.data() as Record<string, unknown>) : null;
-    const check = coupon ? checkCoupon(coupon, itemsCents, Date.now()) : { ok: false, reason: "Ese cupón no existe." };
-    if (!coupon || !check.ok) {
-      return NextResponse.json({ error: check.reason || "Cupón inválido" }, { status: 400 });
+    const couponRef = adminDb().doc(`coupons/${rawCoupon}`);
+    let reserveError: string | null = null;
+    const reserved = await adminDb().runTransaction(async (tx) => {
+      const snap = await tx.get(couponRef);
+      const data = snap.exists ? (snap.data() as Record<string, unknown>) : null;
+      const coupon = data ? couponFromData(rawCoupon, data) : null;
+      if (!coupon) {
+        reserveError = "Ese cupón no existe.";
+        return null;
+      }
+      const check = checkCoupon(coupon, itemsCents, Date.now());
+      if (!check.ok) {
+        reserveError = check.reason ?? "Cupón inválido";
+        return null;
+      }
+      // Referral codes can't be redeemed by their own owner.
+      if (data?.referrerUid === decoded.uid) {
+        reserveError = "Ese código es tuyo — compartilo con un amigo 😉";
+        return null;
+      }
+      tx.update(couponRef, { usedCount: coupon.usedCount + 1 });
+      return discountFor(coupon, itemsCents, deliveryFeeCents);
+    });
+    if (reserved === null) {
+      return NextResponse.json({ error: reserveError ?? "Cupón inválido" }, { status: 400 });
     }
-    // Referral codes can't be redeemed by their own owner.
-    if (couponSnap.data()?.referrerUid === decoded.uid) {
-      return NextResponse.json({ error: "Ese código es tuyo — compartilo con un amigo 😉" }, { status: 400 });
-    }
-    discountCents = discountFor(coupon, itemsCents, deliveryFeeCents);
+    discountCents = reserved;
     couponCode = rawCoupon;
   }
+  // Si el pedido se cae más adelante (sin stock, Stripe falla), se devuelve el uso.
+  const releaseCoupon = () => {
+    if (couponCode) {
+      void adminDb()
+        .doc(`coupons/${couponCode}`)
+        .update({ usedCount: FieldValue.increment(-1) })
+        .catch(() => {});
+    }
+  };
 
   totalCents = Math.max(0, itemsCents + deliveryFeeCents - discountCents);
 
@@ -222,6 +263,7 @@ export async function POST(req: Request) {
         if (!o.cancelledAt) used += Number(o.dozens) || 0;
       });
       if (used + dozens > maxDozens) {
+        releaseCoupon();
         return NextResponse.json(
           { error: "Esa fecha ya está completa. Prueba con otro día." },
           { status: 409 }
@@ -252,6 +294,7 @@ export async function POST(req: Request) {
       }
     });
   } catch (e) {
+    releaseCoupon();
     const m = (e as Error).message?.match(/^STOCK:(.*):(\d+)$/);
     if (m) {
       const left = Number(m[2]);
@@ -331,6 +374,7 @@ export async function POST(req: Request) {
       clientSecret = intent.client_secret;
     } catch (e) {
       restock();
+      releaseCoupon();
       void notifyError("Crear pedido (Stripe PaymentIntent)", e);
       const err = e as { code?: string; type?: string; message?: string };
       const detail = err.message || err.code || err.type || null;
@@ -340,10 +384,7 @@ export async function POST(req: Request) {
 
   await orderRef.set(orderData);
 
-  // Count the coupon redemption (best-effort; usage limits are enforced at validation).
-  if (couponCode) {
-    void adminDb().doc(`coupons/${couponCode}`).update({ usedCount: FieldValue.increment(1) }).catch(() => {});
-  }
+  // (El uso del cupón ya quedó reservado más arriba, en transacción.)
 
   // Best-effort confirmation email (no-op if Resend isn't configured).
   const mail = orderConfirmationEmail(orderNum, totalCents, paymentMethod === "zelle", customerLocale);

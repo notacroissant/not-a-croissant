@@ -1,10 +1,23 @@
 import { adminDb } from "@/lib/firebase/admin";
 
-/** Best-effort client IP from the proxy headers Vercel sets. */
+/**
+ * IP de quien llama, tomada sólo de cabeceras que pone el proxy.
+ *
+ * `x-forwarded-for` es una lista y el PRIMER elemento es el que manda el
+ * cliente: se elige libremente. Usarlo como clave del límite era regalar
+ * intentos infinitos con cambiar una cabecera — y con eso se caen todos los
+ * límites por IP (cupones, newsletter, pre-pedidos, aceptar invitaciones).
+ *
+ * Vercel escribe `x-vercel-forwarded-for` y `x-real-ip` con la IP real y pisa
+ * lo que venga del cliente, así que se prefieren esas. Como último recurso se
+ * usa el ÚLTIMO elemento de `x-forwarded-for`, que es el hop más cercano al
+ * proxy y el único que el cliente no puede empujar.
+ */
 export function clientIp(req: Request): string {
-  const xff = req.headers.get("x-forwarded-for") || "";
-  const first = xff.split(",")[0].trim();
-  return first || req.headers.get("x-real-ip") || "unknown";
+  const trusted = req.headers.get("x-vercel-forwarded-for") || req.headers.get("x-real-ip");
+  if (trusted?.trim()) return trusted.trim();
+  const hops = (req.headers.get("x-forwarded-for") || "").split(",").map((h) => h.trim()).filter(Boolean);
+  return hops[hops.length - 1] || "unknown";
 }
 
 /**
