@@ -8,6 +8,7 @@ import {
   INVITE_TTL_MS,
   ROLE_ES,
   isEmail,
+  inviterLabel,
   isInvitableRole,
   normalizeEmail,
   type InviteDoc,
@@ -106,6 +107,9 @@ export async function POST(req: Request) {
     role,
     invitedByUid: decoded.uid,
     invitedByEmail: decoded.email ?? "",
+    // El nombre es lo que ve quien recibe; el email se guarda sólo para el
+    // registro de quién invitó a quién.
+    invitedByName: inviterLabel(decoded.name),
     createdAt: now,
     expiresAt: now + INVITE_TTL_MS,
     acceptedAt: null,
@@ -115,7 +119,7 @@ export async function POST(req: Request) {
   await batch.commit();
 
   const url = `${siteBaseUrl()}/invite?token=${token}`;
-  const mail = teamInviteEmail(role, url, invite.invitedByEmail);
+  const mail = teamInviteEmail(role, url, invite.invitedByName ?? "");
   const sent = await sendEmail({ to: email, ...mail });
 
   await auditLog({

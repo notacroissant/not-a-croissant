@@ -52,6 +52,9 @@ export async function GET(req: Request) {
     valid: true,
     email: invite.email,
     role: invite.role,
+    // El nombre es lo que se enseña; el email queda de reserva sólo para
+    // invitaciones viejas, anteriores a que se guardara el nombre.
+    invitedByName: invite.invitedByName ?? "",
     invitedByEmail: invite.invitedByEmail,
   });
 }
