@@ -54,8 +54,6 @@ type Phase = "sealed" | "breaking" | "open" | "welcome";
  * acabas de contratar quiere escribir su contraseña, no ver un corto. De ahí
  * que el total se quede por debajo de los cuatro segundos.
  */
-/** The seal is the loading state, so it gets a floor: a 40ms answer still reads. */
-const SEAL_DWELL_MS = 1300;
 /** El lacre partiéndose con su nube de harina: el mejor plano, y ahora se ve. */
 const BREAK_MS = 950;
 /** A beat to land "you're in" before the panel takes over. */
@@ -111,16 +109,19 @@ function InviteInner() {
     void load();
   }, [token, load, t]);
 
-  // The choreography: once we know what the letter says, break the wax, throw a
-  // puff of flour from where the seal was, then let the letter open.
-  useEffect(() => {
+  // La carta la abre QUIEN la recibe, con un toque en el lacre. Antes se abría
+  // sola a los 1,3 s: bonito, y también un gesto que le pasa por delante a la
+  // persona sin que participe. Un sobre lacrado pide que lo abras.
+  //
+  // No hay temporizador de reserva a propósito: la carta espera indefinidamente.
+  // Eso obliga a que el sello se lea como algo que se toca, y por eso late, es
+  // un <button> de verdad (teclado y lector de pantalla incluidos) y el texto de
+  // debajo lo dice con todas las letras.
+  const abrirCarta = useCallback(() => {
     if (!info || reduced || phase !== "sealed") return;
-    const toBreak = setTimeout(() => {
-      setPhase("breaking");
-      const box = stage.current?.getBoundingClientRect();
-      if (box) flour.current?.burst(box.left + box.width / 2, box.top + box.height / 2, 54);
-    }, SEAL_DWELL_MS);
-    return () => clearTimeout(toBreak);
+    setPhase("breaking");
+    const box = stage.current?.getBoundingClientRect();
+    if (box) flour.current?.burst(box.left + box.width / 2, box.top + box.height / 2, 54);
   }, [info, reduced, phase]);
 
   useEffect(() => {
@@ -225,9 +226,18 @@ function InviteInner() {
     <div className="invite-page">
       {!reduced && <FlourField handleRef={flour} />}
 
-      {/* The seal doubles as the loading announcement for screen readers. */}
+      {/* El anuncio para lectores de pantalla. "Sellada" dejó de significar
+          "cargando" el día que la carta pasó a esperar un toque: si la
+          invitación ya llegó, lo que toca anunciar es que hay algo que abrir,
+          no que se sigue buscando. */}
       <p className="sr-only" role="status">
-        {phase === "sealed" ? t("invite.loading") : phase === "welcome" ? t("invite.welcome") : t("invite.title")}
+        {phase === "sealed"
+          ? info
+            ? t("invite.sealOpen")
+            : t("invite.loading")
+          : phase === "welcome"
+            ? t("invite.welcome")
+            : t("invite.title")}
       </p>
 
       <div className="invite-stage" ref={stage}>
@@ -414,6 +424,7 @@ function InviteInner() {
                     transition={FLAP}
                   >
                     <div className="invite-flap-inner invite-flap-inner-top" />
+                    <div className="invite-flap-back" />
                   </motion.div>
                   <motion.div
                     className="invite-flap invite-flap-bottom"
@@ -422,6 +433,7 @@ function InviteInner() {
                     transition={FLAP}
                   >
                     <div className="invite-flap-inner invite-flap-inner-bottom" />
+                    <div className="invite-flap-back" />
                   </motion.div>
                 </div>
               )}
@@ -434,7 +446,18 @@ function InviteInner() {
                     className="invite-seal-slot"
                     exit={{ opacity: 0, transition: { duration: 0.3 } }}
                   >
-                    <WaxSeal broken={phase === "breaking"} reduced={reduced} />
+                    {/* Un <button> de verdad, no un div con onClick: esto es lo
+                        único que abre la carta, así que tiene que funcionar con
+                        el teclado y anunciarse en un lector de pantalla. */}
+                    <button
+                      type="button"
+                      className="invite-seal-btn"
+                      onClick={abrirCarta}
+                      disabled={phase !== "sealed" || !info}
+                      aria-label={t("invite.sealAria")}
+                    >
+                      <WaxSeal broken={phase === "breaking"} reduced={reduced} />
+                    </button>
                     <motion.p
                       className="serif-italic invite-seal-line"
                       initial={{ opacity: 0 }}
@@ -445,7 +468,9 @@ function InviteInner() {
                         phase === "sealed" ? { duration: 0.7, delay: 0.5 } : { duration: 0.18 }
                       }
                     >
-                      {t("invite.sealLine")}
+                      {/* Mientras se busca la invitación no se puede abrir nada,
+                          así que hasta entonces la línea no promete un toque. */}
+                      {info ? t("invite.sealOpen") : t("invite.sealLine")}
                     </motion.p>
                   </motion.div>
                 )}

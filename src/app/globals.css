@@ -1032,7 +1032,35 @@ select:focus {
      was impossible to accept. */
   pointer-events: none;
 }
+/* El lacre es lo único que abre la carta, así que es un <button>. Sin cromo de
+   botón —el sello ya se ve como un sello— pero con el área táctil y el anillo de
+   foco que un botón debe tener. */
+.invite-seal-btn {
+  /* Su capa contenedora es `pointer-events: none` a propósito (ver
+     .invite-seal-slot), así que el botón tiene que recuperarlos para sí. Sin
+     esto el toque atravesaba el sello y no abría nada. */
+  pointer-events: auto;
+  background: none;
+  border: 0;
+  padding: 8px;
+  margin: -8px;
+  cursor: pointer;
+  border-radius: 999px;
+  display: block;
+  -webkit-tap-highlight-color: transparent;
+}
+.invite-seal-btn:focus-visible {
+  outline: 2px solid var(--terracotta);
+  outline-offset: 4px;
+}
+.invite-seal-btn:disabled {
+  cursor: default;
+}
+
 .invite-flap {
+  /* Sin esto los hijos se aplanan y `backface-visibility` no distingue cara de
+     dorso: el reverso del papel no llegaba a verse nunca. */
+  transform-style: preserve-3d;
   position: absolute;
   left: 0;
   right: 0;
@@ -1062,6 +1090,43 @@ select:focus {
     0 2px 0 rgba(255, 255, 255, 0.6) inset,
     0 26px 60px rgba(59, 10, 10, 0.16);
 }
+/* El pliegue por donde se abre. Sin esto no hay nada que delate dónde está la
+   junta, y una carta cerrada se lee como una tarjeta lisa. */
+.invite-flap-inner-top::before,
+.invite-flap-inner-bottom::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 40px;
+  pointer-events: none;
+}
+.invite-flap-inner-top::before {
+  bottom: 50%;
+  background: linear-gradient(to bottom, rgba(59, 10, 10, 0) 0%, rgba(59, 10, 10, 0.22) 100%);
+}
+.invite-flap-inner-bottom::before {
+  top: 50%;
+  background: linear-gradient(to top, rgba(59, 10, 10, 0) 0%, rgba(59, 10, 10, 0.22) 100%);
+}
+
+/* El DORSO del papel, que es lo que se ve cuando la solapa pasa de los 90°.
+   Antes la solapa llevaba el mismo degradado que la tarjeta por las dos caras:
+   crema girando sobre crema, y el giro no se percibía. El reverso de una hoja
+   nunca es igual que la cara. */
+.invite-flap-inner {
+  backface-visibility: hidden;
+}
+.invite-flap-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 26px;
+  transform: rotateX(180deg);
+  backface-visibility: hidden;
+  background: linear-gradient(168deg, #efe2cf 0%, #e7d7c0 60%, #dcc9ad 100%);
+  box-shadow: 0 2px 14px rgba(59, 10, 10, 0.12) inset;
+}
+
 .invite-flap-inner::after {
   content: "";
   position: absolute;
@@ -1083,6 +1148,10 @@ select:focus {
   display: grid;
   place-items: center;
   transform: translateZ(3px);
+  /* La CAPA no recibe eventos: cubre la carta entera, y con `auto` se comía los
+     clics del formulario de debajo — el mismo fallo que ya está documentado en
+     `.invite-flaps`, que dejaba la invitación imposible de aceptar. Lo que sí
+     los recibe es el botón del lacre, y sólo él. */
   pointer-events: none;
 }
 .invite-seal-line {
