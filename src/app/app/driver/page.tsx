@@ -6,6 +6,7 @@ import Link from "next/link";
 import { collection, doc, onSnapshot, query, setDoc, where } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
+import PanelTour from "@/components/admin/PanelTour";
 import { useI18n } from "@/context/I18nContext";
 import { describeItems, formatAddress, mapsUrl } from "@/lib/format";
 import { liveTrackingEnabled } from "@/lib/maps";
@@ -128,13 +129,19 @@ export default function DriverPage() {
 
   return (
     <>
+      {user && <PanelTour role="driver" uid={user.uid} />}
       <div style={{ padding: "14px 20px 4px", display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
         <div className="display" style={{ fontSize: 22 }}>
           {t("driver.title")}
         </div>
-        <Link href="/app" className="serif-italic" style={{ fontSize: 14, color: "var(--terracotta)" }}>
-          {t("driver.viewStore")}
-        </Link>
+        <div style={{ display: "flex", gap: 14, alignItems: "baseline" }}>
+          <Link href="/app/ayuda" style={{ fontSize: 13, fontWeight: 700, color: "rgba(59,10,10,.55)", textDecoration: "none" }}>
+            ? Ayuda
+          </Link>
+          <Link href="/app" className="serif-italic" style={{ fontSize: 14, color: "var(--terracotta)" }}>
+            {t("driver.viewStore")}
+          </Link>
+        </div>
       </div>
 
       <div style={{ padding: "6px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
@@ -160,15 +167,17 @@ export default function DriverPage() {
           </div>
         )}
 
-        {!ready ? (
-          <div style={{ display: "grid", placeItems: "center", padding: 30 }}><div className="spinner" /></div>
-        ) : queue.length === 0 ? (
-          <div style={{ textAlign: "center", color: "rgba(59,10,10,.55)", fontSize: 13.5, padding: 24 }}>
-            {t("driver.empty")}
-          </div>
-        ) : (
-          queue.map((o) => <DeliveryCard key={o.id} order={o} onAdvance={() => advance(o)} />)
-        )}
+        <div data-tour="entregas" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          {!ready ? (
+            <div style={{ display: "grid", placeItems: "center", padding: 30 }}><div className="spinner" /></div>
+          ) : queue.length === 0 ? (
+            <div style={{ textAlign: "center", color: "rgba(59,10,10,.55)", fontSize: 13.5, padding: 24 }}>
+              {t("driver.empty")}
+            </div>
+          ) : (
+            queue.map((o) => <DeliveryCard key={o.id} order={o} onAdvance={() => advance(o)} />)
+          )}
+        </div>
 
         {delivered.length > 0 && (
           <>
@@ -232,7 +241,7 @@ function DeliveryCard({ order: o, onAdvance }: { order: Order; onAdvance: () => 
         )}
       </div>
 
-      <button onClick={go} className="btn btn-terracotta" disabled={busy} style={{ width: "100%", padding: 12, fontSize: 13.5 }}>
+      <button data-tour="avanzar" onClick={go} className="btn btn-terracotta" disabled={busy} style={{ width: "100%", padding: 12, fontSize: 13.5 }}>
         {busy ? "…" : ACTION_KEY[o.status] ? t(ACTION_KEY[o.status]!) : ""}
       </button>
     </div>
