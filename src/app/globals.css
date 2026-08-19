@@ -905,7 +905,7 @@ select:focus {
   content: "";
   position: absolute;
   inset: 9px;
-  border: 1px solid rgba(224, 163, 116, 0.42);
+  border: 1px solid rgba(255, 244, 224, 0.5);
   border-radius: 19px;
   pointer-events: none;
 }
@@ -1085,10 +1085,15 @@ select:focus {
   right: 0;
   height: 200%;
   border-radius: 26px;
-  background: linear-gradient(168deg, #fdf8ef 0%, var(--cream) 58%, #f2e7d7 100%);
+  /* Papel MANILA, no crema. Antes la solapa usaba el mismo degradado que la
+     carta de debajo: crema girando sobre crema, y por eso la apertura "no se
+     veía" — medido, no era impresión. El exterior de un sobre es más oscuro
+     que la carta que guarda, y ese contraste es justo lo que delata el giro y
+     lo que revela la carta clara al abrirse. */
+  background: linear-gradient(168deg, #d9b98f 0%, #c9a575 58%, #b98f5a 100%);
   box-shadow:
-    0 2px 0 rgba(255, 255, 255, 0.6) inset,
-    0 26px 60px rgba(59, 10, 10, 0.16);
+    0 2px 0 rgba(255, 255, 255, 0.35) inset,
+    0 26px 60px rgba(59, 10, 10, 0.2);
 }
 /* El pliegue por donde se abre. Sin esto no hay nada que delate dónde está la
    junta, y una carta cerrada se lee como una tarjeta lisa. */
@@ -1103,11 +1108,11 @@ select:focus {
 }
 .invite-flap-inner-top::before {
   bottom: 50%;
-  background: linear-gradient(to bottom, rgba(59, 10, 10, 0) 0%, rgba(59, 10, 10, 0.22) 100%);
+  background: linear-gradient(to bottom, rgba(59, 10, 10, 0) 0%, rgba(59, 10, 10, 0.28) 100%);
 }
 .invite-flap-inner-bottom::before {
   top: 50%;
-  background: linear-gradient(to top, rgba(59, 10, 10, 0) 0%, rgba(59, 10, 10, 0.22) 100%);
+  background: linear-gradient(to top, rgba(59, 10, 10, 0) 0%, rgba(59, 10, 10, 0.28) 100%);
 }
 
 /* El DORSO del papel, que es lo que se ve cuando la solapa pasa de los 90°.
@@ -1131,7 +1136,7 @@ select:focus {
   content: "";
   position: absolute;
   inset: 9px;
-  border: 1px solid rgba(224, 163, 116, 0.42);
+  border: 1px solid rgba(255, 244, 224, 0.5);
   border-radius: 19px;
 }
 .invite-flap-inner-top {
