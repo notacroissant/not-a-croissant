@@ -63,10 +63,16 @@ const WELCOME_MS = 2000;
 /** Expo-out: fast departure, long graceful settle. The whole page is timed on it. */
 const EXPO = [0.16, 1, 0.3, 1] as const;
 
-/** The flaps swing wide, then fade — otherwise they'd sit edge-on forever. */
+/**
+ * The flaps swing wide, then fade — otherwise they'd sit edge-on forever.
+ *
+ * Se probó alargarlos a 1,4 s y se revirtió: mientras las solapas siguen en el
+ * aire la carta se siente en tránsito, y lo que el ojo espera ya es el texto.
+ * El momento que sí merecía durar más es el lacre partiéndose, y ese es aparte.
+ */
 const FLAP = {
-  rotateX: { duration: 1.4, ease: EXPO },
-  opacity: { duration: 0.4, delay: 0.6 },
+  rotateX: { duration: 1.15, ease: EXPO },
+  opacity: { duration: 0.4, delay: 0.45 },
 } as const;
 
 function InviteInner() {
@@ -187,7 +193,7 @@ function InviteInner() {
     // Y arrancan a 0,12 s, con las solapas todavía apartándose: el texto asoma
     // MIENTRAS el papel se despliega, como al abrir una carta de verdad. Con el
     // retraso anterior el papel terminaba de abrirse antes de que llegara nada.
-    () => ({ hidden: {}, show: { transition: { staggerChildren: 0.095, delayChildren: 0.12 } } }),
+    () => ({ hidden: {}, show: { transition: { staggerChildren: 0.05, delayChildren: 0.04 } } }),
     []
   );
   const rise = useMemo(
@@ -195,13 +201,19 @@ function InviteInner() {
       reduced
         ? { hidden: { opacity: 1 }, show: { opacity: 1 } }
         : {
-            hidden: { opacity: 0, y: 20, filter: "blur(5px)" },
-            show: { opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.66, ease: EXPO } },
+            // 0,66 s con 5px de desenfoque quedaba precioso quieto y lento en
+            // movimiento: una línea sólo se leía cerca del final de su propia
+            // animación, así que en un teléfono de verdad el titular tardaba más
+            // de un segundo en poder leerse — se veía llegar palabra a palabra
+            // como si costara. Menos recorrido y menos desenfoque llegan igual
+            // de suave y se leen enseguida.
+            hidden: { opacity: 0, y: 12, filter: "blur(3px)" },
+            show: { opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.4, ease: EXPO } },
           },
     [reduced]
   );
   const words = useMemo(
-    () => ({ hidden: {}, show: { transition: { staggerChildren: 0.055 } } }),
+    () => ({ hidden: {}, show: { transition: { staggerChildren: 0.04 } } }),
     []
   );
 
