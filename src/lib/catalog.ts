@@ -209,6 +209,23 @@ export function snapQty(p: Product, qty: number): number {
 }
 
 /**
+ * Igual que snapQty pero SIN el mínimo del cliente: sólo deja la cantidad en un
+ * escalón que el producto se puede vender (medias o unidades enteras).
+ *
+ * Es lo que usa el pedido manual. El mínimo existe para la tienda —"la crema
+ * pastelera va de a 3"— y la ficha del producto ya se lo promete al dueño:
+ * "Desde Pedido manual tú cargas lo que quieras igual". Con snapQty no era
+ * cierto: en un producto con mínimo 5, el "+" saltaba de 0 a 5 docenas de una y
+ * el "−" no podía bajar nunca (4 volvía a subir a 5), así que ni se podía sacar
+ * el producto del pedido.
+ */
+export function snapQtyAdmin(p: Product, qty: number): number {
+  if (!Number.isFinite(qty) || qty <= 0) return 0;
+  const snapped = allowsHalfDozen(p) ? Math.round(qty * 2) / 2 : Math.floor(qty);
+  return snapped > 0 ? snapped : 0;
+}
+
+/**
  * Stepping DOWN from the minimum empties the line instead of stopping at an
  * amount that can't be ordered — snapQty alone would push 2 back up to 3 and the
  * "−" button would look broken.

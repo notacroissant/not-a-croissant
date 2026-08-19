@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
-import { lineTotalCents, MAX_QTY, snapQty } from "@/lib/catalog";
+import { lineTotalCents, MAX_QTY, snapQtyAdmin } from "@/lib/catalog";
 import { fmtCents } from "@/lib/format";
 import { nextOrderNum } from "@/lib/orderNum";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
@@ -77,10 +77,12 @@ export async function POST(req: Request) {
   let dozens = 0;
   for (const it of items) {
     const product = catalogById[it.productId];
-    // Skip unknown products BEFORE snapQty, which reads p.unit and would throw.
+    // Skip unknown products BEFORE snapQtyAdmin, which reads p.unit and would throw.
     if (!product) continue;
-    // The obrador CAN load a lone half dozen (halfDozenRuleOk is customer-only).
-    const qty = Math.min(snapQty(product, Number(it.qty)), MAX_QTY);
+    // The obrador CAN load a lone half dozen (halfDozenRuleOk is customer-only),
+    // and also any amount under the product's minimum: snapQty applied that
+    // minimum here too, so a manual order of 1 was SAVED as 5 without saying so.
+    const qty = Math.min(snapQtyAdmin(product, Number(it.qty)), MAX_QTY);
     if (!Number.isFinite(qty) || qty <= 0) continue;
     const lineTotal = lineTotalCents(product, qty);
     totalCents += lineTotal;

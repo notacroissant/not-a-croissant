@@ -14,6 +14,7 @@ import {
   smallestStep,
   soloHalfOk,
   snapQty,
+  snapQtyAdmin,
   stepDown,
   belowMinimum,
   completionOptions,
@@ -247,6 +248,41 @@ describe("minimo por producto", () => {
     const opts = completionOptions(CATALOG, { cf: 0.5, cp: 2, dl: 3 });
     const cpOpt = opts.find((o) => o.productId === "cp");
     if (cpOpt) expect(2 + cpOpt.addQty).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("pedido manual: el minimo es del cliente, no del mostrador", () => {
+  const cf = CATALOG_BY_ID["cf"]; // por docena, con precio de ½
+  const cp = CATALOG_BY_ID["cp"]; // por unidad, minimo 3
+
+  // El dueño puso minimo 5 en un producto y el "+" del pedido manual arrancaba
+  // en 5 docenas de un toque, sin poder bajar: 4 volvia a subir a 5 y el
+  // producto no salia mas del pedido. La ficha del producto ya prometia lo
+  // contrario ("desde Pedido manual tu cargas lo que quieras igual").
+  it("el escalon arranca en el minimo vendible, no en el minimo del producto", () => {
+    const cincoDocenas = { ...cf, minQty: 5 };
+    expect(snapQty(cincoDocenas, 0.5)).toBe(5); // la tienda si lo sube
+    expect(snapQtyAdmin(cincoDocenas, 0.5)).toBe(0.5); // el mostrador no
+    expect(snapQtyAdmin(cincoDocenas, 1)).toBe(1);
+  });
+
+  it("restar baja de a un escalon hasta vaciar la linea", () => {
+    const cincoDocenas = { ...cf, minQty: 5 };
+    expect(snapQtyAdmin(cincoDocenas, 5 - 0.5)).toBe(4.5);
+    expect(snapQtyAdmin(cincoDocenas, 0.5 - 0.5)).toBe(0);
+    expect(snapQtyAdmin(cp, 1 - 1)).toBe(0);
+  });
+
+  it("sigue respetando el escalon: sin precio de ½ no hay medias", () => {
+    const soloEnteras = { ...cf, halfDozenPriceCents: null, minQty: 5 };
+    expect(snapQtyAdmin(soloEnteras, 1.5)).toBe(1);
+    expect(snapQtyAdmin(soloEnteras, 0.5)).toBe(0);
+    expect(snapQtyAdmin(cp, 2)).toBe(2); // por unidad, entero, por debajo del minimo 3
+  });
+
+  it("no inventa cantidades con basura", () => {
+    expect(snapQtyAdmin(cf, Number.NaN)).toBe(0);
+    expect(snapQtyAdmin(cf, -3)).toBe(0);
   });
 });
 
