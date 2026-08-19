@@ -17,6 +17,7 @@ import SectionLabel from "@/components/ui/SectionLabel";
 import HelpTip from "@/components/ui/HelpTip";
 import { type IconName } from "@/components/ui/Icon";
 import AdminBar from "@/components/admin/AdminBar";
+import PanelTour from "@/components/admin/PanelTour";
 import SiteMediaConfig from "@/components/admin/SiteMediaConfig";
 import EquipoTab, { type TeamRole } from "@/components/admin/EquipoTab";
 import RegistroTab from "@/components/admin/RegistroTab";
@@ -638,6 +639,7 @@ export default function AdminPage() {
 
   return (
     <>
+      {user && <PanelTour role={isEditor ? "editor" : "admin"} uid={user.uid} />}
       <div style={{ padding: "14px 20px 8px", display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
         <div>
           <SectionLabel>Panel</SectionLabel>
@@ -645,9 +647,14 @@ export default function AdminPage() {
             {groupMeta.label}
           </div>
         </div>
-        <Link href="/app" className="serif-italic" style={{ fontSize: 14.5, color: "var(--terracotta)" }}>
-          ver tienda →
-        </Link>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+          <Link href="/app/ayuda" style={{ fontSize: 13, fontWeight: 700, color: "rgba(59,10,10,.55)", textDecoration: "none" }}>
+            ? Ayuda
+          </Link>
+          <Link href="/app" className="serif-italic" style={{ fontSize: 14.5, color: "var(--terracotta)" }}>
+            ver tienda →
+          </Link>
+        </div>
       </div>
 
       {/* Global search — find an order or customer from any tab. Editors have

@@ -92,6 +92,9 @@ export default function AdminBar<S extends string>({
           return (
             <button
               key={g.key}
+              // Ancla del recorrido de bienvenida (ver PanelTour). La barra de un
+              // editor sólo tiene Catálogo y Anuncio, que también llevan su key.
+              data-tour={g.key}
               onClick={() => (isMore ? onToggleMore() : onPick(g.sections[0].key))}
               className={`admin-bar-item${on ? " is-on" : ""}`}
               aria-current={on ? "page" : undefined}
