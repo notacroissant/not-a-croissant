@@ -54,6 +54,8 @@ export const en: Messages = {
   "invite.welcomeSub": "Taking you to the panel…",
   "invite.loading": "Looking up your invitation…",
   "invite.sealLine": "A letter from the bakery",
+  "invite.sealOpen": "Tap the seal to open it",
+  "invite.sealAria": "Open the letter",
   "invite.title": "Come bake with us",
   "invite.subtitle": "{by} invited you to join the team.",
   "invite.subtitleNoBy": "You've been invited to join the team.",
