@@ -9,7 +9,15 @@ npm-debug.log*
 .env*.local
 .vercel
 next-env.d.ts
+
+# Claves de cuenta de servicio de Firebase. La consola NO las descarga con el
+# nombre de abajo: las descarga como <project-id>-firebase-adminsdk-<sufijo>.json,
+# así que un nombre exacto no sirve de red. La credencial vive en GitHub Secrets;
+# en el disco es un archivo de paso que no debe poder subirse ni por accidente.
 serviceAccountKey.json
+*firebase-adminsdk*.json
+*service-account*.json
+*serviceaccount*.json
 
 .vercel
 .env*
