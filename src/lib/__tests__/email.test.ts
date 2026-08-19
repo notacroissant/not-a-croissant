@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 // email.ts is server-only and reads the site URL from the env.
 vi.mock("server-only", () => ({}));
 
-import { escapeHtml, newOrderAdminEmail, announcementEmail, fromHeader, htmlToText, teamInviteEmail } from "../email";
+import { escapeHtml, newOrderAdminEmail, announcementEmail, fromHeader, htmlToText, shell, teamInviteEmail } from "../email";
 
 /** What a customer could type as their name at sign-up. */
 const EVIL = '<a href="https://phishing.example">Ver pedido</a>';
@@ -100,6 +100,44 @@ describe("teamInviteEmail", () => {
     // En el HTML va en minuscula: la mayuscula la pone el CSS del correo.
     expect(mail.body).toContain("editor");
     expect(mail.body).toContain(URL_OK);
+  });
+});
+
+describe("encabezado de la marca", () => {
+  // Gmail en modo oscuro invierte los colores del correo pero no las imagenes:
+  // el granate del encabezado se volvia rosa claro y el logotipo crema quedaba
+  // ilegible encima. Ahora fondo y logotipo son la misma imagen, y por eso hay
+  // una por idioma: la bajada va dentro.
+  const es = shell("<p>Hola</p>", undefined, "es");
+  const en = shell("<p>Hi</p>", undefined, "en");
+
+  it("usa la imagen horneada del idioma que corresponde", () => {
+    expect(es).toContain("/email-header-es.png");
+    expect(en).toContain("/email-header-en.png");
+    expect(es).not.toContain("email-header-en");
+  });
+
+  it("ya no pinta el fondo del encabezado con el logotipo aparte", () => {
+    expect(es).not.toContain("logo-wordmark-cream.png");
+  });
+
+  it("con las imagenes bloqueadas queda la marca y la bajada legibles", () => {
+    expect(es).toContain('alt="Not a Croissant \u2014 Medialunas \u00b7 72 horas \u00b7 sin atajos"');
+    expect(en).toContain('alt="Not a Croissant \u2014 Medialunas \u00b7 72 hours \u00b7 no shortcuts"');
+    expect(es).toContain("color:#f5efe4"); // el color del alt, o se lee granate sobre granate
+  });
+
+  it("pide a los clientes de correo que no inviertan nada", () => {
+    expect(es).toContain('name="color-scheme" content="light dark"');
+    expect(es).toContain('name="supported-color-schemes"');
+  });
+
+  it("sigue siendo una sola imagen: el resto del correo es texto", () => {
+    expect(es.match(/<img\b/g) ?? []).toHaveLength(1);
+  });
+
+  it("no manda comentarios de HTML dentro del correo", () => {
+    expect(es).not.toContain("<!--");
   });
 });
 

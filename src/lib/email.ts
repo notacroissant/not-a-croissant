@@ -34,34 +34,50 @@ interface SendArgs {
   unsubscribeUrl?: string;
 }
 
-/** Brand-styled HTML wrapper matching the site's cream/ink/terracotta palette. */
-function shell(body: string, preview: string | undefined, locale: Locale, footerNote?: string): string {
+/**
+ * Brand-styled HTML wrapper matching the site's cream/ink/terracotta palette.
+ * Exportado para poder probarlo: es donde vive el encabezado, y el encabezado
+ * ya se rompió una vez de una forma que sólo se veía abriendo el correo.
+ */
+export function shell(body: string, preview: string | undefined, locale: Locale, footerNote?: string): string {
   const tagline = locale === "en" ? "Medialunas · 72 hours · no shortcuts" : "Medialunas · 72 horas · sin atajos";
   const why =
     footerNote ??
     (locale === "en" ? "This email was sent automatically for your order." : "Este correo se envió automáticamente por tu pedido.");
   const footer = `Not a Croissant · New York · ${why}`;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
+  // EL ENCABEZADO ES UNA IMAGEN, Y ESO ES A PROPÓSITO.
+  //
+  // Era una celda granate con el logotipo crema encima. Gmail en modo oscuro
+  // INVIERTE los colores del correo pero no toca las imágenes: el granate se
+  // volvía rosa claro, el logotipo seguía siendo crema, y el nombre de la marca
+  // desaparecía sobre su propio fondo. No hay color que sobreviva a eso — la
+  // única forma de que fondo y logotipo viajen juntos es que sean el mismo
+  // píxel. La banda se hornea en scripts/make-email-header.mjs (`npm run
+  // email-header`) y hay una por idioma, porque la bajada va dentro.
+  //
+  // Las dos `meta` de color-scheme piden que no inviertan nada. Apple Mail y
+  // Outlook las respetan; Gmail en Android no, de ahí la imagen.
+  //
+  // Y es la ÚNICA imagen del correo: uno hecho todo de imágenes es justo lo que
+  // Gmail manda a Promociones.
+  //
+  // Del <img>: el `alt` lleva la marca y la bajada, para quien tenga las
+  // imágenes bloqueadas (que es mucha gente por defecto); `width`/`height` van
+  // como atributos además de en el estilo, porque Outlook ignora el segundo;
+  // `display:block` evita la franja fantasma que Gmail deja debajo; y el `color`
+  // es para el alt — sin él heredaba el tono oscuro del cuerpo y quedaba texto
+  // granate sobre fondo granate. La celda conserva el granate de fondo justo
+  // para ese caso.
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"></head>
 <body style="margin:0;background:#f5efe4;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#3b0a0a">
 ${preview ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">${preview}</div>` : ""}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5efe4;padding:28px 0">
   <tr><td align="center">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#fffaf1;border-radius:20px;overflow:hidden;box-shadow:0 8px 30px rgba(59,10,10,.08)">
-      <tr><td style="background:#3b0a0a;padding:22px 28px">
-        <!-- El logotipo, y UNO SOLO. Tres cosas que lo hacen sobrevivir a un
-             cliente de correo: el \`alt\` es el nombre de la marca, así que quien
-             tenga las imágenes bloqueadas (que es mucha gente por defecto) sigue
-             leyendo "Not a Croissant"; \`width\`/\`height\` van como atributos
-             además de en el estilo, porque Outlook ignora el segundo; y
-             \`display:block\` evita la franja fantasma que Gmail deja debajo.
-             El \`color\` del propio <img> es para el alt: sin él heredaba el tono
-             oscuro del cuerpo y quedaba texto granate sobre fondo granate — el
-             nombre estaba, pero no se leía. Lo pilló una captura, no el código.
-             Se queda en una imagen a propósito: un correo hecho de imágenes es
-             justo lo que Gmail manda a Promociones. -->
-        <img src="${siteBaseUrl()}/logo-wordmark-cream.png" alt="${BRAND}" width="186" height="62"
-             style="display:block;border:0;outline:none;text-decoration:none;width:186px;height:62px;color:#f5efe4;font-size:20px;font-weight:800;letter-spacing:.02em" />
-        <div style="font-size:12px;color:#e0a458;font-style:italic;margin-top:6px">${tagline}</div>
+      <tr><td style="background:#3b0a0a;padding:0">
+        <img src="${siteBaseUrl()}/email-header-${locale}.png" alt="${BRAND} — ${tagline}" width="480" height="128"
+             style="display:block;border:0;outline:none;text-decoration:none;width:100%;max-width:480px;height:auto;color:#f5efe4;font-size:17px;line-height:1.35;font-weight:800;letter-spacing:.02em" />
       </td></tr>
       <tr><td style="padding:26px 28px;font-size:15px;line-height:1.6;color:#3b0a0a">
         ${body}
