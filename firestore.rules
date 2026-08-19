@@ -62,12 +62,19 @@ service cloud.firestore {
     }
 
     // ── Orders ──
-    // Customers read their own; admins and drivers read all (drivers need delivery
-    // details). Orders are CREATED and their status ADVANCED server-side only
+    // Customers read their own; admins read all; los repartidores SÓLO los de
+    // delivery. Antes `isDriver()` alcanzaba para leer la colección entera —
+    // direcciones, teléfonos e historial de toda la clientela, incluidos los
+    // pedidos de retiro, que un repartidor no toca nunca. El panel de reparto ya
+    // consulta con `where('fulfillment', '==', 'delivery')`, así que la consulta
+    // sigue estando permitida tal cual está.
+    // Orders are CREATED and their status ADVANCED server-side only
     // (Admin SDK via /api/orders*), so totals and transitions can't be forged.
     match /orders/{id} {
       allow read: if isSignedIn()
-        && (resource.data.userId == request.auth.uid || isDriver());
+        && (resource.data.userId == request.auth.uid
+            || isAdmin()
+            || (isDriver() && resource.data.fulfillment == 'delivery'));
       allow create, update, delete: if false;
     }
 

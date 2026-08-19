@@ -50,6 +50,24 @@ describe("newOrderAdminEmail", () => {
     expect(mail.body).toContain("cliente@example.com");
     expect(mail.subject).toContain("NAC-ABC123");
   });
+
+  // El nombre estaba cubierto; los otros tres campos que también llegan en el
+  // body del pedido no, y por ahí se coló el método de pago. Van uno por uno
+  // para que el test diga CUÁL se rompió, no sólo que algo se rompió.
+  it.each([["el método de pago", "paymentMethod"], ["el detalle del pedido", "itemsText"], ["la fecha", "pickupDate"]])(
+    "tampoco por %s",
+    (_label, field) => {
+      const mail = newOrderAdminEmail({ ...base, customerName: "Ana", [field]: EVIL });
+      expect(mail.body).not.toContain("<a href=\"https://phishing.example\"");
+      expect(mail.body).toContain("&lt;a href=");
+    }
+  );
+
+  it("los métodos que sí existen siguen saliendo en español", () => {
+    expect(newOrderAdminEmail({ ...base, paymentMethod: "card" }).body).toContain("Tarjeta");
+    expect(newOrderAdminEmail({ ...base, paymentMethod: "zelle" }).body).toContain("Zelle");
+    expect(newOrderAdminEmail({ ...base, reservation: true }).body).toContain("Reserva");
+  });
 });
 
 describe("announcementEmail", () => {

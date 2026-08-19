@@ -4,6 +4,13 @@ name: Publicar reglas de Firebase
 # la web: hasta ahora había que pegarlas a mano en la consola, y una regla escrita
 # y no publicada no protege nada. Esto las publica solo, y únicamente cuando alguno
 # de esos archivos cambió.
+#
+# Si falta la credencial, este workflow FALLA. Antes avisaba y terminaba en verde,
+# para que un repo sin configurar no pareciera roto — y el resultado fue que estuvo
+# dos semanas mostrando dos tildes verdes bajo el título "Publicar reglas de
+# Firebase" sin haber publicado una sola regla. Un despliegue de seguridad que no
+# ocurrió no puede parecerse a uno que sí: se entera hoy quien tocó las reglas, y
+# no dentro de un mes quien busque por qué no protegían nada.
 on:
   push:
     branches: [main]
@@ -22,35 +29,38 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Sin la credencial no se puede desplegar. Se avisa y se termina en verde:
-      # un repo sin el secreto configurado no debe verse como "algo se rompió".
-      - name: ¿Está configurada la credencial?
-        id: check
+      # Se comprueban los DOS secretos. Sin PROJECT_ID el despliegue también falla,
+      # pero con un error de firebase-tools sobre un proyecto vacío; es mucho más
+      # útil leer cuál secreto falta y dónde se configura.
+      - name: ¿Están configurados los secretos?
         env:
           KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          PROJECT: ${{ secrets.FIREBASE_PROJECT_ID }}
         run: |
+          faltan=""
           if [ -z "$KEY" ]; then
-            echo "listo=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Falta el secreto FIREBASE_SERVICE_ACCOUNT — las reglas NO se publicaron. Ver LAUNCH.md §2."
-          else
-            echo "listo=true" >> "$GITHUB_OUTPUT"
+            faltan="FIREBASE_SERVICE_ACCOUNT"
+          fi
+          if [ -z "$PROJECT" ]; then
+            faltan="${faltan:+$faltan y }FIREBASE_PROJECT_ID"
+          fi
+          if [ -n "$faltan" ]; then
+            echo "::error::Falta $faltan — las reglas NO se publicaron. Se configura una sola vez: ver LAUNCH.md §2a (GitHub → Settings → Secrets and variables → Actions)."
+            exit 1
           fi
 
       - name: Setup Node
-        if: steps.check.outputs.listo == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
       - name: Escribir la credencial
-        if: steps.check.outputs.listo == 'true'
         env:
           KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           printf '%s' "$KEY" > "$RUNNER_TEMP/service-account.json"
 
       - name: Publicar reglas e índices
-        if: steps.check.outputs.listo == 'true'
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/service-account.json
           PROJECT: ${{ secrets.FIREBASE_PROJECT_ID }}

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { useAuth } from "@/context/AuthContext";
+import { safeNext } from "@/lib/nav";
 import { useI18n } from "@/context/I18nContext";
 import type { MessageKey } from "@/lib/i18n";
 import { GoogleGlyph } from "@/components/ui/BrandGlyphs";
@@ -28,7 +29,7 @@ function LoginInner() {
   const { t } = useI18n();
   const router = useRouter();
   const params = useSearchParams();
-  const next = params.get("next") || "/app";
+  const next = safeNext(params.get("next"));
 
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [name, setName] = useState("");
