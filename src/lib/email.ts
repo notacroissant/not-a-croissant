@@ -48,8 +48,20 @@ ${preview ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">${
   <tr><td align="center">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#fffaf1;border-radius:20px;overflow:hidden;box-shadow:0 8px 30px rgba(59,10,10,.08)">
       <tr><td style="background:#3b0a0a;padding:22px 28px">
-        <div style="font-size:20px;font-weight:800;color:#f5efe4;letter-spacing:.02em">Not a Croissant<span style="color:#e0a458">™</span></div>
-        <div style="font-size:12px;color:#e0a458;font-style:italic;margin-top:2px">${tagline}</div>
+        <!-- El logotipo, y UNO SOLO. Tres cosas que lo hacen sobrevivir a un
+             cliente de correo: el \`alt\` es el nombre de la marca, así que quien
+             tenga las imágenes bloqueadas (que es mucha gente por defecto) sigue
+             leyendo "Not a Croissant"; \`width\`/\`height\` van como atributos
+             además de en el estilo, porque Outlook ignora el segundo; y
+             \`display:block\` evita la franja fantasma que Gmail deja debajo.
+             El \`color\` del propio <img> es para el alt: sin él heredaba el tono
+             oscuro del cuerpo y quedaba texto granate sobre fondo granate — el
+             nombre estaba, pero no se leía. Lo pilló una captura, no el código.
+             Se queda en una imagen a propósito: un correo hecho de imágenes es
+             justo lo que Gmail manda a Promociones. -->
+        <img src="${siteBaseUrl()}/logo-wordmark-cream.png" alt="${BRAND}" width="186" height="62"
+             style="display:block;border:0;outline:none;text-decoration:none;width:186px;height:62px;color:#f5efe4;font-size:20px;font-weight:800;letter-spacing:.02em" />
+        <div style="font-size:12px;color:#e0a458;font-style:italic;margin-top:6px">${tagline}</div>
       </td></tr>
       <tr><td style="padding:26px 28px;font-size:15px;line-height:1.6;color:#3b0a0a">
         ${body}
@@ -479,6 +491,12 @@ export function announcementEmail(subject: string, message: string) {
  * Team invitation: someone with no account is asked to join as admin / editor /
  * driver. Everything person-supplied goes through escapeHtml — this mail is read
  * by a teammate as trustworthy, so it must never carry someone else's markup.
+ */
+/**
+ * `invitedBy` es un NOMBRE, no una dirección: el asunto decía
+ * "luna@notacroissant.com te invitó a…" y la casilla de quien invita viajaba en
+ * cada invitación. Si llega vacío la carta dice "Te invitaron" y no enseña
+ * nada — ver `inviterLabel` en lib/invites.
  */
 export function teamInviteEmail(role: string, url: string, invitedBy: string, locale: Locale = "es") {
   const by = escapeHtml(invitedBy);

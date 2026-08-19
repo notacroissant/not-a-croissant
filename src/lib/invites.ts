@@ -59,6 +59,12 @@ export interface InviteDoc {
   role: UserRole;
   invitedByUid: string;
   invitedByEmail: string;
+  /**
+   * Cómo se llama quien invita, para que ni el asunto ni la carta tengan que
+   * enseñar su casilla. Puede faltar en invitaciones viejas, así que quien lo
+   * lea tiene que aguantar el hueco.
+   */
+  invitedByName?: string;
   createdAt: number;
   expiresAt: number;
   /** Set once someone completes it — an invitation is single-use. */
@@ -98,3 +104,19 @@ export function isEmail(v: string): boolean {
 
 /** Firebase's own minimum. Enforced here so the client can say it before the round trip. */
 export const MIN_PASSWORD = 6;
+
+/**
+ * Cómo nombrar a quien invita, sin enseñar su casilla.
+ *
+ * El asunto decía "luna@notacroissant.com te invitó a…" y la carta repetía la
+ * dirección: la dueña no quiere que su correo personal viaje en cada
+ * invitación. Si hay nombre se usa el nombre; si no, se prefiere no decir nada
+ * antes que caer otra vez en la dirección.
+ */
+export function inviterLabel(name?: string | null): string {
+  const limpio = String(name ?? "").trim().replace(/\s+/g, " ");
+  // Un nombre que en realidad es una dirección no sirve: sería el mismo
+  // problema con otro envoltorio.
+  if (!limpio || limpio.includes("@")) return "";
+  return limpio.slice(0, 60);
+}

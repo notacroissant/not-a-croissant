@@ -35,6 +35,7 @@ interface InviteInfo {
   reason?: string;
   email?: string;
   role?: string;
+  invitedByName?: string;
   invitedByEmail?: string;
 }
 
@@ -183,6 +184,9 @@ function InviteInner() {
 
   const roleLabel = info?.role ? t(ROLE_KEY[info.role] ?? "invite.roleAdmin") : "";
   const roleBlurb = (locale === "en" ? ROLE_BLURB_EN : ROLE_BLURB_ES)[(info?.role ?? "admin") as UserRole];
+  // Quién invita, por su nombre. El email es la reserva para invitaciones
+  // anteriores a que se guardara el nombre; en las nuevas no se enseña nunca.
+  const invitedBy = info?.invitedByName || info?.invitedByEmail || "";
   const opened = phase === "open" || phase === "welcome";
 
   // Motion vocabulary, shared by every piece of the letter.
@@ -340,7 +344,7 @@ function InviteInner() {
                     </motion.h1>
 
                     <motion.div variants={rise} className="invite-muted">
-                      {info.invitedByEmail ? t("invite.subtitle", { by: info.invitedByEmail }) : t("invite.subtitleNoBy")}
+                      {invitedBy ? t("invite.subtitle", { by: invitedBy }) : t("invite.subtitleNoBy")}
                     </motion.div>
 
                     {/* The same role card as the invitation email, from the same

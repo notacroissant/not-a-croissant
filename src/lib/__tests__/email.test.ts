@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 // email.ts is server-only and reads the site URL from the env.
 vi.mock("server-only", () => ({}));
 
-import { escapeHtml, newOrderAdminEmail, announcementEmail, fromHeader, htmlToText } from "../email";
+import { escapeHtml, newOrderAdminEmail, announcementEmail, fromHeader, htmlToText, teamInviteEmail } from "../email";
 
 /** What a customer could type as their name at sign-up. */
 const EVIL = '<a href="https://phishing.example">Ver pedido</a>';
@@ -67,6 +67,39 @@ describe("newOrderAdminEmail", () => {
     expect(newOrderAdminEmail({ ...base, paymentMethod: "card" }).body).toContain("Tarjeta");
     expect(newOrderAdminEmail({ ...base, paymentMethod: "zelle" }).body).toContain("Zelle");
     expect(newOrderAdminEmail({ ...base, reservation: true }).body).toContain("Reserva");
+  });
+});
+
+describe("teamInviteEmail", () => {
+  const URL_OK = "https://notacroissant.com/invite?token=abc";
+
+  it("nombra a quien invita por su NOMBRE, no por su casilla", () => {
+    const mail = teamInviteEmail("editor", URL_OK, "Luna");
+    expect(mail.subject).toContain("Luna");
+    expect(mail.body).toContain("Luna");
+    expect(mail.subject).not.toContain("@");
+  });
+
+  it("sin nombre, no enseña ninguna direccion", () => {
+    // Este es el objetivo entero: la casilla de quien invita no puede viajar
+    // en cada invitacion, ni en el asunto ni en el cuerpo.
+    const mail = teamInviteEmail("editor", URL_OK, "");
+    expect(mail.subject).toBe("Te invitaron a Not a Croissant 🥐");
+    expect(mail.subject).not.toContain("@");
+    expect(mail.body).not.toContain("@");
+    expect(mail.body).toContain("Te invitaron");
+  });
+
+  it("escapa el nombre, que lo escribe una persona", () => {
+    const mail = teamInviteEmail("editor", URL_OK, EVIL);
+    expect(mail.body).not.toContain('<a href="https://phishing.example"');
+  });
+
+  it("dice el rol y lleva el enlace", () => {
+    const mail = teamInviteEmail("editor", URL_OK, "Luna");
+    // En el HTML va en minuscula: la mayuscula la pone el CSS del correo.
+    expect(mail.body).toContain("editor");
+    expect(mail.body).toContain(URL_OK);
   });
 });
 
