@@ -71,7 +71,11 @@ const EXPO = [0.16, 1, 0.3, 1] as const;
  */
 const FLAP = {
   rotateX: { duration: 1.15, ease: EXPO },
-  opacity: { duration: 0.4, delay: 0.45 },
+  // El desvanecido se adelanta (empieza a 0,3 s, termina a 0,6 s del giro) para
+  // que las solapas manila hayan salido de escena justo cuando el contenido
+  // empieza a entrar (delayChildren 0,42). Así se ve el sobre abrirse y LUEGO
+  // la carta, sin que el texto se pinte encima de las solapas todavía visibles.
+  opacity: { duration: 0.3, delay: 0.3 },
 } as const;
 
 function InviteInner() {
@@ -198,7 +202,13 @@ function InviteInner() {
     // Y arrancan a 0,12 s, con las solapas todavía apartándose: el texto asoma
     // MIENTRAS el papel se despliega, como al abrir una carta de verdad. Con el
     // retraso anterior el papel terminaba de abrirse antes de que llegara nada.
-    () => ({ hidden: {}, show: { transition: { staggerChildren: 0.05, delayChildren: 0.04 } } }),
+    // El contenido ESPERA a que el sobre se abra. Antes entraba a los 0,04 s de
+    // abrirse la carta — es decir, mientras las solapas manila todavia estaban
+    // opacas y girando (medido: el titular salia legible a los ~250 ms del giro,
+    // con las solapas aun a -84 grados). El texto se pintaba encima y tapaba la
+    // apertura del sobre. Con 0,5 s el titular llega cuando las solapas ya se
+    // han apartado, asi que se ve PRIMERO el sobre abrirse y LUEGO la carta.
+    () => ({ hidden: {}, show: { transition: { staggerChildren: 0.05, delayChildren: 0.42 } } }),
     []
   );
   const rise = useMemo(
