@@ -240,3 +240,7 @@ await icon(pub("icon-512.png"), 512);
 // crops to a circle, so `inner` is small enough to survive that.
 await icon(pub("icon-maskable-512.png"), 512, { inner: 0.55, radiusRatio: 0 });
 await creamWordmark();
+
+// El encabezado de los correos se hornea a partir del logotipo crema de arriba,
+// asi que si este cambia, aquel queda viejo.
+console.log("→ el logotipo cambio: corre tambien `npm run email-header`");

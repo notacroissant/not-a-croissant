@@ -7,7 +7,7 @@ import { collection, doc, limit, onSnapshot, orderBy, query } from "firebase/fir
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
-import { allowsHalfDozen, CATALOG_BY_ID, STATUS_LABELS, buildCatalog, lineTotalCents, priceLabel, snapQty, statusActionLabel } from "@/lib/catalog";
+import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, lineTotalCents, priceLabel, smallestStep, snapQtyAdmin, statusActionLabel } from "@/lib/catalog";
 import { priceWarnings } from "@/lib/priceWarnings";
 import { describeItems, fmtCents, fmtCentsShort, fmtQty, fmtQtyUnit, formatAddress, formatOrderDate, mapsUrl, parseQty, toDateInput } from "@/lib/format";
 import { uploadImage, uploadReceipt } from "@/lib/uploadImage";
@@ -1020,8 +1020,12 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
 
   // Steps by the product's own unit (0.5 for ½-dozen products), so the obrador
   // can load the lone half dozen that the customer store deliberately refuses.
+  //
+  // snapQtyAdmin y no snapQty: el mínimo del producto es una regla de la tienda,
+  // no del mostrador. Con snapQty, un producto con mínimo 5 arrancaba en 5 al
+  // primer toque y el "−" no lo podía bajar.
   function setQ(p: Product, d: number) {
-    setQty((q) => ({ ...q, [p.id]: snapQty(p, Math.max(0, (q[p.id] || 0) + d * (allowsHalfDozen(p) ? 0.5 : 1))) }));
+    setQty((q) => ({ ...q, [p.id]: snapQtyAdmin(p, Math.max(0, (q[p.id] || 0) + d * smallestStep(p))) }));
   }
 
   function reset() {
