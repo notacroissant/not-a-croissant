@@ -183,7 +183,11 @@ function InviteInner() {
   const list = useMemo(
     // 60 ms entre líneas era casi a la vez: se leía como un bloque que aparece,
     // no como una carta que se va escribiendo. 95 ms deja ver el orden.
-    () => ({ hidden: {}, show: { transition: { staggerChildren: 0.095, delayChildren: 0.2 } } }),
+    //
+    // Y arrancan a 0,12 s, con las solapas todavía apartándose: el texto asoma
+    // MIENTRAS el papel se despliega, como al abrir una carta de verdad. Con el
+    // retraso anterior el papel terminaba de abrirse antes de que llegara nada.
+    () => ({ hidden: {}, show: { transition: { staggerChildren: 0.095, delayChildren: 0.12 } } }),
     []
   );
   const rise = useMemo(
@@ -263,11 +267,18 @@ function InviteInner() {
                   reduced
                     ? undefined
                     : {
-                        opacity: opened ? 1 : 0,
                         // visibility (not just opacity) so the fields under a
                         // shut letter can't be reached by Tab either.
+                        //
+                        // Y SÓLO visibility. Antes esto llevaba encima un fundido
+                        // propio (`opacity 0→1` en .5s con .12s de retraso), y
+                        // medido daba 610 ms de carta abierta y en blanco: las
+                        // solapas ya se habían apartado y el papel seguía
+                        // transparente. Peor todavía, ese fundido del contenedor
+                        // tapaba la entrada escalonada de las líneas — se veía un
+                        // bloque apareciendo, no una carta escribiéndose. Quien
+                        // hace el reveal son los hijos, y ahora se les ve hacerlo.
                         visibility: opened ? "visible" : "hidden",
-                        transition: "opacity .5s ease .12s",
                       }
                 }
               >
