@@ -41,10 +41,22 @@ interface InviteInfo {
 /** sealed → the wax gives → the letter opens → (on success) they're welcomed in. */
 type Phase = "sealed" | "breaking" | "open" | "welcome";
 
+/**
+ * Los tiempos de la carta, y por qué son estos.
+ *
+ * Medido sobre una grabación real de un iPhone: el lacre se partía en 560 ms —
+ * el momento más trabajado de la página era el más corto, y se perdía. Lo que
+ * se alargó es ESE, no la espera: el sello quieto es además el estado de carga,
+ * así que estirarlo retrasa a todo el mundo sin dar nada a cambio.
+ *
+ * El techo lo pone que esto es un formulario, no una película: alguien a quien
+ * acabas de contratar quiere escribir su contraseña, no ver un corto. De ahí
+ * que el total se quede por debajo de los cuatro segundos.
+ */
 /** The seal is the loading state, so it gets a floor: a 40ms answer still reads. */
-const SEAL_DWELL_MS = 1150;
-/** How long the wax takes to fall away before the letter starts to open. */
-const BREAK_MS = 560;
+const SEAL_DWELL_MS = 1300;
+/** El lacre partiéndose con su nube de harina: el mejor plano, y ahora se ve. */
+const BREAK_MS = 950;
 /** A beat to land "you're in" before the panel takes over. */
 const WELCOME_MS = 2000;
 
@@ -53,8 +65,8 @@ const EXPO = [0.16, 1, 0.3, 1] as const;
 
 /** The flaps swing wide, then fade — otherwise they'd sit edge-on forever. */
 const FLAP = {
-  rotateX: { duration: 1.15, ease: EXPO },
-  opacity: { duration: 0.4, delay: 0.45 },
+  rotateX: { duration: 1.4, ease: EXPO },
+  opacity: { duration: 0.4, delay: 0.6 },
 } as const;
 
 function InviteInner() {
@@ -169,7 +181,13 @@ function InviteInner() {
 
   // Motion vocabulary, shared by every piece of the letter.
   const list = useMemo(
-    () => ({ hidden: {}, show: { transition: { staggerChildren: 0.06, delayChildren: 0.14 } } }),
+    // 60 ms entre líneas era casi a la vez: se leía como un bloque que aparece,
+    // no como una carta que se va escribiendo. 95 ms deja ver el orden.
+    //
+    // Y arrancan a 0,12 s, con las solapas todavía apartándose: el texto asoma
+    // MIENTRAS el papel se despliega, como al abrir una carta de verdad. Con el
+    // retraso anterior el papel terminaba de abrirse antes de que llegara nada.
+    () => ({ hidden: {}, show: { transition: { staggerChildren: 0.095, delayChildren: 0.12 } } }),
     []
   );
   const rise = useMemo(
@@ -249,11 +267,18 @@ function InviteInner() {
                   reduced
                     ? undefined
                     : {
-                        opacity: opened ? 1 : 0,
                         // visibility (not just opacity) so the fields under a
                         // shut letter can't be reached by Tab either.
+                        //
+                        // Y SÓLO visibility. Antes esto llevaba encima un fundido
+                        // propio (`opacity 0→1` en .5s con .12s de retraso), y
+                        // medido daba 610 ms de carta abierta y en blanco: las
+                        // solapas ya se habían apartado y el papel seguía
+                        // transparente. Peor todavía, ese fundido del contenedor
+                        // tapaba la entrada escalonada de las líneas — se veía un
+                        // bloque apareciendo, no una carta escribiéndose. Quien
+                        // hace el reveal son los hijos, y ahora se les ve hacerlo.
                         visibility: opened ? "visible" : "hidden",
-                        transition: "opacity .5s ease .12s",
                       }
                 }
               >
