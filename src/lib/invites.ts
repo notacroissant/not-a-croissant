@@ -65,6 +65,17 @@ export interface InviteDoc {
    * lea tiene que aguantar el hueco.
    */
   invitedByName?: string;
+  /**
+   * En qué idioma se escribió la invitación.
+   *
+   * Es el único correo de toda la aplicación que no puede saber el idioma de
+   * quien lo recibe: la persona todavía no tiene cuenta ni ha abierto la
+   * página, así que no hay nada que consultar. Lo elige quien invita, que es
+   * justamente quien la conoce. A partir de que acepta, su propio perfil manda.
+   *
+   * Puede faltar en invitaciones anteriores a esto: entonces, español.
+   */
+  locale?: "es" | "en";
   createdAt: number;
   expiresAt: number;
   /** Set once someone completes it — an invitation is single-use. */

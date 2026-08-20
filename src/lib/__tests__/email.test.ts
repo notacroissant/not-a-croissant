@@ -95,6 +95,22 @@ describe("teamInviteEmail", () => {
     expect(mail.body).not.toContain('<a href="https://phishing.example"');
   });
 
+  // La invitacion es el UNICO correo que no puede saber el idioma de quien lo
+  // recibe: esa persona todavia no tiene cuenta. Lo elige quien invita, y el
+  // `locale` que devuelve el constructor es lo que hace que el marco del correo
+  // (encabezado y pie) hable el mismo idioma que la carta.
+  it("viaja con su idioma, para que el marco no quede en otro", () => {
+    expect(teamInviteEmail("editor", URL_OK, "Luna", "en").locale).toBe("en");
+    expect(teamInviteEmail("editor", URL_OK, "Luna", "es").locale).toBe("es");
+    expect(teamInviteEmail("editor", URL_OK, "Luna").locale).toBe("es"); // sin elegir, espanol
+  });
+
+  it("en ingles, la carta esta en ingles", () => {
+    const mail = teamInviteEmail("editor", URL_OK, "Luna", "en");
+    expect(mail.subject).toContain("invited");
+    expect(mail.body).not.toContain("Te invitaron");
+  });
+
   it("dice el rol y lleva el enlace", () => {
     const mail = teamInviteEmail("editor", URL_OK, "Luna");
     // En el HTML va en minuscula: la mayuscula la pone el CSS del correo.

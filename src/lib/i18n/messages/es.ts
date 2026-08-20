@@ -375,7 +375,7 @@ export const es = {
 
   "landing.order.eyebrow": "Haz tu pedido",
   "landing.order.title": "¿Quieres una? Hablemos.",
-  "landing.order.body": "Ordena online para checkout instantáneo, o pre-ordena y te confirmamos en persona.",
+  "landing.order.body": "Pre-ordena y te confirmamos en persona, o ordena online para checkout instantáneo.",
   "landing.order.accent": "Sin intermediarios.",
   "landing.order.orderOnline": "Ordena online →",
   "landing.order.delivery.title": "Envío",

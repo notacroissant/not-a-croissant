@@ -266,17 +266,19 @@ export default async function HomePage() {
           <p style={{ margin: "26px 0 0", fontSize: 17, lineHeight: 1.65, color: "rgba(246,239,228,.8)", maxWidth: 460 }}>
             {t(locale, "landing.process.body")}
           </p>
-          {/* The three figures climb to their value when they reach the screen —
-              except the 0, which is the punchline and doesn't count to anything. */}
+          {/* The three figures climb to their value when they reach the screen.
+              Two exceptions: the 0, which is the punchline and doesn't count to
+              anything, and the 100%, which IS the claim — counting up from zero,
+              the page spent half a second saying "59% from scratch". */}
           <div style={{ display: "flex", gap: 44, marginTop: 40, flexWrap: "wrap" }}>
             {[
-              { n: 72, suffix: "h", label: t(locale, "landing.process.stat1") },
-              { n: 0, suffix: "", label: t(locale, "landing.process.stat2") },
-              { n: 100, suffix: "%", label: t(locale, "landing.process.stat3") },
+              { n: 72, suffix: "h", still: false, label: t(locale, "landing.process.stat1") },
+              { n: 0, suffix: "", still: false, label: t(locale, "landing.process.stat2") },
+              { n: 100, suffix: "%", still: true, label: t(locale, "landing.process.stat3") },
             ].map((s) => (
               <div key={s.label}>
                 <div className="display" style={{ fontSize: 40, color: "var(--gold)" }}>
-                  <CountUp value={s.n} suffix={s.suffix} />
+                  <CountUp value={s.n} suffix={s.suffix} still={s.still} />
                 </div>
                 <div style={{ fontSize: 13, fontWeight: 600, letterSpacing: ".1em", textTransform: "uppercase", opacity: 0.75, marginTop: 4 }}>
                   {s.label}
