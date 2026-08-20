@@ -14,6 +14,7 @@ import { getSiteMedia } from "@/lib/firebase/siteMediaServer";
 import { getActiveCatalog } from "@/lib/firebase/catalogServer";
 import { menuLine, priceLabel, productName } from "@/lib/catalog";
 import { canOptimize } from "@/lib/imageHost";
+import Icon from "@/components/ui/Icon";
 
 /**
  * A photo that fills its (positioned) parent, through next/image when the URL
@@ -336,7 +337,8 @@ export default async function HomePage() {
               {
                 key: "delivery",
                 photo: "",
-                emoji: "🚗",
+                icon: "truck" as const,
+                emoji: "",
                 title: t("landing.order.delivery.title"),
                 sub: t("landing.order.delivery.sub"),
               },
@@ -356,7 +358,11 @@ export default async function HomePage() {
                   {row.photo ? (
                     <Photo src={row.photo} alt={row.title} sizes="76px" />
                   ) : (
+                    "icon" in row && row.icon ? (
+                    <Icon name={row.icon} size={30} />
+                  ) : (
                     <span style={{ fontSize: 30 }}>{row.emoji}</span>
+                  )
                   )}
                 </div>
                 {/* minWidth 0: a flex child won't shrink past its own content

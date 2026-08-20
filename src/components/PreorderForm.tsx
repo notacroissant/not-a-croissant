@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePreordersOpen } from "./usePreordersOpen";
 import { bindText, type SiteTextData } from "@/lib/i18n/siteText";
+import { IconLabel } from "@/components/ui/Icon";
 
 const labelStyle: React.CSSProperties = {
   fontSize: 12,
@@ -231,7 +232,7 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
                       border: active ? "none" : "1px solid rgba(246,239,228,.3)",
                     }}
                   >
-                    {f === "pickup" ? t("preorder.pickup") : t("preorder.delivery")}
+                    <IconLabel name={f === "pickup" ? "pin" : "truck"} size={13}>{f === "pickup" ? t("preorder.pickup") : t("preorder.delivery")}</IconLabel>
                   </span>
                 );
               })}
@@ -243,7 +244,7 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
           <textarea rows={3} style={{ ...inputStyle, resize: "vertical" }} value={form.notes} onChange={upd("notes")} />
         </div>
         <div style={{ fontSize: 12.5, color: "var(--gold)" }}>
-          {t("preorder.leadTime")}
+          <IconLabel name="alert" size={12}>{t("preorder.leadTime")}</IconLabel>
         </div>
         <button
           type="submit"

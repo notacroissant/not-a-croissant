@@ -151,7 +151,7 @@ export default function DriverPage() {
           <div style={{ background: sharing ? "var(--ink)" : "var(--cream-alt)", color: sharing ? "var(--cream)" : "var(--ink)", borderRadius: 14, padding: "12px 14px", flex: "none" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
               <div style={{ fontSize: 13, fontWeight: 700 }}>
-                {sharing ? t("driver.shareOn") : t("driver.shareOff")}
+                <IconLabel name="pin" size={12}>{sharing ? t("driver.shareOn") : t("driver.shareOff")}</IconLabel>
               </div>
               <button
                 onClick={sharing ? stopSharing : startSharing}
@@ -232,12 +232,12 @@ function DeliveryCard({ order: o, onAdvance }: { order: Order; onAdvance: () => 
       <div style={{ display: "flex", gap: 8, margin: "8px 0 12px" }}>
         {o.address && (
           <a href={mapsUrl(o.address)} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "var(--ink)", color: "var(--cream)", padding: "10px", fontSize: 13 }}>
-            {t("driver.directions")}
+            <IconLabel name="map" size={13}>{t("driver.directions")}</IconLabel>
           </a>
         )}
         {o.customerPhone && (
           <a href={`tel:${o.customerPhone}`} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "10px", fontSize: 13 }}>
-            {t("driver.call")}
+            <IconLabel name="phone" size={13}>{t("driver.call")}</IconLabel>
           </a>
         )}
       </div>

@@ -7,7 +7,7 @@ import { collection, doc, limit, onSnapshot, orderBy, query } from "firebase/fir
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
-import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, lineTotalCents, priceLabel, smallestStep, snapQtyAdmin, statusActionLabel } from "@/lib/catalog";
+import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, lineTotalCents, priceLabel, smallestStep, snapQtyAdmin, statusActionIcon, statusActionLabel } from "@/lib/catalog";
 import { priceWarnings } from "@/lib/priceWarnings";
 import { describeItems, fmtCents, fmtCentsShort, fmtQty, fmtQtyUnit, formatAddress, formatOrderDate, mapsUrl, parseQty, toDateInput } from "@/lib/format";
 import { uploadImage, uploadReceipt } from "@/lib/uploadImage";
@@ -1415,7 +1415,7 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
 
       {pendingCents > 0 && (
         <div className="card" style={{ padding: "12px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 13 }}>
-          ⏳ <b>{fmtCents(pendingCents)}</b> en pagos pendientes de confirmar (mira la pestaña Pagos).
+          <Icon name="clock" size={13} style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }} /><b>{fmtCents(pendingCents)}</b> en pagos pendientes de confirmar (mira la pestaña Pagos).
         </div>
       )}
 
@@ -2147,7 +2147,7 @@ function AnuncioTab({ onSend }: { onSend: (subject: string, message: string) => 
   return (
     <>
       <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
-        <div style={{ fontWeight: 700, fontSize: 14 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>📣 Anuncio a clientes <HelpTip align="left" text="Manda un email a TODOS los suscriptores de la lista de una sola vez (por ejemplo, para avisar una horneada nueva). Te pide confirmación antes de enviar." /></span></div>
+        <div style={{ fontWeight: 700, fontSize: 14 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="megaphone" size={14} />Anuncio a clientes <HelpTip align="left" text="Manda un email a TODOS los suscriptores de la lista de una sola vez (por ejemplo, para avisar una horneada nueva). Te pide confirmación antes de enviar." /></span></div>
         <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)", marginTop: -4 }}>
           Se envía por email a todos los suscriptores de la lista.
         </div>
@@ -3537,7 +3537,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
 
       {!cancelled && o.status < 4 ? (
         <button onClick={go} className="btn btn-primary" disabled={busy} style={{ width: "100%", padding: 11, fontSize: 12.5 }}>
-          {busy ? "..." : statusActionLabel(o.status, fulfillment)}
+          {busy ? "..." : <IconLabel name={statusActionIcon(o.status, fulfillment) ?? "check"} size={14}>{statusActionLabel(o.status, fulfillment)}</IconLabel>}
         </button>
       ) : !cancelled ? (
         <div style={{ textAlign: "center", fontSize: 12, color: "rgba(59,10,10,.5)", padding: 4 }}>

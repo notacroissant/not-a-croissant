@@ -170,7 +170,7 @@ function DeliveryTracker({ order }: { order: Order }) {
     <>
       <LiveDeliveryMap driver={driver} destination={dest} />
       <div style={{ fontSize: 11, opacity: 0.75, marginTop: 6 }}>
-        {driver ? t("orders.trackLive") : t("orders.trackWaiting")}
+        {driver ? <IconLabel name="truck" size={12}>{t("orders.trackLive")}</IconLabel> : t("orders.trackWaiting")}
       </div>
     </>
   );
@@ -255,7 +255,7 @@ function PayNowLink({ id, totalCents }: { id: string; totalCents: number }) {
       href={`/app/pay?order=${id}`}
       style={{ display: "block", textAlign: "center", background: "var(--gold)", color: "var(--maroon)", padding: "11px", fontSize: 13, fontWeight: 700, borderRadius: 12, marginTop: 10 }}
     >
-      {t("orders.payNow", { total: fmtCents(totalCents) })}
+      <IconLabel name="card" size={13}>{t("orders.payNow", { total: fmtCents(totalCents) })}</IconLabel>
     </Link>
   );
 }
@@ -285,7 +285,7 @@ function ZellePending({ order: o }: { order: Order }) {
   if (o.zelleProofUrl) {
     return (
       <div style={{ fontSize: 11.5, opacity: 0.8, marginTop: 8 }}>
-        {t("orders.zelleProofReceived")}
+        <IconLabel name="bank" size={12}>{t("orders.zelleProofReceived")}</IconLabel>
       </div>
     );
   }
@@ -299,7 +299,7 @@ function ZellePending({ order: o }: { order: Order }) {
         disabled={busy}
         style={{ width: "100%", background: "var(--gold)", color: "var(--maroon)", padding: "10px", fontSize: 12.5, fontWeight: 700 }}
       >
-        {busy ? t("orders.uploading") : t("orders.zelleUpload")}
+        {busy ? t("orders.uploading") : <IconLabel name="bank" size={13}>{t("orders.zelleUpload")}</IconLabel>}
       </button>
       {error && <div style={{ fontSize: 11, color: "var(--gold)", marginTop: 6 }}>{error}</div>}
     </div>

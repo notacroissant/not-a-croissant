@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { ensureMaps, geocodeAddress, mapsEnabled } from "@/lib/maps";
 import { useI18n } from "@/context/I18nContext";
+import { IconLabel } from "@/components/ui/Icon";
 
 // The map picker pulls in the Google Maps loader — load it only when Maps is
 // enabled and the customer has started typing an address.
@@ -162,7 +163,7 @@ export default function DeliveryFields({
               {t("delivery.locationConfirmed")}
             </div>
           ) : geocoding ? (
-            <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)" }}>{t("delivery.locating")}</div>
+            <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)" }}><IconLabel name="search" size={12}>{t("delivery.locating")}</IconLabel></div>
           ) : notFound ? (
             <div style={{ fontSize: 12, color: "var(--terracotta)" }}>
               {t("delivery.notFound")}

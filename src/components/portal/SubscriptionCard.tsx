@@ -109,7 +109,7 @@ export default function SubscriptionCard() {
   return (
     <div className="card" style={{ padding: 18, flex: "none" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ fontWeight: 700, fontSize: 14.5 }}>{t("account.subTitle")}</div>
+        <div style={{ fontWeight: 700, fontSize: 14.5 }}><IconLabel name="medialuna" size={15}>{t("account.subTitle")}</IconLabel></div>
         <span
           style={{
             borderRadius: 999,

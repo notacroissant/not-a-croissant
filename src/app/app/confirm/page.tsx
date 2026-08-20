@@ -116,13 +116,13 @@ function ConfirmInner() {
           <>
             <br />
             <br />
-            {t("confirm.dateConfirmedLabel")} <b>{order.confirmedDate}</b> <Icon name="check" size={14} stroke={2.4} style={{ display: "inline-block", verticalAlign: "-2px" }} />
+            <Icon name="calendar" size={13} style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }} />{t("confirm.dateConfirmedLabel")} <b>{order.confirmedDate}</b> <Icon name="check" size={14} stroke={2.4} style={{ display: "inline-block", verticalAlign: "-2px" }} />
           </>
         ) : order?.pickupDate ? (
           <>
             <br />
             <br />
-            {t("confirm.datePreferredLabel")} <b>{order.pickupDate}</b> {t("confirm.datePreferredNote")}
+            <Icon name="calendar" size={13} style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }} />{t("confirm.datePreferredLabel")} <b>{order.pickupDate}</b> {t("confirm.datePreferredNote")}
           </>
         ) : null}
         {!reserved && order?.paymentMethod === "zelle" && (

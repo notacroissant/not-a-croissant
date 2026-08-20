@@ -5,7 +5,7 @@ import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { uploadImage } from "@/lib/uploadImage";
 import HelpTip from "@/components/ui/HelpTip";
-import { IconLabel } from "@/components/ui/Icon";
+import Icon, { IconLabel } from "@/components/ui/Icon";
 
 /**
  * "Fotos de la página" (admin → Catálogo): upload the landing-page images —
@@ -140,7 +140,7 @@ function MediaSlot({ label, url, busy, onPick }: { label: string; url: string; b
         // eslint-disable-next-line @next/next/no-img-element
         <img src={url} alt="" style={{ width: 68, height: 68, objectFit: "cover", borderRadius: 10, border: "1px solid var(--line)", flex: "none" }} />
       ) : (
-        <div style={{ width: 68, height: 68, borderRadius: 10, background: "var(--cream-alt)", display: "grid", placeItems: "center", fontSize: 22, flex: "none" }}>🖼️</div>
+        <div style={{ width: 68, height: 68, borderRadius: 10, background: "var(--cream-alt)", display: "grid", placeItems: "center", color: "rgba(59,10,10,.35)", flex: "none" }}><Icon name="image" size={24} /></div>
       )}
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 13, fontWeight: 700 }}>{label}</div>

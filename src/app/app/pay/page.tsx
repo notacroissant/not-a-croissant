@@ -144,7 +144,7 @@ function PayInner() {
       {phase === "choose" && (
         <>
           <button onClick={() => payWith("card")} disabled={busy} className="btn btn-terracotta" style={{ padding: 16, fontSize: 15 }}>
-            {t("pay.payCard")}
+            <IconLabel name="card" size={14}>{t("pay.payCard")}</IconLabel>
             {store.cardFeePct > 0 && (
               <span style={{ display: "block", fontSize: 11, fontWeight: 600, opacity: 0.85, marginTop: 2 }}>
                 {t("pay.cardFeeNote", { pct: store.cardFeePct })}
@@ -152,7 +152,7 @@ function PayInner() {
             )}
           </button>
           <button onClick={() => payWith("zelle")} disabled={busy} className="btn" style={{ padding: 16, fontSize: 15, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", fontWeight: 700 }}>
-            {t("pay.payZelle")}
+            <IconLabel name="bank" size={14}>{t("pay.payZelle")}</IconLabel>
           </button>
         </>
       )}
@@ -175,7 +175,7 @@ function PayInner() {
             <div style={{ fontWeight: 700, marginBottom: 4 }}>{t("pay.zelleTo", { total: fmtCents(order.totalCents) })}</div>
             <div><IconLabel name="mail" size={13}><b>{store.zelleRecipient}</b></IconLabel></div>
             <div><IconLabel name="user" size={13}>{store.zelleName}</IconLabel></div>
-            <div>{t("pay.reference")} <b>{order.orderNum}</b></div>
+            <div><IconLabel name="bookmark" size={13}>{t("pay.reference")} <b>{order.orderNum}</b></IconLabel></div>
           </div>
           <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0] ?? null; setFile(f); setPreview(f ? URL.createObjectURL(f) : null); }} />
           {preview ? (
@@ -183,7 +183,7 @@ function PayInner() {
             <img src={preview} alt={t("common.proofAlt")} style={{ width: "100%", borderRadius: 14, maxHeight: 260, objectFit: "cover", flex: "none" }} />
           ) : (
             <button onClick={() => fileRef.current?.click()} className="btn" style={{ flex: "none", border: "2px dashed rgba(59,10,10,.3)", background: "#fff", borderRadius: 14, padding: 22, fontSize: 13.5, color: "rgba(59,10,10,.7)" }}>
-              {t("pay.uploadProof")}
+              <IconLabel name="paperclip" size={14}>{t("pay.uploadProof")}</IconLabel>
             </button>
           )}
           <button onClick={sendProof} disabled={busy || !file} className="btn btn-terracotta" style={{ padding: 16, fontSize: 15 }}>
