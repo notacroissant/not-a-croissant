@@ -350,7 +350,6 @@ export const es = {
   "landing.story.title1": "Diferente.",
   "landing.story.title2": "A propósito.",
   "landing.story.body": "Más hojaldrada que un croissant. Más liviana que una brioche. Un poco dulce, un poco adictiva. La medialuna es su propia cosa — y nosotros también. Nuestra receta, hecha desde cero en Nueva York. Sin atajos. Sin excepciones.",
-  "landing.story.cta": "Pre-ordena por DM",
 
   "landing.gallery.eyebrow": "Recién hechas, todas las semanas.",
   "landing.gallery.title": "De nuestro horno",
@@ -364,8 +363,8 @@ export const es = {
 
   "landing.how.eyebrow": "Cómo ordenar",
   "landing.how.title": "Simple. Personal.",
-  "landing.how.card1.title": "Ordena por la web o por DM",
-  "landing.how.card1.body": "Crea una cuenta y ordena aquí, o mándanos un DM en Instagram @notacroissantnyc. Dinos qué quieres, cuántos, y la fecha que prefieres.",
+  "landing.how.card1.title": "Ordena aquí mismo",
+  "landing.how.card1.body": "Crea una cuenta y ordena aquí mismo. Dinos qué quieres, cuántos, y la fecha que prefieres.",
   "landing.how.card2.title": "Confirmamos y nos ponemos a trabajar",
   "landing.how.card2.body": "Te confirmamos el pedido personalmente, generalmente en pocas horas. Cada medialuna se hace desde cero. Pide con al menos 24 horas de anticipación.",
   "landing.how.card3.title": "Retiro o envío",
@@ -433,7 +432,7 @@ export const es = {
   "faq.q2": "¿Qué ofrecen?",
   "faq.a2": "{n} variedades: {list}.",
   "faq.q3": "¿Cómo ordeno?",
-  "faq.a3": "Dos formas: crea una cuenta y ordena aquí mismo — confirmamos en pocas horas — o mándanos un DM en Instagram @notacroissantnyc.",
+  "faq.a3": "Crea una cuenta y ordena aquí mismo. Confirmamos en pocas horas.",
   "faq.q4": "¿Con cuánta anticipación tengo que ordenar?",
   "faq.a4": "Al menos 24 horas antes. Cada medialuna se hace a mano en un proceso de 72 horas, así que pedir con un día de anticipación nos deja planificar tu horneada. Te confirmamos la fecha final.",
   "faq.q5": "¿Cuál es la diferencia entre fresh y frozen?",

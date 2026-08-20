@@ -207,15 +207,6 @@ export default async function HomePage() {
           <p style={{ margin: "26px 0 0", fontSize: 17, lineHeight: 1.65, color: "rgba(59,10,10,.8)", maxWidth: 480 }}>
             {t(locale, "landing.story.body")}
           </p>
-          <div style={{ marginTop: 32 }}>
-            <a
-              href="https://instagram.com/notacroissantnyc"
-              className="btn btn-primary"
-              style={{ display: "inline-block", padding: "15px 30px", fontSize: 14, letterSpacing: ".04em" }}
-            >
-              {t(locale, "landing.story.cta")}
-            </a>
-          </div>
         </div>
         <div className="nac-zoom" style={{ position: "relative", width: "100%", height: 520, borderRadius: 20 }}>
           <Photo src={media.storyUrl} alt="Medialuna detail" sizes="(min-width: 860px) 50vw, 100vw" />
