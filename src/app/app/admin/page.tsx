@@ -19,6 +19,7 @@ import { type IconName } from "@/components/ui/Icon";
 import AdminBar from "@/components/admin/AdminBar";
 import PanelTour from "@/components/admin/PanelTour";
 import SiteMediaConfig from "@/components/admin/SiteMediaConfig";
+import TextosTab, { type TextActions } from "@/components/admin/TextosTab";
 import EquipoTab, { type TeamRole } from "@/components/admin/EquipoTab";
 import RegistroTab from "@/components/admin/RegistroTab";
 import { useStoreConfig } from "@/components/useStoreConfig";
@@ -45,7 +46,7 @@ const PAY_LABEL: Record<string, string> = {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-type Section = "hoy" | "pedidos" | "pagos" | "ventas" | "gastos" | "catalogo" | "cupones" | "clientes" | "equipo" | "anuncio" | "registro";
+type Section = "hoy" | "pedidos" | "pagos" | "ventas" | "gastos" | "catalogo" | "textos" | "cupones" | "clientes" | "equipo" | "anuncio" | "registro";
 /**
  * The nav, as a bottom bar.
  *
@@ -75,6 +76,7 @@ const NAV: { key: string; label: string; icon: IconName; sections: { key: Sectio
     icon: "dots",
     sections: [
       { key: "catalogo", label: "Catálogo" },
+      { key: "textos", label: "Textos" },
       { key: "clientes", label: "Clientes" },
       { key: "equipo", label: "Equipo" },
       { key: "anuncio", label: "Anuncio" },
@@ -89,16 +91,17 @@ const GROUP_OF: Record<Section, string> = Object.fromEntries(
 ) as Record<Section, string>;
 
 /** What an editor may open: content and catalog, nothing about orders or money. */
-const EDITOR_SECTIONS = new Set<Section>(["catalogo", "anuncio"]);
+const EDITOR_SECTIONS = new Set<Section>(["catalogo", "textos", "anuncio"]);
 
 /**
- * The bar an actual role gets. An editor only has two sections, so they become
- * the bar itself — burying two items under "Más" would be absurd.
+ * The bar an actual role gets. An editor only has three sections, so they become
+ * the bar itself — burying three items under "Más" would be absurd.
  */
 function navFor(editor: boolean) {
   if (!editor) return NAV;
   return [
     { key: "catalogo", label: "Catálogo", icon: "store" as IconName, sections: [{ key: "catalogo" as Section, label: "Catálogo" }] },
+    { key: "textos", label: "Textos", icon: "edit" as IconName, sections: [{ key: "textos" as Section, label: "Textos" }] },
     { key: "anuncio", label: "Anuncio", icon: "bell" as IconName, sections: [{ key: "anuncio" as Section, label: "Anuncio" }] },
   ];
 }
@@ -140,6 +143,11 @@ const SECTION_INFO: Record<Section, { title: string; desc: string; help: string 
     title: "Catálogo",
     desc: "Edita productos y precios, y los ajustes del negocio.",
     help: "Cambia el precio, la foto o la disponibilidad de cada producto (se aplica al instante en la tienda). En “Ajustes del negocio” configuras Zelle, los puntos de retiro, el costo de envío, el tope de docenas por día y el mensaje que se ve con la tienda cerrada.",
+  },
+  textos: {
+    title: "Textos de la página",
+    desc: "Cambia lo que dice la página, en español y en inglés.",
+    help: "Aquí editas las palabras de la portada, las preguntas frecuentes, la tienda, el formulario de pre-order y el bloque del newsletter — en los dos idiomas. Guardas y se ve al instante, sin esperar a nada. En gris ves el texto original: si dejas un campo igual que el original, o lo vacías, el cambio se borra y vuelve el de siempre. Los textos del checkout y de los pagos NO están aquí: van atados al cobro y se cambian por código a propósito, para que una palabra suelta no confunda una compra de verdad.",
   },
   clientes: {
     title: "Clientes",
@@ -281,6 +289,25 @@ export default function AdminPage() {
       setSection((s) => (EDITOR_SECTIONS.has(s) ? s : "catalogo"));
       setReady(true);
     }
+  }, [isEditor]);
+
+  /**
+   * Enlace directo desde la Ayuda: /app/admin?s=catalogo abre esa sección.
+   *
+   * Se lee de `window` y no con `useSearchParams` para no tener que envolver la
+   * pantalla entera en <Suspense>. Y va en un efecto, no en el estado inicial,
+   * porque el servidor no ve la query: inicializar desde ella daría un primer
+   * pintado distinto al del HTML.
+   *
+   * Depende de `isEditor` para correr DESPUÉS del efecto de arriba, que manda a
+   * un editor a Catálogo. Así un enlace a una sección que su rol no abre no lo
+   * deja en una pantalla vacía: se queda donde le corresponde.
+   */
+  useEffect(() => {
+    const pedida = new URLSearchParams(window.location.search).get("s") as Section | null;
+    if (!pedida || !(pedida in GROUP_OF)) return;
+    if (isEditor && !EDITOR_SECTIONS.has(pedida)) return;
+    setSection(pedida);
   }, [isEditor]);
 
   useEffect(() => {
@@ -516,6 +543,39 @@ export default function AdminPage() {
     return typeof data.error === "string" && data.error ? data.error : "No se pudo cambiar el rol.";
   }
   /** Invitations by email — the only path for someone with no account yet. */
+  // Los textos de la página. Guardar y restaurar pasan por la API porque la
+  // colección `config` es de escritura sólo desde el servidor (firestore.rules).
+  const textActions: TextActions = {
+    list: async () => {
+      const token = await getToken();
+      if (!token) throw new Error("No pudimos verificar tu sesión. Recarga la página.");
+      const res = await fetch("/api/admin/texts", { headers: { Authorization: `Bearer ${token}` } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof data.error === "string" && data.error ? data.error : "No se pudieron cargar los textos.");
+      return data.overrides ?? {};
+    },
+    save: async (changes) => {
+      const token = await getToken();
+      if (!token) return "No pudimos verificar tu sesión. Recarga la página y prueba de nuevo.";
+      const res = await fetch("/api/admin/texts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ changes }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) return null;
+      return typeof data.error === "string" && data.error ? data.error : "No se pudieron guardar los textos.";
+    },
+    reset: async () => {
+      const token = await getToken();
+      if (!token) return "No pudimos verificar tu sesión. Recarga la página y prueba de nuevo.";
+      const res = await fetch("/api/admin/texts", { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) return null;
+      return typeof data.error === "string" && data.error ? data.error : "No se pudieron restaurar los textos.";
+    },
+  };
+
   const inviteActions = {
     list: async () => {
       const token = await getToken();
@@ -751,6 +811,8 @@ export default function AdminPage() {
               <CuponesTab actions={couponActions} />
             ) : section === "catalogo" ? (
               <CatalogoTab actions={productActions} canPrice={isAdmin} />
+            ) : section === "textos" ? (
+              <TextosTab actions={textActions} />
             ) : section === "anuncio" ? (
               <AnuncioTab onSend={sendBroadcast} />
             ) : section === "equipo" ? (

@@ -18,12 +18,44 @@ export interface TourStep {
   body: string;
 }
 
-export interface HelpBlock {
+/** Los dibujos de la guía. Explican el concepto, no la pantalla: ver Diagrama.tsx. */
+export type DiagramName = "pedido" | "roles" | "dinero";
+
+/** Una tarea concreta, contada como la contaría quien la va a hacer. */
+export interface HowTo {
+  /** El objetivo, en las palabras de quien lo busca ("cobrar un Zelle"). */
+  goal: string;
+  steps: string[];
+  /** El error que se puede cometer aquí, cuando lo hay. Uno, corto. */
+  warn?: string;
+}
+
+export interface HelpSection {
+  /**
+   * El id ES la sección del panel (hoy, pedidos, catalogo…), así que sirve de
+   * ancla en la Ayuda y de enlace directo: /app/admin?s=<id>. Si algún día no
+   * corresponde a ninguna sección (el repartidor no tiene pestañas), se deja
+   * `linkable: false` y queda como ancla a secas.
+   */
+  id: string;
   heading: string;
+  /** Una frase que dice para qué existe esta parte. */
+  lead: string;
+  /** false = no hay sección del panel a la que saltar. */
+  linkable?: boolean;
   /** Qué puede hacer, en frases sueltas. */
   can: string[];
   /** Lo que NO puede hacer (cuando importa dejarlo claro). */
   cant?: string[];
+  /** El paso a paso de las tareas reales de esta parte. */
+  howTo?: HowTo[];
+  diagram?: DiagramName;
+}
+
+/** Las palabras de la casa. La mitad de las dudas de alguien nuevo son de vocabulario. */
+export interface GlossaryEntry {
+  term: string;
+  def: string;
 }
 
 /** El nombre en español de cada rol, para encabezar la ayuda. */
@@ -47,12 +79,13 @@ export const TOUR: Record<GuideRole, TourStep[]> = {
     { anchor: "hoy", title: "Hoy", body: "Tu resumen del día: qué hornear, qué cobrar y qué coordinar. Es por donde arrancas la mañana." },
     { anchor: "pedidos", title: "Pedidos", body: "Todos los pedidos. Avanzas el estado con el botón grande, confirmas fechas y cargas los de Instagram o boca a boca con “+ Pedido manual”." },
     { anchor: "ventas", title: "Ventas", body: "El dinero: verificas los pagos por Zelle, ves los ingresos, cargas los gastos y creas cupones." },
-    { anchor: "mas", title: "Más", body: "Todo lo demás: el catálogo y los precios, las fichas de clientes, tu equipo, y el registro de quién hizo qué." },
+    { anchor: "mas", title: "Más", body: "Todo lo demás: el catálogo y los precios, los textos de la página, las fichas de clientes, tu equipo, y el registro de quién hizo qué." },
     { title: "Eso es todo", body: "Cuando dudes de algo, en Ayuda tienes esta guía completa. A hornear 🥐" },
   ],
   editor: [
-    { title: "Bienvenido al equipo", body: "Esto es lo que puedes hacer. Son dos cosas, así que es rápido." },
+    { title: "Bienvenido al equipo", body: "Esto es lo que puedes hacer. Son tres cosas, así que es rápido." },
     { anchor: "catalogo", title: "Catálogo", body: "Cuidas cómo se ve la tienda: fotos, nombres, stock y disponibilidad de cada producto. Los precios los pone el dueño." },
+    { anchor: "textos", title: "Textos", body: "Cambias lo que dice la página —la portada, las preguntas frecuentes, la tienda— en español y en inglés. Guardas y se ve al instante." },
     { anchor: "anuncio", title: "Anuncio", body: "Escribes a los suscriptores cuando hay una novedad que contar." },
     { title: "Y nada más", body: "Los pedidos, los clientes y el dinero no los ves: eso queda con el dueño. Tienes esta guía en Ayuda cuando la necesites." },
   ],
@@ -65,52 +98,419 @@ export const TOUR: Record<GuideRole, TourStep[]> = {
 
 // ── La página de Ayuda (permanente) ─────────────────────────────────────────
 
-export const HELP: Record<GuideRole, HelpBlock[]> = {
+export const HELP: Record<GuideRole, HelpSection[]> = {
   admin: [
-    { heading: "Hoy", can: ["Ves de un vistazo qué hay que hornear, qué Zelle falta verificar y qué pedidos coordinar."] },
-    { heading: "Pedidos", can: [
-      "Avanzas cada pedido: Empezar a hornear → Listo → Entregado.",
-      "Con “Gestionar” confirmas la fecha, dejas una nota interna, reembolsas o cancelas.",
-      "Con “+ Pedido manual” cargas los pedidos de Instagram o de boca a boca.",
-    ] },
-    { heading: "Ventas", can: [
-      "Verificas los pagos por Zelle mirando el comprobante.",
-      "Ves los ingresos de la semana, cargas los gastos y revisas la ganancia.",
-      "Creas y desactivas cupones de descuento.",
-    ] },
-    { heading: "Catálogo", can: [
-      "Cambias precios, fotos, stock y disponibilidad de cada producto.",
-      "Configuras los datos de Zelle, el envío, el tope de docenas y el mensaje de tienda cerrada.",
-    ] },
-    { heading: "Clientes", can: ["Ves la ficha de cada cliente, con su historial, y le dejas notas o insignias."] },
-    { heading: "Equipo", can: [
-      "Invitas a alguien nuevo y eliges su rol.",
-      "Cambias el rol de un miembro o borras su cuenta.",
-    ] },
-    { heading: "Registro", can: ["Ves quién hizo qué y cuándo: cada pago verificado, cambio de precio o reembolso queda anotado."] },
+    {
+      id: "hoy",
+      heading: "Hoy",
+      lead: "El tablero con el que se arranca la mañana: qué hornear, qué cobrar y qué coordinar.",
+      can: [
+        "Ves de un vistazo qué hay que hornear hoy.",
+        "Los cuadros de arriba te llevan directo a lo que necesita acción: Zelle por verificar, pedidos por coordinar.",
+        "Abajo tienes la lista de horneada del día y los pedidos de hoy.",
+      ],
+      howTo: [
+        {
+          goal: "Empezar el día sin que se me escape nada",
+          steps: [
+            "Abre Hoy y mira los cuadros de arriba: si alguno tiene número, hay algo esperándote.",
+            "Toca el cuadro y te lleva a la lista exacta (los Zelle sin verificar, o los pedidos sin fecha confirmada).",
+            "Resuelto eso, baja a la lista de horneada: eso es lo que entra al obrador hoy.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "pedidos",
+      heading: "Pedidos",
+      lead: "Todos los pedidos, y el botón que los mueve de recibido a entregado.",
+      diagram: "pedido",
+      can: [
+        "Avanzas cada pedido con el botón grande: Empezar a hornear → Marcar como listo → Salió a reparto o Marcar retirado → Marcar entregado.",
+        "Con “Gestionar” confirmas la fecha final, dejas una nota interna, reembolsas o cancelas.",
+        "Con “+ Pedido manual” cargas los que llegan por fuera de la app.",
+        "Cada vez que avanzas un pedido, el cliente recibe el aviso solo. No hace falta escribirle.",
+      ],
+      howTo: [
+        {
+          goal: "Avanzar un pedido",
+          steps: [
+            "Busca el pedido en la lista (arriba tienes el buscador por número, nombre o teléfono).",
+            "Toca el botón grande de la tarjeta. Dice siempre cuál es el siguiente paso.",
+            "Ya está: el estado cambia y al cliente le llega el aviso.",
+          ],
+          warn: "El botón avanza, no retrocede. Si te pasas de estado, se arregla desde “Gestionar”.",
+        },
+        {
+          goal: "Confirmar la fecha de un pedido",
+          steps: [
+            "La fecha que eligió el cliente es una preferencia, no un compromiso: sale como tentativa.",
+            "Abre “Gestionar” en el pedido y pon la fecha final.",
+            "Al guardarla, el cliente recibe la confirmación con la fecha de verdad.",
+          ],
+        },
+        {
+          goal: "Cargar un pedido que llegó por fuera de la app",
+          steps: [
+            "Toca “+ Pedido manual” (está también en el botón flotante, desde cualquier pestaña).",
+            "Escribe el nombre; si el cliente ya compró antes, te lo sugiere y se rellena solo.",
+            "Elige los productos con + y −, el retiro o la entrega, y la fecha.",
+            "Si ya te pagó, marca “pagado” y con qué método.",
+          ],
+          warn: "Aquí puedes cargar cualquier cantidad, también por debajo del mínimo de un producto: el mínimo es una regla para el cliente, no para ti.",
+        },
+        {
+          goal: "Cancelar o devolver el dinero de un pedido",
+          steps: [
+            "Abre “Gestionar” en el pedido.",
+            "Cancelar deja el pedido anulado y avisa al cliente.",
+            "Si el pago fue con tarjeta, el reembolso se manda solo a Stripe. Si fue Zelle o efectivo, el dinero lo devuelves tú por fuera: la app sólo lo anota.",
+          ],
+          warn: "Las dos cosas quedan con tu nombre en el Registro. Es a propósito.",
+        },
+      ],
+    },
+    {
+      id: "pagos",
+      heading: "Pagos",
+      lead: "Zelle es una transferencia a mano, así que la confirmas tú. La tarjeta se confirma sola.",
+      diagram: "dinero",
+      can: [
+        "Ves el comprobante que subió el cliente y, si el dinero llegó, marcas el pedido como pagado.",
+        "Ves cuáles llevan esperando y desde cuándo.",
+      ],
+      howTo: [
+        {
+          goal: "Cobrar un pago por Zelle",
+          steps: [
+            "Entra en Pagos. Ahí están los que esperan verificación.",
+            "Abre el comprobante y compruébalo contra tu cuenta de Zelle de verdad.",
+            "Si el dinero está, toca “Marcar como pagado”. El cliente recibe la confirmación.",
+          ],
+          warn: "Marcar pagado un Zelle SIN comprobante se puede hacer, pero queda señalado con ⚠️ en el Registro. Si lo haces, que sea porque viste el dinero en tu cuenta.",
+        },
+      ],
+    },
+    {
+      id: "ventas",
+      heading: "Ventas",
+      lead: "Cuánto entró, qué se vende y cuándo te lo deposita el banco.",
+      can: [
+        "Los ingresos por período: hoy, 7 días, 30 días y total.",
+        "El ticket promedio, los más vendidos y el desglose por método de pago.",
+        "En “Depósitos”, cuánto te está por depositar Stripe y qué día.",
+        "Todo se descarga en CSV para tu contabilidad.",
+      ],
+    },
+    {
+      id: "gastos",
+      heading: "Gastos",
+      lead: "Ingresos menos gastos es la ganancia de verdad. Sin esto, sólo sabes lo que entró.",
+      can: [
+        "Registras cada gasto con su categoría, y una foto de la factura si quieres.",
+        "El cuadro “Este mes” te da la ganancia neta al instante.",
+        "También se exporta en CSV.",
+      ],
+      howTo: [
+        {
+          goal: "Cargar un gasto",
+          steps: [
+            "Entra en Gastos y toca añadir.",
+            "Pon el monto, elige la categoría y la fecha.",
+            "Si tienes la factura a mano, súbele la foto: dentro de tres meses no vas a acordarte.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "cupones",
+      heading: "Cupones",
+      lead: "Códigos de descuento para el checkout, con sus límites.",
+      can: [
+        "Creas un cupón de % de descuento, de monto fijo en $ o de envío gratis.",
+        "Le pones mínimo de compra, límite de usos y fecha de vencimiento.",
+        "Lo pausas, lo reactivas o lo borras cuando quieras.",
+      ],
+      howTo: [
+        {
+          goal: "Crear un código de descuento",
+          steps: [
+            "Entra en Cupones y crea uno nuevo.",
+            "Elige el tipo: porcentaje, monto fijo o envío gratis.",
+            "Ponle un límite de usos y un vencimiento. Un cupón sin límite es un cupón que va a seguir vivo el año que viene.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "catalogo",
+      heading: "Catálogo",
+      lead: "Los productos, sus precios y los ajustes del negocio. Todo se aplica al instante en la tienda.",
+      can: [
+        "Cambias el precio, la foto, el nombre, el stock y la disponibilidad de cada producto.",
+        "Subes las fotos de la página: portada, historia y galería.",
+        "En “Ajustes del negocio”: los datos de Zelle, los puntos de retiro, el costo de envío, el recargo por tarjeta, el tope de docenas por día y el mensaje de tienda cerrada.",
+      ],
+      howTo: [
+        {
+          goal: "Cambiar un precio",
+          steps: [
+            "Entra en Catálogo y abre el producto.",
+            "Escribe el precio nuevo y guarda.",
+            "Ya está en la tienda y en el cobro. Los pedidos que ya existen mantienen el precio con el que se hicieron.",
+          ],
+        },
+        {
+          goal: "Cerrar la tienda unos días",
+          steps: [
+            "En Catálogo, arriba, tienes el interruptor de Tienda abierta / cerrada.",
+            "Antes de cerrarla, escribe el mensaje que quieres que vea la gente en “Ajustes del negocio”.",
+            "Con la tienda cerrada nadie puede hacer un pedido nuevo. Los que ya están siguen su curso normal.",
+          ],
+        },
+        {
+          goal: "Poner un mínimo a un producto",
+          steps: [
+            "Abre el producto y busca el campo “Mínimo”.",
+            "Es la cantidad más chica que un CLIENTE puede pedir. Sirve para lo que no rinde hacer de a uno.",
+            "Desde “Pedido manual” tú sigues cargando lo que quieras: el mínimo no te aplica.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "textos",
+      heading: "Textos de la página",
+      lead: "Cambiar lo que dice la página, en español y en inglés, sin esperar a nadie.",
+      can: [
+        "Editas la portada, las preguntas frecuentes, la tienda, el formulario de pre-order y el newsletter.",
+        "Guardas y se ve al instante.",
+        "En gris tienes siempre el texto original, para comparar.",
+        "El buscador encuentra un texto por lo que dice, en cualquiera de los dos idiomas.",
+      ],
+      cant: ["Los textos del checkout y de los pagos: van atados al cobro y se cambian por código a propósito."],
+      howTo: [
+        {
+          goal: "Cambiar una frase de la página",
+          steps: [
+            "Entra en Textos y busca la frase escribiendo un trozo de ella.",
+            "Escribe la versión nueva en Español, y en English si también la quieres cambiar ahí.",
+            "Toca “Guardar”. Con “Ver la página ↗” lo compruebas en el momento.",
+          ],
+          warn: "Si el texto tiene algo entre llaves —{n}, {name}— eso lo rellena la página con el dato real. Tiene que seguir estando, o no te deja guardar.",
+        },
+        {
+          goal: "Volver atrás un texto",
+          steps: [
+            "Toca “↺ original” en ese campo, o vacíalo del todo.",
+            "Guarda. El cambio se borra y vuelve el texto de siempre.",
+            "Para deshacerlo TODO de una vez, abajo del todo está “Volver a los textos originales”.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "clientes",
+      heading: "Clientes",
+      lead: "La ficha de cada persona que te compró, con su historia.",
+      can: [
+        "Ves cuánto compró, cuándo fue la última vez y su historial completo.",
+        "Le pones badges. “Nuevo” y “Frecuente” se ponen solos; el resto los eliges tú.",
+        "Dejas notas internas que el cliente no ve.",
+        "Le escribes por WhatsApp desde su ficha.",
+      ],
+    },
+    {
+      id: "equipo",
+      heading: "Equipo",
+      lead: "Quién entra al panel y qué ve cada uno.",
+      diagram: "roles",
+      can: [
+        "Invitas por email a alguien que todavía no tiene cuenta, eligiendo su rol y el idioma del correo.",
+        "Cambias el rol de alguien del equipo.",
+        "Borras una cuenta.",
+      ],
+      howTo: [
+        {
+          goal: "Sumar a alguien al equipo",
+          steps: [
+            "Entra en Equipo y escribe su email en “Invitar por email”.",
+            "Elige el rol y el idioma en que le va a llegar el correo (ES / EN).",
+            "Le llega un enlace: lo toca, elige una contraseña y ya está dentro con ese rol.",
+          ],
+          warn: "El enlace sirve UNA vez y vence a los 7 días. Si ya tiene cuenta, no lo invites: búscalo por email y asígnale el rol directamente.",
+        },
+        {
+          goal: "Elegir qué rol darle",
+          steps: [
+            "Administrador: ve y cambia todo, incluido el dinero. Sólo para alguien de máxima confianza.",
+            "Editor: cuida cómo se ve y cómo suena la tienda. No ve pedidos, ni clientes, ni dinero, ni precios.",
+            "Repartidor: ve sólo las entregas que tiene que hacer, con dirección y teléfono. No ve pagos ni precios.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "anuncio",
+      heading: "Anuncio",
+      lead: "Un email a toda la lista de suscriptores, de una vez.",
+      can: [
+        "Escribes un asunto y un mensaje y sale a todos los suscriptores.",
+        "Te pide confirmación antes de mandarlo.",
+      ],
+      howTo: [
+        {
+          goal: "Avisar de una horneada nueva",
+          steps: [
+            "Entra en Anuncio, escribe el asunto y el mensaje.",
+            "Confirma. Sale a toda la lista.",
+          ],
+          warn: "Esto no se puede deshacer: un email enviado está enviado. Léelo dos veces antes de confirmar.",
+        },
+      ],
+    },
+    {
+      id: "registro",
+      heading: "Registro de actividad",
+      lead: "Qué se hizo en el panel, quién lo hizo y cuándo. No se puede editar ni borrar.",
+      can: [
+        "Cada acción importante deja una línea con el nombre de quien la hizo.",
+        "Las marcadas con ⚠️ son las que conviene mirar dos veces — por ejemplo, un Zelle marcado pagado sin comprobante.",
+        "Filtras para ver sólo las señaladas.",
+      ],
+      cant: ["Editarlo o borrarlo: ni tú ni nadie. Es a prueba de arrepentimientos, y por eso sirve."],
+    },
   ],
+
   editor: [
-    { heading: "Catálogo",
+    {
+      id: "catalogo",
+      heading: "Catálogo",
+      lead: "Cómo se ve la tienda: las fotos, los nombres y qué está disponible.",
       can: [
         "Cambias las fotos, los nombres y la descripción de los productos.",
         "Ajustas el stock y si un producto se muestra o se oculta.",
-        "Subes las fotos de la página (portada, historia, galería).",
+        "Subes las fotos de la página: portada, historia y galería.",
       ],
       cant: ["Cambiar precios: eso queda con el dueño."],
+      howTo: [
+        {
+          goal: "Cambiar la foto de un producto",
+          steps: [
+            "Entra en Catálogo y abre el producto.",
+            "Sube la foto nueva. Se aplica al instante en la tienda.",
+          ],
+          warn: "Usa una foto apaisada y bien iluminada: se ve en pantallas muy distintas, y una foto oscura hace que el producto parezca otro.",
+        },
+      ],
     },
-    { heading: "Anuncio", can: ["Escribes a los suscriptores del newsletter cuando hay una novedad."] },
-    { heading: "Lo que no ves", can: [], cant: [
-      "Los pedidos y las entregas.",
-      "Las fichas de los clientes.",
-      "El dinero: cobros, gastos, ingresos.",
-    ] },
+    {
+      id: "textos",
+      heading: "Textos de la página",
+      lead: "Las palabras de la página, en español y en inglés.",
+      can: [
+        "Editas la portada, las preguntas frecuentes, la tienda, el pre-order y el newsletter.",
+        "Guardas y se ve al instante. En gris tienes siempre el original.",
+        "El buscador encuentra una frase por lo que dice, en cualquiera de los dos idiomas.",
+      ],
+      cant: ["Los textos del checkout y de los pagos: ésos van atados al cobro."],
+      howTo: [
+        {
+          goal: "Cambiar una frase",
+          steps: [
+            "Busca la frase escribiendo un trozo de ella.",
+            "Escribe la versión nueva y guarda.",
+            "Con “Ver la página ↗” lo compruebas en el momento.",
+          ],
+          warn: "Lo que está entre llaves —{n}, {name}— lo rellena la página con el dato real. Tiene que seguir ahí.",
+        },
+        {
+          goal: "Deshacer",
+          steps: [
+            "Toca “↺ original” en el campo, o vacíalo.",
+            "Guarda. Vuelve el texto de siempre.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "anuncio",
+      heading: "Anuncio",
+      lead: "Escribir a los suscriptores del newsletter cuando hay una novedad.",
+      can: ["Mandas un email a toda la lista, con confirmación antes de enviar."],
+      howTo: [
+        {
+          goal: "Mandar un anuncio",
+          steps: [
+            "Entra en Anuncio y escribe el asunto y el mensaje.",
+            "Toca enviar y confirma: sale a toda la lista de suscriptores de una vez.",
+          ],
+          warn: "No se puede deshacer. Léelo dos veces.",
+        },
+      ],
+    },
+    {
+      id: "limites",
+      heading: "Lo que no ves",
+      lead: "Tu rol está hecho para que puedas trabajar sin cargar con lo demás.",
+      linkable: false,
+      diagram: "roles",
+      can: [],
+      cant: [
+        "Los pedidos y las entregas.",
+        "Las fichas de los clientes.",
+        "El dinero: cobros, gastos, ingresos.",
+        "Los precios.",
+      ],
+    },
   ],
+
   driver: [
-    { heading: "Tus entregas", can: [
-      "Ves las entregas del día, con la dirección, el teléfono y qué lleva cada una.",
-      "Avanzas cada una: “en camino” y luego “entregado”. El cliente recibe el aviso automático.",
-    ],
-      cant: ["Los pedidos de retiro y el resto del panel no los ves: solo tus entregas."],
+    {
+      id: "entregas",
+      heading: "Tus entregas",
+      lead: "Las entregas del día, y el botón que las va marcando.",
+      linkable: false,
+      diagram: "pedido",
+      can: [
+        "Ves las entregas del día con la dirección, el teléfono y qué lleva cada una.",
+        "Avanzas cada una: “salió a reparto” y luego “entregado”.",
+        "El cliente recibe el aviso solo en cada paso.",
+      ],
+      cant: ["Los pedidos de retiro, los pagos, los precios y el resto del panel: sólo ves tus entregas."],
+      howTo: [
+        {
+          goal: "Hacer una entrega",
+          steps: [
+            "Abre la tarjeta: ahí tienes la dirección y el teléfono del cliente.",
+            "Cuando sales con el pedido, toca el botón para marcar que va en camino.",
+            "Al entregarlo, toca “Marcar entregado”. El cliente recibe el aviso.",
+          ],
+          warn: "Marca en el momento, no al final del día: el cliente está mirando el estado en su teléfono.",
+        },
+      ],
     },
   ],
 };
+
+/**
+ * El vocabulario de la casa.
+ *
+ * La mitad de las dudas de alguien que entra nuevo no son de la aplicación:
+ * son de las palabras. "Tentativa", "obrador" y "pre-order" significan algo
+ * concreto aquí y en ningún sitio se decía cuál.
+ */
+export const GLOSSARY: GlossaryEntry[] = [
+  { term: "Obrador", def: "El taller donde se hornea. Cuando el panel dice “obrador” habla de ustedes, no de una pantalla." },
+  { term: "Medialuna", def: "La factura argentina que hacen. No es un croissant: más hojaldrada, levemente dulce y con glaseado." },
+  { term: "Docena", def: "La unidad en la que se venden casi todas. Algunos productos se pueden pedir por media docena; eso lo decide el precio de ½ que le pongas al producto." },
+  { term: "Pre-order", def: "El pedido que se encarga con antelación y confirmas tú por fuera del cobro inmediato. La otra vía es el checkout online, que cobra en el momento." },
+  { term: "Fecha tentativa", def: "La fecha que eligió el cliente. Es una preferencia hasta que tú confirmas la definitiva desde “Gestionar”." },
+  { term: "Zelle pendiente", def: "Un pedido que dice haberse pagado por Zelle y todavía no verificaste. Hasta que no lo marcas, para la app no está cobrado." },
+  { term: "Comprobante", def: "La captura del pago que sube el cliente cuando paga por Zelle. Es lo que miras antes de dar el pago por bueno." },
+  { term: "Mínimo", def: "La cantidad más chica que un CLIENTE puede pedir de un producto. No te aplica a ti en el pedido manual." },
+  { term: "Tope de docenas", def: "Cuántas docenas aceptas por día. Cuando se llena, la tienda deja de tomar pedidos para esa fecha." },
+  { term: "Badge", def: "La etiqueta de un cliente en su ficha. “Nuevo” y “Frecuente” se ponen solos; el resto los pones tú." },
+  { term: "Registro", def: "El historial de quién hizo qué en el panel. No se edita ni se borra." },
+  { term: "Señalado (⚠️)", def: "Una acción del Registro que conviene mirar dos veces. No significa que esté mal: significa que importa." },
+];

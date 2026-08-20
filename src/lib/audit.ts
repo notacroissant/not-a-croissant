@@ -23,6 +23,10 @@ export type AuditAction =
   | "order.manual-create"
   // Catalog & business config
   | "config.save"
+  // Los textos de la página, editados desde el panel. Van marcados: cambian lo
+  // que el sitio le dice en público a quien todavía no compró.
+  | "texts.save"
+  | "texts.reset"
   | "product.save"
   | "product.delete"
   | "coupon.save"

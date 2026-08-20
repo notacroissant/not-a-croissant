@@ -1,9 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { t, type Locale } from "@/lib/i18n";
+import { bindText, type SiteTextData } from "@/lib/i18n/siteText";
 
-export default function NewsletterForm({ locale }: { locale: Locale }) {
+export default function NewsletterForm({ text }: { text: SiteTextData }) {
+  // Viene ya resuelto desde el servidor, con los textos que el obrador cambió
+  // en el panel. El porqué de que sea dato y no traductor: lib/i18n/siteText.ts.
+  const { t } = bindText(text);
+
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "loading" | "done" | "error">("idle");
 
@@ -26,7 +30,7 @@ export default function NewsletterForm({ locale }: { locale: Locale }) {
   if (state === "done") {
     return (
       <div style={{ fontSize: 16, fontWeight: 700, color: "var(--terracotta)" }}>
-        {t(locale, "newsletter.done")}
+        {t("newsletter.done")}
       </div>
     );
   }
@@ -38,7 +42,7 @@ export default function NewsletterForm({ locale }: { locale: Locale }) {
         required
         value={email}
         onChange={(e) => setEmail(e.target.value)}
-        placeholder={t(locale, "common.emailPlaceholder")}
+        placeholder={t("common.emailPlaceholder")}
         style={{
           width: 320,
           maxWidth: "100%",
@@ -57,11 +61,11 @@ export default function NewsletterForm({ locale }: { locale: Locale }) {
         disabled={state === "loading"}
         style={{ padding: "15px 30px", fontSize: 14 }}
       >
-        {state === "loading" ? "..." : t(locale, "newsletter.submit")}
+        {state === "loading" ? "..." : t("newsletter.submit")}
       </button>
       {state === "error" && (
         <div style={{ width: "100%", fontSize: 13, color: "var(--terracotta)" }}>
-          {t(locale, "common.genericError")}
+          {t("common.genericError")}
         </div>
       )}
     </form>

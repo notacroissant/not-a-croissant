@@ -7,7 +7,8 @@ import PreorderBadge from "@/components/PreorderBadge";
 import LangToggle from "@/components/LangToggle";
 import Mascot from "@/components/Mascot";
 import Reveal, { CountUp, ScrollSpy, Stagger, Words } from "@/components/ui/Reveal";
-import { t } from "@/lib/i18n";
+import { siteTextData } from "@/lib/i18n/textsServer";
+import { bindText } from "@/lib/i18n/siteText";
 import { getServerLocale } from "@/lib/i18n/server";
 import { getSiteMedia } from "@/lib/firebase/siteMediaServer";
 import { getActiveCatalog } from "@/lib/firebase/catalogServer";
@@ -56,6 +57,12 @@ export const revalidate = 600;
 
 export default async function HomePage() {
   const locale = await getServerLocale();
+  // Los textos que el obrador cambió desde el panel, ya mezclados con los del
+  // código. Se resuelve AQUÍ, en el servidor, y baja como prop a los
+  // componentes cliente de esta página: así el HTML ya sale con el texto bueno
+  // y el navegador no tiene que corregirlo después.
+  const text = await siteTextData(locale);
+  const { t } = bindText(text);
   const media = await getSiteMedia();
   // The carta comes from the real catalog, not from copy written by hand: that
   // is how the landing ended up advertising last season's prices. A product the
@@ -96,17 +103,17 @@ export default async function HomePage() {
             letterSpacing: ".03em",
           }}
         >
-          <a href="#story" className="nav-link">{t(locale, "landing.nav.story")}</a>
-          <a href="#process" className="nav-link">{t(locale, "landing.nav.process")}</a>
-          <a href="#order" className="nav-link">{t(locale, "landing.nav.order")}</a>
-          <a href="#faq" className="nav-link">{t(locale, "landing.nav.faq")}</a>
+          <a href="#story" className="nav-link">{t("landing.nav.story")}</a>
+          <a href="#process" className="nav-link">{t("landing.nav.process")}</a>
+          <a href="#order" className="nav-link">{t("landing.nav.order")}</a>
+          <a href="#faq" className="nav-link">{t("landing.nav.faq")}</a>
           <LangToggle locale={locale} />
           <Link
             href="/app"
             className="btn btn-primary"
             style={{ padding: "12px 26px", fontSize: 14 }}
           >
-            {t(locale, "landing.nav.orderOnline")}
+            {t("landing.nav.orderOnline")}
           </Link>
         </div>
         {/* Renders nothing; underlines the link for the section you're reading. */}
@@ -153,18 +160,18 @@ export default async function HomePage() {
           }}
         />
         <div style={{ position: "relative", padding: "80px clamp(20px,5vw,56px)", maxWidth: 760, color: "var(--cream)" }}>
-          <PreorderBadge locale={locale} />
+          <PreorderBadge text={text} />
           <h1 className="display" style={{ margin: 0, fontSize: "clamp(48px,9vw,92px)", lineHeight: 0.95, letterSpacing: "-.01em" }}>
-            <Words text={t(locale, "landing.hero.title")} />
+            <Words text={t("landing.hero.title")} />
             <br />
             <Words
-              text={t(locale, "landing.hero.better")}
-              from={t(locale, "landing.hero.title").split(" ").length}
+              text={t("landing.hero.better")}
+              from={t("landing.hero.title").split(" ").length}
               style={{ color: "var(--gold)" }}
             />
           </h1>
           <p style={{ margin: "26px 0 0", fontSize: 20, lineHeight: 1.5, maxWidth: 440, color: "rgba(246,239,228,.9)" }}>
-            {t(locale, "landing.hero.subtitle")}
+            {t("landing.hero.subtitle")}
           </p>
           <div style={{ display: "flex", gap: 14, marginTop: 36, flexWrap: "wrap" }}>
             <Link
@@ -172,7 +179,7 @@ export default async function HomePage() {
               className="btn"
               style={{ background: "var(--gold)", color: "var(--maroon)", padding: "17px 34px", fontSize: 15, letterSpacing: ".04em" }}
             >
-              {t(locale, "landing.hero.preorder")}
+              {t("landing.hero.preorder")}
             </Link>
             <a
               href="#how"
@@ -187,7 +194,7 @@ export default async function HomePage() {
                 letterSpacing: ".04em",
               }}
             >
-              {t(locale, "landing.hero.howItWorks")}
+              {t("landing.hero.howItWorks")}
             </a>
           </div>
         </div>
@@ -197,15 +204,15 @@ export default async function HomePage() {
       <Reveal as="section" id="story" className="two-col" style={{ padding: "100px clamp(20px,5vw,56px)", borderBottom: "1px solid rgba(59,10,10,.15)" }}>
         <div>
           <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 16 }}>
-            {t(locale, "landing.story.eyebrow")}
+            {t("landing.story.eyebrow")}
           </div>
           <h2 className="display" style={{ margin: 0, fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
-            {t(locale, "landing.story.title1")}
+            {t("landing.story.title1")}
             <br />
-            {t(locale, "landing.story.title2")}
+            {t("landing.story.title2")}
           </h2>
           <p style={{ margin: "26px 0 0", fontSize: 17, lineHeight: 1.65, color: "rgba(59,10,10,.8)", maxWidth: 480 }}>
-            {t(locale, "landing.story.body")}
+            {t("landing.story.body")}
           </p>
         </div>
         <div className="nac-zoom" style={{ position: "relative", width: "100%", height: 520, borderRadius: 20 }}>
@@ -218,10 +225,10 @@ export default async function HomePage() {
         <section id="gallery" style={{ padding: "90px clamp(20px,5vw,56px)", borderBottom: "1px solid rgba(59,10,10,.15)" }}>
           <Reveal>
             <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 10 }}>
-              {t(locale, "landing.gallery.eyebrow")}
+              {t("landing.gallery.eyebrow")}
             </div>
             <h2 className="display" style={{ margin: "0 0 34px", fontSize: "clamp(34px,5vw,50px)", lineHeight: 1 }}>
-              {t(locale, "landing.gallery.title")}
+              {t("landing.gallery.title")}
             </h2>
           </Reveal>
           <Stagger
@@ -247,15 +254,15 @@ export default async function HomePage() {
         </div>
         <div>
           <div className="serif-italic" style={{ fontSize: 19, color: "var(--gold)", marginBottom: 16 }}>
-            {t(locale, "landing.process.eyebrow")}
+            {t("landing.process.eyebrow")}
           </div>
           <h2 className="display" style={{ margin: 0, fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
-            {t(locale, "landing.process.title1")}
+            {t("landing.process.title1")}
             <br />
-            {t(locale, "landing.process.title2")}
+            {t("landing.process.title2")}
           </h2>
           <p style={{ margin: "26px 0 0", fontSize: 17, lineHeight: 1.65, color: "rgba(246,239,228,.8)", maxWidth: 460 }}>
-            {t(locale, "landing.process.body")}
+            {t("landing.process.body")}
           </p>
           {/* The three figures climb to their value when they reach the screen.
               Two exceptions: the 0, which is the punchline and doesn't count to
@@ -263,9 +270,9 @@ export default async function HomePage() {
               the page spent half a second saying "59% from scratch". */}
           <div style={{ display: "flex", gap: 44, marginTop: 40, flexWrap: "wrap" }}>
             {[
-              { n: 72, suffix: "h", still: false, label: t(locale, "landing.process.stat1") },
-              { n: 0, suffix: "", still: false, label: t(locale, "landing.process.stat2") },
-              { n: 100, suffix: "%", still: true, label: t(locale, "landing.process.stat3") },
+              { n: 72, suffix: "h", still: false, label: t("landing.process.stat1") },
+              { n: 0, suffix: "", still: false, label: t("landing.process.stat2") },
+              { n: 100, suffix: "%", still: true, label: t("landing.process.stat3") },
             ].map((s) => (
               <div key={s.label}>
                 <div className="display" style={{ fontSize: 40, color: "var(--gold)" }}>
@@ -286,10 +293,10 @@ export default async function HomePage() {
       <section style={{ padding: "100px clamp(20px,5vw,56px)", borderBottom: "1px solid rgba(59,10,10,.15)" }}>
         <Reveal style={{ margin: "0 auto", maxWidth: 720, textAlign: "center" }}>
           <div className="serif-italic" style={{ fontSize: 30, lineHeight: 1.35, color: "var(--ink)" }}>
-            {t(locale, "landing.how.quote")}
+            {t("landing.how.quote")}
           </div>
           <div style={{ marginTop: 16, fontSize: 13, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: "rgba(59,10,10,.6)" }}>
-            {t(locale, "landing.how.quoteAuthor")}
+            {t("landing.how.quoteAuthor")}
           </div>
         </Reveal>
       </section>
@@ -298,16 +305,16 @@ export default async function HomePage() {
       <section id="order" style={{ padding: "100px clamp(20px,5vw,56px)", background: "var(--cream-alt)" }}>
         <Reveal>
           <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 16 }}>
-            {t(locale, "landing.order.eyebrow")}
+            {t("landing.order.eyebrow")}
           </div>
           <h2 className="display" style={{ margin: "0 0 18px", fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
-            {t(locale, "landing.order.title")}
+            {t("landing.order.title")}
           </h2>
           <p style={{ margin: "0 0 56px", fontSize: 16, lineHeight: 1.6, maxWidth: 520, color: "rgba(59,10,10,.75)" }}>
-            {t(locale, "landing.order.body")}{" "}
-            <span className="serif-italic">{t(locale, "landing.order.accent")}</span>{" "}
+            {t("landing.order.body")}{" "}
+            <span className="serif-italic">{t("landing.order.accent")}</span>{" "}
             <Link href="/app" style={{ color: "var(--terracotta)", fontWeight: 700 }}>
-              {t(locale, "landing.order.orderOnline")}
+              {t("landing.order.orderOnline")}
             </Link>
           </p>
         </Reveal>
@@ -330,8 +337,8 @@ export default async function HomePage() {
                 key: "delivery",
                 photo: "",
                 emoji: "🚗",
-                title: t(locale, "landing.order.delivery.title"),
-                sub: t(locale, "landing.order.delivery.sub"),
+                title: t("landing.order.delivery.title"),
+                sub: t("landing.order.delivery.sub"),
               },
             ].map((row) => (
               <div
@@ -361,7 +368,7 @@ export default async function HomePage() {
               </div>
             ))}
           </Stagger>
-          <PreorderForm locale={locale} menu={products.map((p) => menuLine(p, locale))} />
+          <PreorderForm text={text} menu={products.map((p) => menuLine(p, locale))} />
         </div>
 
         {/* CÓMO SE PIDE, en tres pasos. Vivía en su propia sección por encima
@@ -378,30 +385,30 @@ export default async function HomePage() {
         <div id="how" style={{ marginTop: 90, scrollMarginTop: 92 }}>
           <Reveal>
             <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 16 }}>
-              {t(locale, "landing.how.eyebrow")}
+              {t("landing.how.eyebrow")}
             </div>
             {/* Un punto por debajo del titular de la sección: aquí es un
                 subtítulo, no el encabezado que compite con "¿Quieres una?". */}
             <h2 className="display" style={{ margin: "0 0 40px", fontSize: "clamp(32px,5vw,44px)", lineHeight: 1 }}>
-              {t(locale, "landing.how.title")}
+              {t("landing.how.title")}
             </h2>
           </Reveal>
         <Stagger className="three-col">
           {[
             {
               n: "01",
-              title: t(locale, "landing.how.card1.title"),
-              body: t(locale, "landing.how.card1.body"),
+              title: t("landing.how.card1.title"),
+              body: t("landing.how.card1.body"),
             },
             {
               n: "02",
-              title: t(locale, "landing.how.card2.title"),
-              body: t(locale, "landing.how.card2.body"),
+              title: t("landing.how.card2.title"),
+              body: t("landing.how.card2.body"),
             },
             {
               n: "03",
-              title: t(locale, "landing.how.card3.title"),
-              body: t(locale, "landing.how.card3.body"),
+              title: t("landing.how.card3.title"),
+              body: t("landing.how.card3.body"),
             },
           ].map((c) => (
             <div
@@ -435,17 +442,17 @@ export default async function HomePage() {
           </span>
         </div>
         <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 14 }}>
-          {t(locale, "landing.news.eyebrow")}
+          {t("landing.news.eyebrow")}
         </div>
         <h2 className="display" style={{ margin: 0, fontSize: "clamp(34px,5vw,46px)", lineHeight: 1 }}>
-          {t(locale, "landing.news.title")}
+          {t("landing.news.title")}
         </h2>
         <p style={{ margin: "20px auto 32px", maxWidth: 460, fontSize: 16, lineHeight: 1.6, color: "rgba(59,10,10,.75)" }}>
-          {t(locale, "landing.news.body")}
+          {t("landing.news.body")}
         </p>
-        <NewsletterForm locale={locale} />
+        <NewsletterForm text={text} />
         <p style={{ margin: "18px 0 0", fontSize: 12, color: "rgba(59,10,10,.5)" }}>
-          {t(locale, "landing.news.disclaimer")}
+          {t("landing.news.disclaimer")}
         </p>
       </Reveal>
 
@@ -453,13 +460,13 @@ export default async function HomePage() {
       <section id="faq" style={{ padding: "100px clamp(20px,5vw,56px)", maxWidth: 820, margin: "0 auto" }}>
         <Reveal>
           <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 14 }}>
-            {t(locale, "landing.faq.eyebrow")}
+            {t("landing.faq.eyebrow")}
           </div>
           <h2 className="display" style={{ margin: "0 0 40px", fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
-            {t(locale, "landing.faq.title")}
+            {t("landing.faq.title")}
           </h2>
         </Reveal>
-        <Faq locale={locale} menu={products.map((p) => menuLine(p, locale))} />
+        <Faq text={text} menu={products.map((p) => menuLine(p, locale))} />
       </section>
 
       {/* FOOTER */}
@@ -477,26 +484,26 @@ export default async function HomePage() {
               style={{ display: "block", margin: "0 0 18px" }}
             />
             <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: "rgba(246,239,228,.7)" }}>
-              {t(locale, "landing.footer.tagline1")}
+              {t("landing.footer.tagline1")}
               <br />
-              {t(locale, "landing.footer.tagline2")}
+              {t("landing.footer.tagline2")}
             </p>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 12, fontSize: 14 }}>
             <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color: "rgba(246,239,228,.5)", marginBottom: 4 }}>
-              {t(locale, "landing.footer.navigate")}
+              {t("landing.footer.navigate")}
             </div>
-            <a href="#story" style={{ color: "var(--cream)" }}>{t(locale, "landing.nav.story")}</a>
-            <a href="#process" style={{ color: "var(--cream)" }}>{t(locale, "landing.nav.process")}</a>
-            <a href="#order" style={{ color: "var(--cream)" }}>{t(locale, "landing.nav.order")}</a>
-            <a href="#faq" style={{ color: "var(--cream)" }}>{t(locale, "landing.nav.faq")}</a>
+            <a href="#story" style={{ color: "var(--cream)" }}>{t("landing.nav.story")}</a>
+            <a href="#process" style={{ color: "var(--cream)" }}>{t("landing.nav.process")}</a>
+            <a href="#order" style={{ color: "var(--cream)" }}>{t("landing.nav.order")}</a>
+            <a href="#faq" style={{ color: "var(--cream)" }}>{t("landing.nav.faq")}</a>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 12, fontSize: 14 }}>
             <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color: "rgba(246,239,228,.5)", marginBottom: 4 }}>
-              {t(locale, "landing.footer.follow")}
+              {t("landing.footer.follow")}
             </div>
             <a href="https://instagram.com/notacroissantnyc" style={{ color: "var(--cream)" }}>@notacroissantnyc</a>
-            <Link href="/app" style={{ color: "var(--gold)" }}>{t(locale, "landing.order.orderOnline")}</Link>
+            <Link href="/app" style={{ color: "var(--gold)" }}>{t("landing.order.orderOnline")}</Link>
           </div>
         </div>
         <div
@@ -512,11 +519,11 @@ export default async function HomePage() {
             gap: 8,
           }}
         >
-          <span>{t(locale, "landing.footer.rights")}</span>
+          <span>{t("landing.footer.rights")}</span>
           <span style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-            <Link href="/terms" style={{ color: "rgba(246,239,228,.7)" }}>{t(locale, "landing.footer.terms")}</Link>
-            <Link href="/privacy" style={{ color: "rgba(246,239,228,.7)" }}>{t(locale, "landing.footer.privacy")}</Link>
-            <Link href="/refunds" style={{ color: "rgba(246,239,228,.7)" }}>{t(locale, "landing.footer.refunds")}</Link>
+            <Link href="/terms" style={{ color: "rgba(246,239,228,.7)" }}>{t("landing.footer.terms")}</Link>
+            <Link href="/privacy" style={{ color: "rgba(246,239,228,.7)" }}>{t("landing.footer.privacy")}</Link>
+            <Link href="/refunds" style={{ color: "rgba(246,239,228,.7)" }}>{t("landing.footer.refunds")}</Link>
           </span>
         </div>
       </footer>
