@@ -6,6 +6,7 @@ import { useCart } from "@/context/CartContext";
 import { useI18n } from "@/context/I18nContext";
 import { fmtCents } from "@/lib/format";
 import { lineTotalCents } from "@/lib/catalog";
+import { IconLabel } from "@/components/ui/Icon";
 
 /**
  * Weekly subscription manager (Mi cuenta). The customer picks products + pickup
@@ -87,7 +88,7 @@ export default function SubscriptionCard() {
     }
   }
 
-  const chip = (on: boolean, label: string, onClick: () => void, disabled = false) => (
+  const chip = (on: boolean, label: React.ReactNode, onClick: () => void, disabled = false) => (
     <button
       onClick={onClick}
       disabled={disabled}
@@ -143,8 +144,8 @@ export default function SubscriptionCard() {
           </div>
 
           <div style={{ display: "flex", gap: 6, marginTop: 12 }}>
-            {chip(fulfillment === "pickup", "📍 Pickup", () => setFulfillment("pickup"))}
-            {chip(fulfillment === "delivery", "🚗 Delivery", () => setFulfillment("delivery"), !hasAddress)}
+            {chip(fulfillment === "pickup", <IconLabel name="pin" size={13}>Pickup</IconLabel>, () => setFulfillment("pickup"))}
+            {chip(fulfillment === "delivery", <IconLabel name="truck" size={13}>Delivery</IconLabel>, () => setFulfillment("delivery"), !hasAddress)}
           </div>
           {!hasAddress && (
             <div style={{ fontSize: 11, color: "rgba(59,10,10,.5)", marginTop: 5 }}>{t("account.subNeedsAddr")}</div>

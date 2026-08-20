@@ -14,6 +14,7 @@ import SubscriptionCard from "@/components/portal/SubscriptionCard";
 import ReferralCard from "@/components/portal/ReferralCard";
 import { formatAddress } from "@/lib/format";
 import type { DeliveryAddress } from "@/lib/types";
+import { IconLabel } from "@/components/ui/Icon";
 
 export default function AccountPage() {
   const { user, profile, isAdmin, isDriver, logout } = useAuth();
@@ -138,7 +139,7 @@ export default function AccountPage() {
             </button>
           </div>
           <div style={{ padding: "15px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14, borderTop: "1px solid rgba(59,10,10,.08)" }}>
-            <span style={{ fontWeight: 600 }}>🌐 {t("account.language")}</span>
+            <IconLabel name="globe" size={13}><span style={{ fontWeight: 600 }}>{t("account.language")}</span></IconLabel>
             <div style={{ display: "flex", gap: 6 }}>
               {([["es", "Español"], ["en", "English"]] as [Locale, string][]).map(([code, label]) => (
                 <button

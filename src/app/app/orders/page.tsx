@@ -14,7 +14,7 @@ import { liveTrackingEnabled } from "@/lib/maps";
 import { useZelleUpload } from "@/components/portal/useZelleUpload";
 import OrderJourney from "@/components/portal/OrderJourney";
 import Chip from "@/components/ui/Chip";
-import Icon from "@/components/ui/Icon";
+import Icon, { IconLabel } from "@/components/ui/Icon";
 import { SkeletonCard } from "@/components/ui/Skeleton";
 import PageHeader from "@/components/ui/PageHeader";
 import { needsAction } from "@/lib/orderState";
@@ -76,7 +76,7 @@ export default function OrdersPage() {
       <div style={{ padding: "6px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
         {error && (
           <div className="card" style={{ padding: "12px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 13, color: "var(--terracotta)" }}>
-            ⚠ {error}
+            <IconLabel name="alert" size={13}>{error}</IconLabel>
           </div>
         )}
         {loading ? (
@@ -195,7 +195,7 @@ function ActiveOrderCard({ order: o }: { order: Order }) {
         <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>{t("orders.datePreferred", { date: o.pickupDate })}</div>
       ) : null}
       {fulfillment === "delivery" && o.address && (
-        <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>📍 {formatAddress(o.address)}</div>
+        <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}><IconLabel name="pin" size={12}>{formatAddress(o.address)}</IconLabel></div>
       )}
       {fulfillment === "delivery" && o.status === 3 && <DeliveryTracker order={o} />}
 

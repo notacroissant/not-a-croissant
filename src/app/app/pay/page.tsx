@@ -12,6 +12,7 @@ import { useStoreConfig } from "@/components/useStoreConfig";
 import { useZelleUpload } from "@/components/portal/useZelleUpload";
 import { fmtCents } from "@/lib/format";
 import type { Order } from "@/lib/types";
+import Icon, { IconLabel } from "@/components/ui/Icon";
 
 // Stripe SDK (~heavy) loads only when the card step is reached.
 const StripePayment = dynamic(() => import("@/components/portal/StripePayment"), {
@@ -104,7 +105,7 @@ function PayInner() {
   if (order.paymentStatus === "paid") {
     return wrap(
       <div style={{ textAlign: "center", padding: 20 }}>
-        <div style={{ fontSize: 40 }}>✅</div>
+        <div style={{ color: "var(--terracotta)" }}><Icon name="check" size={40} stroke={2.2} /></div>
         <p style={{ color: "rgba(59,10,10,.7)" }}>{t("pay.alreadyPaid")}</p>
         <Link href="/app/orders" className="btn btn-primary" style={{ padding: "12px 24px", fontSize: 14 }}>{t("common.myOrders")}</Link>
       </div>
@@ -114,7 +115,7 @@ function PayInner() {
   if (order.fulfillment === "delivery" && !order.confirmedDate) {
     return wrap(
       <div style={{ textAlign: "center", padding: 20 }}>
-        <div style={{ fontSize: 40 }}>🚗</div>
+        <div style={{ color: "var(--terracotta)" }}><Icon name="truck" size={40} /></div>
         <p style={{ color: "rgba(59,10,10,.7)" }}>{t("pay.reservedGuard")}</p>
         <Link href="/app/orders" className="btn btn-primary" style={{ padding: "12px 24px", fontSize: 14 }}>{t("common.myOrders")}</Link>
       </div>
@@ -127,7 +128,7 @@ function PayInner() {
         <div style={{ fontWeight: 700 }}>{order.orderNum}</div>
         {(order.confirmedDate || order.pickupDate) && (
           <div style={{ fontSize: 13, color: "rgba(59,10,10,.65)", marginTop: 2 }}>
-            📅 {order.confirmedDate ? t("pay.dateConfirmed", { kind: order.fulfillment === "delivery" ? t("pay.delivery") : t("pay.pickup"), date: order.confirmedDate }) : t("pay.datePreferred", { date: order.pickupDate ?? "" })}
+            <Icon name="calendar" size={13} style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }} />{order.confirmedDate ? t("pay.dateConfirmed", { kind: order.fulfillment === "delivery" ? t("pay.delivery") : t("pay.pickup"), date: order.confirmedDate }) : t("pay.datePreferred", { date: order.pickupDate ?? "" })}
           </div>
         )}
         <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8, fontWeight: 700 }}>
@@ -172,8 +173,8 @@ function PayInner() {
         <>
           <div className="card" style={{ padding: "14px 16px", background: "var(--cream-alt)", flex: "none", fontSize: 13, lineHeight: 1.6 }}>
             <div style={{ fontWeight: 700, marginBottom: 4 }}>{t("pay.zelleTo", { total: fmtCents(order.totalCents) })}</div>
-            <div>📧 <b>{store.zelleRecipient}</b></div>
-            <div>👤 {store.zelleName}</div>
+            <div><IconLabel name="mail" size={13}><b>{store.zelleRecipient}</b></IconLabel></div>
+            <div><IconLabel name="user" size={13}>{store.zelleName}</IconLabel></div>
             <div>{t("pay.reference")} <b>{order.orderNum}</b></div>
           </div>
           <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0] ?? null; setFile(f); setPreview(f ? URL.createObjectURL(f) : null); }} />

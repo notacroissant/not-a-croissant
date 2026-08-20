@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import HelpTip from "@/components/ui/HelpTip";
 import { confirmMatches } from "@/lib/userDelete";
 import { LOCALES, type Locale, type MessageKey } from "@/lib/i18n";
+import { IconLabel } from "@/components/ui/Icon";
 import {
   defaultText,
   EDITABLE_KEYS,
@@ -163,7 +164,7 @@ export default function TextosTab({ actions }: { actions: TextActions }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div className="card" style={{ padding: 14, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ fontWeight: 700, fontSize: 14, display: "inline-flex", alignItems: "center", gap: 6 }}>
-          ✏️ Textos de la página
+          <IconLabel name="edit" size={14}>Textos de la página</IconLabel>
           <HelpTip
             align="left"
             text="Cambia lo que dice la página sin tocar código, en español y en inglés. Guardas y se ve al instante. El texto que aparece en gris es el original: si dejas un campo igual que el original —o lo vacías— el cambio se borra y vuelve el de siempre. Aquí no están los textos del checkout ni de los pagos: ésos van atados al cobro y se cambian por código a propósito."
@@ -188,7 +189,7 @@ export default function TextosTab({ actions }: { actions: TextActions }) {
 
       {error && (
         <div className="card" style={{ padding: 12, flex: "none", fontSize: 12.5, color: "var(--terracotta)", lineHeight: 1.45 }}>
-          ⚠ {error}
+          <IconLabel name="alert" size={13}>{error}</IconLabel>
         </div>
       )}
       {done && (

@@ -16,7 +16,7 @@ import { discountFor } from "@/lib/coupon";
 import DeliveryFields, { EMPTY_ADDR, type AddrState } from "@/components/portal/DeliveryFields";
 import { useZelleUpload } from "@/components/portal/useZelleUpload";
 import { mapsEnabled } from "@/lib/maps";
-import Icon from "@/components/ui/Icon";
+import Icon, { IconLabel } from "@/components/ui/Icon";
 import SectionLabel from "@/components/ui/SectionLabel";
 import AnimatedCents from "@/components/ui/Animated";
 import { AppleGlyph } from "@/components/ui/BrandGlyphs";
@@ -299,7 +299,7 @@ export default function CheckoutPage() {
             )}
             {discountCents > 0 && coupon && (
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "var(--terracotta)" }}>
-                <span>🏷️ {coupon.code}</span>
+                <IconLabel name="tag" size={12}><span>{coupon.code}</span></IconLabel>
                 <span style={{ fontWeight: 700 }}>−{fmtCents(discountCents)}</span>
               </div>
             )}
@@ -438,7 +438,7 @@ export default function CheckoutPage() {
                 {payment === "zelle" && (
                   <div className="card" style={{ padding: "12px 14px", fontSize: 12.5, lineHeight: 1.5, background: "var(--cream-alt)", flex: "none" }}>
                     <div style={{ fontWeight: 700, marginBottom: 4 }}>{t("checkout.zellePayTo")}</div>
-                    <div>📧 <b>{store.zelleRecipient}</b></div>
+                    <div><IconLabel name="mail" size={13}><b>{store.zelleRecipient}</b></IconLabel></div>
                     <div style={{ color: "rgba(59,10,10,.65)" }}>{t("checkout.zelleHolder", { name: store.zelleName })}</div>
                     <div style={{ marginTop: 6, color: "rgba(59,10,10,.65)" }}>
                       {t("checkout.zelleNote")}
@@ -448,7 +448,7 @@ export default function CheckoutPage() {
               </>
             ) : (
               <div className="card" style={{ padding: "12px 14px", fontSize: 12.5, lineHeight: 1.5, background: "var(--cream-alt)", flex: "none" }}>
-                🚗 <b>{t("checkout.reserveBold")}</b> {t("checkout.reserveRest")}
+                <Icon name="truck" size={13} style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }} /><b>{t("checkout.reserveBold")}</b> {t("checkout.reserveRest")}
               </div>
             )}
 
@@ -550,7 +550,7 @@ function EmptyCheckout({ onShop }: { onShop: () => void }) {
   return (
     <div style={{ flex: 1, display: "grid", placeItems: "center", padding: 32, textAlign: "center" }}>
       <div>
-        <div style={{ fontSize: 40 }}>🛍️</div>
+        <div style={{ color: "var(--terracotta)" }}><Icon name="bag" size={40} /></div>
         <p style={{ color: "rgba(59,10,10,.6)", fontSize: 14 }}>{t("checkout.emptyCart")}</p>
         <button onClick={onShop} className="btn btn-primary" style={{ padding: "12px 24px", fontSize: 14 }}>
           {t("checkout.goToStore")}

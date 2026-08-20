@@ -5,6 +5,7 @@ import Mascot from "@/components/Mascot";
 import { customerSteps, progressPercent, statusNote } from "@/lib/catalog";
 import { useI18n } from "@/context/I18nContext";
 import type { Locale } from "@/lib/i18n";
+import Icon, { IconLabel, type IconName } from "@/components/ui/Icon";
 import type { Fulfillment, Order, OrderStatus } from "@/lib/types";
 
 /**
@@ -17,21 +18,36 @@ import type { Fulfillment, Order, OrderStatus } from "@/lib/types";
  * craft narrative + motion layer. All client-side, no backend.
  */
 
-/** A little artisan detail per stage (above the track). Emoji + one short line. */
-const STAGE_COPY: Record<Locale, Record<OrderStatus, { emoji: string; line: string }>> = {
+/**
+ * A little artisan detail per stage (above the track): one icon, one short line.
+ *
+ * El icono es del juego de la marca y no un emoji: esto lo mira el cliente
+ * mientras espera su pedido, y un emoji lo dibuja el sistema operativo de cada
+ * teléfono — la misma pantalla se vería de tres formas distintas. Los nombres
+ * viven aparte del idioma porque el dibujo es el mismo en los dos.
+ */
+const STAGE_ICON: Record<OrderStatus, IconName> = {
+  0: "note",
+  1: "flame",
+  2: "medialuna",
+  3: "truck",
+  4: "sparkle",
+};
+
+const STAGE_COPY: Record<Locale, Record<OrderStatus, { line: string }>> = {
   es: {
-    0: { emoji: "📝", line: "Anotado a mano en el obrador" },
-    1: { emoji: "🔥", line: "Fermentando · 72 horas, sin atajos" },
-    2: { emoji: "🥐", line: "Recién salidas del horno" },
-    3: { emoji: "🚗", line: "En camino, rumbo a tu puerta" },
-    4: { emoji: "✨", line: "¡Que las disfrutes!" },
+    0: { line: "Anotado a mano en el obrador" },
+    1: { line: "Fermentando · 72 horas, sin atajos" },
+    2: { line: "Recién salidas del horno" },
+    3: { line: "En camino, rumbo a tu puerta" },
+    4: { line: "¡Que las disfrutes!" },
   },
   en: {
-    0: { emoji: "📝", line: "Written down by hand at the bakery" },
-    1: { emoji: "🔥", line: "Proofing · 72 hours, no shortcuts" },
-    2: { emoji: "🥐", line: "Fresh out of the oven" },
-    3: { emoji: "🚗", line: "On the way to your door" },
-    4: { emoji: "✨", line: "Enjoy every bite!" },
+    0: { line: "Written down by hand at the bakery" },
+    1: { line: "Proofing · 72 hours, no shortcuts" },
+    2: { line: "Fresh out of the oven" },
+    3: { line: "On the way to your door" },
+    4: { line: "Enjoy every bite!" },
   },
 };
 
@@ -42,6 +58,7 @@ export default function OrderJourney({ order: o }: { order: Order }) {
   const pct = progressPercent(o.status, fulfillment);
   const note = statusNote(o.status, fulfillment, o.paymentStatus === "paid", locale);
   const stage = STAGE_COPY[locale][o.status] ?? STAGE_COPY[locale][0];
+  const stageIcon = STAGE_ICON[o.status] ?? STAGE_ICON[0];
 
   // One-time celebration burst when the order first reaches "Listo" (status 2)
   // during this session — derived by comparing against the previous status.
@@ -65,13 +82,13 @@ export default function OrderJourney({ order: o }: { order: Order }) {
     <div style={{ marginTop: 4 }}>
       {/* Craft micro-copy for the current stage */}
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
-        <span style={{ fontSize: 15 }}>{stage.emoji}</span>
+        <span style={{ color: "var(--gold)", display: "inline-flex" }}><Icon name={stageIcon} size={16} /></span>
         <span className="serif-italic" style={{ fontSize: 13.5, color: "var(--gold)" }}>
           {stage.line}
         </span>
         {pop && (
           <span className="nac-pop" style={{ marginLeft: "auto", fontSize: 12.5, fontWeight: 700, color: "var(--gold)" }}>
-            {locale === "en" ? "Ready! 🥐" : "¡Lista! 🥐"}
+            <IconLabel name="medialuna" size={13} gap={4}>{locale === "en" ? "Ready!" : "¡Lista!"}</IconLabel>
           </span>
         )}
       </div>

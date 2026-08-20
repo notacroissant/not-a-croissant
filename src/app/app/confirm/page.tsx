@@ -81,7 +81,7 @@ function ConfirmInner() {
           fontSize: 40,
         }}
       >
-        {reserved ? "🚗" : "✓"}
+        {reserved ? <Icon name="truck" size={34} /> : <Icon name="check" size={34} stroke={2.4} />}
       </div>
       <div className="display" style={{ fontSize: 28, lineHeight: 1.05 }}>
         {reserved ? <>{t("confirm.reservedTitle1")}<br />{t("confirm.reservedTitle2")}</> : <>{t("confirm.receivedTitle1")}<br />{t("confirm.receivedTitle2")}</>}
@@ -116,7 +116,7 @@ function ConfirmInner() {
           <>
             <br />
             <br />
-            {t("confirm.dateConfirmedLabel")} <b>{order.confirmedDate}</b> ✅
+            {t("confirm.dateConfirmedLabel")} <b>{order.confirmedDate}</b> <Icon name="check" size={14} stroke={2.4} style={{ display: "inline-block", verticalAlign: "-2px" }} />
           </>
         ) : order?.pickupDate ? (
           <>

@@ -5,6 +5,7 @@ import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { uploadImage } from "@/lib/uploadImage";
 import HelpTip from "@/components/ui/HelpTip";
+import { IconLabel } from "@/components/ui/Icon";
 
 /**
  * "Fotos de la página" (admin → Catálogo): upload the landing-page images —
@@ -80,7 +81,7 @@ export default function SiteMediaConfig({ onSave }: { onSave: (patch: Record<str
         className="btn"
         style={{ flex: "none", background: "#fff", border: "1px solid rgba(59,10,10,.2)", color: "var(--ink)", padding: "12px 14px", fontSize: 13, fontWeight: 700, textAlign: "left" }}
       >
-        🖼️ Fotos de la página (portada · galería) ▾
+        <IconLabel name="image" size={14}>Fotos de la página (portada · galería) ▾</IconLabel>
       </button>
     );
   }
@@ -89,7 +90,7 @@ export default function SiteMediaConfig({ onSave }: { onSave: (patch: Record<str
     <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 14 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <span style={{ fontWeight: 700, fontSize: 14, display: "inline-flex", alignItems: "center", gap: 6 }}>
-          🖼️ Fotos de la página
+          <IconLabel name="image" size={14}>Fotos de la página</IconLabel>
           <HelpTip align="left" text="Estas fotos son las que ve cualquiera que entra a la página principal. Sacalas del teléfono o subilas desde la compu: se aplican solas (pueden tardar unos minutos en verse). Sirven fotos comunes (JPG/PNG); si tienes HEIC del iPhone, compartila como “archivo JPG” o mandátela por WhatsApp primero." />
         </span>
         <button onClick={() => setOpen(false)} className="btn" style={{ background: "transparent", color: "var(--terracotta)", padding: "4px 8px", fontSize: 12.5, fontWeight: 700 }}>

@@ -12,6 +12,7 @@ import { describeItems, formatAddress, mapsUrl } from "@/lib/format";
 import { liveTrackingEnabled } from "@/lib/maps";
 import type { MessageKey } from "@/lib/i18n";
 import type { Order, OrderStatus } from "@/lib/types";
+import { IconLabel } from "@/components/ui/Icon";
 
 // A driver only ever sees these three states, so the panel carries its own
 // labels instead of the Spanish-only STATUS_LABELS the obrador panel uses.
@@ -222,7 +223,7 @@ function DeliveryCard({ order: o, onAdvance }: { order: Order; onAdvance: () => 
       <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.65)", margin: "6px 0 10px" }}>{describeItems(o.items, locale)}</div>
 
       {o.address && (
-        <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 2 }}>📍 {formatAddress(o.address)}</div>
+        <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 2 }}><IconLabel name="pin" size={13}>{formatAddress(o.address)}</IconLabel></div>
       )}
       {o.address?.instructions && (
         <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.6)", fontStyle: "italic", marginBottom: 8 }}>“{o.address.instructions}”</div>

@@ -5,6 +5,7 @@ import HelpTip from "@/components/ui/HelpTip";
 import DeleteAccountBlock, { type DeleteAccountActions } from "@/components/admin/DeleteAccountBlock";
 import type { TeamMember } from "@/app/api/admin/team/route";
 import type { InviteRow } from "@/app/api/admin/invites/route";
+import { IconLabel } from "@/components/ui/Icon";
 
 export type TeamRole = TeamMember["role"];
 
@@ -196,7 +197,7 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
       {/* Add someone: search by email */}
       <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ fontWeight: 700, fontSize: 14, display: "inline-flex", alignItems: "center", gap: 6 }}>
-          ➕ Sumar a alguien al equipo
+          <IconLabel name="plus" size={14}>Sumar a alguien al equipo</IconLabel>
           <HelpTip align="left" text="Busca por email a alguien que ya usó la app y asignale un rol. Si todavía no tiene cuenta, no aparece aquí: usa “Invitar por email” más abajo y le llega un link para que se registre solo." />
         </div>
         <input
@@ -213,7 +214,7 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
             <div style={{ display: "grid", placeItems: "center", padding: 12 }}><div className="spinner" /></div>
           ) : results.length === 0 ? (
             <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.55)", lineHeight: 1.45 }}>
-              No encontramos a nadie con ese email — todavía no tiene cuenta. Invitala por email aquí abajo 👇
+              No encontramos a nadie con ese email — todavía no tiene cuenta. Invitala por email aquí abajo.
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -232,7 +233,7 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
 
       {error && (
         <div className="card" style={{ padding: "12px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 12.5, color: "var(--terracotta)", lineHeight: 1.45 }}>
-          ⚠ {error}
+          <IconLabel name="alert" size={13}>{error}</IconLabel>
         </div>
       )}
       {done && (
@@ -246,7 +247,7 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
         <div style={{ display: "grid", placeItems: "center", padding: 20 }}><div className="spinner" /></div>
       ) : loadError ? (
         <div className="card" style={{ padding: "14px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 13, lineHeight: 1.5 }}>
-          <div style={{ fontWeight: 700, color: "var(--terracotta)", marginBottom: 4 }}>⚠ No pudimos cargar el equipo</div>
+          <div style={{ fontWeight: 700, color: "var(--terracotta)", marginBottom: 4 }}><IconLabel name="alert" size={13}>No pudimos cargar el equipo</IconLabel></div>
           <div style={{ color: "rgba(59,10,10,.7)" }}>{loadError}</div>
           <button onClick={() => setAttempt((a) => a + 1)} className="btn" style={{ marginTop: 10, padding: "8px 16px", fontSize: 12.5, background: "#fff", border: "1px solid var(--line-strong)", color: "var(--ink)", fontWeight: 700 }}>
             Reintentar
@@ -310,7 +311,7 @@ function PersonRow({ m, busy, isMe = false, onChange, account, onDeleted, card =
         {m.envLocked && (
           <div style={{ display: "inline-flex", alignItems: "center", gap: 4, marginTop: 5 }}>
             <span style={{ background: "var(--cream-alt)", color: "var(--terracotta)", fontSize: 9.5, fontWeight: 700, letterSpacing: ".04em", padding: "2px 7px", borderRadius: 999 }}>
-              🔒 fijado en el servidor
+              <IconLabel name="lock" size={11}>fijado en el servidor</IconLabel>
             </span>
             <HelpTip align="left" text={LOCK_HELP} />
           </div>
@@ -408,7 +409,7 @@ function InviteCard({ actions }: { actions: InviteActions }) {
   return (
     <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ fontWeight: 700, fontSize: 14, display: "inline-flex", alignItems: "center", gap: 6 }}>
-        ✉️ Invitar por email
+        <IconLabel name="mail" size={14}>Invitar por email</IconLabel>
         <HelpTip
           align="left"
           text="Para alguien que todavía no tiene cuenta. Le llega un email con un link; al tocarlo solo elige una contraseña y ya entra con el rol que le diste. El link sirve una sola vez y vence a los 7 días. Editor = catálogo y anuncios, sin ver pedidos, clientes, dinero ni precios. ES/EN es el idioma del email: elígelo tú, que todavía no tenemos forma de saber el suyo."
@@ -445,9 +446,9 @@ function InviteCard({ actions }: { actions: InviteActions }) {
         </button>
       </div>
 
-      {error && <div style={{ fontSize: 12.5, color: "var(--terracotta)", lineHeight: 1.45 }}>⚠ {error}</div>}
+      {error && <div style={{ fontSize: 12.5, color: "var(--terracotta)", lineHeight: 1.45 }}><IconLabel name="alert" size={12}>{error}</IconLabel></div>}
       {done && <div style={{ fontSize: 12.5, color: "#4a7c59", lineHeight: 1.45 }}>✓ {done}</div>}
-      {loadError && <div style={{ fontSize: 12.5, color: "var(--terracotta)" }}>⚠ {loadError}</div>}
+      {loadError && <div style={{ fontSize: 12.5, color: "var(--terracotta)" }}><IconLabel name="alert" size={12}>{loadError}</IconLabel></div>}
 
       {pending.length > 0 && (
         <div style={{ borderTop: "1px solid rgba(59,10,10,.1)", paddingTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
