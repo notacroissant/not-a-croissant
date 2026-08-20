@@ -291,6 +291,25 @@ export default function AdminPage() {
     }
   }, [isEditor]);
 
+  /**
+   * Enlace directo desde la Ayuda: /app/admin?s=catalogo abre esa sección.
+   *
+   * Se lee de `window` y no con `useSearchParams` para no tener que envolver la
+   * pantalla entera en <Suspense>. Y va en un efecto, no en el estado inicial,
+   * porque el servidor no ve la query: inicializar desde ella daría un primer
+   * pintado distinto al del HTML.
+   *
+   * Depende de `isEditor` para correr DESPUÉS del efecto de arriba, que manda a
+   * un editor a Catálogo. Así un enlace a una sección que su rol no abre no lo
+   * deja en una pantalla vacía: se queda donde le corresponde.
+   */
+  useEffect(() => {
+    const pedida = new URLSearchParams(window.location.search).get("s") as Section | null;
+    if (!pedida || !(pedida in GROUP_OF)) return;
+    if (isEditor && !EDITOR_SECTIONS.has(pedida)) return;
+    setSection(pedida);
+  }, [isEditor]);
+
   useEffect(() => {
     if (!user || !isAdmin) return;
     // Server-side order + cap keeps reads bounded as volume grows (createdAt is

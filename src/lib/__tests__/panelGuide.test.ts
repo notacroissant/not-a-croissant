@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TOUR, HELP, ROLE_TITLE, ROLE_TAGLINE, type GuideRole } from "../panelGuide";
+import { TOUR, HELP, GLOSSARY, ROLE_TITLE, ROLE_TAGLINE, type GuideRole } from "../panelGuide";
 
 const ROLES: GuideRole[] = ["admin", "editor", "driver"];
 
@@ -48,9 +48,70 @@ describe("panelGuide", () => {
   });
 
   it("la ayuda del editor y del admin explican los textos de la pagina", () => {
+    // Por id y no por titulo: el titulo es prosa y puede cambiar de redaccion.
     for (const r of ["admin", "editor"] as const) {
-      const encabezados = HELP[r].map((b) => b.heading.toLowerCase());
-      expect(encabezados, `ayuda de ${r}`).toContain("textos");
+      expect(HELP[r].map((s) => s.id), `ayuda de ${r}`).toContain("textos");
     }
+  });
+
+  it("cada seccion tiene id, encabezado y una frase que dice para que es", () => {
+    for (const r of ROLES)
+      for (const s of HELP[r]) {
+        expect(s.id, `${r}`).toMatch(/^[a-z]+$/);
+        expect(s.heading.trim()).toBeTruthy();
+        expect(s.lead.trim().length, `${r}/${s.id}`).toBeGreaterThan(20);
+      }
+  });
+
+  it("los ids no se repiten dentro de un rol (son anclas de la pagina)", () => {
+    for (const r of ROLES) {
+      const ids = HELP[r].map((s) => s.id);
+      expect(new Set(ids).size, `${r}`).toBe(ids.length);
+    }
+  });
+
+  // Un id que se pueda enlazar TIENE que ser una seccion real del panel, o el
+  // boton "Ir ahi" deja a la persona en una pantalla que no pidio.
+  it("lo enlazable coincide con las secciones del panel", () => {
+    // La union `Section` de src/app/app/admin/page.tsx.
+    const SECCIONES_DEL_PANEL = new Set([
+      "hoy", "pedidos", "pagos", "ventas", "gastos",
+      "catalogo", "textos", "cupones", "clientes", "equipo", "anuncio", "registro",
+    ]);
+    for (const r of ROLES)
+      for (const s of HELP[r]) {
+        if (s.linkable === false) continue;
+        expect(SECCIONES_DEL_PANEL, `${r}/${s.id}`).toContain(s.id);
+      }
+  });
+
+  it("cada paso a paso tiene un objetivo y mas de un paso", () => {
+    for (const r of ROLES)
+      for (const s of HELP[r])
+        for (const h of s.howTo ?? []) {
+          expect(h.goal.trim(), `${r}/${s.id}`).toBeTruthy();
+          expect(h.steps.length, `${r}/${s.id}: ${h.goal}`).toBeGreaterThan(1);
+          for (const paso of h.steps) expect(paso.trim().length).toBeGreaterThan(10);
+        }
+  });
+
+  it("los diagramas que se piden son de los tres que existen", () => {
+    const DIBUJADOS = new Set(["pedido", "roles", "dinero"]); // ver Diagrama.tsx
+    for (const r of ROLES)
+      for (const s of HELP[r]) if (s.diagram) expect(DIBUJADOS).toContain(s.diagram);
+  });
+
+  it("el glosario define cada palabra una sola vez", () => {
+    const terminos = GLOSSARY.map((g) => g.term);
+    expect(new Set(terminos).size).toBe(terminos.length);
+    for (const g of GLOSSARY) expect(g.def.trim().length, g.term).toBeGreaterThan(20);
+  });
+
+  // El admin es quien mas superficie tiene: si su guia se queda corta, no es
+  // una guia, es un indice.
+  it("el admin tiene guia de todas sus secciones y pasos de verdad", () => {
+    expect(HELP.admin.length).toBeGreaterThanOrEqual(9);
+    const pasos = HELP.admin.flatMap((s) => s.howTo ?? []);
+    expect(pasos.length).toBeGreaterThanOrEqual(10);
   });
 });
