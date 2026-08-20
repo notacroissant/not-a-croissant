@@ -266,17 +266,19 @@ export default async function HomePage() {
           <p style={{ margin: "26px 0 0", fontSize: 17, lineHeight: 1.65, color: "rgba(246,239,228,.8)", maxWidth: 460 }}>
             {t(locale, "landing.process.body")}
           </p>
-          {/* The three figures climb to their value when they reach the screen —
-              except the 0, which is the punchline and doesn't count to anything. */}
+          {/* The three figures climb to their value when they reach the screen.
+              Two exceptions: the 0, which is the punchline and doesn't count to
+              anything, and the 100%, which IS the claim — counting up from zero,
+              the page spent half a second saying "59% from scratch". */}
           <div style={{ display: "flex", gap: 44, marginTop: 40, flexWrap: "wrap" }}>
             {[
-              { n: 72, suffix: "h", label: t(locale, "landing.process.stat1") },
-              { n: 0, suffix: "", label: t(locale, "landing.process.stat2") },
-              { n: 100, suffix: "%", label: t(locale, "landing.process.stat3") },
+              { n: 72, suffix: "h", still: false, label: t(locale, "landing.process.stat1") },
+              { n: 0, suffix: "", still: false, label: t(locale, "landing.process.stat2") },
+              { n: 100, suffix: "%", still: true, label: t(locale, "landing.process.stat3") },
             ].map((s) => (
               <div key={s.label}>
                 <div className="display" style={{ fontSize: 40, color: "var(--gold)" }}>
-                  <CountUp value={s.n} suffix={s.suffix} />
+                  <CountUp value={s.n} suffix={s.suffix} still={s.still} />
                 </div>
                 <div style={{ fontSize: 13, fontWeight: 600, letterSpacing: ".1em", textTransform: "uppercase", opacity: 0.75, marginTop: 4 }}>
                   {s.label}
@@ -287,53 +289,11 @@ export default async function HomePage() {
         </div>
       </Reveal>
 
-      {/* HOW TO ORDER */}
-      <section id="how" style={{ padding: "100px clamp(20px,5vw,56px)", borderBottom: "1px solid rgba(59,10,10,.15)" }}>
-        <Reveal>
-          <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 16 }}>
-            {t(locale, "landing.how.eyebrow")}
-          </div>
-          <h2 className="display" style={{ margin: "0 0 56px", fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
-            {t(locale, "landing.how.title")}
-          </h2>
-        </Reveal>
-        <Stagger className="three-col">
-          {[
-            {
-              n: "01",
-              title: t(locale, "landing.how.card1.title"),
-              body: t(locale, "landing.how.card1.body"),
-            },
-            {
-              n: "02",
-              title: t(locale, "landing.how.card2.title"),
-              body: t(locale, "landing.how.card2.body"),
-            },
-            {
-              n: "03",
-              title: t(locale, "landing.how.card3.title"),
-              body: t(locale, "landing.how.card3.body"),
-            },
-          ].map((c) => (
-            <div
-              key={c.n}
-              style={{
-                border: "1px solid rgba(59,10,10,.2)",
-                borderRadius: 20,
-                padding: 34,
-                height: "100%",
-                display: "flex",
-                flexDirection: "column",
-                gap: 14,
-              }}
-            >
-              <div className="display" style={{ fontSize: 15, color: "var(--terracotta)" }}>{c.n}</div>
-              <h3 style={{ margin: 0, fontSize: 21, fontWeight: 700 }}>{c.title}</h3>
-              <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: "rgba(59,10,10,.75)" }}>{c.body}</p>
-            </div>
-          ))}
-        </Stagger>
-        <Reveal style={{ margin: "80px auto 0", maxWidth: 720, textAlign: "center" }}>
+      {/* SOCIAL PROOF. Era el final de "cómo se pide"; ahora es lo único que
+          queda aquí, y se queda a propósito: una frase de alguien que ya la
+          probó, justo antes de que la página pida algo. */}
+      <section style={{ padding: "100px clamp(20px,5vw,56px)", borderBottom: "1px solid rgba(59,10,10,.15)" }}>
+        <Reveal style={{ margin: "0 auto", maxWidth: 720, textAlign: "center" }}>
           <div className="serif-italic" style={{ fontSize: 30, lineHeight: 1.35, color: "var(--ink)" }}>
             {t(locale, "landing.how.quote")}
           </div>
@@ -411,6 +371,66 @@ export default async function HomePage() {
             ))}
           </Stagger>
           <PreorderForm locale={locale} menu={products.map((p) => menuLine(p, locale))} />
+        </div>
+
+        {/* CÓMO SE PIDE, en tres pasos. Vivía en su propia sección por encima
+            de ésta, y eran 1.360px —una pantalla y media de teléfono— entre la
+            persona y el formulario. Explicar cómo se pide justo antes de dejar
+            pedir suena razonable y no lo es: quien llega desde Instagram ya
+            viene decidido, y quien duda tiene los tres pasos aquí mismo, a un
+            dedo del formulario en vez de por encima de él.
+
+            Conserva el id="how": el botón "Cómo funciona" del hero apunta aquí,
+            y ahora aterriza al lado del formulario en vez de lejos de él. */}
+        {/* scrollMarginTop: la barra de arriba es fija y tapaba la mitad del
+            titular al saltar hasta aquí. */}
+        <div id="how" style={{ marginTop: 90, scrollMarginTop: 92 }}>
+          <Reveal>
+            <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 16 }}>
+              {t(locale, "landing.how.eyebrow")}
+            </div>
+            {/* Un punto por debajo del titular de la sección: aquí es un
+                subtítulo, no el encabezado que compite con "¿Quieres una?". */}
+            <h2 className="display" style={{ margin: "0 0 40px", fontSize: "clamp(32px,5vw,44px)", lineHeight: 1 }}>
+              {t(locale, "landing.how.title")}
+            </h2>
+          </Reveal>
+        <Stagger className="three-col">
+          {[
+            {
+              n: "01",
+              title: t(locale, "landing.how.card1.title"),
+              body: t(locale, "landing.how.card1.body"),
+            },
+            {
+              n: "02",
+              title: t(locale, "landing.how.card2.title"),
+              body: t(locale, "landing.how.card2.body"),
+            },
+            {
+              n: "03",
+              title: t(locale, "landing.how.card3.title"),
+              body: t(locale, "landing.how.card3.body"),
+            },
+          ].map((c) => (
+            <div
+              key={c.n}
+              style={{
+                border: "1px solid rgba(59,10,10,.2)",
+                borderRadius: 20,
+                padding: 34,
+                height: "100%",
+                display: "flex",
+                flexDirection: "column",
+                gap: 14,
+              }}
+            >
+              <div className="display" style={{ fontSize: 15, color: "var(--terracotta)" }}>{c.n}</div>
+              <h3 style={{ margin: 0, fontSize: 21, fontWeight: 700 }}>{c.title}</h3>
+              <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: "rgba(59,10,10,.75)" }}>{c.body}</p>
+            </div>
+          ))}
+        </Stagger>
         </div>
       </section>
 

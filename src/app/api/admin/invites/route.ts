@@ -4,6 +4,7 @@ import { auditLog, actorFrom } from "@/lib/audit";
 import { randomCode } from "@/lib/orderNum";
 import { sendEmail, teamInviteEmail } from "@/lib/email";
 import { siteBaseUrl } from "@/lib/site";
+import { normalizeLocale } from "@/lib/i18n";
 import {
   INVITE_TTL_MS,
   ROLE_ES,
@@ -72,6 +73,9 @@ export async function POST(req: Request) {
 
   const email = normalizeEmail(body.email);
   const role = String(body.role ?? "");
+  // El idioma lo elige quien invita: es el único correo cuyo destinatario aún
+  // no existe en ningún lado, así que no hay perfil ni navegador que consultar.
+  const locale = normalizeLocale(typeof body.locale === "string" ? body.locale : null) ?? "es";
   if (!isEmail(email)) return NextResponse.json({ error: "Escribe un email válido." }, { status: 400 });
   if (!isInvitableRole(role)) {
     return NextResponse.json({ error: "Elige un rol: administrador, editor o repartidor." }, { status: 400 });
@@ -110,6 +114,7 @@ export async function POST(req: Request) {
     // El nombre es lo que ve quien recibe; el email se guarda sólo para el
     // registro de quién invitó a quién.
     invitedByName: inviterLabel(decoded.name),
+    locale,
     createdAt: now,
     expiresAt: now + INVITE_TTL_MS,
     acceptedAt: null,
@@ -119,14 +124,14 @@ export async function POST(req: Request) {
   await batch.commit();
 
   const url = `${siteBaseUrl()}/invite?token=${token}`;
-  const mail = teamInviteEmail(role, url, invite.invitedByName ?? "");
+  const mail = teamInviteEmail(role, url, invite.invitedByName ?? "", locale);
   const sent = await sendEmail({ to: email, ...mail });
 
   await auditLog({
     action: "invite.send",
     actor: actorFrom(decoded),
     summary: `Invitó a ${email} como ${ROLE_ES[role]}`,
-    meta: { email, role, token, replaced: prior.size },
+    meta: { email, role, token, locale, replaced: prior.size },
     // Handing out access is exactly what the owner should be able to review.
     flagged: true,
   });

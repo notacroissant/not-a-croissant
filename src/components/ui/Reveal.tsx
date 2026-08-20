@@ -149,14 +149,32 @@ export function Stagger({
  * Renders the final value on the server, so a crawler — and anyone without JS
  * — reads the real figure, not a zero.
  */
-export function CountUp({ value, suffix = "", ms = 900 }: { value: number; suffix?: string; ms?: number }) {
+export function CountUp({
+  value,
+  suffix = "",
+  ms = 900,
+  still = false,
+}: {
+  value: number;
+  suffix?: string;
+  ms?: number;
+  /**
+   * Sale ya en su valor final, sin contar.
+   *
+   * Para las cifras que SON la afirmación. El "100% de cero" se anima desde el
+   * 0 y por el camino la página llega a decir "59% de cero" — lo contrario de
+   * lo que promete. Dura medio segundo, pero medio segundo alcanza para una
+   * captura. Un número que hay que creerse no se estrena diciendo otra cosa.
+   */
+  still?: boolean;
+}) {
   const ref = useRef<HTMLSpanElement | null>(null);
   const [shown, setShown] = useState(value);
 
   useIsoLayoutEffect(() => {
     const el = ref.current;
     // Counting to zero is not a count. Leave it alone — it's the punchline.
-    if (!el || value === 0 || reduced() || typeof IntersectionObserver === "undefined") return;
+    if (!el || still || value === 0 || reduced() || typeof IntersectionObserver === "undefined") return;
     if (el.getBoundingClientRect().top < window.innerHeight * FOLD) return;
     setShown(0);
     let raf = 0;
@@ -179,7 +197,7 @@ export function CountUp({ value, suffix = "", ms = 900 }: { value: number; suffi
       io.disconnect();
       cancelAnimationFrame(raf);
     };
-  }, [value, ms]);
+  }, [value, ms, still]);
 
   return (
     <span ref={ref}>

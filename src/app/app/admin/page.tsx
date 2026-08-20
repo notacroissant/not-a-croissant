@@ -525,13 +525,13 @@ export default function AdminPage() {
       if (!res.ok) throw new Error(typeof data.error === "string" && data.error ? data.error : "No se pudieron cargar las invitaciones.");
       return (data.invites ?? []) as InviteRow[];
     },
-    send: async (email: string, role: TeamRole): Promise<string | null> => {
+    send: async (email: string, role: TeamRole, locale: "es" | "en"): Promise<string | null> => {
       const token = await getToken();
       if (!token) return "No pudimos verificar tu sesión. Recarga la página y prueba de nuevo.";
       const res = await fetch("/api/admin/invites", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ email, role }),
+        body: JSON.stringify({ email, role, locale }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {

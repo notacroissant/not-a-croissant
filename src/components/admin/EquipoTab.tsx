@@ -11,7 +11,7 @@ export type TeamRole = TeamMember["role"];
 export interface InviteActions {
   list: () => Promise<InviteRow[]>;
   /** Returns null on success, or the (Spanish) error the API sent back. */
-  send: (email: string, role: TeamRole) => Promise<string | null>;
+  send: (email: string, role: TeamRole, locale: "es" | "en") => Promise<string | null>;
   revoke: (token: string) => Promise<boolean>;
 }
 
@@ -355,6 +355,10 @@ function PersonRow({ m, busy, isMe = false, onChange, account, onDeleted, card =
 function InviteCard({ actions }: { actions: InviteActions }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<TeamRole>("editor");
+  // En qué idioma se escribe la invitación. Es el único correo que no puede
+  // deducirlo: quien lo recibe todavía no tiene cuenta ni ha abierto la página.
+  // Lo elige quien invita; desde que acepta, manda su propio perfil.
+  const [locale, setLocale] = useState<"es" | "en">("es");
   const [pending, setPending] = useState<InviteRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -383,12 +387,12 @@ function InviteCard({ actions }: { actions: InviteActions }) {
     setError("");
     setDone("");
     try {
-      const err = await actions.send(addr, role);
+      const err = await actions.send(addr, role, locale);
       if (err) {
         setError(err);
         return;
       }
-      setDone(`Le mandamos la invitación a ${addr}. El link vence en 7 días.`);
+      setDone(`Le mandamos la invitación a ${addr} en ${locale === "en" ? "inglés" : "español"}. El link vence en 7 días.`);
       setEmail("");
       await reload();
     } finally {
@@ -407,7 +411,7 @@ function InviteCard({ actions }: { actions: InviteActions }) {
         ✉️ Invitar por email
         <HelpTip
           align="left"
-          text="Para alguien que todavía no tiene cuenta. Le llega un email con un link; al tocarlo solo elige una contraseña y ya entra con el rol que le diste. El link sirve una sola vez y vence a los 7 días. Editor = catálogo y anuncios, sin ver pedidos, clientes, dinero ni precios."
+          text="Para alguien que todavía no tiene cuenta. Le llega un email con un link; al tocarlo solo elige una contraseña y ya entra con el rol que le diste. El link sirve una sola vez y vence a los 7 días. Editor = catálogo y anuncios, sin ver pedidos, clientes, dinero ni precios. ES/EN es el idioma del email: elígelo tú, que todavía no tenemos forma de saber el suyo."
         />
       </div>
       <input
@@ -425,6 +429,16 @@ function InviteCard({ actions }: { actions: InviteActions }) {
           {INVITE_ROLES.map((r) => (
             <option key={r} value={r}>{ROLE_LABEL[r]}</option>
           ))}
+        </select>
+        <select
+          className="field"
+          value={locale}
+          onChange={(e) => setLocale(e.target.value as "es" | "en")}
+          aria-label="Idioma de la invitación"
+          style={{ flex: "none", width: 78 }}
+        >
+          <option value="es">ES</option>
+          <option value="en">EN</option>
         </select>
         <button onClick={send} className="btn btn-primary" disabled={busy || !email.trim()} style={{ padding: "10px 16px", fontSize: 13 }}>
           {busy ? "Enviando…" : "Invitar"}

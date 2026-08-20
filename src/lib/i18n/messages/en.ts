@@ -373,7 +373,7 @@ export const en: Messages = {
 
   "landing.order.eyebrow": "Place your order",
   "landing.order.title": "Want one? Let's talk.",
-  "landing.order.body": "Order online for instant checkout, or pre-order and we'll confirm personally.",
+  "landing.order.body": "Pre-order and we'll confirm personally, or order online for instant checkout.",
   "landing.order.accent": "No middlemen.",
   "landing.order.orderOnline": "Order online →",
   "landing.order.delivery.title": "Delivery",
