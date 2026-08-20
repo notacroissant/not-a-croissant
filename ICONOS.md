@@ -1,7 +1,14 @@
-# Iconos — qué falta y cómo tiene que ser
+# Iconos — el juego, y qué falta por enchufar
 
-Este documento es para quien vaya a dibujar los iconos que faltan. No hace falta
-saber nada del código: al final hay una sección de cómo entregarlos.
+## Estado
+
+**Los 24 iconos que faltaban están hechos y en el juego.** El set son ahora **46**
+(`src/components/ui/Icon.tsx`). Este documento queda como la especificación con
+la que se dibujaron y como la lista de lo que todavía no se ha cambiado en las
+pantallas.
+
+Lo que falta es sustituir los emoji por ellos: son unos 200 sitios repartidos por
+el panel y la tienda, y va aparte porque toca muchos archivos.
 
 ## Por qué
 
@@ -9,11 +16,6 @@ Un emoji no lo dibujamos nosotros: lo pinta el sistema operativo de cada
 teléfono. El mismo 🚗 es un coche plano en un Android, uno con brillos en un
 iPhone y otro distinto en Windows. Es decir: la parte de la marca que más se
 repite en la pantalla es justo la que no controlamos.
-
-Hoy hay **50 emoji distintos** repartidos por la interfaz. El juego de iconos
-propio (`src/components/ui/Icon.tsx`) tiene 23 y está a medio usar.
-
----
 
 ## Las reglas del juego (esto es lo importante)
 
@@ -60,16 +62,16 @@ Son **105 sitios** que se arreglan sin dibujar una sola línea.
 
 ---
 
-## Los 24 que faltan
+## Los 24, ya dibujados
 
-Ordenados por cuánto se ven. El número es en cuántos sitios del código aparece
-hoy el emoji que sustituiría.
+Todos están en el juego. El número es en cuántos sitios del código sigue
+apareciendo el emoji que van a sustituir.
 
 ### Los cuatro que cambian la cara de la aplicación
 
 | nombre | reemplaza | sitios | qué tiene que decir |
 |---|---|---|---|
-| **`medialuna`** | 🥐 | 56 | **Ojo: éste ya está dibujado.** La medialuna es el primer grupo de `public/logo-cream.svg` y `scripts/make-icons.mjs` ya sabe extraerla. Hay que adaptarla a 24×24 y a trazo, nada más. Es el icono más nuestro que puede existir |
+| **`medialuna`** | 🥐 | 56 | Sacado del logotipo: cuerpo, dos alas y las marcas del horneado. Es el icono más nuestro que existe |
 | **`alert`** | ⚠️ | 27 | Aviso o error. Aparece en cada mensaje rojo del panel. Triángulo con admiración, o círculo con admiración — el que se lea mejor a 16px |
 | **`flame`** | 🔥 | 7 | "En el horno". Marca el pedido que se está horneando. Es de los pocos que pueden permitirse carácter: es la parte bonita del oficio |
 | **`paperclip`** | 📎 | 7 | El comprobante de pago que sube el cliente. Un clip, o una hoja con esquina doblada |
@@ -124,19 +126,14 @@ Esto importa tanto como la lista. Estos emoji **se quedan**:
 
 ---
 
-## Cómo entregarlos
+## Lo que queda
 
-Un SVG por icono, o todos en un archivo con el nombre de cada uno. Lo que
-necesito de cada dibujo es **sólo el contenido**, sin el `<svg>` de fuera:
+Sustituir los emoji por los iconos en las pantallas. Dos tandas:
 
-```svg
-<!-- flame -->
-<path d="M12 2c1 4 4 5 4 9a4 4 0 0 1-8 0c0-2 1-3 2-4" />
-<path d="M12 22a6 6 0 0 0 6-6" />
-```
+1. **Los 12 que ya existían** y no se estaban usando — 105 sitios, sin dibujar nada.
+2. **Los 24 nuevos** — el resto.
 
-Es decir: `<path>`, `<circle>`, `<line>` o `<rect>`, con coordenadas dentro de
-24×24 y **sin** atributos de color, grosor ni relleno — ésos los pone el
-componente. Si el editor de vectores los mete igual, los quito yo.
-
-Con eso los enchufo al juego y a las pantallas.
+Un test (`src/lib/__tests__/iconos.test.ts`) vigila que ningún icono traiga color
+ni grosor propios: uno que fije su color deja de obedecer a `currentColor` y se
+vuelve invisible sobre el fondo contrario. A esta casa ya le pasó con el
+logotipo del pie, granate sobre granate.
