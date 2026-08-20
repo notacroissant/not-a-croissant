@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePreordersOpen } from "./usePreordersOpen";
-import { t, type Locale } from "@/lib/i18n";
+import { bindText, type SiteTextData } from "@/lib/i18n/siteText";
 
 const labelStyle: React.CSSProperties = {
   fontSize: 12,
@@ -27,7 +27,11 @@ const inputStyle: React.CSSProperties = {
 };
 
 /** `menu` holds the choices, built from the live catalog by the landing. */
-export default function PreorderForm({ locale, menu }: { locale: Locale; menu: string[] }) {
+export default function PreorderForm({ text, menu }: { text: SiteTextData; menu: string[] }) {
+  // Viene ya resuelto desde el servidor, con los textos que el obrador cambió
+  // en el panel. El porqué de que sea dato y no traductor: lib/i18n/siteText.ts.
+  const { t } = bindText(text);
+
   const preordersOpen = usePreordersOpen();
   const PRODUCTS = menu;
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
@@ -82,17 +86,17 @@ export default function PreorderForm({ locale, menu }: { locale: Locale; menu: s
         }}
       >
         <div className="display" style={{ fontSize: 26 }}>
-          {t(locale, "preorder.doneTitle")}
+          {t("preorder.doneTitle")}
         </div>
         <p style={{ margin: "14px 0 20px", color: "rgba(246,239,228,.8)", lineHeight: 1.6 }}>
-          {t(locale, "preorder.doneBody")}
+          {t("preorder.doneBody")}
         </p>
         <Link
           href="/app"
           className="btn"
           style={{ background: "var(--gold)", color: "var(--maroon)", padding: "14px 28px", display: "inline-block" }}
         >
-          {t(locale, "preorder.doneCta")}
+          {t("preorder.doneCta")}
         </Link>
       </div>
     );
@@ -101,12 +105,12 @@ export default function PreorderForm({ locale, menu }: { locale: Locale; menu: s
   if (!preordersOpen) {
     return (
       <div style={{ background: "var(--ink)", color: "var(--cream)", borderRadius: 24, padding: 44, textAlign: "center" }}>
-        <div className="display" style={{ fontSize: 24 }}>{t(locale, "preorder.closedTitle")}</div>
+        <div className="display" style={{ fontSize: 24 }}>{t("preorder.closedTitle")}</div>
         <p style={{ margin: "14px 0 20px", color: "rgba(246,239,228,.8)", lineHeight: 1.6 }}>
-          {t(locale, "preorder.closedBody")}
+          {t("preorder.closedBody")}
         </p>
         <Link href="/#faq" className="btn" style={{ background: "var(--gold)", color: "var(--maroon)", padding: "14px 28px", display: "inline-block" }}>
-          {t(locale, "preorder.closedCta")}
+          {t("preorder.closedCta")}
         </Link>
       </div>
     );
@@ -118,28 +122,28 @@ export default function PreorderForm({ locale, menu }: { locale: Locale; menu: s
       style={{ background: "var(--ink)", color: "var(--cream)", borderRadius: 24, padding: 44 }}
     >
       <h3 className="display" style={{ margin: 0, fontSize: 24 }}>
-        {t(locale, "preorder.formTitle")}
+        {t("preorder.formTitle")}
       </h3>
       <p style={{ margin: "10px 0 28px", fontSize: 14, lineHeight: 1.5, color: "rgba(246,239,228,.75)" }}>
-        {t(locale, "preorder.formIntro")}
+        {t("preorder.formIntro")}
       </p>
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <div>
-            <div style={labelStyle}>{t(locale, "preorder.name")}</div>
+            <div style={labelStyle}>{t("preorder.name")}</div>
             <input required style={inputStyle} value={form.name} onChange={upd("name")} />
           </div>
           <div>
-            <div style={labelStyle}>{t(locale, "preorder.email")}</div>
+            <div style={labelStyle}>{t("preorder.email")}</div>
             <input required type="email" style={inputStyle} value={form.email} onChange={upd("email")} />
           </div>
         </div>
         <div>
-          <div style={labelStyle}>{t(locale, "preorder.phone")}</div>
+          <div style={labelStyle}>{t("preorder.phone")}</div>
           <input type="tel" style={inputStyle} value={form.phone} onChange={upd("phone")} />
         </div>
         <div>
-          <div style={labelStyle}>{t(locale, "preorder.products")}</div>
+          <div style={labelStyle}>{t("preorder.products")}</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {products.map((p, i) => (
               <div key={i} style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -149,7 +153,7 @@ export default function PreorderForm({ locale, menu }: { locale: Locale; menu: s
                   value={p}
                   onChange={(e) => setProduct(i, e.target.value)}
                 >
-                  <option value="">{t(locale, "preorder.selectProduct")}</option>
+                  <option value="">{t("preorder.selectProduct")}</option>
                   {PRODUCTS.map((opt) => (
                     <option key={opt}>{opt}</option>
                   ))}
@@ -158,7 +162,7 @@ export default function PreorderForm({ locale, menu }: { locale: Locale; menu: s
                   <button
                     type="button"
                     onClick={() => removeProduct(i)}
-                    aria-label={t(locale, "preorder.removeProduct")}
+                    aria-label={t("preorder.removeProduct")}
                     style={{
                       flex: "none",
                       width: 40,
@@ -193,7 +197,7 @@ export default function PreorderForm({ locale, menu }: { locale: Locale; menu: s
               width: "100%",
             }}
           >
-            {t(locale, "preorder.addProduct")}
+            {t("preorder.addProduct")}
           </button>
         </div>
         {/* minWidth 0 on both columns: a grid item won't shrink past its own
@@ -201,11 +205,11 @@ export default function PreorderForm({ locale, menu }: { locale: Locale; menu: s
             into horizontal scroll on a 360px phone. */}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <div style={{ minWidth: 0 }}>
-            <div style={labelStyle}>{t(locale, "preorder.date")}</div>
+            <div style={labelStyle}>{t("preorder.date")}</div>
             <input required type="date" style={{ ...inputStyle, maxWidth: "100%" }} value={form.date} onChange={upd("date")} />
           </div>
           <div style={{ minWidth: 0 }}>
-            <div style={labelStyle}>{t(locale, "preorder.fulfillment")}</div>
+            <div style={labelStyle}>{t("preorder.fulfillment")}</div>
             <div style={{ display: "flex", gap: 8 }}>
               {(["pickup", "delivery"] as const).map((f) => {
                 const active = fulfillment === f;
@@ -227,7 +231,7 @@ export default function PreorderForm({ locale, menu }: { locale: Locale; menu: s
                       border: active ? "none" : "1px solid rgba(246,239,228,.3)",
                     }}
                   >
-                    {f === "pickup" ? t(locale, "preorder.pickup") : t(locale, "preorder.delivery")}
+                    {f === "pickup" ? t("preorder.pickup") : t("preorder.delivery")}
                   </span>
                 );
               })}
@@ -235,11 +239,11 @@ export default function PreorderForm({ locale, menu }: { locale: Locale; menu: s
           </div>
         </div>
         <div>
-          <div style={labelStyle}>{t(locale, "preorder.notes")}</div>
+          <div style={labelStyle}>{t("preorder.notes")}</div>
           <textarea rows={3} style={{ ...inputStyle, resize: "vertical" }} value={form.notes} onChange={upd("notes")} />
         </div>
         <div style={{ fontSize: 12.5, color: "var(--gold)" }}>
-          {t(locale, "preorder.leadTime")}
+          {t("preorder.leadTime")}
         </div>
         <button
           type="submit"
@@ -247,10 +251,10 @@ export default function PreorderForm({ locale, menu }: { locale: Locale; menu: s
           disabled={state === "loading"}
           style={{ background: "var(--gold)", color: "var(--maroon)", padding: 17, fontSize: 15, letterSpacing: ".04em" }}
         >
-          {state === "loading" ? t(locale, "preorder.sending") : t(locale, "preorder.submit")}
+          {state === "loading" ? t("preorder.sending") : t("preorder.submit")}
         </button>
         {state === "error" && (
-          <div style={{ fontSize: 13, color: "var(--gold)" }}>{t(locale, "common.genericError")}</div>
+          <div style={{ fontSize: 13, color: "var(--gold)" }}>{t("common.genericError")}</div>
         )}
       </div>
     </form>

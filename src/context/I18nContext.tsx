@@ -2,7 +2,9 @@
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAuth } from "./AuthContext";
-import { resolveLocale, t as translate, type Locale, type MessageKey } from "@/lib/i18n";
+import { resolveLocale, type Locale, type MessageKey } from "@/lib/i18n";
+import { makeSiteText } from "@/lib/i18n/siteText";
+import { useSiteTextOverrides } from "@/components/useSiteText";
 
 const STORAGE_KEY = "nac_locale";
 
@@ -26,6 +28,9 @@ const I18nContext = createContext<I18nValue | null>(null);
  */
 export function I18nProvider({ children }: { children: ReactNode }) {
   const { profile } = useAuth();
+  // Los textos que el obrador cambió desde el panel. Van aquí y no en cada
+  // pantalla: todo lo que llama a `useI18n().t` los recibe sin tocar una línea.
+  const overrides = useSiteTextOverrides();
   const [stored, setStored] = useState<string | null>(null);
   const [nav, setNav] = useState<string | null>(null);
 
@@ -55,10 +60,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     setStored(l);
   }
 
-  const value = useMemo<I18nValue>(
-    () => ({ locale, setLocale, t: (key, vars) => translate(locale, key, vars) }),
-    [locale]
-  );
+  const value = useMemo<I18nValue>(() => {
+    const text = makeSiteText(locale, overrides);
+    return { locale, setLocale, t: text.t };
+  }, [locale, overrides]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

@@ -25,6 +25,7 @@ export type IconName =
   | "x"
   | "truck"
   | "bell"
+  | "edit"
   | "dots";
 
 const PATHS: Record<IconName, ReactElement> = {
@@ -140,6 +141,13 @@ const PATHS: Record<IconName, ReactElement> = {
       <path d="M14 9h4l3 3v5a1 1 0 0 1-1 1h-1" />
       <circle cx="6.5" cy="18.5" r="1.7" />
       <circle cx="17.5" cy="18.5" r="1.7" />
+    </>
+  ),
+  // El lápiz, para los textos de la página.
+  edit: (
+    <>
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
     </>
   ),
   bell: (

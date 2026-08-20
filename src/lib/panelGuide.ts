@@ -47,12 +47,13 @@ export const TOUR: Record<GuideRole, TourStep[]> = {
     { anchor: "hoy", title: "Hoy", body: "Tu resumen del día: qué hornear, qué cobrar y qué coordinar. Es por donde arrancas la mañana." },
     { anchor: "pedidos", title: "Pedidos", body: "Todos los pedidos. Avanzas el estado con el botón grande, confirmas fechas y cargas los de Instagram o boca a boca con “+ Pedido manual”." },
     { anchor: "ventas", title: "Ventas", body: "El dinero: verificas los pagos por Zelle, ves los ingresos, cargas los gastos y creas cupones." },
-    { anchor: "mas", title: "Más", body: "Todo lo demás: el catálogo y los precios, las fichas de clientes, tu equipo, y el registro de quién hizo qué." },
+    { anchor: "mas", title: "Más", body: "Todo lo demás: el catálogo y los precios, los textos de la página, las fichas de clientes, tu equipo, y el registro de quién hizo qué." },
     { title: "Eso es todo", body: "Cuando dudes de algo, en Ayuda tienes esta guía completa. A hornear 🥐" },
   ],
   editor: [
-    { title: "Bienvenido al equipo", body: "Esto es lo que puedes hacer. Son dos cosas, así que es rápido." },
+    { title: "Bienvenido al equipo", body: "Esto es lo que puedes hacer. Son tres cosas, así que es rápido." },
     { anchor: "catalogo", title: "Catálogo", body: "Cuidas cómo se ve la tienda: fotos, nombres, stock y disponibilidad de cada producto. Los precios los pone el dueño." },
+    { anchor: "textos", title: "Textos", body: "Cambias lo que dice la página —la portada, las preguntas frecuentes, la tienda— en español y en inglés. Guardas y se ve al instante." },
     { anchor: "anuncio", title: "Anuncio", body: "Escribes a los suscriptores cuando hay una novedad que contar." },
     { title: "Y nada más", body: "Los pedidos, los clientes y el dinero no los ves: eso queda con el dueño. Tienes esta guía en Ayuda cuando la necesites." },
   ],
@@ -82,6 +83,12 @@ export const HELP: Record<GuideRole, HelpBlock[]> = {
       "Cambias precios, fotos, stock y disponibilidad de cada producto.",
       "Configuras los datos de Zelle, el envío, el tope de docenas y el mensaje de tienda cerrada.",
     ] },
+    { heading: "Textos", can: [
+      "Cambias lo que dice la página —portada, preguntas frecuentes, tienda, pre-order y newsletter— en español y en inglés.",
+      "Guardas y se ve al instante, sin esperar a nada.",
+      "En gris tienes el texto original: dejar un campo igual que el original, o vaciarlo, borra el cambio y devuelve el de siempre.",
+      "Abajo del todo, “Volver a los textos originales” deshace todos los cambios de una vez.",
+    ], cant: ["Cambiar los textos del checkout y de los pagos: van atados al cobro y se cambian por código a propósito."] },
     { heading: "Clientes", can: ["Ves la ficha de cada cliente, con su historial, y le dejas notas o insignias."] },
     { heading: "Equipo", can: [
       "Invitas a alguien nuevo y eliges su rol.",
@@ -97,6 +104,14 @@ export const HELP: Record<GuideRole, HelpBlock[]> = {
         "Subes las fotos de la página (portada, historia, galería).",
       ],
       cant: ["Cambiar precios: eso queda con el dueño."],
+    },
+    { heading: "Textos",
+      can: [
+        "Cambias lo que dice la página, en español y en inglés: la portada, las preguntas frecuentes, la tienda, el formulario de pre-order y el newsletter.",
+        "Guardas y se ve al instante. En gris tienes siempre el texto original.",
+        "Para deshacer, deja el campo igual que el original o vacíalo: el cambio se borra solo.",
+      ],
+      cant: ["Los textos del checkout y de los pagos: ésos van atados al cobro."],
     },
     { heading: "Anuncio", can: ["Escribes a los suscriptores del newsletter cuando hay una novedad."] },
     { heading: "Lo que no ves", can: [], cant: [

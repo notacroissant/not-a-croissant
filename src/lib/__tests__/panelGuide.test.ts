@@ -38,4 +38,19 @@ describe("panelGuide", () => {
     const anclas = TOUR.admin.map((s) => s.anchor).filter(Boolean);
     expect(anclas).toEqual(["hoy", "pedidos", "ventas", "mas"]);
   });
+
+  // El editor tiene barra propia (navFor en app/admin/page.tsx): sus tres
+  // secciones SON la barra. Si una se renombra y el ancla no, el foco del
+  // recorrido apunta a la nada y el paso se ve vacio.
+  it("los anclas del tour de editor coinciden con su barra de tres", () => {
+    const anclas = TOUR.editor.map((s) => s.anchor).filter(Boolean);
+    expect(anclas).toEqual(["catalogo", "textos", "anuncio"]);
+  });
+
+  it("la ayuda del editor y del admin explican los textos de la pagina", () => {
+    for (const r of ["admin", "editor"] as const) {
+      const encabezados = HELP[r].map((b) => b.heading.toLowerCase());
+      expect(encabezados, `ayuda de ${r}`).toContain("textos");
+    }
+  });
 });

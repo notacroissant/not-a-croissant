@@ -16,19 +16,30 @@ export type Messages = Record<MessageKey, string>;
 const DICTS: Record<Locale, Messages> = { es, en };
 
 /**
+ * Rellena los `{var}` de un texto.
+ *
+ * Vive aparte porque lo usan dos caminos: `t()`, y el traductor de textos
+ * editables (`makeSiteText` en ./siteText). Un texto cambiado desde el panel
+ * tiene que rellenar sus variables exactamente igual que el original, y la
+ * única forma de garantizarlo es que sea el mismo código.
+ */
+export function interpolate(str: string, vars?: Record<string, string | number>): string {
+  if (!vars) return str;
+  let out = str;
+  for (const [k, v] of Object.entries(vars)) {
+    out = out.replace(new RegExp(`\\{${k}\\}`, "g"), String(v));
+  }
+  return out;
+}
+
+/**
  * Translate `key` for `locale`, interpolating `{var}` placeholders.
  * Falls back to Spanish, then to the raw key, so a missing translation never
  * blanks the UI.
  */
 export function t(locale: Locale, key: MessageKey, vars?: Record<string, string | number>): string {
   const dict = DICTS[locale] ?? DICTS[DEFAULT_LOCALE];
-  let str: string = (dict[key] ?? es[key] ?? key) as string;
-  if (vars) {
-    for (const [k, v] of Object.entries(vars)) {
-      str = str.replace(new RegExp(`\\{${k}\\}`, "g"), String(v));
-    }
-  }
-  return str;
+  return interpolate((dict[key] ?? es[key] ?? key) as string, vars);
 }
 
 /** Map any BCP-47-ish tag (e.g. "en-US", "es-AR") to a supported locale, or null. */
