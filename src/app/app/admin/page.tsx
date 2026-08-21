@@ -32,6 +32,7 @@ import type { CustomerMeta } from "@/app/api/admin/customer-meta/route";
 import type { DeletableUser } from "@/app/api/admin/team/route";
 import DeleteAccountBlock, { type DeleteAccountActions } from "@/components/admin/DeleteAccountBlock";
 import EditarPedido from "@/components/admin/EditarPedido";
+import QtyStepper from "@/components/ui/QtyStepper";
 import { isAccountId } from "@/lib/userDelete";
 import type { TeamMember } from "@/app/api/admin/team/route";
 import type { AuditRow } from "@/app/api/admin/audit/route";
@@ -1195,15 +1196,6 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
   const total = itemsCents + fee;
   const hasItems = itemsCents > 0;
 
-  // Steps by the product's own unit (0.5 for ½-dozen products), so the obrador
-  // can load the lone half dozen that the customer store deliberately refuses.
-  //
-  // snapQtyAdmin y no snapQty: el mínimo del producto es una regla de la tienda,
-  // no del mostrador. Con snapQty, un producto con mínimo 5 arrancaba en 5 al
-  // primer toque y el "−" no lo podía bajar.
-  function setQ(p: Product, d: number) {
-    setQty((q) => ({ ...q, [p.id]: snapQtyAdmin(p, Math.max(0, (q[p.id] || 0) + d * smallestStep(p))) }));
-  }
 
   function reset() {
     setName(""); setPhone(""); setEmail(""); setQty({}); setFulfillment("pickup");
@@ -1298,11 +1290,16 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
       {products.map((p) => (
         <div key={p.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
           <div style={{ fontSize: 13.5, flex: 1, minWidth: 0 }}>{p.emoji} {p.nameEs} <span style={{ color: "rgb(var(--ink-rgb) / .5)", fontSize: 12 }}>· {fmtCents(p.priceCents)}</span></div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, background: "var(--cream-alt)", borderRadius: 999, padding: "5px 10px" }}>
-            <button onClick={() => setQ(p, -1)} aria-label={`Quitar ${p.nameEs}`} style={{ background: "none", border: "none", color: "var(--terracotta)", fontSize: 18, cursor: "pointer", lineHeight: 1, padding: 0 }}>−</button>
-            <span style={{ minWidth: 24, textAlign: "center", fontWeight: 700 }}>{fmtQty(qty[p.id] || 0)}</span>
-            <button onClick={() => setQ(p, 1)} aria-label={`Agregar ${p.nameEs}`} style={{ background: "none", border: "none", color: "var(--terracotta)", fontSize: 18, cursor: "pointer", lineHeight: 1, padding: 0 }}>+</button>
-          </div>
+          {/* Tocando el número sale el teclado: treinta docenas son treinta
+              toques con los botones, y eso en un pedido mayorista es absurdo. */}
+          <QtyStepper
+            qty={qty[p.id] || 0}
+            onChange={(n) => { setQty((q) => ({ ...q, [p.id]: n })); }}
+            step={smallestStep(p)}
+            snap={(n) => snapQtyAdmin(p, n)}
+            stepDown={(q, st) => snapQtyAdmin(p, Math.max(0, q - st))}
+            name={p.nameEs}
+          />
         </div>
       ))}
 

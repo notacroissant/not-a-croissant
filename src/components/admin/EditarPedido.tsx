@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Sheet from "@/components/ui/Sheet";
+import QtyStepper from "@/components/ui/QtyStepper";
 import Icon, { IconLabel } from "@/components/ui/Icon";
 import SectionLabel from "@/components/ui/SectionLabel";
 import { useCart } from "@/context/CartContext";
@@ -80,13 +81,6 @@ export default function EditarPedido({
   const [motivo, setMotivo] = useState(order.discountReason ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  function setQ(p: Product, d: number) {
-    // snapQtyAdmin y no snapQty: el mínimo del producto es una regla de la
-    // tienda, no del mostrador — el mismo criterio que el pedido manual.
-    setQty((q) => ({ ...q, [p.id]: snapQtyAdmin(p, Math.max(0, (q[p.id] || 0) + d * smallestStep(p))) }));
-    setError("");
-  }
 
   const numero = Number(valor.replace(",", "."));
   const discount: EditDiscount = {
@@ -189,11 +183,16 @@ export default function EditarPedido({
                   </span>
                 )}
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, background: "var(--cream-alt)", borderRadius: 999, padding: "5px 10px" }}>
-                <button type="button" onClick={() => setQ(p, -1)} aria-label={`Quitar ${p.nameEs}`} style={stepBtn}>−</button>
-                <span style={{ minWidth: 24, textAlign: "center", fontWeight: 700 }}>{fmtQty(q)}</span>
-                <button type="button" onClick={() => setQ(p, 1)} aria-label={`Agregar ${p.nameEs}`} style={stepBtn}>+</button>
-              </div>
+              {/* El mismo contador del mostrador: los botones para ajustar de
+                  a poco, y el número escribible para cargar treinta de una. */}
+              <QtyStepper
+                qty={q}
+                onChange={(n) => { setQty((prev) => ({ ...prev, [p.id]: n })); setError(""); }}
+                step={smallestStep(p)}
+                snap={(n) => snapQtyAdmin(p, n)}
+                stepDown={(cur, st) => snapQtyAdmin(p, Math.max(0, cur - st))}
+                name={p.nameEs}
+              />
             </div>
           );
         })}
@@ -260,15 +259,6 @@ export default function EditarPedido({
   );
 }
 
-const stepBtn: React.CSSProperties = {
-  background: "none",
-  border: "none",
-  color: "var(--terracotta)",
-  fontSize: 18,
-  cursor: "pointer",
-  lineHeight: 1,
-  padding: 0,
-};
 
 function Fila({ label, value }: { label: string; value: string }) {
   return (

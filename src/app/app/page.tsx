@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import SharedQtyStepper from "@/components/ui/QtyStepper";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -509,106 +510,30 @@ function ProductCard({
  * number turns it into a field, so a five-dozen order for an office is one entry
  * instead of thirty taps — the steppers stay compact and the list stays dense.
  */
+/**
+ * El contador de la tienda. La mecánica —los botones y el número escribible—
+ * vive en components/ui/QtyStepper, compartida con el mostrador; lo que cambia
+ * aquí son las reglas del CLIENTE: el mínimo del producto y el stock.
+ */
 function QtyStepper({ product: p, qty, setQty }: { product: Product; qty: number; setQty: (qty: number) => void }) {
   const { t } = useI18n();
-  const [typing, setTyping] = useState(false);
-  const [draft, setDraft] = useState("");
-
-  const step = allowsHalfDozen(p) ? 0.5 : 1;
-  const min = minQtyOf(p);
   const stock = typeof p.stock === "number" ? p.stock : null;
-  const ceiling = Math.min(MAX_QTY, stock ?? MAX_QTY);
-
-  function commit() {
-    // Backing out of an empty field shouldn't wipe the line you already had.
-    if (draft.trim() !== "") {
-      const n = snapQty(p, Number(draft.replace(",", ".")));
-      setQty(Math.min(n, ceiling));
-    }
-    setTyping(false);
-    setDraft("");
-  }
-
-  const round = (n: number) => Math.round(n * 2) / 2;
-
-  if (typing) {
-    return (
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <input
-          className="field"
-          inputMode="decimal"
-          autoFocus
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && commit()}
-          onBlur={commit}
-          aria-label={t("store.otherQtyPrompt")}
-          style={{ flex: 1, minWidth: 0, padding: "7px 10px", fontSize: 14, textAlign: "center" }}
-        />
-        <button
-          // onBlur already commits; this is the visible way to finish on a
-          // number pad, which has no return key.
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={commit}
-          className="btn nac-press"
-          aria-label={t("store.otherQtyDone")}
-          style={{ width: 30, height: 30, borderRadius: 999, background: "var(--terracotta)", border: 0, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}
-        >
-          <Icon name="check" size={16} stroke={2.6} />
-        </button>
-      </div>
-    );
-  }
-
-  const btn = (delta: number, disabled: boolean, children: React.ReactNode) => (
-    <button
-      // Going down past the minimum empties the line — snapQty would otherwise
-      // bounce it back up and the button would look stuck.
-      onClick={() => setQty(delta < 0 ? stepDown(p, qty, -delta) : round(qty + delta))}
-      disabled={disabled}
-      className="btn nac-press"
-      style={{
-        width: 30,
-        height: 30,
-        borderRadius: 999,
-        background: "#fff",
-        border: "1px solid var(--line)",
-        color: disabled ? "rgb(var(--ink-rgb) / .25)" : "var(--terracotta)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        flex: "none",
-      }}
-      aria-label={delta > 0 ? t("common.add") : t("common.subtract")}
-    >
-      {children}
-    </button>
-  );
-
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 6,
-        background: "var(--cream-alt)",
-        borderRadius: 999,
-        padding: 5,
+    <SharedQtyStepper
+      qty={qty}
+      onChange={setQty}
+      step={allowsHalfDozen(p) ? 0.5 : 1}
+      ceiling={Math.min(MAX_QTY, stock ?? MAX_QTY)}
+      snap={(n) => snapQty(p, n)}
+      stepDown={(q, st) => stepDown(p, q, st)}
+      firstStep={minQtyOf(p)}
+      rolling
+      labels={{
+        add: t("common.add"),
+        subtract: t("common.subtract"),
+        type: t("store.otherQtyPrompt"),
+        done: t("store.otherQtyDone"),
       }}
-    >
-      {btn(-step, qty <= 0, <Icon name="minus" size={16} stroke={2.4} />)}
-      <button
-        onClick={() => {
-          setDraft(qty > 0 ? String(qty) : "");
-          setTyping(true);
-        }}
-        aria-label={t("store.otherQtyPrompt")}
-        style={{ minWidth: 34, textAlign: "center", fontWeight: 700, fontSize: 15, background: "none", border: 0, color: "inherit", cursor: "pointer", padding: 0, fontFamily: "inherit" }}
-      >
-        <RollingNumber value={qty} text={fmtQty(qty)} />
-      </button>
-      {btn(qty === 0 ? min : step, qty >= ceiling, <Icon name="plus" size={16} stroke={2.4} />)}
-    </div>
+    />
   );
 }
