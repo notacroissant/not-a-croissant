@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
-import { lineTotalCents, MAX_QTY, snapQtyAdmin } from "@/lib/catalog";
+import { lineTotalCents, MAX_QTY, snapQtyAdmin, wholesaleById } from "@/lib/catalog";
 import { fmtCents } from "@/lib/format";
 import { nextOrderNum } from "@/lib/orderNum";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
@@ -28,6 +28,7 @@ interface Body {
   address?: Partial<DeliveryAddress> | null;
   paid?: boolean;
   paymentMethod?: string;
+  wholesale?: boolean;
   notes?: string;
 }
 
@@ -71,7 +72,11 @@ export async function POST(req: Request) {
   }
 
   // Recompute the cart from the trusted catalog (never trust the client).
-  const catalogById = await getCatalogById();
+  // A precio mayorista es el MISMO catálogo con la otra lista de precios
+  // aplicada, no un cálculo aparte: así el total de un pedido mayorista pasa
+  // exactamente por el mismo código que el de cualquier otro.
+  const wholesale = body.wholesale === true;
+  const catalogById = wholesale ? wholesaleById(await getCatalogById()) : await getCatalogById();
   const orderItems: OrderItem[] = [];
   let totalCents = 0;
   let dozens = 0;
@@ -121,6 +126,7 @@ export async function POST(req: Request) {
     orderNum,
     userId: "manual",
     source: "manual",
+    wholesale,
     customerName,
     customerEmail: cleanStr(body.customerEmail).toLowerCase().slice(0, 200),
     customerPhone: cleanStr(body.customerPhone) || null,
@@ -164,10 +170,10 @@ export async function POST(req: Request) {
   await auditLog({
     action: "order.manual-create",
     actor: actorFrom(decoded),
-    summary: `Creó el pedido manual ${orderNum} de ${customerName} (${fmtCents(totalCents)}), ${
-      paid ? "marcado como cobrado" : "pendiente de cobro"
-    }`,
-    meta: { orderId: orderRef.id, orderNum, customerName, totalCents, paid, paymentMethod, fulfillment },
+    summary: `Creó el pedido manual ${orderNum} de ${customerName} (${fmtCents(totalCents)}${
+      wholesale ? ", a precio mayorista" : ""
+    }), ${paid ? "marcado como cobrado" : "pendiente de cobro"}`,
+    meta: { orderId: orderRef.id, orderNum, customerName, totalCents, paid, paymentMethod, fulfillment, wholesale },
     // Marking it already collected declares money taken outside the system.
     flagged: paid,
   });

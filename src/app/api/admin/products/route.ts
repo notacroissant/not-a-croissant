@@ -16,6 +16,10 @@ function describeProductSave(name: string, update: Record<string, unknown>, crea
   else if (update.dozenPriceCents === null) bits.push("sin precio por docena");
   if (typeof update.halfDozenPriceCents === "number") bits.push(`media docena ${fmtCents(update.halfDozenPriceCents)}`);
   else if (update.halfDozenPriceCents === null) bits.push("sin media docena");
+  if (typeof update.wholesalePriceCents === "number") bits.push(`mayorista ${fmtCents(update.wholesalePriceCents)}`);
+  else if (update.wholesalePriceCents === null) bits.push("sin precio mayorista");
+  if (typeof update.wholesaleDozenPriceCents === "number") bits.push(`mayorista por docena ${fmtCents(update.wholesaleDozenPriceCents)}`);
+  else if (update.wholesaleDozenPriceCents === null) bits.push("sin mayorista por docena");
   if (typeof update.stock === "number") bits.push(`stock ${update.stock}`);
   else if (update.stock === null) bits.push("stock ilimitado");
   if (typeof update.minQty === "number") bits.push(`mínimo ${update.minQty}`);
@@ -40,7 +44,7 @@ function productMeta(id: string, name: string, update: Record<string, unknown>):
     name,
     changed: Object.keys(update).filter((k) => k !== "updatedAt"),
   };
-  for (const k of ["priceCents", "dozenPriceCents", "halfDozenPriceCents", "stock", "minQty", "active"] as const) {
+  for (const k of ["priceCents", "dozenPriceCents", "halfDozenPriceCents", "wholesalePriceCents", "wholesaleDozenPriceCents", "stock", "minQty", "active"] as const) {
     if (k in update) meta[k] = update[k];
   }
   return meta;
@@ -130,6 +134,20 @@ export async function POST(req: Request) {
     const d = Math.round(Number(body.dozenPriceCents));
     if (!Number.isFinite(d) || d <= 0) return NextResponse.json({ error: "Precio por docena inválido" }, { status: 400 });
     update.dozenPriceCents = d;
+  }
+  // La segunda lista de precios: la mayorista. Detrás del mismo `canPrice` que
+  // el resto — es un precio, y un precio lo pone la dueña.
+  if (body.wholesalePriceCents === null && canPrice) update.wholesalePriceCents = null;
+  else if (body.wholesalePriceCents !== undefined && canPrice) {
+    const w = Math.round(Number(body.wholesalePriceCents));
+    if (!Number.isFinite(w) || w <= 0) return NextResponse.json({ error: "Precio mayorista inválido" }, { status: 400 });
+    update.wholesalePriceCents = w;
+  }
+  if (body.wholesaleDozenPriceCents === null && canPrice) update.wholesaleDozenPriceCents = null;
+  else if (body.wholesaleDozenPriceCents !== undefined && canPrice) {
+    const w = Math.round(Number(body.wholesaleDozenPriceCents));
+    if (!Number.isFinite(w) || w <= 0) return NextResponse.json({ error: "Precio mayorista por docena inválido" }, { status: 400 });
+    update.wholesaleDozenPriceCents = w;
   }
 
   if (isCore) {

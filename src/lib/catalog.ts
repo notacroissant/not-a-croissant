@@ -189,6 +189,61 @@ export function lineTotalCents(p: Product, qty: number): number {
   return Math.floor(qty / 12) * dz + (qty % 12) * p.priceCents;
 }
 
+// ── Precio mayorista ─────────────────────────────────────────────────
+// El café que compra diez docenas no paga lo que paga quien compra una. Eso es
+// una segunda lista de precios, no un descuento: un descuento hay que
+// recalcularlo a mano en cada pedido, y el primer día que te equivocas en la
+// resta el error se va con la factura.
+
+/** ¿Este producto tiene precio mayorista puesto? */
+export function hasWholesalePrice(p: Product): boolean {
+  return typeof p.wholesalePriceCents === "number" && p.wholesalePriceCents > 0;
+}
+
+/**
+ * El mismo producto, contado a precio mayorista.
+ *
+ * Devuelve un Product normal con los precios cambiados, y por eso NADA más
+ * abajo tiene que enterarse: `lineTotalCents`, el escalón de medias docenas y
+ * los totales del pedido siguen siendo exactamente el mismo código. Un segundo
+ * camino de cálculo "para mayoristas" sería un segundo sitio donde el precio
+ * se puede equivocar.
+ *
+ * Un producto SIN precio mayorista vuelve tal cual: al por mayor se cobra el
+ * precio de siempre. Es lo prudente — inventar un descuento por omisión sería
+ * regalar mercadería sin que nadie lo haya decidido — y la ficha del producto
+ * avisa de cuáles se quedaron sin poner.
+ *
+ * La media docena mayorista no es un campo aparte: sale a la mitad de la
+ * docena mayorista. Al por mayor no se regatea la media docena, y un tercer
+ * campo por producto era más ficha que negocio.
+ */
+export function wholesaleView(p: Product): Product {
+  if (!hasWholesalePrice(p)) return p;
+  const price = p.wholesalePriceCents as number;
+  const dz =
+    typeof p.wholesaleDozenPriceCents === "number" && p.wholesaleDozenPriceCents > 0
+      ? p.wholesaleDozenPriceCents
+      : null;
+  return {
+    ...p,
+    priceCents: price,
+    dozenPriceCents: dz,
+    // Si el producto se vende por mitades de mostrador, también al por mayor.
+    halfDozenPriceCents: allowsHalfDozen(p) ? Math.round(price / 2) : null,
+  };
+}
+
+/** El catálogo entero a precio mayorista, por id. */
+export function wholesaleById(byId: Record<string, Product>): Record<string, Product> {
+  return Object.fromEntries(Object.entries(byId).map(([id, p]) => [id, wholesaleView(p)]));
+}
+
+/** Los que se venderían al precio de siempre por no tener uno mayorista. */
+export function missingWholesale(products: Product[]): Product[] {
+  return products.filter((p) => p.active !== false && !hasWholesalePrice(p));
+}
+
 /** True when this product can be bought by the half dozen (owner set a ½ price). */
 export function allowsHalfDozen(p: Product): boolean {
   return p.unit === "dozen" && typeof p.halfDozenPriceCents === "number" && p.halfDozenPriceCents > 0;
@@ -452,6 +507,10 @@ export function applyProductOverride(base: Product, data: DocData): Product {
   else if (data.halfDozenPriceCents === null) out.halfDozenPriceCents = null;
   if (typeof data.minQty === "number" && data.minQty > 0) out.minQty = Math.round(data.minQty * 2) / 2;
   else if (data.minQty === null || data.minQty === 0) out.minQty = null;
+  if (typeof data.wholesalePriceCents === "number" && data.wholesalePriceCents > 0) out.wholesalePriceCents = Math.round(data.wholesalePriceCents);
+  else if (data.wholesalePriceCents === null) out.wholesalePriceCents = null;
+  if (typeof data.wholesaleDozenPriceCents === "number" && data.wholesaleDozenPriceCents > 0) out.wholesaleDozenPriceCents = Math.round(data.wholesaleDozenPriceCents);
+  else if (data.wholesaleDozenPriceCents === null) out.wholesaleDozenPriceCents = null;
   return out;
 }
 
@@ -478,6 +537,8 @@ export function productFromDoc(id: string, data: DocData): Product | null {
     dozenPriceCents: typeof data.dozenPriceCents === "number" && data.dozenPriceCents > 0 ? Math.round(data.dozenPriceCents) : null,
     minQty: typeof data.minQty === "number" && data.minQty > 0 ? Math.round(data.minQty * 2) / 2 : null,
     halfDozenPriceCents: typeof data.halfDozenPriceCents === "number" && data.halfDozenPriceCents > 0 ? Math.round(data.halfDozenPriceCents) : null,
+    wholesalePriceCents: typeof data.wholesalePriceCents === "number" && data.wholesalePriceCents > 0 ? Math.round(data.wholesalePriceCents) : null,
+    wholesaleDozenPriceCents: typeof data.wholesaleDozenPriceCents === "number" && data.wholesaleDozenPriceCents > 0 ? Math.round(data.wholesaleDozenPriceCents) : null,
   };
 }
 

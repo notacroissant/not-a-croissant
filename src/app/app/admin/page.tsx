@@ -7,7 +7,7 @@ import { collection, doc, limit, onSnapshot, orderBy, query } from "firebase/fir
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
-import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, lineTotalCents, priceLabel, smallestStep, snapQtyAdmin, statusActionIcon, statusActionLabel } from "@/lib/catalog";
+import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, hasWholesalePrice, lineTotalCents, missingWholesale, priceLabel, smallestStep, snapQtyAdmin, statusActionIcon, statusActionLabel, wholesaleById, wholesaleView } from "@/lib/catalog";
 import { priceWarnings } from "@/lib/priceWarnings";
 import { describeItems, fmtCents, fmtCentsShort, fmtQty, fmtQtyUnit, formatAddress, formatOrderDate, mapsUrl, parseQty, toDateInput } from "@/lib/format";
 import { uploadImage, uploadReceipt } from "@/lib/uploadImage";
@@ -1040,10 +1040,71 @@ const MANUAL_PAY = [
   { v: "other", l: "Otro" },
 ];
 
+/**
+ * El interruptor de la lista de precios de un pedido.
+ *
+ * Se enciende solo al elegir un cliente cuyo último pedido fue mayorista, así
+ * que en la práctica se toca una vez por cliente. Y dice en voz alta lo que
+ * casi provoca un error caro: qué productos NO tienen precio mayorista puesto
+ * y por lo tanto se le van a cobrar al precio de siempre.
+ */
+function ListaDePrecios({ wholesale, onChange, sinMayorista }: { wholesale: boolean; onChange: (v: boolean) => void; sinMayorista: Product[] }) {
+  return (
+    <div
+      style={{
+        background: wholesale ? "rgba(180,83,42,.1)" : "var(--cream-alt)",
+        border: `1px solid ${wholesale ? "rgba(180,83,42,.35)" : "rgba(59,10,10,.1)"}`,
+        borderRadius: 12,
+        padding: "10px 12px",
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+        <div style={{ fontSize: 12.5, minWidth: 0 }}>
+          <span style={{ fontWeight: 700, color: wholesale ? "var(--terracotta)" : "var(--ink)" }}>
+            {wholesale ? "Precios mayoristas" : "Precios de siempre"}
+          </span>
+          <HelpTip align="left" text="Los mayoristas (un café, un negocio) pagan la lista mayorista que pones en cada producto, dentro de Catálogo. Al elegir un cliente que ya te compró al por mayor, esto se enciende solo." />
+        </div>
+        <button
+          type="button"
+          onClick={() => onChange(!wholesale)}
+          className="btn"
+          aria-pressed={wholesale}
+          style={{
+            flex: "none",
+            padding: "7px 13px",
+            fontSize: 12,
+            fontWeight: 700,
+            background: wholesale ? "var(--terracotta)" : "#fff",
+            color: wholesale ? "#fff" : "rgba(59,10,10,.7)",
+            border: "1px solid var(--line-strong)",
+          }}
+        >
+          <IconLabel name="store" size={13}>{wholesale ? "Mayorista" : "Poner mayorista"}</IconLabel>
+        </button>
+      </div>
+      {wholesale && sinMayorista.length > 0 && (
+        <div style={{ marginTop: 7, fontSize: 11.5, lineHeight: 1.45, color: "var(--terracotta)", fontWeight: 600 }}>
+          <IconLabel name="alert" size={12}>
+            Sin precio mayorista, van al precio de siempre: {sinMayorista.map((p) => p.nameEs).join(", ")}. Se pone en Catálogo.
+          </IconLabel>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (payload: Record<string, unknown>) => Promise<boolean>; autoOpen?: number; orders?: Order[] }) {
   const { catalog } = useCart();
   const store = useStoreConfig();
-  const products = catalog.filter((p) => p.active !== false);
+  // A precio mayorista, el catálogo entero se cuenta con la otra lista. No hay
+  // una segunda aritmética: es el MISMO producto con otros precios, así que
+  // los totales, los escalones y el resumen de abajo siguen siendo el mismo
+  // código que en un pedido normal.
+  const [wholesale, setWholesale] = useState(false);
+  const activos = catalog.filter((p) => p.active !== false);
+  const products = wholesale ? activos.map(wholesaleView) : activos;
+  const sinMayorista = wholesale ? missingWholesale(activos) : [];
   const today = toDateInput(new Date());
 
   const [open, setOpen] = useState(false);
@@ -1059,11 +1120,22 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
   // known customer (from recent orders) offers to auto-complete the contact.
   const [custQ, setCustQ] = useState("");
   const knownCustomers = useMemo(() => {
-    const map = new Map<string, { name: string; phone: string; email: string }>();
+    // Se queda el pedido MÁS NUEVO de cada persona, no el primero que aparezca:
+    // de ahí sale si este cliente es mayorista, y esa respuesta tiene que ser
+    // la de la última vez, no la de una cualquiera.
+    const map = new Map<string, { name: string; phone: string; email: string; wholesale: boolean; at: number }>();
     for (const o of orders) {
       const key = (o.customerEmail || o.customerPhone || o.customerName || "").toLowerCase();
-      if (!key || map.has(key)) continue;
-      map.set(key, { name: o.customerName || "", phone: o.customerPhone || "", email: o.customerEmail || "" });
+      if (!key) continue;
+      const prev = map.get(key);
+      if (prev && prev.at >= o.createdAt) continue;
+      map.set(key, {
+        name: o.customerName || "",
+        phone: o.customerPhone || "",
+        email: o.customerEmail || "",
+        wholesale: o.wholesale === true,
+        at: o.createdAt,
+      });
     }
     return [...map.values()];
   }, [orders]);
@@ -1079,11 +1151,15 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
       )
       .slice(0, 5);
   }, [custQ, knownCustomers]);
-  function pickCustomer(c: { name: string; phone: string; email: string }) {
+  // Elegir un cliente conocido trae también su lista de precios: si su último
+  // pedido fue mayorista, éste arranca mayorista. Es lo que hace que la marca
+  // haya que ponerla UNA vez y no en cada pedido.
+  function pickCustomer(c: { name: string; phone: string; email: string; wholesale: boolean }) {
     setName(c.name);
     setPhone(c.phone);
     setEmail(c.email);
     setCustQ("");
+    setWholesale(c.wholesale);
   }
   const [qty, setQty] = useState<Record<string, number>>({});
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
@@ -1113,7 +1189,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
   function reset() {
     setName(""); setPhone(""); setEmail(""); setQty({}); setFulfillment("pickup");
     setAddr({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
-    setDate(today); setPaid(false); setMethod("cash"); setNotes("");
+    setDate(today); setPaid(false); setMethod("cash"); setNotes(""); setWholesale(false);
   }
 
   async function submit() {
@@ -1135,6 +1211,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
         address: fulfillment === "delivery" ? addr : null,
         paid,
         paymentMethod: method,
+        wholesale,
         notes: notes.trim() || null,
       });
       if (ok) { setMsg("✓ Pedido creado"); reset(); setTimeout(() => { setMsg(""); setOpen(false); }, 1200); }
@@ -1181,6 +1258,11 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
           ))}
         </div>
       )}
+
+      {/* La lista de precios de ESTE pedido. Va arriba de los productos y no
+          escondida abajo porque cambia todos los números que hay debajo: verla
+          después de haber cargado el pedido es verla tarde. */}
+      <ListaDePrecios wholesale={wholesale} onChange={setWholesale} sinMayorista={sinMayorista} />
 
       <SectionLabel>Productos</SectionLabel>
       {products.map((p) => (
@@ -2935,6 +3017,10 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
   const [dzStr, setDzStr] = useState(typeof product.dozenPriceCents === "number" ? (product.dozenPriceCents / 100).toString() : "");
   // Per-HALF-dozen price for dozen products ("" = only whole dozens in the shop).
   const [hdStr, setHdStr] = useState(typeof product.halfDozenPriceCents === "number" ? (product.halfDozenPriceCents / 100).toString() : "");
+  // La segunda lista de precios: lo que paga un mayorista ("" = no tiene, y al
+  // por mayor se le cobra el de siempre).
+  const [wsStr, setWsStr] = useState(typeof product.wholesalePriceCents === "number" ? (product.wholesalePriceCents / 100).toString() : "");
+  const [wsDzStr, setWsDzStr] = useState(typeof product.wholesaleDozenPriceCents === "number" ? (product.wholesaleDozenPriceCents / 100).toString() : "");
   // Smallest amount a customer may order ("" or 1 = no minimum).
   const [minStr, setMinStr] = useState(
     typeof product.minQty === "number" && product.minQty > 0 ? fmtQty(product.minQty) : ""
@@ -2960,10 +3046,12 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
     setStockStr(typeof product.stock === "number" ? String(product.stock) : "");
     setDzStr(typeof product.dozenPriceCents === "number" ? (product.dozenPriceCents / 100).toString() : "");
     setHdStr(typeof product.halfDozenPriceCents === "number" ? (product.halfDozenPriceCents / 100).toString() : "");
+    setWsStr(typeof product.wholesalePriceCents === "number" ? (product.wholesalePriceCents / 100).toString() : "");
+    setWsDzStr(typeof product.wholesaleDozenPriceCents === "number" ? (product.wholesaleDozenPriceCents / 100).toString() : "");
     setNameEs(product.nameEs);
     setNameEn(product.nameEn);
     setSub(product.sub ?? "");
-  }, [product.priceCents, product.active, product.stock, product.dozenPriceCents, product.halfDozenPriceCents, product.nameEs, product.nameEn, product.sub]);
+  }, [product.priceCents, product.active, product.stock, product.dozenPriceCents, product.halfDozenPriceCents, product.wholesalePriceCents, product.wholesaleDozenPriceCents, product.nameEs, product.nameEn, product.sub]);
 
   const stockVal: number | null = stockStr.trim() === "" ? null : Math.max(0, Math.round(Number(stockStr)));
   const stockDirty = stockVal !== (typeof product.stock === "number" ? product.stock : null);
@@ -2981,8 +3069,14 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
   const hdVal: number | null = hdStr.trim() === "" ? null : Math.round(parseFloat(hdStr) * 100);
   const hdDirty = hdVal !== (typeof product.halfDozenPriceCents === "number" ? product.halfDozenPriceCents : null);
   const validHd = hdStr.trim() === "" || (Number.isFinite(parseFloat(hdStr)) && parseFloat(hdStr) > 0);
+  const wsVal: number | null = wsStr.trim() === "" ? null : Math.round(parseFloat(wsStr) * 100);
+  const wsDirty = wsVal !== (typeof product.wholesalePriceCents === "number" ? product.wholesalePriceCents : null);
+  const validWs = wsStr.trim() === "" || (Number.isFinite(parseFloat(wsStr)) && parseFloat(wsStr) > 0);
+  const wsDzVal: number | null = wsDzStr.trim() === "" ? null : Math.round(parseFloat(wsDzStr) * 100);
+  const wsDzDirty = wsDzVal !== (typeof product.wholesaleDozenPriceCents === "number" ? product.wholesaleDozenPriceCents : null);
+  const validWsDz = wsDzStr.trim() === "" || (Number.isFinite(parseFloat(wsDzStr)) && parseFloat(wsDzStr) > 0);
   const textDirty = nameEs.trim() !== product.nameEs || nameEn.trim() !== product.nameEn;
-  const dirty = Math.round(parseFloat(dollars) * 100) !== product.priceCents || active !== product.active || stockDirty || dzDirty || hdDirty || minDirty || textDirty;
+  const dirty = Math.round(parseFloat(dollars) * 100) !== product.priceCents || active !== product.active || stockDirty || dzDirty || hdDirty || minDirty || textDirty || wsDirty || wsDzDirty;
   const validPrice = Number.isFinite(parseFloat(dollars)) && parseFloat(dollars) > 0;
 
   const validName = nameEs.trim() !== "";
@@ -2998,9 +3092,14 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
   };
   const preview = priceLabel(typed);
   const warnings = priceWarnings(typed);
+  // La misma vista previa, pero de la lista mayorista — construida con la
+  // MISMA wholesaleView() que usa el pedido, para que lo que se lee aquí sea
+  // lo que se va a cobrar.
+  const typedWs: Product = { ...typed, wholesalePriceCents: validWs ? wsVal : null, wholesaleDozenPriceCents: validWsDz ? wsDzVal : null };
+  const wsPreview = hasWholesalePrice(typedWs) ? priceLabel(wholesaleView(typedWs)) : "";
 
   async function save() {
-    if (!validPrice || !validStock || !validDz || !validHd || !validMin || !validName) return;
+    if (!validPrice || !validStock || !validDz || !validHd || !validMin || !validName || !validWs || !validWsDz) return;
     setBusy(true);
     setSaved(false);
     try {
@@ -3012,6 +3111,8 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
           stock: stockVal,
           dozenPriceCents: dzVal,
           halfDozenPriceCents: hdVal,
+          wholesalePriceCents: wsVal,
+          wholesaleDozenPriceCents: wsDzVal,
           minQty: minVal,
           nameEs: nameEs.trim(),
           // Falls back to the Spanish name so an English customer never sees a
@@ -3226,6 +3327,63 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
               <IconLabel name="alert" size={12}>{w}</IconLabel>
             </div>
           ))}
+
+          {/* ── Precio mayorista ───────────────────────────────────────
+              La segunda lista. Va aquí y no en una pantalla aparte porque es
+              el mismo precio contado para otro cliente, y es donde uno lo
+              busca cuando piensa "¿cuánto le cobro al café?". */}
+          <div style={{ marginTop: 6, paddingTop: 12, borderTop: "1px dashed rgba(59,10,10,.18)", display: "flex", flexDirection: "column", gap: 9 }}>
+            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.5)" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                Precio mayorista
+                <HelpTip align="left" text="Lo que paga un cliente al por mayor (un café, un negocio). No sale en la tienda: sólo se usa cuando marcas un pedido manual como “Mayorista”. Si lo dejas vacío, a los mayoristas se les cobra el precio de siempre por este producto." />
+              </span>
+            </div>
+
+            <PriceField
+              label={product.unit === "dozen" ? "Mayorista · la docena" : "Mayorista · una unidad"}
+              help={
+                product.unit === "dozen"
+                  ? "Lo que le sale la docena entera a un mayorista. Vacío = le cobras el precio normal."
+                  : "Lo que le sale UNA medialuna a un mayorista. Vacío = le cobras el precio normal."
+              }
+              value={wsStr}
+              onChange={setWsStr}
+              valid={validWs}
+              placeholder="—"
+              optional
+            />
+
+            {product.unit === "unit" && (
+              <PriceField
+                label="Mayorista · la docena (12 unidades)"
+                help="Precio mayorista por llevar 12. Vacío = se cobran 12 × el precio mayorista de unidad."
+                value={wsDzStr}
+                onChange={setWsDzStr}
+                valid={validWsDz}
+                placeholder="—"
+                optional
+              />
+            )}
+
+            {wsPreview ? (
+              <div style={{ background: "var(--cream-alt)", borderRadius: 12, padding: "9px 12px" }}>
+                <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.5)" }}>
+                  Así lo paga un mayorista
+                </div>
+                <div style={{ fontSize: 13.5, fontWeight: 700, color: "var(--terracotta)", marginTop: 3 }}>{wsPreview}</div>
+                {product.unit === "dozen" && validHd && (hdVal ?? product.halfDozenPriceCents ?? 0) > 0 && (
+                  <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", marginTop: 3 }}>
+                    La ½ docena mayorista sale a la mitad de la docena mayorista.
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", lineHeight: 1.45 }}>
+                Sin precio mayorista: a un pedido mayorista se le cobra {fmtCents(typed.priceCents)} igual que a todos.
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -3532,13 +3690,22 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
           <div style={{ fontWeight: 700, fontSize: 14, textDecoration: cancelled ? "line-through" : "none" }}>
             {o.orderNum} · {o.customerName}
           </div>
-          {cancelled ? (
-            <div style={{ background: "rgba(59,10,10,.12)", color: "rgba(59,10,10,.7)", borderRadius: 999, padding: "4px 12px", fontSize: 11, fontWeight: 700 }}>CANCELADO</div>
-          ) : (
-            <div style={{ background: CHIP_BG[o.status], color: CHIP_C[o.status], borderRadius: 999, padding: "4px 12px", fontSize: 11, fontWeight: 700, letterSpacing: ".04em" }}>
-              {STATUS_LABELS[o.status].toUpperCase()}
-            </div>
-          )}
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flex: "none" }}>
+            {/* Que se vea desde la lista: un total mayorista al lado de uno
+                normal, sin decir cuál es cuál, parece un error de precio. */}
+            {o.wholesale && (
+              <div style={{ background: "rgba(180,83,42,.12)", color: "var(--terracotta)", border: "1px solid rgba(180,83,42,.35)", borderRadius: 999, padding: "3px 9px", fontSize: 9.5, fontWeight: 700, letterSpacing: ".06em" }}>
+                MAYORISTA
+              </div>
+            )}
+            {cancelled ? (
+              <div style={{ background: "rgba(59,10,10,.12)", color: "rgba(59,10,10,.7)", borderRadius: 999, padding: "4px 12px", fontSize: 11, fontWeight: 700 }}>CANCELADO</div>
+            ) : (
+              <div style={{ background: CHIP_BG[o.status], color: CHIP_C[o.status], borderRadius: 999, padding: "4px 12px", fontSize: 11, fontWeight: 700, letterSpacing: ".04em" }}>
+                {STATUS_LABELS[o.status].toUpperCase()}
+              </div>
+            )}
+          </div>
         </div>
         <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.65)", margin: "6px 0 10px", display: "flex", alignItems: "center", gap: 6 }}>
           <span style={{ minWidth: 0 }}>
