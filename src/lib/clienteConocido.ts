@@ -31,6 +31,13 @@ export interface FichaRapida {
    * a domicilio en junio y pasó a recoger en julio sigue viviendo donde vivía.
    */
   address: DeliveryAddress | null;
+  /**
+   * Lo que se le cobró de envío la última vez que se le llevó.
+   *
+   * Va pegado a la dirección y sale del MISMO pedido, porque responde a la
+   * misma pregunta: cuánto cuesta llegar hasta ahí. `null` si nunca se le llevó.
+   */
+  deliveryFeeCents: number | null;
   /** Cómo suele recibir: lo del último pedido. */
   fulfillment: "pickup" | "delivery";
   /** Cuándo fue ese último pedido. Ordena la lista: primero quien pidió hace menos. */
@@ -71,6 +78,7 @@ export function fichasRapidas(orders: Order[]): FichaRapida[] {
         email: limpio(o.customerEmail),
         wholesale: o.wholesale === true,
         address: suDireccion,
+        deliveryFeeCents: suDireccion ? Math.max(0, Math.floor(Number(o.deliveryFeeCents) || 0)) : null,
         dirAt: suDireccion ? o.createdAt : -Infinity,
         fulfillment: o.fulfillment === "delivery" ? "delivery" : "pickup",
         at: o.createdAt,
@@ -103,6 +111,7 @@ export function fichasRapidas(orders: Order[]): FichaRapida[] {
     // viviendo donde vivía.
     if (suDireccion && o.createdAt > previa.dirAt) {
       previa.address = suDireccion;
+      previa.deliveryFeeCents = Math.max(0, Math.floor(Number(o.deliveryFeeCents) || 0));
       previa.dirAt = o.createdAt;
     }
   }

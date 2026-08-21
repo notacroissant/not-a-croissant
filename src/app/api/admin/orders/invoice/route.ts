@@ -9,6 +9,7 @@ import {
   invoiceDaysFrom,
   invoiceLines,
   invoiceMemo,
+  invoiceFooter,
   invoiceTotalCents,
 } from "@/lib/invoice";
 import type { Order } from "@/lib/types";
@@ -87,6 +88,9 @@ export async function POST(req: Request) {
       auto_advance: true,
       pending_invoice_items_behavior: "exclude",
       description: invoiceMemo(order),
+      // El pie lo lee el cliente al final de la factura y en el PDF: es
+      // donde va CUÁNDO se le entrega. Ver invoiceFooter.
+      footer: invoiceFooter(order),
       metadata: { orderId: order.id, orderNum: order.orderNum },
       // Los métodos de pago NO se fijan aquí a propósito: los pone la cuenta de
       // Stripe del obrador. Lo que tenga configurado en su panel es lo que verá

@@ -1,4 +1,4 @@
-import { fmtQty } from "./format";
+import { fmtQty, formatAddress } from "./format";
 import type { Order } from "./types";
 
 /**
@@ -104,4 +104,54 @@ export function invoiceMemo(o: Order): string {
   const cuando = o.confirmedDate || o.pickupDate;
   const entrega = o.fulfillment === "delivery" ? "Entrega" : "Retiro";
   return `Pedido ${o.orderNum}${cuando ? ` · ${entrega} ${cuando}` : ""}`;
+}
+
+/**
+ * La fecha de entrega, escrita para leerla — "viernes 22 de agosto de 2026" y
+ * no "2026-08-22".
+ *
+ * Se arma con mediodía UTC a propósito. Una fecha guardada como "2026-08-22" se
+ * interpreta a medianoche UTC, y en Nueva York eso es el DÍA ANTERIOR a las 8
+ * de la tarde: la factura diría jueves 21 cuando la entrega es el viernes 22.
+ * Con mediodía, ninguna zona horaria del mundo cambia el día.
+ */
+function fechaLarga(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  if (!y || !m || !d) return iso;
+  return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString("es-AR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+/**
+ * El pie de la factura: CUÁNDO se entrega, y a dónde.
+ *
+ * Es lo que pidió el obrador y tiene una razón de negocio: un mayorista que
+ * recibe una factura a quince días necesita saber qué entrega está pagando. El
+ * número de pedido de la cabecera no se lo dice; la fecha sí.
+ *
+ * Va en el pie y no en las líneas porque no es dinero: mezclar una fecha entre
+ * los importes es la clase de cosa que hace que alguien la lea como un cargo.
+ *
+ * Y si todavía no hay fecha cerrada lo dice, en vez de callarse. Un pie vacío
+ * se lee como "no hay entrega"; "a coordinar" se lee como lo que es.
+ */
+export function invoiceFooter(o: Order): string {
+  const cuando = (o.confirmedDate || o.pickupDate || "").trim();
+  const domicilio = o.fulfillment === "delivery";
+
+  if (!cuando) {
+    return domicilio ? "Entrega a domicilio: fecha a coordinar." : "Retiro en el obrador: fecha a coordinar.";
+  }
+
+  const linea = domicilio
+    ? `Entrega a domicilio: ${fechaLarga(cuando)}`
+    : `Retiro en el obrador: ${fechaLarga(cuando)}`;
+
+  // La dirección, sólo si la hay: en la factura de un mayorista con varios
+  // locales, la fecha sola no dice a CUÁL de ellos va.
+  return domicilio && o.address ? `${linea} · ${formatAddress(o.address)}` : linea;
 }

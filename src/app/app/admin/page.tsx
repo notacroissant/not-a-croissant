@@ -1195,6 +1195,9 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
     setCustQ("");
     setWholesale(c.wholesale);
     setFulfillment(c.fulfillment);
+    // Lo que se le cobró la última vez de envío: para un mayorista, el viaje a
+    // su local cuesta lo mismo esta semana que la pasada.
+    setEnvio(c.deliveryFeeCents !== null ? String(c.deliveryFeeCents / 100) : "");
     if (c.address) {
       setAddr({
         line1: c.address.line1 ?? "",
@@ -1212,6 +1215,9 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
   const [qty, setQty] = useState<Record<string, number>>({});
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
   const [addr, setAddr] = useState({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
+  // El envío de un mayorista se escribe: depende de dónde esté. En dólares,
+  // como se teclea; a centavos sólo al mandarlo.
+  const [envio, setEnvio] = useState("");
   const [date, setDate] = useState(today);
   const [paid, setPaid] = useState(false);
   const [method, setMethod] = useState("cash");
@@ -1220,7 +1226,13 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
   const [msg, setMsg] = useState("");
 
   const itemsCents = products.reduce((a, p) => a + lineTotalCents(p, qty[p.id] || 0), 0);
-  const fee = fulfillment === "delivery" ? store.deliveryFeeCents : 0;
+  // El envío que se va a cobrar. A un mayorista a domicilio, el que se escriba
+  // —la tarifa plana de la casa es para el cliente del barrio, no para alguien
+  // que puede estar en otro condado—. Vacío cuenta como cero, que es lo que se
+  // ve en el total mientras se decide.
+  const envioAMano = wholesale && fulfillment === "delivery";
+  const envioCents = Math.max(0, Math.round((Number(envio.replace(",", ".")) || 0) * 100));
+  const fee = fulfillment === "delivery" ? (envioAMano ? envioCents : store.deliveryFeeCents) : 0;
   const total = itemsCents + fee;
   const hasItems = itemsCents > 0;
 
@@ -1228,7 +1240,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
   function reset() {
     setName(""); setPhone(""); setEmail(""); setQty({}); setFulfillment("pickup");
     setAddr({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
-    setDate(today); setPaid(false); setMethod("cash"); setNotes(""); setWholesale(false); setAutorrellenado("");
+    setDate(today); setPaid(false); setMethod("cash"); setNotes(""); setWholesale(false); setAutorrellenado(""); setEnvio("");
   }
 
   async function submit() {
@@ -1251,6 +1263,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
         paid,
         paymentMethod: method,
         wholesale,
+        ...(envioAMano ? { deliveryFeeCents: envioCents } : {}),
         notes: notes.trim() || null,
       });
       if (ok) { setMsg("✓ Pedido creado"); reset(); setTimeout(() => { setMsg(""); setOpen(false); }, 1200); }
@@ -1387,6 +1400,30 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
             <input className="field" value={addr.zip} onChange={(e) => setAddr((a) => ({ ...a, zip: e.target.value }))} placeholder="ZIP *" style={{ flex: 1 }} />
           </div>
           <input className="field" value={addr.instructions} onChange={(e) => setAddr((a) => ({ ...a, instructions: e.target.value }))} placeholder="Indicaciones (opcional)" />
+
+          {/* A un mayorista el envío se le pone a mano: la tarifa plana de la
+              casa es para el cliente del barrio, y un mayorista puede estar a
+              diez cuadras o en otro condado. */}
+          {envioAMano ? (
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-faint)", flex: "none" }}>Envío $</span>
+              <input
+                className="field"
+                type="text"
+                inputMode="decimal"
+                value={envio}
+                onChange={(e) => setEnvio(e.target.value)}
+                placeholder="0.00"
+                style={{ flex: 1 }}
+                aria-label="Costo del envío para este mayorista"
+              />
+              <HelpTip align="right" text="El envío de un mayorista depende de dónde esté, así que lo pones tú. Si eliges un cliente que ya pidió antes, viene puesto lo que le cobraste la última vez. Déjalo en 0 si no le cobras el viaje." />
+            </div>
+          ) : (
+            <div style={{ fontSize: 12, color: "var(--text-faint)" }}>
+              Envío: {fmtCents(store.deliveryFeeCents)} (la tarifa de la casa)
+            </div>
+          )}
         </>
       )}
 
