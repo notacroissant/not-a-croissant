@@ -26,7 +26,10 @@ export default function PageHeader({
             {title}
           </div>
         </div>
-        {right}
+        {/* La acción no se parte en dos líneas: es corta y su sitio es el
+            borde. Sin esto, en un teléfono «← Al panel» caía en dos renglones
+            y parecía un error de maqueta. */}
+        {right && <div style={{ flex: "none" }}>{right}</div>}
       </div>
       {subtitle && (
         <div className="serif-italic" style={{ fontSize: 15, color: "var(--terracotta)", marginTop: 5 }}>

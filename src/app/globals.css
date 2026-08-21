@@ -1760,3 +1760,186 @@ select:focus {
 @media (prefers-reduced-motion: reduce) {
   .sheet-panel { animation: none; }
 }
+
+/* ─────────────────────────────────────────────────────────────
+   Los dibujos de la Ayuda (Diagrama.tsx)
+
+   La regla que gobierna todo lo de abajo: la letra de un dibujo mide lo
+   mismo que la del párrafo que tiene al lado. Antes eran SVG sobre un
+   lienzo fijo, y en un teléfono el lienzo encogía arrastrando el texto
+   hasta 6px — ilegible justo donde más falta hace, que es en el móvil.
+   ───────────────────────────────────────────────────────────── */
+.dia {
+  margin: 12px 0 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dia-nota {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: .02em;
+  color: var(--text-faint);
+}
+.dia-nota-acento { color: var(--terracotta); }
+.dia-nota-titulo { color: var(--ink); font-size: 12.5px; }
+
+/* Las paradas y los caminos */
+.dia-fila,
+.dia-flujo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+/* Cada parada viaja pegada a su flecha, para que una línea nunca acabe
+   en una flecha que no lleva a ningún sitio. */
+.dia-tramo {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.dia-pastilla {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  border: 1.4px solid rgb(var(--ink-rgb) / .22);
+  border-radius: 999px;
+  padding: 7px 13px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink);
+  text-align: center;
+  background: transparent;
+}
+.dia-pastilla small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-faint);
+  margin-top: 1px;
+}
+.dia-fin {
+  background: var(--terracotta);
+  border-color: var(--terracotta);
+  color: #fff;
+}
+
+.dia-flecha {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--terracotta);
+  flex: none;
+}
+.dia-punta {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+}
+.dia-flecha-nota {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  margin-bottom: 2px;
+}
+
+/* La llave que abarca todo el recorrido: dice "esto pasa en cada paso". */
+.dia-llave {
+  border-top: 1.2px solid rgb(var(--ink-rgb) / .22);
+  padding-top: 6px;
+}
+
+/* Los dos caminos del dinero son DOS. Apilados en un teléfono, sin una raya
+   en medio se leían como una sola cadena de cinco pasos: el cliente paga con
+   tarjeta y luego, aparentemente, también por Zelle. */
+.dia-flujo + .dia-flujo {
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid rgb(var(--ink-rgb) / .14);
+}
+
+.dia-pie {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+
+/* Quién ve qué: una tabla, que es lo que siempre fue */
+.dia-tabla {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.dia-tabla th,
+.dia-tabla td {
+  padding: 7px 4px;
+  border-top: 1px solid rgb(var(--ink-rgb) / .14);
+  vertical-align: middle;
+}
+.dia-tabla thead th { border-top: 0; }
+.dia-tabla thead th:not(:first-child) {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ink);
+  text-align: center;
+}
+.dia-tabla tbody th {
+  text-align: left;
+  font-weight: 500;
+  color: rgb(var(--ink-rgb) / .85);
+  line-height: 1.35;
+}
+.dia-tabla td {
+  text-align: center;
+  width: 3.6em;
+}
+.dia-si { color: var(--terracotta); font-size: 15px; font-weight: 800; }
+/* Apagado, no invisible: una ✗ es contenido, no una raya de separación. */
+.dia-no { color: rgb(var(--ink-rgb) / .5); font-size: 14px; }
+.dia-parcial {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-faint);
+  line-height: 1.2;
+  display: inline-block;
+}
+
+/* En un teléfono los caminos del dinero se apilan, y la flecha —que es una
+   sola en el marcado— gira para seguir apuntando a donde va. */
+@media (max-width: 559px) {
+  .dia-flujo {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .dia-flujo .dia-flecha {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    align-self: center;
+  }
+  .dia-flujo .dia-punta { transform: rotate(90deg); }
+  .dia-flujo .dia-flecha-nota { margin-bottom: 0; }
+  .dia-tabla td { width: 3.1em; }
+  .dia-tabla th,
+  .dia-tabla td { padding: 7px 2px; }
+}
+
+/* El índice de la Ayuda. Eran fichas de 26px de alto: se leían, pero
+   acertarlas con el pulgar era otra cosa. */
+.dia-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid rgb(var(--accent-rgb) / .3);
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--terracotta);
+  text-decoration: none;
+}
