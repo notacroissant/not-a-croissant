@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Icon from "./Icon";
 
@@ -50,6 +50,16 @@ export default function Sheet({
   const panel = useRef<HTMLDivElement>(null);
   const devolverFoco = useRef<HTMLElement | null>(null);
   const titleId = useId();
+  // El portal sólo existe después de montar.
+  //
+  // Antes se decidía con `typeof document === "undefined"`, que es una rama
+  // servidor/cliente: el servidor pintaba nada y el navegador pintaba el
+  // pop-up, y React se quejaba de que el HTML no coincidía. No se veía porque
+  // en la aplicación este componente aparece al tocar un botón, o sea siempre
+  // después de montar — pero con que alguna vez naciera abierto, React tiraría
+  // el árbol entero y lo volvería a pintar.
+  const [montado, setMontado] = useState(false);
+  useEffect(() => setMontado(true), []);
 
   useEffect(() => {
     if (!open) return;
@@ -101,7 +111,7 @@ export default function Sheet({
     };
   }, [open, onClose]);
 
-  if (!open || typeof document === "undefined") return null;
+  if (!open || !montado) return null;
 
   return createPortal(
     <div
@@ -115,7 +125,7 @@ export default function Sheet({
         position: "fixed",
         inset: 0,
         zIndex: 1000,
-        background: "rgb(var(--ink-rgb) / .45)",
+        background: "var(--text-faint)",
         display: "flex",
         alignItems: "flex-end",
         justifyContent: "center",
@@ -156,7 +166,7 @@ export default function Sheet({
               {title}
             </h2>
             {subtitle && (
-              <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .6)", marginTop: 3 }}>{subtitle}</div>
+              <div style={{ fontSize: 12.5, color: "var(--text-faint)", marginTop: 3 }}>{subtitle}</div>
             )}
           </div>
           <button
@@ -169,7 +179,7 @@ export default function Sheet({
               padding: 6,
               margin: -6,
               cursor: "pointer",
-              color: "rgb(var(--ink-rgb) / .55)",
+              color: "var(--text-faint)",
               flex: "none",
               lineHeight: 0,
             }}

@@ -213,13 +213,13 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
           searching ? (
             <div style={{ display: "grid", placeItems: "center", padding: 12 }}><div className="spinner" /></div>
           ) : results.length === 0 ? (
-            <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .55)", lineHeight: 1.45 }}>
+            <div style={{ fontSize: 12.5, color: "var(--text-faint)", lineHeight: 1.45 }}>
               No encontramos a nadie con ese email — todavía no tiene cuenta. Invitala por email aquí abajo.
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {extraResults.length === 0 && (
-                <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .55)" }}>Esa persona ya está en el equipo, más abajo.</div>
+                <div style={{ fontSize: 12.5, color: "var(--text-faint)" }}>Esa persona ya está en el equipo, más abajo.</div>
               )}
               {extraResults.map((m) => (
                 <PersonRow key={m.uid} m={m} busy={busyUid === m.uid} isMe={m.uid === meUid} onChange={(to) => changeRole(m, to)} account={actions.account} onDeleted={() => { setDone(`Se borró la cuenta de ${who(m)}.`); void reload(q).catch(() => {}); }} />
@@ -237,10 +237,10 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
         </div>
       )}
       {done && (
-        <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .6)", flex: "none" }}>✓ {done}</div>
+        <div style={{ fontSize: 12.5, color: "var(--text-faint)", flex: "none" }}>✓ {done}</div>
       )}
 
-      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", flex: "none" }}>
+      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", flex: "none" }}>
         Equipo {team.length > 0 ? `(${team.length})` : ""}
       </div>
       {loading ? (
@@ -254,7 +254,7 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
           </button>
         </div>
       ) : team.length === 0 ? (
-        <div style={{ textAlign: "center", color: "rgb(var(--ink-rgb) / .55)", fontSize: 13, padding: 20, lineHeight: 1.5 }}>
+        <div style={{ textAlign: "center", color: "var(--text-faint)", fontSize: 13, padding: 20, lineHeight: 1.5 }}>
           Todavía eres la única del equipo. Busca a alguien por email aquí arriba para sumarlo.
         </div>
       ) : (
@@ -305,7 +305,7 @@ function PersonRow({ m, busy, isMe = false, onChange, account, onDeleted, card =
             </span>
           )}
         </div>
-        <div style={{ fontSize: 11, color: "rgb(var(--ink-rgb) / .55)", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {m.email || "—"}
         </div>
         {m.envLocked && (
@@ -452,7 +452,7 @@ function InviteCard({ actions }: { actions: InviteActions }) {
 
       {pending.length > 0 && (
         <div style={{ borderTop: "1px solid rgb(var(--ink-rgb) / .1)", paddingTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
-          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)" }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)" }}>
             Invitaciones sin aceptar
           </div>
           {pending.map((i) => (

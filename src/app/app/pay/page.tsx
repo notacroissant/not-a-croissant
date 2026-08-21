@@ -100,7 +100,7 @@ function PayInner() {
   );
 
   if (loading) return <div style={{ flex: 1, display: "grid", placeItems: "center" }}><div className="spinner" /></div>;
-  if (!order) return wrap(<p style={{ color: "rgb(var(--ink-rgb) / .6)" }}>{t("pay.notFound")} <Link href="/app/orders" style={{ color: "var(--terracotta)", fontWeight: 700 }}>{t("common.myOrders")}</Link></p>);
+  if (!order) return wrap(<p style={{ color: "var(--text-faint)" }}>{t("pay.notFound")} <Link href="/app/orders" style={{ color: "var(--terracotta)", fontWeight: 700 }}>{t("common.myOrders")}</Link></p>);
 
   if (order.paymentStatus === "paid") {
     return wrap(
@@ -135,7 +135,7 @@ function PayInner() {
           <span>{t("common.total")}</span><span style={{ color: "var(--terracotta)" }}>{fmtCents(order.totalCents)}</span>
         </div>
         {order.deliveryFeeCents > 0 && (
-          <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)", marginTop: 3 }}>{t("pay.includesShipping", { fee: fmtCents(order.deliveryFeeCents) })}</div>
+          <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 3 }}>{t("pay.includesShipping", { fee: fmtCents(order.deliveryFeeCents) })}</div>
         )}
       </div>
 
@@ -203,7 +203,7 @@ function ChangeMethod({ onClick }: { onClick: () => void }) {
     <button
       onClick={onClick}
       className="btn"
-      style={{ background: "transparent", color: "rgb(var(--ink-rgb) / .6)", fontSize: 12.5, fontWeight: 700, padding: 8, flex: "none" }}
+      style={{ background: "transparent", color: "var(--text-faint)", fontSize: 12.5, fontWeight: 700, padding: 8, flex: "none" }}
     >
       {t("pay.changeMethod")}
     </button>

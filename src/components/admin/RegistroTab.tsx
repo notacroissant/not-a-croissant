@@ -76,13 +76,13 @@ export default function RegistroTab({ actions }: { actions: AuditActions }) {
           </button>
         </div>
       ) : entries.length === 0 ? (
-        <div style={{ textAlign: "center", color: "rgb(var(--ink-rgb) / .55)", fontSize: 13, padding: 24, lineHeight: 1.5 }}>
+        <div style={{ textAlign: "center", color: "var(--text-faint)", fontSize: 13, padding: 24, lineHeight: 1.5 }}>
           {onlyFlagged ? "No hay acciones sensibles registradas. ✓" : "Todavía no hay actividad registrada."}
         </div>
       ) : (
         <>
         {truncated && (
-          <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)", flex: "none", lineHeight: 1.4 }}>
+          <div style={{ fontSize: 11.5, color: "var(--text-faint)", flex: "none", lineHeight: 1.4 }}>
             Mostrando la actividad más reciente — puede haber entradas más viejas que no aparecen aquí.
           </div>
         )}
@@ -100,14 +100,14 @@ export default function RegistroTab({ actions }: { actions: AuditActions }) {
             <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.4 }}>
               {e.flagged && <Icon name="alert" size={12} style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }} />}{e.summary || e.action}
             </div>
-            <div style={{ fontSize: 11, color: "rgb(var(--ink-rgb) / .55)", marginTop: 4, display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+            <div style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 4, display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>
                 {e.actorEmail || "—"}
               </span>
               <span>·</span>
               <span>{whenLabel(e.createdAt)}</span>
               {e.action && (
-                <span style={{ background: "var(--cream-alt)", color: "rgb(var(--ink-rgb) / .6)", fontSize: 9.5, fontWeight: 700, letterSpacing: ".04em", padding: "2px 6px", borderRadius: 999 }}>
+                <span style={{ background: "var(--cream-alt)", color: "var(--text-faint)", fontSize: 9.5, fontWeight: 700, letterSpacing: ".04em", padding: "2px 6px", borderRadius: 999 }}>
                   {e.action}
                 </span>
               )}
@@ -132,7 +132,7 @@ function FilterChip({ active, onClick, label }: { active: boolean; onClick: () =
         fontSize: 11.5,
         fontWeight: 700,
         background: active ? "var(--ink)" : "#fff",
-        color: active ? "var(--cream)" : "rgb(var(--ink-rgb) / .6)",
+        color: active ? "var(--cream)" : "var(--text-faint)",
         border: "1px solid var(--line)",
       }}
     >

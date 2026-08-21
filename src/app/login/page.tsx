@@ -126,7 +126,7 @@ function LoginInner() {
 
         <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "4px 0" }}>
           <div style={{ flex: 1, height: 1, background: "rgb(var(--ink-rgb) / .15)" }} />
-          <span style={{ fontSize: 12, color: "rgb(var(--ink-rgb) / .5)" }}>{t("login.or")}</span>
+          <span style={{ fontSize: 12, color: "var(--text-faint)" }}>{t("login.or")}</span>
           <div style={{ flex: 1, height: 1, background: "rgb(var(--ink-rgb) / .15)" }} />
         </div>
 
@@ -144,7 +144,7 @@ function LoginInner() {
           {t("login.continueGoogle")}
         </button>
 
-        <div style={{ textAlign: "center", fontSize: 12.5, color: "rgb(var(--ink-rgb) / .55)", marginTop: 6 }}>
+        <div style={{ textAlign: "center", fontSize: 12.5, color: "var(--text-faint)", marginTop: 6 }}>
           {mode === "login" ? (
             <>
               {t("login.firstTime")}{" "}
@@ -161,7 +161,7 @@ function LoginInner() {
             </>
           )}
         </div>
-        <Link href="/" style={{ textAlign: "center", fontSize: 12.5, color: "rgb(var(--ink-rgb) / .5)", marginTop: 2 }}>
+        <Link href="/" style={{ textAlign: "center", fontSize: 12.5, color: "var(--text-faint)", marginTop: 2, padding: "10px 0" }}>
           {t("login.backToSite")}
         </Link>
       </div>

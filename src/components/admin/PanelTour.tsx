@@ -149,7 +149,7 @@ export default function PanelTour({ role, uid, force }: { role: GuideRole; uid: 
             <button
               type="button"
               onClick={cerrar}
-              style={{ background: "none", border: "none", color: "rgb(var(--ink-rgb) / .5)", fontSize: 13, fontWeight: 600, cursor: "pointer", padding: 0, fontFamily: "inherit" }}
+              style={{ background: "none", border: "none", color: "var(--text-faint)", fontSize: 13, fontWeight: 600, cursor: "pointer", padding: 0, fontFamily: "inherit" }}
             >
               Saltar
             </button>

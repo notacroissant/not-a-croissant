@@ -82,7 +82,7 @@ export default function ReferralCard() {
           {copied ? t("account.refCopied") : t("account.refShare")}
         </button>
       </div>
-      <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)", marginTop: 8 }}>
+      <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 8 }}>
         {uses === 0 ? t("account.refUsesZero") : uses === 1 ? t("account.refUsesOne") : t("account.refUsesMany", { n: uses })}
       </div>
     </div>

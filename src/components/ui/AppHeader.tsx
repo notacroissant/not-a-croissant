@@ -41,10 +41,10 @@ export default function AppHeader({ right, border = true }: { right?: ReactNode;
             gap: 4,
             fontSize: 11.5,
             fontWeight: 700,
-            color: "rgb(var(--ink-rgb) / .55)",
+            color: "var(--text-faint)",
             border: "1px solid var(--line)",
             borderRadius: 999,
-            padding: "5px 11px",
+            padding: "8px 12px",
             whiteSpace: "nowrap",
             flex: "none",
           }}

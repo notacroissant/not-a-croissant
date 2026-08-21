@@ -374,7 +374,7 @@ export default function CheckoutPage() {
 
             {/* Preferred date — applies to pickup and delivery; the final date is coordinated by hand */}
             <div style={{ flex: "none" }}>
-              <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", marginBottom: 6 }}>
+              <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 6 }}>
                 {t("checkout.preferredDate")}
               </div>
               <input
@@ -384,7 +384,7 @@ export default function CheckoutPage() {
                 min={minDate}
                 onChange={(e) => setPickupDate(e.target.value)}
               />
-              <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .6)", marginTop: 6 }}>
+              <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 6 }}>
                 {t("checkout.dateTentative")}
               </div>
               {!dateOk && (
@@ -406,7 +406,7 @@ export default function CheckoutPage() {
 
             {fulfillment === "pickup" && (
               <div className="nac-rise" style={{ flex: "none" }}>
-                <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", marginBottom: 6 }}>
+                <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 6 }}>
                   {t("checkout.phoneLabel")}
                 </div>
                 <input
@@ -416,7 +416,7 @@ export default function CheckoutPage() {
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                 />
-                <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .6)", marginTop: 6 }}>
+                <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 6 }}>
                   {t("checkout.phoneNote")}
                 </div>
                 {store.pickupPoints.length > 0 && (
@@ -459,7 +459,7 @@ export default function CheckoutPage() {
 
             {/* Discount coupon */}
             <div style={{ flex: "none" }}>
-              <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", marginBottom: 6 }}>
+              <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 6 }}>
                 {t("checkout.couponLabel")}
               </div>
               {coupon ? (
@@ -467,7 +467,7 @@ export default function CheckoutPage() {
                   <span style={{ fontSize: 13, fontWeight: 700, color: "var(--terracotta)" }}>
                     <IconLabel name="tag" size={12}>{t("checkout.couponApplied", { code: coupon.code })}</IconLabel>
                   </span>
-                  <button onClick={removeCoupon} className="btn" style={{ background: "transparent", border: "none", color: "rgb(var(--ink-rgb) / .6)", fontSize: 12.5, padding: 0 }}>
+                  <button onClick={removeCoupon} className="btn" style={{ background: "transparent", border: "none", color: "var(--text-faint)", fontSize: 12.5, padding: 0 }}>
                     {t("checkout.couponRemove")}
                   </button>
                 </div>
@@ -513,7 +513,7 @@ export default function CheckoutPage() {
                   ? t("checkout.continueZelle")
                   : t("checkout.payTotal", { total: fmtCents(grandTotal) })}
               </button>
-              <div style={{ textAlign: "center", fontSize: 11, color: "rgb(var(--ink-rgb) / .55)", marginTop: 7 }}>
+              <div style={{ textAlign: "center", fontSize: 11, color: "var(--text-faint)", marginTop: 7 }}>
                 <IconLabel name="calendar" size={12}>{t("checkout.tentativeNote")}</IconLabel>
               </div>
             </div>
@@ -557,7 +557,7 @@ function EmptyCheckout({ onShop }: { onShop: () => void }) {
     <div style={{ flex: 1, display: "grid", placeItems: "center", padding: 32, textAlign: "center" }}>
       <div>
         <div style={{ color: "var(--terracotta)" }}><Icon name="bag" size={40} /></div>
-        <p style={{ color: "rgb(var(--ink-rgb) / .6)", fontSize: 14 }}>{t("checkout.emptyCart")}</p>
+        <p style={{ color: "var(--text-faint)", fontSize: 14 }}>{t("checkout.emptyCart")}</p>
         <button onClick={onShop} className="btn btn-primary" style={{ padding: "12px 24px", fontSize: 14 }}>
           {t("checkout.goToStore")}
         </button>
@@ -647,12 +647,12 @@ function ZelleProof({
           <div><IconLabel name="user" size={13}>{t("checkout.zelleHolderLine", { name: store.zelleName })}</IconLabel></div>
           <div><IconLabel name="bookmark" size={13}>{t("pay.reference")} <b>{orderNum}</b></IconLabel></div>
         </div>
-        <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .6)", marginTop: 8 }}>
+        <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 8 }}>
           {t("checkout.zelleRefNote")}
         </div>
       </div>
 
-      <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", flex: "none" }}>
+      <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", flex: "none" }}>
         {t("checkout.uploadProofLabel")}
       </div>
 
@@ -696,7 +696,7 @@ function ZelleProof({
         <button
           onClick={onDone}
           className="btn"
-          style={{ width: "100%", padding: 12, fontSize: 12.5, background: "transparent", color: "rgb(var(--ink-rgb) / .6)", marginTop: 6 }}
+          style={{ width: "100%", padding: 12, fontSize: 12.5, background: "transparent", color: "var(--text-faint)", marginTop: 6 }}
         >
           {t("checkout.uploadLater")}
         </button>
@@ -725,7 +725,7 @@ function PaymentRow({ active, onClick, icon, label, hint }: { active: boolean; o
     >
       <span style={{ display: "flex" }}>{icon}</span>
       <span style={{ flex: 1, fontWeight: 600, textAlign: "left", color: "var(--ink)" }}>{label}</span>
-      <span style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .5)" }}>{hint}</span>
+      <span style={{ fontSize: 11.5, color: "var(--text-faint)" }}>{hint}</span>
     </button>
   );
 }

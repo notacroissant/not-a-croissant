@@ -28,7 +28,7 @@ import { IconLabel } from "@/components/ui/Icon";
  */
 
 const TERRACOTTA = "var(--terracotta)";
-const MUTED = "rgb(var(--ink-rgb) / .6)";
+const MUTED = "var(--text-faint)";
 
 /** Todo el texto de una sección, en una sola cadena, para poder buscarlo. */
 function heno(s: HelpSection): string {
@@ -116,7 +116,7 @@ export default function AyudaPage() {
         {/* El índice: con nueve secciones, saber qué hay antes de bajar. */}
         {!buscando && secciones.length > 2 && (
           <div className="card" style={{ padding: 14 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .45)", marginBottom: 8 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 8 }}>
               En esta guía
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
@@ -168,12 +168,12 @@ export default function AyudaPage() {
 
               {s.cant && s.cant.length > 0 && (
                 <div style={{ marginTop: s.can.length ? 12 : 8 }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .45)", marginBottom: 4 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 4 }}>
                     Lo que no {s.can.length ? "puedes" : "ves"}
                   </div>
                   <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 5 }}>
                     {s.cant.map((c, k) => (
-                      <li key={k} style={{ fontSize: 13.5, lineHeight: 1.5, color: "rgb(var(--ink-rgb) / .55)" }}>{c}</li>
+                      <li key={k} style={{ fontSize: 13.5, lineHeight: 1.5, color: "var(--text-faint)" }}>{c}</li>
                     ))}
                   </ul>
                 </div>

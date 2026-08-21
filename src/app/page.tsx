@@ -311,7 +311,7 @@ export default async function HomePage() {
           <div className="serif-italic" style={{ fontSize: 30, lineHeight: 1.35, color: "var(--ink)" }}>
             {t("landing.how.quote")}
           </div>
-          <div style={{ marginTop: 16, fontSize: 13, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .6)" }}>
+          <div style={{ marginTop: 16, fontSize: 13, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: "var(--text-faint)" }}>
             {t("landing.how.quoteAuthor")}
           </div>
         </Reveal>
@@ -472,7 +472,7 @@ export default async function HomePage() {
           {t("landing.news.body")}
         </p>
         <NewsletterForm text={text} />
-        <p style={{ margin: "18px 0 0", fontSize: 12, color: "rgb(var(--ink-rgb) / .5)" }}>
+        <p style={{ margin: "18px 0 0", fontSize: 12, color: "var(--text-faint)" }}>
           {t("landing.news.disclaimer")}
         </p>
       </Reveal>
@@ -510,7 +510,7 @@ export default async function HomePage() {
               {t("landing.footer.tagline2")}
             </p>
           </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 12, fontSize: 14 }}>
+          <div className="tap-rows" style={{ display: "flex", flexDirection: "column", gap: 12, fontSize: 14 }}>
             <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color: "rgb(var(--cream-rgb) / .5)", marginBottom: 4 }}>
               {t("landing.footer.navigate")}
             </div>
@@ -519,7 +519,7 @@ export default async function HomePage() {
             <a href="#order" style={{ color: "var(--cream)" }}>{t("landing.nav.order")}</a>
             <a href="#faq" style={{ color: "var(--cream)" }}>{t("landing.nav.faq")}</a>
           </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 12, fontSize: 14 }}>
+          <div className="tap-rows" style={{ display: "flex", flexDirection: "column", gap: 12, fontSize: 14 }}>
             <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color: "rgb(var(--cream-rgb) / .5)", marginBottom: 4 }}>
               {t("landing.footer.follow")}
             </div>
@@ -541,7 +541,7 @@ export default async function HomePage() {
           }}
         >
           <span>{t("landing.footer.rights")}</span>
-          <span style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+          <span className="tap-inline" style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
             <Link href="/terms" style={{ color: "rgb(var(--cream-rgb) / .7)" }}>{t("landing.footer.terms")}</Link>
             <Link href="/privacy" style={{ color: "rgb(var(--cream-rgb) / .7)" }}>{t("landing.footer.privacy")}</Link>
             <Link href="/refunds" style={{ color: "rgb(var(--cream-rgb) / .7)" }}>{t("landing.footer.refunds")}</Link>

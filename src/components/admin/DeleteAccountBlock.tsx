@@ -131,7 +131,7 @@ export default function DeleteAccountBlock({
           </button>
         </div>
       ) : !info ? (
-        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "rgb(var(--ink-rgb) / .55)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--text-faint)" }}>
           <div className="spinner" style={{ width: 16, height: 16, borderWidth: 2 }} />
           Revisando la cuenta…
         </div>
