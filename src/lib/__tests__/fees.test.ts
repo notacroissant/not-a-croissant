@@ -33,6 +33,19 @@ describe("orderStripeFeeCents", () => {
     expect(orderStripeFeeCents({ ...paidCard, paymentMethod: "other" })).toBe(0);
   });
 
+  // Desde que se factura por Stripe, un pedido cargado como "efectivo" puede
+  // acabar cobrado por Stripe. Esa comisión existe, Stripe nos la dice, y si no
+  // se resta el mes se ve mejor de lo que de verdad llegó al banco.
+  it("una comisión real manda sobre el método que diga el pedido", () => {
+    expect(orderStripeFeeCents({ ...paidCard, paymentMethod: "cash", stripeFeeCents: 176 })).toBe(176);
+    expect(orderStripeFeeCents({ ...paidCard, paymentMethod: "zelle", stripeFeeCents: 500 })).toBe(500);
+    // Pero sin comisión real no se inventa una: no se sabe si fue tarjeta o
+    // transferencia, y cuestan cosas distintas.
+    expect(orderStripeFeeCents({ ...paidCard, paymentMethod: "cash" })).toBe(0);
+    // Y un pedido cancelado o sin pagar no paga nada, aunque traiga la cifra.
+    expect(orderStripeFeeCents({ ...paidCard, paymentMethod: "cash", stripeFeeCents: 176, cancelledAt: 1 })).toBe(0);
+  });
+
   it("charges nothing for unpaid or cancelled orders", () => {
     expect(orderStripeFeeCents({ ...paidCard, paymentStatus: "pending" })).toBe(0);
     expect(orderStripeFeeCents({ ...paidCard, cancelledAt: 1 })).toBe(0);
