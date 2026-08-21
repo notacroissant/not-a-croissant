@@ -33,7 +33,8 @@ import type { DeletableUser } from "@/app/api/admin/team/route";
 import DeleteAccountBlock, { type DeleteAccountActions } from "@/components/admin/DeleteAccountBlock";
 import EditarPedido from "@/components/admin/EditarPedido";
 import QtyStepper from "@/components/ui/QtyStepper";
-import { isAccountId } from "@/lib/userDelete";
+import { isAccountId, MANUAL_USER_ID } from "@/lib/userDelete";
+import { contactKeyOf, customerKeyOf, isManualKey } from "@/lib/customerKey";
 import type { TeamMember } from "@/app/api/admin/team/route";
 import type { AuditRow } from "@/app/api/admin/audit/route";
 import type { PayoutRow, PayoutsResponse } from "@/app/api/admin/payouts/route";
@@ -1145,7 +1146,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
     // la de la última vez, no la de una cualquiera.
     const map = new Map<string, { name: string; phone: string; email: string; wholesale: boolean; at: number }>();
     for (const o of orders) {
-      const key = (o.customerEmail || o.customerPhone || o.customerName || "").toLowerCase();
+      const key = contactKeyOf(o);
       if (!key) continue;
       const prev = map.get(key);
       if (prev && prev.at >= o.createdAt) continue;
@@ -2404,7 +2405,10 @@ function ClientesTab({ orders, badgeActions, metaActions, accountActions, seed }
   const customers = useMemo(() => {
     const by: Record<string, CustomerAgg> = {};
     for (const o of orders) {
-      const k = o.userId || o.customerEmail || "—";
+      // Un pedido cargado a mano no tiene cuenta, y todos llevan la misma
+      // marca: agrupando por ella, el café que compra cada semana y la clienta
+      // de Instagram salían como una sola persona. Ver lib/customerKey.ts.
+      const k = customerKeyOf(o);
       if (!by[k]) by[k] = { key: k, name: o.customerName, email: o.customerEmail, phone: null, count: 0, paidCount: 0, paidCents: 0, pending: 0, lastAt: 0, orders: [] };
       const u = by[k];
       u.count++;
@@ -2450,9 +2454,46 @@ function ClientesTab({ orders, badgeActions, metaActions, accountActions, seed }
     return c.name.toLowerCase().includes(term) || c.email.toLowerCase().includes(term);
   });
 
+  // Lo que quedó en la ficha revuelta de antes. Los pedidos manuales se
+  // agrupaban todos en una sola tarjeta, así que una nota o unas etiquetas
+  // puestas ahí eran de "todos los clientes manuales a la vez". Ahora que cada
+  // uno tiene la suya, eso queda huérfano — y desaparecer en silencio sería
+  // perderle al obrador algo que escribió a mano.
+  const heredada = metas[MANUAL_USER_ID];
+  const hayHeredado = !!(heredada?.note?.trim() || (heredada?.badges ?? []).length > 0);
+
   return (
     <>
       <BadgeManager custom={custom} actions={badgeActions} onReload={reloadBadges} />
+
+      {hayHeredado && (
+        <div className="card" style={{ padding: "13px 15px", flex: "none", background: "rgb(var(--accent-rgb) / .08)", border: "1px solid rgb(var(--accent-rgb) / .3)", fontSize: 12.5, lineHeight: 1.5 }}>
+          <div style={{ fontWeight: 700, color: "var(--terracotta)", marginBottom: 5 }}>
+            <IconLabel name="note" size={13}>Una nota que se quedó sin dueño</IconLabel>
+          </div>
+          <div style={{ color: "rgb(var(--ink-rgb) / .78)" }}>
+            Antes, todos los pedidos cargados a mano compartían una sola ficha, y esto estaba escrito ahí.
+            Ahora cada cliente tiene la suya: cópialo donde corresponda y descarta esto.
+          </div>
+          {heredada?.note?.trim() && (
+            <div style={{ marginTop: 8, padding: "8px 10px", background: "var(--cream)", borderRadius: 10, fontStyle: "italic" }}>
+              “{heredada.note}”
+            </div>
+          )}
+          {(heredada?.badges ?? []).length > 0 && (
+            <div style={{ marginTop: 8, display: "flex", flexWrap: "wrap", gap: 5 }}>
+              {(heredada?.badges ?? []).map((id) => badgeById[id] && <BadgePill key={id} badge={badgeById[id]} />)}
+            </div>
+          )}
+          <button
+            onClick={() => void saveMeta(MANUAL_USER_ID, { note: "", badges: [] })}
+            className="btn"
+            style={{ marginTop: 10, padding: "7px 13px", fontSize: 12, fontWeight: 700, background: "#fff", border: "1px solid var(--terracotta)", color: "var(--terracotta)" }}
+          >
+            Ya lo copié, descártalo
+          </button>
+        </div>
+      )}
 
       <input className="field" placeholder="Buscar cliente…" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: "none" }} />
 
@@ -2608,6 +2649,13 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta, accountActions, onD
           {c.deletedAt && (
             <div style={{ display: "inline-block", marginTop: 5, background: "rgb(var(--ink-rgb) / .1)", color: "rgb(var(--ink-rgb) / .6)", fontSize: 9.5, fontWeight: 700, letterSpacing: ".04em", padding: "2px 7px", borderRadius: 999 }}>
               CUENTA BORRADA
+            </div>
+          )}
+          {/* Sin cuenta en la aplicación: llegó por Instagram, por teléfono o
+              de boca. Decirlo evita buscarle un usuario que no existe. */}
+          {isManualKey(c.key) && (
+            <div style={{ display: "inline-block", marginTop: 5, background: "rgb(var(--ink-rgb) / .07)", color: "rgb(var(--ink-rgb) / .55)", fontSize: 9.5, fontWeight: 700, letterSpacing: ".04em", padding: "2px 7px", borderRadius: 999 }}>
+              SIN CUENTA · PEDIDOS A MANO
             </div>
           )}
         </div>
