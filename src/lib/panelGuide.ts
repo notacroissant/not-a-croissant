@@ -132,6 +132,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         "Le mandas la factura al cliente desde “Gestionar”. La manda Stripe, y cuando la pagan el pedido se marca pagado solo.",
         "Con “Gestionar” confirmas la fecha final, dejas una nota interna, reembolsas o cancelas.",
         "Con “+ Pedido manual” cargas los que llegan por fuera de la app.",
+        "A un cliente que ya pidió antes no hace falta volver a escribirlo: escribe dos letras de su nombre, su teléfono o su email y elígelo de la lista. Trae su contacto, su dirección y su lista de precios.",
         "Cada vez que avanzas un pedido, el cliente recibe el aviso solo. No hace falta escribirle.",
       ],
       howTo: [
@@ -143,6 +144,17 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
             "Ya está: el estado cambia y al cliente le llega el aviso.",
           ],
           warn: "El botón avanza, no retrocede. Si te pasas de estado, se arregla desde “Gestionar”.",
+        },
+        {
+          goal: "Cargar un pedido de alguien que ya pidió antes",
+          steps: [
+            "Toca “+ Pedido manual”.",
+            "Escribe dos letras de su nombre, o los primeros números de su teléfono, o parte de su email.",
+            "Sale “¿Cliente existente?” con su nombre y, debajo, la dirección a la que le llevaste la última vez.",
+            "Tócalo: se rellenan solos el nombre, el teléfono, el email, la dirección entera y su lista de precios.",
+            "Carga las medialunas y crea el pedido.",
+          ],
+          warn: "La dirección es la de la última vez que pidió a domicilio. Si se mudó, cámbiala a mano — y a partir de ese pedido, la nueva es la que se rellenará.",
         },
         {
           goal: "Confirmar la fecha de un pedido",
