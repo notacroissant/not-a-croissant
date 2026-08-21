@@ -286,6 +286,12 @@ function ResumenDinero({
   outcome: ReturnType<typeof paymentOutcome>;
 }) {
   const sube = totalDespues > order.totalCents;
+  // Cada estado de pago dice lo suyo.
+  //
+  // Un pedido REEMBOLSADO caía en el último caso y decía "Sin pagar todavía:
+  // pagará $65" — o sea, la cabecera decía "reembolsado" y el pie decía que el
+  // cliente todavía debe pagar. Las dos cosas no pueden ser ciertas, y la que
+  // se lee justo encima del botón de guardar es la que se cree.
   const frase =
     outcome.kind === "refund"
       ? `Se le devuelven ${fmtCents(outcome.cents)}${
@@ -297,7 +303,11 @@ function ResumenDinero({
         ? `Queda a deber ${fmtCents(outcome.cents)} — no se le cobra nada`
         : order.paymentStatus === "paid"
           ? "El total no cambia — no se mueve dinero"
-          : `Sin pagar todavía: pagará ${fmtCents(totalDespues)}`;
+          : order.paymentStatus === "refunded"
+            ? "Este pedido está reembolsado — editarlo no mueve dinero"
+            : order.paymentStatus === "failed"
+              ? `El cobro falló. Si vuelve a pagar, serán ${fmtCents(totalDespues)}`
+              : `Sin pagar todavía: pagará ${fmtCents(totalDespues)}`;
 
   return (
     <div

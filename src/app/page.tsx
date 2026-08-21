@@ -80,7 +80,10 @@ export default async function HomePage() {
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          padding: "16px clamp(20px,5vw,56px)",
+          // El contenido de la barra se para donde se para el de las secciones,
+          // o en un monitor ancho el logotipo se queda pegado al borde
+          // izquierdo y el menú al derecho, sin relación con lo de abajo.
+          padding: "16px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))",
           background: "rgb(var(--cream-rgb) / .95)",
           backdropFilter: "blur(8px)",
           borderBottom: "1px solid rgb(var(--ink-rgb) / .15)",
@@ -166,7 +169,10 @@ export default async function HomePage() {
               "radial-gradient(140% 120% at 50% 50%, rgba(20,16,14,0) 42%, rgba(20,16,14,.45) 100%)",
           }}
         />
-        <div style={{ position: "relative", padding: "80px clamp(20px,5vw,56px)", maxWidth: 760, color: "var(--cream)" }}>
+        {/* El texto del héroe empieza donde empieza el logotipo de la barra, en
+            vez de pegarse al borde de la pantalla en un monitor ancho. */}
+        <div style={{ position: "relative", width: "100%", padding: "80px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", color: "var(--cream)" }}>
+          <div style={{ maxWidth: 760 }}>
           <PreorderBadge text={text} />
           <h1 className="display" style={{ margin: 0, fontSize: "clamp(48px,9vw,92px)", lineHeight: 0.95, letterSpacing: "-.01em" }}>
             <Words text={t("landing.hero.title")} />
@@ -213,11 +219,12 @@ export default async function HomePage() {
               {t("landing.hero.howItWorks")}
             </a>
           </div>
+          </div>
         </div>
       </section>
 
       {/* STORY */}
-      <Reveal as="section" id="story" className="two-col" style={{ padding: "100px clamp(20px,5vw,56px)", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
+      <Reveal as="section" id="story" className="two-col" style={{ padding: "100px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
         <div>
           <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 16 }}>
             {t("landing.story.eyebrow")}
@@ -238,7 +245,7 @@ export default async function HomePage() {
 
       {/* GALLERY — real photos uploaded from the admin ("Fotos de la página") */}
       {media.gallery.length > 0 && (
-        <section id="gallery" style={{ padding: "90px clamp(20px,5vw,56px)", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
+        <section id="gallery" style={{ padding: "90px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
           <Reveal>
             <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 10 }}>
               {t("landing.gallery.eyebrow")}
@@ -264,7 +271,7 @@ export default async function HomePage() {
       )}
 
       {/* PROCESS */}
-      <Reveal as="section" id="process" className="two-col" style={{ padding: "100px clamp(20px,5vw,56px)", background: "var(--maroon)", color: "var(--cream)" }}>
+      <Reveal as="section" id="process" className="two-col" style={{ padding: "100px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", background: "var(--maroon)", color: "var(--cream)" }}>
         <div className="nac-zoom" style={{ position: "relative", width: "100%", height: 520, borderRadius: 20 }}>
           <Photo src={media.processUrl} alt="Dough being prepared" sizes="(min-width: 860px) 50vw, 100vw" />
         </div>
@@ -306,7 +313,7 @@ export default async function HomePage() {
       {/* SOCIAL PROOF. Era el final de "cómo se pide"; ahora es lo único que
           queda aquí, y se queda a propósito: una frase de alguien que ya la
           probó, justo antes de que la página pida algo. */}
-      <section style={{ padding: "100px clamp(20px,5vw,56px)", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
+      <section style={{ padding: "100px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
         <Reveal style={{ margin: "0 auto", maxWidth: 720, textAlign: "center" }}>
           <div className="serif-italic" style={{ fontSize: 30, lineHeight: 1.35, color: "var(--ink)" }}>
             {t("landing.how.quote")}
@@ -318,7 +325,7 @@ export default async function HomePage() {
       </section>
 
       {/* ORDER */}
-      <section id="order" style={{ padding: "100px clamp(20px,5vw,56px)", background: "var(--cream-alt)" }}>
+      <section id="order" style={{ padding: "100px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", background: "var(--cream-alt)" }}>
         <Reveal>
           <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 16 }}>
             {t("landing.order.eyebrow")}
@@ -454,7 +461,7 @@ export default async function HomePage() {
       </section>
 
       {/* NEWSLETTER */}
-      <Reveal as="section" style={{ padding: "90px clamp(20px,5vw,56px)", textAlign: "center", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
+      <Reveal as="section" style={{ padding: "90px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", textAlign: "center", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
         {/* The mascot's first appearance on the public page. The best asset the
             brand has, and until now nobody who arrived here ever saw it. */}
         <div style={{ display: "flex", justifyContent: "center", marginBottom: 10 }}>
@@ -478,7 +485,7 @@ export default async function HomePage() {
       </Reveal>
 
       {/* FAQ */}
-      <section id="faq" style={{ padding: "100px clamp(20px,5vw,56px)", maxWidth: 820, margin: "0 auto" }}>
+      <section id="faq" style={{ padding: "100px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", maxWidth: 820, margin: "0 auto" }}>
         <Reveal>
           <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 14 }}>
             {t("landing.faq.eyebrow")}
@@ -491,7 +498,7 @@ export default async function HomePage() {
       </section>
 
       {/* FOOTER */}
-      <footer style={{ background: "var(--maroon)", color: "var(--cream)", padding: "64px clamp(20px,5vw,56px) 36px" }}>
+      <footer style={{ background: "var(--maroon)", color: "var(--cream)", padding: "64px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2)) 36px" }}>
         <div className="footer-grid">
           <div>
             {/* The cream cut. The footer is --maroon (#17120f) and the logo's

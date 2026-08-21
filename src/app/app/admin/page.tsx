@@ -3052,9 +3052,14 @@ function CatalogoTab({ actions, canPrice }: { actions: ProductActions; canPrice:
           Cambia precio, imagen o disponibilidad. Se aplica al instante en la tienda y en el cobro.
         </div>
       </div>
-      {products.map((p) => (
-        <ProductRow key={p.id} product={p} actions={actions} isCore={!!CATALOG_BY_ID[p.id]} canPrice={canPrice} />
-      ))}
+      {/* Las fichas de producto también en dos columnas en un monitor: son
+          largas —nombre, precios, mayorista, stock, mínimo— y una debajo de
+          otra a 1200px de ancho es medio metro de scroll por cambiar un precio. */}
+      <div className="admin-2col">
+        {products.map((p) => (
+          <ProductRow key={p.id} product={p} actions={actions} isCore={!!CATALOG_BY_ID[p.id]} canPrice={canPrice} />
+        ))}
+      </div>
 
       {canPrice && <AddProductForm onSave={actions.save} />}
     </>
