@@ -13,6 +13,15 @@ export const runtime = "nodejs";
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MANUAL_METHODS: PaymentMethod[] = ["cash", "zelle", "card", "other"];
 const MAX_ITEMS = 40;
+/**
+ * Tope del envío que se puede escribir a mano: $500.
+ *
+ * No es una regla del negocio, es una red contra el dedo gordo. Un envío a un
+ * mayorista de Nueva York no llega a eso ni cruzando la ciudad, y sin tope un
+ * "5000" tecleado de más se convierte en una factura de cincuenta mil dólares
+ * mandada de verdad a un cliente de verdad.
+ */
+const MAX_ENVIO_A_MANO_CENTS = 50_000;
 
 function cleanStr(v: unknown): string {
   return typeof v === "string" ? v.trim() : "";
@@ -29,6 +38,8 @@ interface Body {
   paid?: boolean;
   paymentMethod?: string;
   wholesale?: boolean;
+  /** Sólo se mira en un pedido mayorista a domicilio. Ver más abajo. */
+  deliveryFeeCents?: unknown;
   notes?: string;
 }
 
@@ -106,11 +117,32 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Agrega al menos un producto" }, { status: 400 });
   }
 
-  // Delivery fee (config override, else default). Pickup pays none.
+  // El envío. Por defecto el de la casa; a un mayorista, el que se escriba.
+  //
+  // El de la casa es una tarifa plana pensada para el cliente de mostrador, que
+  // está en el barrio. Un mayorista puede estar a diez cuadras o en otro
+  // condado, y cobrarle a los dos lo mismo es cobrarle mal a uno de los dos.
+  // Así que en un pedido mayorista a domicilio manda lo que ponga el obrador,
+  // que es quien sabe adónde va.
+  //
+  // La condición es `wholesale && delivery` y no sólo `delivery` a propósito:
+  // un pedido normal sigue pagando la tarifa de la casa, y no se abre la puerta
+  // a que un pedido cualquiera lleve el envío que sea.
   const cfg = ((await adminDb().doc("config/store").get()).data() ?? {}) as Record<string, unknown>;
   const rawFee = Number(cfg.deliveryFeeCents);
   const configuredFee = Number.isFinite(rawFee) && rawFee >= 0 ? Math.floor(rawFee) : DEFAULT_DELIVERY_FEE_CENTS;
-  const deliveryFeeCents = fulfillment === "delivery" ? configuredFee : 0;
+
+  let deliveryFeeCents = fulfillment === "delivery" ? configuredFee : 0;
+  if (wholesale && fulfillment === "delivery" && body.deliveryFeeCents !== undefined) {
+    const aMano = Math.floor(Number(body.deliveryFeeCents));
+    if (!Number.isFinite(aMano) || aMano < 0 || aMano > MAX_ENVIO_A_MANO_CENTS) {
+      return NextResponse.json(
+        { error: `El envío tiene que ser un importe entre $0 y ${fmtCents(MAX_ENVIO_A_MANO_CENTS)}.` },
+        { status: 400 }
+      );
+    }
+    deliveryFeeCents = aMano; // 0 es válido: hay mayoristas a los que no se les cobra el viaje.
+  }
   totalCents += deliveryFeeCents;
 
   const paymentMethod: PaymentMethod = MANUAL_METHODS.includes(body.paymentMethod as PaymentMethod)
@@ -173,7 +205,7 @@ export async function POST(req: Request) {
     summary: `Creó el pedido manual ${orderNum} de ${customerName} (${fmtCents(totalCents)}${
       wholesale ? ", a precio mayorista" : ""
     }), ${paid ? "marcado como cobrado" : "pendiente de cobro"}`,
-    meta: { orderId: orderRef.id, orderNum, customerName, totalCents, paid, paymentMethod, fulfillment, wholesale },
+    meta: { orderId: orderRef.id, orderNum, customerName, totalCents, paid, paymentMethod, fulfillment, wholesale, deliveryFeeCents },
     // Marking it already collected declares money taken outside the system.
     flagged: paid,
   });

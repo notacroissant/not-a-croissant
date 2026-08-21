@@ -4,6 +4,7 @@ import {
   DEFAULT_INVOICE_DAYS,
   invoiceBlocker,
   invoiceDaysFrom,
+  invoiceFooter,
   invoiceLines,
   invoiceMemo,
   invoiceTotalCents,
@@ -153,5 +154,71 @@ describe("lo que el cliente lee arriba de la factura", () => {
 
   it("sin fecha todavía, sólo el pedido", () => {
     expect(invoiceMemo(pedido())).toBe("Pedido #0042");
+  });
+});
+
+describe("invoiceFooter", () => {
+  it("pone la fecha de entrega, escrita para leerla", () => {
+    const pie = invoiceFooter(pedido({ fulfillment: "delivery", confirmedDate: "2026-08-22", address: null }));
+    expect(pie).toContain("Entrega a domicilio");
+    expect(pie).toContain("22");
+    expect(pie).toContain("agosto");
+    expect(pie).toContain("2026");
+    // Nunca la fecha cruda: el cliente no lee "2026-08-22".
+    expect(pie).not.toContain("2026-08-22");
+  });
+
+  it("no se corre un día por la zona horaria", () => {
+    // Una fecha ISO se interpreta a medianoche UTC, y en Nueva York eso es el
+    // día anterior. La factura tiene que decir sábado 22, no viernes 21.
+    const pie = invoiceFooter(pedido({ fulfillment: "delivery", confirmedDate: "2026-08-22", address: null }));
+    expect(pie).toContain("sábado");
+    expect(pie).toContain("22 de agosto");
+    expect(pie).not.toContain("21 de agosto");
+  });
+
+  it("la fecha confirmada le gana a la que pidió el cliente", () => {
+    const pie = invoiceFooter(
+      pedido({ fulfillment: "delivery", pickupDate: "2026-08-20", confirmedDate: "2026-08-22", address: null })
+    );
+    expect(pie).toContain("22 de agosto");
+    expect(pie).not.toContain("20 de agosto");
+  });
+
+  it("usa la fecha pedida mientras no haya confirmada", () => {
+    const pie = invoiceFooter(
+      pedido({ fulfillment: "delivery", pickupDate: "2026-08-20", confirmedDate: null, address: null })
+    );
+    expect(pie).toContain("20 de agosto");
+  });
+
+  it("agrega la dirección: con varios locales, la fecha sola no dice a cuál", () => {
+    const pie = invoiceFooter(
+      pedido({
+        fulfillment: "delivery",
+        confirmedDate: "2026-08-22",
+        address: { line1: "120 Bedford Ave", line2: null, city: "Brooklyn", zip: "11211", instructions: null, lat: null, lng: null },
+      })
+    );
+    expect(pie).toContain("120 Bedford Ave");
+    expect(pie).toContain("Brooklyn");
+  });
+
+  it("un retiro dice retiro, no entrega", () => {
+    const pie = invoiceFooter(pedido({ fulfillment: "pickup", confirmedDate: "2026-08-22" }));
+    expect(pie).toContain("Retiro en el obrador");
+    expect(pie).not.toContain("Entrega");
+  });
+
+  it("sin fecha lo dice, en vez de callarse", () => {
+    // Un pie vacío se lee como "no hay entrega".
+    const pie = invoiceFooter(pedido({ fulfillment: "delivery", pickupDate: null, confirmedDate: null }));
+    expect(pie).toContain("a coordinar");
+    expect(pie.length).toBeGreaterThan(0);
+  });
+
+  it("aguanta una fecha rota sin romperse", () => {
+    const pie = invoiceFooter(pedido({ fulfillment: "delivery", confirmedDate: "no-es-fecha", address: null }));
+    expect(pie).toContain("no-es-fecha");
   });
 });

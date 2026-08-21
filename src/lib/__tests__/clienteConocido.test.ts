@@ -82,6 +82,36 @@ describe("fichasRapidas", () => {
     expect(f[0].address?.line1).toBe("Su casa");
   });
 
+  it("recuerda lo que se le cobró de envío la última vez", () => {
+    const f = fichasRapidas([
+      pedido({ createdAt: 1, customerEmail: "ana@x.com", fulfillment: "delivery", address: dir("Su local"), deliveryFeeCents: 1500 }),
+    ]);
+    expect(f[0].deliveryFeeCents).toBe(1500);
+  });
+
+  it("el envío viaja pegado a la dirección: si cambia una, cambia el otro", () => {
+    const f = fichasRapidas([
+      pedido({ createdAt: 1, customerEmail: "ana@x.com", fulfillment: "delivery", address: dir("Local viejo"), deliveryFeeCents: 800 }),
+      pedido({ createdAt: 9, customerEmail: "ana@x.com", fulfillment: "delivery", address: dir("Local lejos"), deliveryFeeCents: 2500 }),
+    ]);
+    expect(f[0].address?.line1).toBe("Local lejos");
+    expect(f[0].deliveryFeeCents).toBe(2500);
+  });
+
+  it("un envío gratis se recuerda como gratis, no como «nunca se le llevó»", () => {
+    // Cero y null dicen cosas distintas: a este mayorista no se le cobra el
+    // viaje, y el formulario tiene que traer 0, no quedarse vacío.
+    const f = fichasRapidas([
+      pedido({ createdAt: 1, customerEmail: "ana@x.com", fulfillment: "delivery", address: dir("Su local"), deliveryFeeCents: 0 }),
+    ]);
+    expect(f[0].deliveryFeeCents).toBe(0);
+  });
+
+  it("a quien nunca se le llevó no se le inventa un envío", () => {
+    const f = fichasRapidas([pedido({ createdAt: 1, customerEmail: "ana@x.com", fulfillment: "pickup" })]);
+    expect(f[0].deliveryFeeCents).toBeNull();
+  });
+
   it("un delivery sin dirección guardada no cuenta como dirección", () => {
     const f = fichasRapidas([
       pedido({ createdAt: 1, customerEmail: "ana@x.com", fulfillment: "delivery", address: null }),

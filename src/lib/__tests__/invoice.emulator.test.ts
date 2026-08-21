@@ -219,6 +219,30 @@ describe.skipIf(!HAY_EMULADOR)("facturar un pedido por Stripe", () => {
     expect((await pedido()).stripeInvoiceId).toBeUndefined();
   });
 
+  it("le manda a Stripe la fecha de entrega en el pie", async () => {
+    // Es lo que pidió el obrador: un mayorista que recibe una factura a quince
+    // días tiene que saber qué entrega está pagando.
+    await sembrar({
+      fulfillment: "delivery",
+      confirmedDate: "2026-08-22",
+      address: { line1: "120 Bedford Ave", line2: null, city: "Brooklyn", zip: "11211", instructions: null, lat: null, lng: null },
+      deliveryFeeCents: 1500,
+      totalCents: 23500,
+    });
+    const res = await facturar();
+    expect(res.status).toBe(200);
+    const pie = String((S.invoicesCreate.mock.calls[0]?.[0] as Params).footer ?? "");
+    expect(pie).toContain("22 de agosto");
+    expect(pie).toContain("120 Bedford Ave");
+  });
+
+  it("si todavía no hay fecha, el pie lo dice en vez de quedarse vacío", async () => {
+    await sembrar({ fulfillment: "delivery", pickupDate: null, confirmedDate: null });
+    await facturar();
+    const pie = String((S.invoicesCreate.mock.calls[0]?.[0] as Params).footer ?? "");
+    expect(pie).toContain("a coordinar");
+  });
+
   it("si Stripe falla, el pedido no queda diciendo que se facturó", async () => {
     S.send.mockRejectedValueOnce(new Error("card_declined"));
     await sembrar();
