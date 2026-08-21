@@ -51,6 +51,14 @@
   --shadow-md: 0 8px 28px rgb(var(--ink-rgb) / 0.1);
   --shadow-lg: 0 18px 50px rgb(var(--ink-rgb) / 0.14);
 
+  /* El ancho máximo del contenido de la portada.
+     Sin esto, en un monitor de 1920 las secciones de dos columnas se estiraban
+     de borde a borde: el texto se iba a un extremo, la foto al otro, y en medio
+     quedaba medio metro de crema vacía. Un párrafo de 900px de ancho tampoco se
+     lee — el ojo pierde el renglón. 1280 deja columnas de unos 600, que es
+     donde se lee cómodo, y por debajo de eso no hace nada. */
+  --page-max: 1280px;
+
   --radius-card: 18px;
   --radius-lg: 22px;
   --radius-pill: 999px;
@@ -276,6 +284,24 @@ select:focus {
   }
 }
 
+/* ── El ancho de la portada ──────────────────────────────────────────
+   Cada sección ocupa la pantalla entera (su fondo llega a los bordes), pero su
+   CONTENIDO se para en --page-max y se centra. Es la diferencia entre una web
+   que aprovecha un monitor grande y una que se estira hasta romperse.
+
+   `.page-wide` es para lo que sí quiere respirar (la rejilla de productos de la
+   portada); `.page-bleed` deja algo a sangre completa a propósito. */
+/* El tope NO va como max-width en la sección: la sección es la que lleva el
+   fondo, y recortarla convertía la franja oscura del proceso en una caja
+   flotando con crema a los lados. El fondo sangra entero y lo que se para es el
+   CONTENIDO, con relleno lateral — por eso cada sección usa
+   `max(relleno, (100% - --page-max) / 2)` en su padding. */
+.page-max {
+  max-width: var(--page-max);
+  margin-inline: auto;
+  width: 100%;
+}
+
 /* ── Marketing layout helpers (responsive) ── */
 .nav-links-wrap {
   display: flex;
@@ -382,8 +408,20 @@ select:focus {
    scrolling. Desktop just widens to three. */
 .portal-grid {
   display: grid;
+  /* Dos por fila en el teléfono, y a partir de ahí las que quepan.
+     Antes eran 2 fijas y 3 fijas a partir de 768px, y entre medias —una tablet,
+     o la columna de productos cuando aparece el carrito al lado— salían tres
+     tarjetas de 136px, más estrechas que en un móvil. Con auto-fill la tarjeta
+     nunca baja de su tamaño legible y el número de columnas lo decide el hueco
+     que hay, no una tabla de anchos de pantalla que siempre se queda corta. */
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+}
+@media (min-width: 560px) {
+  .portal-grid {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 14px;
+  }
 }
 
 @media (min-width: 768px) {
@@ -391,7 +429,7 @@ select:focus {
      full-width layout, a top nav header spanning the screen, a centered
      content container, and natural document scroll (no locked viewport). */
   .portal-shell {
-    --portal-max: 1200px;
+    --portal-max: 1280px;
     height: auto;
     min-height: 100dvh;
     display: block;
@@ -442,11 +480,6 @@ select:focus {
   .portal-content > * {
     overflow: visible !important;
   }
-  /* Center the two-column product grid cells nicely. */
-  .portal-grid {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 14px;
-  }
 }
 
 /* ── La tienda en un monitor ─────────────────────────────────────────
@@ -480,10 +513,14 @@ select:focus {
   display: contents;
 }
 
-@media (min-width: 1024px) {
+/* 900 y no 1024: a 900px de ancho ya sobra sitio para el carrito al lado, y
+   dejarlo debajo hasta un portátil desperdiciaba una tablet entera en
+   horizontal. La columna del carrito se estrecha un poco para que la de
+   productos no se ahogue. */
+@media (min-width: 900px) {
   .pane-2col {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 340px);
     gap: 28px;
     align-items: start;
   }
@@ -1668,7 +1705,9 @@ select:focus {
   gap: 12px;
   flex: none;
 }
-@media (min-width: 1024px) {
+/* 900 y no 1024, igual que la tienda: una tablet en horizontal ya tiene sitio
+   para dos tarjetas de pedido, y a 976px de ancho una sola se ve estirada. */
+@media (min-width: 900px) {
   .admin-2col {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -1677,6 +1716,25 @@ select:focus {
   }
 }
 
+
+/* Una franja que se desvanece justo encima de la barra del pop-up.
+   Sirve para una cosa concreta: cuando el contenido sigue por debajo del borde,
+   la línea que queda a medias se ve difuminada y eso se lee como "hay más",
+   mientras que un corte limpio contra un borde sólido se lee como un fallo.
+   Va por encima del contenido y no recibe toques. */
+.sheet-foot {
+  position: relative;
+}
+.sheet-foot::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 22px;
+  pointer-events: none;
+  background: linear-gradient(to top, var(--cream), rgb(var(--cream-rgb) / 0));
+}
 
 /* ── El pop-up (components/ui/Sheet.tsx) ──────────────────────────────
    Teléfono: la pantalla entera, subiendo desde abajo. Una tarjeta centrada

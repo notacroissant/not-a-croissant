@@ -188,12 +188,17 @@ export default function Sheet({
           </button>
         </div>
 
-        <div style={{ overflowY: "auto", padding: "14px 18px", flex: 1, WebkitOverflowScrolling: "touch" }}>
+        {/* El relleno de abajo no es decorativo: sin él, la última línea del
+            contenido quedaba pegada al borde de la barra inferior y se cortaba
+            a media altura, que en un teléfono se lee como una pantalla rota y
+            no como "hay más abajo". El degradado del pie hace la otra mitad. */}
+        <div style={{ overflowY: "auto", padding: "14px 18px 26px", flex: 1, WebkitOverflowScrolling: "touch" }}>
           {children}
         </div>
 
         {footer && (
           <div
+            className="sheet-foot"
             style={{
               flex: "none",
               padding: "12px 18px calc(12px + env(safe-area-inset-bottom))",
