@@ -192,6 +192,16 @@ describe.skipIf(!HAY_EMULADOR)("facturar un pedido por Stripe", () => {
     expect(S.invoicesCreate).not.toHaveBeenCalled();
   });
 
+  // La factura es cosa de mayoristas: un cliente de mostrador paga en el
+  // momento. El servidor lo rechaza aunque alguien llame a la ruta a mano.
+  it("un pedido que no es mayorista no se factura", async () => {
+    await sembrar({ wholesale: false });
+    const res = await facturar();
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/mayorista/i);
+    expect(S.invoicesCreate).not.toHaveBeenCalled();
+  });
+
   it("sin email no se manda nada", async () => {
     await sembrar({ customerEmail: "" });
     const res = await facturar();
