@@ -17,8 +17,20 @@ móvil, en las consolas web de Firebase, Stripe, Vercel y Resend. Marcá cada pu
   - `STRIPE_SECRET_KEY` = `sk_live_...`
 - [ ] Configurá el **webhook** en **Developers → Webhooks → Add endpoint**:
   - URL: `https://TU-DOMINIO/api/stripe-webhook`
-  - Eventos: `payment_intent.succeeded` y `payment_intent.payment_failed`.
+  - Eventos de pago: `payment_intent.succeeded` y `payment_intent.payment_failed`.
+  - Eventos de **factura** (para cobrar a mayoristas desde el panel):
+    `invoice.paid`, `invoice.payment_failed`, `invoice.finalized`, `invoice.sent`,
+    `invoice.voided`, `invoice.marked_uncollectible`.
+    Sin estos la factura sale igual, pero el pedido no se marcaría pagado solo:
+    tendrías que entrar a Stripe a mirar quién pagó, que es justo lo que el
+    botón de facturar viene a quitarte.
   - Copiá el **Signing secret** (`whsec_...`) → Vercel `STRIPE_WEBHOOK_SECRET`.
+- [ ] **Facturas** (sólo si le vas a facturar a mayoristas): en
+  **Settings → Billing → Invoices**, revisá qué **métodos de pago** aceptás.
+  Lo que pongas ahí es lo que verá el cliente — la aplicación no los fija, usa
+  los tuyos. Para facturas grandes, la transferencia bancaria (ACH) te sale
+  mucho más barata que la tarjeta: en una de $500, ~$4 contra ~$14.80.
+  El **plazo de pago** se pone en el panel: Catálogo → Ajustes del negocio.
 - [ ] Hacé una compra real de prueba (un pickup barato) con una tarjeta tuya y verificá que:
   - El pago aparece en Stripe.
   - El pedido pasa a **pagado** en el panel de admin.

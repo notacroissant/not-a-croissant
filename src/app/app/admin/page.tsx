@@ -24,6 +24,7 @@ import EquipoTab, { type TeamRole } from "@/components/admin/EquipoTab";
 import RegistroTab from "@/components/admin/RegistroTab";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import { DEFAULT_DELIVERY_FEE_CENTS, STRIPE_FIXED_CENTS, STRIPE_PCT, totalStripeFeeCents } from "@/lib/fees";
+import { DEFAULT_INVOICE_DAYS, invoiceBlocker, invoiceDaysFrom } from "@/lib/invoice";
 import type { Coupon, CouponType, Expense, Fulfillment, Order, Product, ProductUnit } from "@/lib/types";
 import { AUTO_BADGE_IDS, autoBadgesFor, BUILTIN_BADGES, mergeBadges, slugifyBadge, type Badge } from "@/lib/badges";
 import type { CustomerMeta } from "@/app/api/admin/customer-meta/route";
@@ -681,6 +682,18 @@ export default function AdminPage() {
     cancel: (o: Order) => orderAction("/api/orders/cancel", o.id),
     refund: (o: Order, amountCents?: number) => orderAction("/api/orders/refund", o.id, amountCents != null ? { amountCents } : undefined),
     confirmDate: (o: Order, date: string) => orderAction("/api/orders/confirm-date", o.id, { date }),
+    invoice: async (o: Order) => {
+      const token = await getToken();
+      if (!token) return "No pudimos verificar tu sesión. Recarga la página.";
+      const res = await fetch("/api/admin/orders/invoice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ orderId: o.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return typeof data.error === "string" && data.error ? data.error : "Stripe no pudo mandar la factura.";
+      return null;
+    },
     edit: async (payload: Record<string, unknown>) => {
       const token = await getToken();
       if (!token) return "No pudimos verificar tu sesión. Recarga la página.";
@@ -1021,6 +1034,11 @@ interface OrderActions {
   cancel: (o: Order) => Promise<boolean>;
   refund: (o: Order, amountCents?: number) => Promise<boolean>;
   confirmDate: (o: Order, date: string) => Promise<boolean>;
+  /**
+   * Pedirle a Stripe que le mande la factura al cliente. Devuelve el mensaje
+   * de error, o null si salió bien.
+   */
+  invoice: (o: Order) => Promise<string | null>;
   /**
    * Editar productos, cantidades y descuento. Devuelve el MENSAJE de error, o
    * null si salió bien — y no un booleano como las demás: esta puede fallar por
@@ -2744,6 +2762,8 @@ interface BizConfig {
   maxDozensPerDay: number;
   deliveryFeeCents: number;
   cardFeePct: number;
+  /** Días que tiene un cliente para pagar una factura de Stripe. */
+  invoiceDaysUntilDue: number;
   closedMessage: string;
 }
 
@@ -2755,6 +2775,7 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
   const [maxDozens, setMaxDozens] = useState(config.maxDozensPerDay ? String(config.maxDozensPerDay) : "");
   const [deliveryFee, setDeliveryFee] = useState(String((config.deliveryFeeCents ?? DEFAULT_DELIVERY_FEE_CENTS) / 100));
   const [cardFee, setCardFee] = useState(config.cardFeePct ? String(config.cardFeePct) : "");
+  const [invoiceDays, setInvoiceDays] = useState(String(config.invoiceDaysUntilDue ?? DEFAULT_INVOICE_DAYS));
   const [closedMessage, setClosedMessage] = useState(config.closedMessage);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -2767,9 +2788,10 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
     setMaxDozens(config.maxDozensPerDay ? String(config.maxDozensPerDay) : "");
     setDeliveryFee(String((config.deliveryFeeCents ?? DEFAULT_DELIVERY_FEE_CENTS) / 100));
     setCardFee(config.cardFeePct ? String(config.cardFeePct) : "");
+    setInvoiceDays(String(config.invoiceDaysUntilDue ?? DEFAULT_INVOICE_DAYS));
     setClosedMessage(config.closedMessage);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config.zelleRecipient, config.zelleName, joined, config.maxDozensPerDay, config.deliveryFeeCents, config.closedMessage]);
+  }, [config.zelleRecipient, config.zelleName, joined, config.maxDozensPerDay, config.deliveryFeeCents, config.invoiceDaysUntilDue, config.closedMessage]);
 
   async function save() {
     setBusy(true);
@@ -2782,6 +2804,7 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
         maxDozensPerDay: Math.max(0, Math.floor(Number(maxDozens)) || 0),
         deliveryFeeCents: Math.max(0, Math.round((Number(deliveryFee) || 0) * 100)),
         cardFeePct: Math.max(0, Math.min(10, Number(cardFee) || 0)),
+        invoiceDaysUntilDue: invoiceDaysFrom(invoiceDays),
         closedMessage: closedMessage.trim(),
       });
       if (ok) {
@@ -2825,6 +2848,17 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
           }
         >
           <input className="field" inputMode="decimal" value={cardFee} onChange={(e) => setCardFee(e.target.value)} placeholder="0" style={{ maxWidth: 110 }} />
+        </CfgField>
+
+        <CfgField
+          label={
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              Plazo de las facturas (días)
+              <HelpTip align="left" text="Cuántos días tiene un cliente para pagar una factura que le mandas por Stripe desde un pedido. 0 = vence el mismo día. Los métodos de pago que verá (tarjeta, transferencia) NO se ponen aquí: son los que tengas configurados en tu cuenta de Stripe." />
+            </span>
+          }
+        >
+          <input className="field" inputMode="numeric" value={invoiceDays} onChange={(e) => setInvoiceDays(e.target.value)} placeholder={String(DEFAULT_INVOICE_DAYS)} style={{ maxWidth: 110 }} />
         </CfgField>
       </CfgGroup>
 
@@ -2886,7 +2920,7 @@ function CfgField({ label, children }: { label: React.ReactNode; children: React
 function CatalogoTab({ actions, canPrice }: { actions: ProductActions; canPrice: boolean }) {
   const [docs, setDocs] = useState<Record<string, Record<string, unknown>>>({});
   const [preordersOpen, setPreordersOpen] = useState(true);
-  const [cfg, setCfg] = useState<BizConfig>({ zelleRecipient: "", zelleName: "", pickupPoints: [], maxDozensPerDay: 0, deliveryFeeCents: DEFAULT_DELIVERY_FEE_CENTS, cardFeePct: 0, closedMessage: "" });
+  const [cfg, setCfg] = useState<BizConfig>({ zelleRecipient: "", zelleName: "", pickupPoints: [], maxDozensPerDay: 0, deliveryFeeCents: DEFAULT_DELIVERY_FEE_CENTS, cardFeePct: 0, invoiceDaysUntilDue: DEFAULT_INVOICE_DAYS, closedMessage: "" });
 
   useEffect(() => {
     const unsub = onSnapshot(
@@ -2914,6 +2948,7 @@ function CatalogoTab({ actions, canPrice }: { actions: ProductActions; canPrice:
           maxDozensPerDay: Number(d.maxDozensPerDay) || 0,
           deliveryFeeCents: typeof d.deliveryFeeCents === "number" ? d.deliveryFeeCents : DEFAULT_DELIVERY_FEE_CENTS,
           cardFeePct: typeof d.cardFeePct === "number" && d.cardFeePct > 0 ? d.cardFeePct : 0,
+          invoiceDaysUntilDue: invoiceDaysFrom(d.invoiceDaysUntilDue),
           closedMessage: typeof d.closedMessage === "string" ? d.closedMessage : "",
         });
       },
@@ -3575,7 +3610,8 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
   const [editando, setEditando] = useState(false);
   const [note, setNote] = useState(o.adminNote ?? "");
   const [noteSaved, setNoteSaved] = useState(false);
-  const [actionBusy, setActionBusy] = useState<"note" | "cancel" | "refund" | "date" | null>(null);
+  const [actionBusy, setActionBusy] = useState<"note" | "cancel" | "refund" | "date" | "invoice" | null>(null);
+  const [invoiceMsg, setInvoiceMsg] = useState("");
   const [dateVal, setDateVal] = useState(o.confirmedDate ?? o.pickupDate ?? "");
   const [dateSaved, setDateSaved] = useState(false);
 
@@ -3630,6 +3666,29 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
     setActionBusy("cancel");
     try {
       await actions.cancel(o);
+    } finally {
+      setActionBusy(null);
+    }
+  }
+
+  /**
+   * La factura la manda STRIPE, no nosotros. Lo que hace este botón es
+   * pedírsela: Stripe la crea con las líneas del pedido, se la manda por email
+   * al cliente con los métodos de pago de la cuenta, y cuando la pagan el
+   * pedido se marca pagado solo.
+   */
+  async function doInvoice() {
+    const bloqueo = invoiceBlocker(o);
+    if (bloqueo) {
+      setInvoiceMsg(bloqueo);
+      return;
+    }
+    if (!confirm(`¿Mandarle a ${o.customerEmail} la factura del pedido ${o.orderNum} por ${fmtCents(o.totalCents)}? La manda Stripe.`)) return;
+    setActionBusy("invoice");
+    setInvoiceMsg("");
+    try {
+      const err = await actions.invoice(o);
+      setInvoiceMsg(err ?? "");
     } finally {
       setActionBusy(null);
     }
@@ -3715,6 +3774,30 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
           {!cancelled && <Icon name="edit" size={13} color="var(--terracotta)" />}
         </div>
       </button>
+
+      {/* Una factura mandada y sin pagar es dinero esperando: tiene que verse
+          desde la lista, con el enlace a la de Stripe para poder reenviarla o
+          enseñársela al cliente por teléfono sin entrar a Stripe. */}
+      {o.stripeInvoiceId && !cancelled && (
+        <div style={{ background: "var(--cream-alt)", border: "1px solid rgba(59,10,10,.12)", borderRadius: 10, padding: "7px 10px", marginBottom: 10, fontSize: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <span style={{ fontWeight: 700, color: o.stripeInvoiceStatus === "paid" ? "rgba(59,10,10,.6)" : "var(--terracotta)" }}>
+            <IconLabel name="bookmark" size={13}>
+              {o.stripeInvoiceStatus === "paid"
+                ? "Factura pagada"
+                : o.stripeInvoiceStatus === "void"
+                  ? "Factura anulada"
+                  : o.stripeInvoiceStatus === "uncollectible"
+                    ? "Factura incobrable"
+                    : "Factura enviada, sin pagar"}
+            </IconLabel>
+          </span>
+          {o.stripeInvoiceUrl && (
+            <a href={o.stripeInvoiceUrl} target="_blank" rel="noreferrer" style={{ flex: "none", fontSize: 12, fontWeight: 700, color: "var(--terracotta)" }}>
+              Verla →
+            </a>
+          )}
+        </div>
+      )}
 
       {/* La diferencia por cobrar tiene que verse desde la lista: es dinero que
           está fuera de la aplicación esperando a que alguien lo cobre. */}
@@ -3806,6 +3889,38 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
               {actionBusy === "note" ? "..." : noteSaved ? "✓ Guardada" : "Guardar nota"}
             </button>
           </div>
+          {/* Cobrar por Stripe. La app no cobra: le pide a Stripe que mande su
+              factura, con su correo, su página de pago y sus recordatorios. */}
+          {o.paymentStatus !== "paid" && o.paymentStatus !== "refunded" && !cancelled && (
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  Cobrar por Stripe
+                  <HelpTip align="left" text="Stripe le manda al cliente su factura por email, con los métodos de pago que tengas configurados en tu cuenta. Reutiliza el cliente que ya tienes en Stripe. Cuando la pague, este pedido se marca pagado solo." />
+                </span>
+              </div>
+              <button
+                onClick={doInvoice}
+                className="btn"
+                disabled={actionBusy === "invoice" || !!invoiceBlocker(o)}
+                style={{ width: "100%", padding: 10, fontSize: 12.5, fontWeight: 700, background: "#fff", border: "1px solid var(--terracotta)", color: "var(--terracotta)", opacity: invoiceBlocker(o) ? 0.5 : 1 }}
+              >
+                {actionBusy === "invoice" ? (
+                  "Pidiéndosela a Stripe…"
+                ) : (
+                  <IconLabel name="mail" size={14}>
+                    {o.stripeInvoiceId ? "Volver a facturar" : `Enviar factura por ${fmtCents(o.totalCents)}`}
+                  </IconLabel>
+                )}
+              </button>
+              {(invoiceMsg || invoiceBlocker(o)) && (
+                <div style={{ marginTop: 6, fontSize: 12, lineHeight: 1.45, color: "var(--terracotta)", fontWeight: 600 }}>
+                  <IconLabel name="alert" size={12}>{invoiceMsg || invoiceBlocker(o)}</IconLabel>
+                </div>
+              )}
+            </div>
+          )}
+
           <div style={{ display: "flex", gap: 8 }}>
             {o.paymentStatus !== "refunded" && (
               <>
