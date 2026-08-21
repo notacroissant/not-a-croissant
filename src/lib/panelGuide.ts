@@ -127,6 +127,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       diagram: "pedido",
       can: [
         "Avanzas cada pedido con el botón grande: Empezar a hornear → Marcar como listo → Salió a reparto o Marcar retirado → Marcar entregado.",
+        "Tocas un pedido y se abre para editarlo: cambias productos, cantidades y descuento.",
         "Con “Gestionar” confirmas la fecha final, dejas una nota interna, reembolsas o cancelas.",
         "Con “+ Pedido manual” cargas los que llegan por fuera de la app.",
         "Cada vez que avanzas un pedido, el cliente recibe el aviso solo. No hace falta escribirle.",
@@ -158,6 +159,16 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
             "Si ya te pagó, marca “pagado” y con qué método.",
           ],
           warn: "Aquí puedes cargar cualquier cantidad, también por debajo del mínimo de un producto: el mínimo es una regla para el cliente, no para ti.",
+        },
+        {
+          goal: "Cambiar un pedido que ya existe (agregar, quitar o descontar)",
+          steps: [
+            "Toca el pedido en la lista — la parte de arriba de la tarjeta, donde está el número y el nombre.",
+            "Cambia las cantidades con + y −, o pon a cero lo que el cliente ya no quiere.",
+            "Si vas a hacer un descuento, elige dólares o porcentaje y escribe el motivo. El motivo es obligatorio y queda en el Registro.",
+            "Antes de guardar, lee la frase de abajo: te dice exactamente qué va a pasar con el dinero.",
+          ],
+          warn: "Si el total BAJA y el pedido estaba pagado con tarjeta, la diferencia se devuelve sola. Si SUBE, la app no le cobra nada a nadie: queda anotada una “diferencia por cobrar” y la cobras tú.",
         },
         {
           goal: "Cancelar o devolver el dinero de un pedido",
@@ -511,6 +522,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   { term: "Mínimo", def: "La cantidad más chica que un CLIENTE puede pedir de un producto. No te aplica a ti en el pedido manual." },
   { term: "Tope de docenas", def: "Cuántas docenas aceptas por día. Cuando se llena, la tienda deja de tomar pedidos para esa fecha." },
   { term: "Badge", def: "La etiqueta de un cliente en su ficha. “Nuevo” y “Frecuente” se ponen solos; el resto los pones tú." },
+  { term: "Diferencia por cobrar", def: "Lo que falta de un pedido que creció después de haberse pagado. La app NUNCA la cobra sola: la anota, la enseña en la tarjeta del pedido, y la cobras tú por fuera." },
   { term: "Registro", def: "El historial de quién hizo qué en el panel. No se edita ni se borra." },
   { term: "Señalado", def: "Una acción del Registro que conviene mirar dos veces. No significa que esté mal: significa que importa." },
 ];

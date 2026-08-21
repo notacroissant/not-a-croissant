@@ -121,8 +121,29 @@ export interface Order {
   /** Internal note written by the obrador (not shown to the customer). */
   adminNote: string | null;
   /** Total refunded so far in cents (partial or full). paymentStatus flips to
-   *  "refunded" only when this reaches totalCents. */
+   *  "refunded" only when this reaches `chargedCents ?? totalCents`. */
   refundedCents?: number;
+  /**
+   * Lo que de verdad se le cobró al cliente, cuando ya NO coincide con
+   * `totalCents` — es decir, cuando el pedido se editó después de pagarse.
+   *
+   * Existe porque editar reescribe `totalCents`, y sin esto "lo que el cliente
+   * tiene puesto" se calculaba como `totalCents − refundedCents`, que después
+   * de una edición con devolución descontaba la diferencia dos veces. Se anota
+   * una sola vez, en la primera edición de un pedido pagado, y ya no se mueve:
+   * es el techo de lo reembolsable.
+   */
+  chargedCents?: number;
+  /**
+   * Diferencia por cobrar en centavos: el pedido creció después de pagarse y
+   * esto es lo que falta. Es un valor ABSOLUTO, no un acumulado — cada edición
+   * lo recalcula entero. La aplicación nunca lo cobra sola.
+   */
+  balanceDueCents?: number;
+  /** Por qué se hizo el descuento de este pedido ("se retrasó la horneada"). */
+  discountReason?: string | null;
+  /** Cuándo se editó el pedido por última vez desde el panel (epoch ms). */
+  editedAt?: number | null;
   /** When the order was cancelled by the obrador (epoch ms), or null. */
   cancelledAt: number | null;
   notes: string | null;

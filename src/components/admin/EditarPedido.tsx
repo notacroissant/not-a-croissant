@@ -1,0 +1,340 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Sheet from "@/components/ui/Sheet";
+import Icon, { IconLabel } from "@/components/ui/Icon";
+import SectionLabel from "@/components/ui/SectionLabel";
+import { useCart } from "@/context/CartContext";
+import { useStoreConfig } from "@/components/useStoreConfig";
+import { smallestStep, snapQtyAdmin } from "@/lib/catalog";
+import { fmtCents, fmtQty } from "@/lib/format";
+import {
+  netPaidCents,
+  paymentOutcome,
+  recalcOrder,
+  MAX_REASON_LEN,
+  type EditDiscount,
+} from "@/lib/orderEdit";
+import type { Order, Product } from "@/lib/types";
+
+/**
+ * Editar un pedido ya creado: productos, cantidades y descuento.
+ *
+ * El cliente llama y quiere media docena más, o quiere quitar algo, o hay que
+ * hacerle un descuento porque se retrasó la horneada. Antes de esto la única
+ * salida era cancelar el pedido entero y rehacerlo, lo que además le mandaba al
+ * cliente un correo de cancelación por algo que nadie canceló.
+ *
+ * Lo que gobierna el diseño de esta pantalla: **el resumen del dinero está
+ * siempre a la vista**, pegado al botón de Guardar. Nadie debería poder guardar
+ * sin haber leído "se le devuelven $8.50 a la tarjeta" o "queda a deber $12.00".
+ * Es la única parte de la aplicación donde un toque distraído mueve dinero de
+ * verdad, y esconder esa frase detrás de un scroll sería regalar el error.
+ *
+ * La cuenta la hace `recalcOrder`, la MISMA función que usa el servidor. Así lo
+ * que se lee aquí antes de guardar es lo que se va a guardar — y no una segunda
+ * versión de la aritmética que algún día se desincroniza de la primera.
+ */
+
+const MUTED = "rgba(59,10,10,.6)";
+
+export default function EditarPedido({
+  order,
+  open,
+  onClose,
+  onSave,
+}: {
+  order: Order;
+  open: boolean;
+  onClose: () => void;
+  /** Devuelve null si salió bien, o el mensaje de error para enseñar. */
+  onSave: (payload: Record<string, unknown>) => Promise<string | null>;
+}) {
+  const { catalog } = useCart();
+  const store = useStoreConfig();
+
+  // El catálogo de esta pantalla: lo que está a la venta MÁS lo que este pedido
+  // ya lleva. Un producto que se dio de baja después de venderse tiene que
+  // seguir viéndose aquí, o editar el pedido lo borraría sin avisar.
+  const products = useMemo<Product[]>(() => {
+    const enPedido = new Set(order.items.map((i) => i.productId));
+    return catalog.filter((p) => p.active !== false || enPedido.has(p.id));
+  }, [catalog, order.items]);
+
+  const inicial = useMemo(() => {
+    const q: Record<string, number> = {};
+    for (const it of order.items) q[it.productId] = (q[it.productId] ?? 0) + it.qty;
+    return q;
+  }, [order.items]);
+
+  const [qty, setQty] = useState<Record<string, number>>(inicial);
+  const [modo, setModo] = useState<"percent" | "fixed">("fixed");
+  const [valor, setValor] = useState(
+    order.discountCents ? (order.discountCents / 100).toFixed(2) : ""
+  );
+  const [motivo, setMotivo] = useState(order.discountReason ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  function setQ(p: Product, d: number) {
+    // snapQtyAdmin y no snapQty: el mínimo del producto es una regla de la
+    // tienda, no del mostrador — el mismo criterio que el pedido manual.
+    setQty((q) => ({ ...q, [p.id]: snapQtyAdmin(p, Math.max(0, (q[p.id] || 0) + d * smallestStep(p))) }));
+    setError("");
+  }
+
+  const numero = Number(valor.replace(",", "."));
+  const discount: EditDiscount = {
+    mode: modo,
+    value: Number.isFinite(numero) && numero > 0 ? (modo === "percent" ? numero : Math.round(numero * 100)) : 0,
+    reason: motivo,
+  };
+
+  const catalogById = useMemo(() => Object.fromEntries(products.map((p) => [p.id, p])), [products]);
+  const lines = useMemo(
+    () => products.filter((p) => (qty[p.id] || 0) > 0).map((p) => ({ productId: p.id, qty: qty[p.id] })),
+    [products, qty]
+  );
+
+  // La misma función que corre en el servidor.
+  const next = recalcOrder(order, catalogById, lines, discount, store.cardFeePct);
+  const outcome = paymentOutcome(order, next.totalCents);
+
+  const cambio = next.totalCents !== order.totalCents;
+  const hayCambios =
+    cambio ||
+    Object.keys(next.stockDelta).length > 0 ||
+    next.discountCents !== (order.discountCents ?? 0) ||
+    (next.discountReason || "") !== (order.discountReason ?? "");
+  const vacio = next.items.length === 0;
+  const faltaMotivo = discount.value > 0 && !motivo.trim();
+
+  async function guardar() {
+    setError("");
+    if (vacio) {
+      setError("Un pedido no puede quedarse sin productos. Si ya no va, ciérralo y usa Cancelar.");
+      return;
+    }
+    if (faltaMotivo) {
+      setError("Escribe el motivo del descuento — dentro de tres meses, un −$5 sin motivo no se puede auditar.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const err = await onSave({ orderId: order.id, items: lines, discount });
+      if (err) setError(err);
+      else onClose();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={`Editar ${order.orderNum}`}
+      subtitle={`${order.customerName} · ${order.paymentStatus === "paid" ? "pagado" : order.paymentStatus === "refunded" ? "reembolsado" : "sin pagar"}`}
+      footer={
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <ResumenDinero order={order} totalDespues={next.totalCents} outcome={outcome} />
+          {error && (
+            <div style={{ fontSize: 12.5, lineHeight: 1.45, color: "var(--terracotta)", fontWeight: 600 }}>
+              <IconLabel name="alert" size={13}>{error}</IconLabel>
+            </div>
+          )}
+          <div style={{ display: "flex", gap: 8 }}>
+            <button
+              type="button"
+              onClick={onClose}
+              className="btn"
+              style={{ flex: 1, padding: 12, fontSize: 13, background: "#fff", border: "1px solid var(--line-strong)", color: "rgba(59,10,10,.7)", fontWeight: 700 }}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={guardar}
+              className="btn btn-primary"
+              disabled={busy || !hayCambios || vacio || faltaMotivo}
+              style={{ flex: 2, padding: 12, fontSize: 13, opacity: busy || !hayCambios || vacio || faltaMotivo ? 0.5 : 1 }}
+            >
+              {busy ? "Guardando…" : hayCambios ? "Guardar los cambios" : "Sin cambios"}
+            </button>
+          </div>
+        </div>
+      }
+    >
+      <SectionLabel>Productos</SectionLabel>
+      <div style={{ display: "flex", flexDirection: "column", gap: 9, marginBottom: 16 }}>
+        {products.map((p) => {
+          const q = qty[p.id] || 0;
+          const antes = inicial[p.id] || 0;
+          return (
+            <div key={p.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+              <div style={{ fontSize: 13.5, flex: 1, minWidth: 0 }}>
+                {p.emoji} {p.nameEs}
+                <span style={{ color: "rgba(59,10,10,.5)", fontSize: 12 }}> · {fmtCents(p.priceCents)}</span>
+                {/* En línea y no debajo: partido en dos renglones, el escalón de
+                    al lado deja de estar a la altura del nombre y la fila se ve
+                    torcida justo en la que acabas de tocar. */}
+                {q !== antes && (
+                  <span style={{ color: "var(--terracotta)", fontSize: 11.5, fontWeight: 700 }}>
+                    {" "}· antes {fmtQty(antes)}
+                  </span>
+                )}
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, background: "var(--cream-alt)", borderRadius: 999, padding: "5px 10px" }}>
+                <button type="button" onClick={() => setQ(p, -1)} aria-label={`Quitar ${p.nameEs}`} style={stepBtn}>−</button>
+                <span style={{ minWidth: 24, textAlign: "center", fontWeight: 700 }}>{fmtQty(q)}</span>
+                <button type="button" onClick={() => setQ(p, 1)} aria-label={`Agregar ${p.nameEs}`} style={stepBtn}>+</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <SectionLabel>Descuento</SectionLabel>
+      <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+        {(["fixed", "percent"] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            onClick={() => setModo(m)}
+            className="btn"
+            style={{
+              flex: 1,
+              padding: 9,
+              fontSize: 12.5,
+              fontWeight: 700,
+              background: modo === m ? "var(--ink)" : "#fff",
+              color: modo === m ? "var(--cream)" : "rgba(59,10,10,.7)",
+              border: "1px solid var(--line-strong)",
+            }}
+          >
+            {m === "fixed" ? "En dólares" : "En porcentaje"}
+          </button>
+        ))}
+      </div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}>
+        <span style={{ fontSize: 15, fontWeight: 700, color: MUTED, width: 16, textAlign: "center" }}>
+          {modo === "fixed" ? "$" : "%"}
+        </span>
+        <input
+          className="field"
+          value={valor}
+          onChange={(e) => { setValor(e.target.value); setError(""); }}
+          inputMode="decimal"
+          placeholder={modo === "fixed" ? "5.00" : "10"}
+          style={{ flex: 1 }}
+          aria-label={modo === "fixed" ? "Descuento en dólares" : "Descuento en porcentaje"}
+        />
+        <span style={{ fontSize: 13, fontWeight: 700, color: next.discountCents ? "var(--terracotta)" : MUTED, minWidth: 62, textAlign: "right" }}>
+          −{fmtCents(next.discountCents)}
+        </span>
+      </div>
+      <input
+        className="field"
+        value={motivo}
+        onChange={(e) => { setMotivo(e.target.value.slice(0, MAX_REASON_LEN)); setError(""); }}
+        placeholder="Motivo del descuento (ej. se retrasó la horneada)"
+        style={{ width: "100%" }}
+        aria-label="Motivo del descuento"
+      />
+      <div style={{ fontSize: 11.5, color: MUTED, marginTop: 5, lineHeight: 1.45 }}>
+        El motivo queda en el registro. Dentro de tres meses, un −$5 sin motivo no se puede auditar.
+      </div>
+
+      <div style={{ marginTop: 16, borderTop: "1px solid rgba(59,10,10,.1)", paddingTop: 12, fontSize: 12.5, color: MUTED, display: "flex", flexDirection: "column", gap: 4 }}>
+        <Fila label="Productos" value={fmtCents(next.itemsCents)} />
+        {next.discountCents > 0 && <Fila label="Descuento" value={`−${fmtCents(next.discountCents)}`} />}
+        {next.deliveryFeeCents > 0 && <Fila label="Envío (no cambia)" value={fmtCents(next.deliveryFeeCents)} />}
+        {next.cardFeeCents > 0 && <Fila label="Recargo tarjeta (ya cobrado)" value={fmtCents(next.cardFeeCents)} />}
+      </div>
+    </Sheet>
+  );
+}
+
+const stepBtn: React.CSSProperties = {
+  background: "none",
+  border: "none",
+  color: "var(--terracotta)",
+  fontSize: 18,
+  cursor: "pointer",
+  lineHeight: 1,
+  padding: 0,
+};
+
+function Fila({ label, value }: { label: string; value: string }) {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+      <span>{label}</span>
+      <span style={{ fontWeight: 600 }}>{value}</span>
+    </div>
+  );
+}
+
+/**
+ * Lo que va a pasar con el dinero, en una frase y en grande.
+ *
+ * Va pegado al botón de Guardar y no arriba del todo por un motivo concreto:
+ * es lo último que se lee antes de tocar, y es lo único de esta pantalla que
+ * no se puede deshacer solo.
+ */
+function ResumenDinero({
+  order,
+  totalDespues,
+  outcome,
+}: {
+  order: Order;
+  totalDespues: number;
+  outcome: ReturnType<typeof paymentOutcome>;
+}) {
+  const sube = totalDespues > order.totalCents;
+  const frase =
+    outcome.kind === "refund"
+      ? `Se le devuelven ${fmtCents(outcome.cents)}${
+          order.paymentMethod === "card" || order.paymentMethod === "apple" || order.paymentMethod === "google"
+            ? " a la tarjeta"
+            : " (lo coordinas tú, no pasó por la app)"
+        }`
+      : outcome.kind === "due"
+        ? `Queda a deber ${fmtCents(outcome.cents)} — no se le cobra nada`
+        : order.paymentStatus === "paid"
+          ? "El total no cambia — no se mueve dinero"
+          : `Sin pagar todavía: pagará ${fmtCents(totalDespues)}`;
+
+  return (
+    <div
+      style={{
+        background: "var(--cream-alt)",
+        borderRadius: 12,
+        padding: "10px 12px",
+        border: outcome.kind === "none" ? "1px solid rgba(59,10,10,.1)" : "1px solid rgba(180,83,42,.35)",
+      }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, fontSize: 13 }}>
+        <span style={{ color: MUTED }}>
+          {fmtCents(order.totalCents)} <span aria-hidden>→</span>{" "}
+          <b style={{ color: "var(--ink)", fontSize: 15 }}>{fmtCents(totalDespues)}</b>
+        </span>
+        {order.paymentStatus === "paid" && netPaidCents(order) !== order.totalCents && (
+          <span style={{ fontSize: 11.5, color: MUTED }}>pagó {fmtCents(netPaidCents(order))}</span>
+        )}
+      </div>
+      <div
+        style={{
+          marginTop: 5,
+          fontSize: 13,
+          fontWeight: 700,
+          lineHeight: 1.4,
+          color: outcome.kind === "none" ? MUTED : "var(--terracotta)",
+        }}
+      >
+        <IconLabel name={outcome.kind === "refund" ? "undo" : outcome.kind === "due" ? "alert" : sube ? "plus" : "check"} size={14}>
+          {frase}
+        </IconLabel>
+      </div>
+    </div>
+  );
+}

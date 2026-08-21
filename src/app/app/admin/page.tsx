@@ -29,6 +29,7 @@ import { AUTO_BADGE_IDS, autoBadgesFor, BUILTIN_BADGES, mergeBadges, slugifyBadg
 import type { CustomerMeta } from "@/app/api/admin/customer-meta/route";
 import type { DeletableUser } from "@/app/api/admin/team/route";
 import DeleteAccountBlock, { type DeleteAccountActions } from "@/components/admin/DeleteAccountBlock";
+import EditarPedido from "@/components/admin/EditarPedido";
 import { isAccountId } from "@/lib/userDelete";
 import type { TeamMember } from "@/app/api/admin/team/route";
 import type { AuditRow } from "@/app/api/admin/audit/route";
@@ -680,6 +681,18 @@ export default function AdminPage() {
     cancel: (o: Order) => orderAction("/api/orders/cancel", o.id),
     refund: (o: Order, amountCents?: number) => orderAction("/api/orders/refund", o.id, amountCents != null ? { amountCents } : undefined),
     confirmDate: (o: Order, date: string) => orderAction("/api/orders/confirm-date", o.id, { date }),
+    edit: async (payload: Record<string, unknown>) => {
+      const token = await getToken();
+      if (!token) return "No pudimos verificar tu sesión. Recarga la página.";
+      const res = await fetch("/api/admin/orders/edit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return typeof data.error === "string" && data.error ? data.error : "No se pudo guardar el pedido.";
+      return null;
+    },
   };
 
   // Attention counters for the tab badges.
@@ -1008,6 +1021,13 @@ interface OrderActions {
   cancel: (o: Order) => Promise<boolean>;
   refund: (o: Order, amountCents?: number) => Promise<boolean>;
   confirmDate: (o: Order, date: string) => Promise<boolean>;
+  /**
+   * Editar productos, cantidades y descuento. Devuelve el MENSAJE de error, o
+   * null si salió bien — y no un booleano como las demás: esta puede fallar por
+   * un motivo que el obrador tiene que leer ("solo quedan 4 de clásicas"), y un
+   * `false` mudo lo dejaría tocando Guardar sin saber qué pasa.
+   */
+  edit: (payload: Record<string, unknown>) => Promise<string | null>;
 }
 
 type StatusFilter = "all" | "active" | "coordinar" | "pending" | "cancelled";
@@ -3394,6 +3414,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
   const cancelled = !!o.cancelledAt;
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
+  const [editando, setEditando] = useState(false);
   const [note, setNote] = useState(o.adminNote ?? "");
   const [noteSaved, setNoteSaved] = useState(false);
   const [actionBusy, setActionBusy] = useState<"note" | "cancel" | "refund" | "date" | null>(null);
@@ -3486,22 +3507,55 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
 
   return (
     <div className="card" style={{ padding: "16px 18px", flex: "none", opacity: cancelled ? 0.6 : 1 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ fontWeight: 700, fontSize: 14, textDecoration: cancelled ? "line-through" : "none" }}>
-          {o.orderNum} · {o.customerName}
-        </div>
-        {cancelled ? (
-          <div style={{ background: "rgba(59,10,10,.12)", color: "rgba(59,10,10,.7)", borderRadius: 999, padding: "4px 12px", fontSize: 11, fontWeight: 700 }}>CANCELADO</div>
-        ) : (
-          <div style={{ background: CHIP_BG[o.status], color: CHIP_C[o.status], borderRadius: 999, padding: "4px 12px", fontSize: 11, fontWeight: 700, letterSpacing: ".04em" }}>
-            {STATUS_LABELS[o.status].toUpperCase()}
+      {/* La cabecera es el botón de editar: tocar el pedido abre el pop-up.
+          Sólo la cabecera y no la tarjeta entera, porque debajo viven el botón
+          de avanzar, el mapa y el teléfono — una tarjeta entera clicable se
+          come esos toques y abre el editor cuando querías llamar al cliente. */}
+      <button
+        type="button"
+        onClick={() => !cancelled && setEditando(true)}
+        disabled={cancelled}
+        aria-label={`Editar el pedido ${o.orderNum} de ${o.customerName}`}
+        style={{
+          display: "block",
+          width: "100%",
+          textAlign: "left",
+          background: "none",
+          border: 0,
+          padding: 0,
+          font: "inherit",
+          color: "inherit",
+          cursor: cancelled ? "default" : "pointer",
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ fontWeight: 700, fontSize: 14, textDecoration: cancelled ? "line-through" : "none" }}>
+            {o.orderNum} · {o.customerName}
           </div>
-        )}
-      </div>
-      <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.65)", margin: "6px 0 10px" }}>
-        {describeItems(o.items)} · <b>{fmtCents(o.totalCents)}</b> · {PAY_LABEL[o.paymentMethod] ?? o.paymentMethod}
-        {o.paymentStatus === "paid" ? " ✓" : o.paymentStatus === "pending" ? " · pendiente" : o.paymentStatus === "refunded" ? " · reembolsado" : ""}
-      </div>
+          {cancelled ? (
+            <div style={{ background: "rgba(59,10,10,.12)", color: "rgba(59,10,10,.7)", borderRadius: 999, padding: "4px 12px", fontSize: 11, fontWeight: 700 }}>CANCELADO</div>
+          ) : (
+            <div style={{ background: CHIP_BG[o.status], color: CHIP_C[o.status], borderRadius: 999, padding: "4px 12px", fontSize: 11, fontWeight: 700, letterSpacing: ".04em" }}>
+              {STATUS_LABELS[o.status].toUpperCase()}
+            </div>
+          )}
+        </div>
+        <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.65)", margin: "6px 0 10px", display: "flex", alignItems: "center", gap: 6 }}>
+          <span style={{ minWidth: 0 }}>
+            {describeItems(o.items)} · <b>{fmtCents(o.totalCents)}</b> · {PAY_LABEL[o.paymentMethod] ?? o.paymentMethod}
+            {o.paymentStatus === "paid" ? " ✓" : o.paymentStatus === "pending" ? " · pendiente" : o.paymentStatus === "refunded" ? " · reembolsado" : ""}
+          </span>
+          {!cancelled && <Icon name="edit" size={13} color="var(--terracotta)" />}
+        </div>
+      </button>
+
+      {/* La diferencia por cobrar tiene que verse desde la lista: es dinero que
+          está fuera de la aplicación esperando a que alguien lo cobre. */}
+      {(o.balanceDueCents ?? 0) > 0 && !cancelled && (
+        <div style={{ background: "rgba(180,83,42,.1)", border: "1px solid rgba(180,83,42,.35)", borderRadius: 10, padding: "7px 10px", marginBottom: 10, fontSize: 12, fontWeight: 700, color: "var(--terracotta)" }}>
+          <IconLabel name="alert" size={13}>Por cobrar {fmtCents(o.balanceDueCents ?? 0)}</IconLabel>
+        </div>
+      )}
 
       {/* Fulfillment detail */}
       {fulfillment === "delivery" && o.address ? (
@@ -3604,6 +3658,10 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
             )}
           </div>
         </div>
+      )}
+
+      {editando && (
+        <EditarPedido order={o} open={editando} onClose={() => setEditando(false)} onSave={actions.edit} />
       )}
     </div>
   );

@@ -1,5 +1,6 @@
 import "server-only";
 import { siteBaseUrl } from "./site";
+import { fmtQty } from "./format";
 import type { Locale } from "./i18n";
 import { ROLE_BLURB_EN, ROLE_BLURB_ES, ROLE_EN, ROLE_ES } from "./invites";
 import type { UserRole } from "./types";
@@ -485,6 +486,70 @@ export function refundEmail(orderNum: string, amountCents: number, isPartial: bo
     preview: `Procesamos un reembolso del pedido ${orderNum}.`,
     body: `<p style="margin:0 0 12px">Procesamos ${isPartial ? "un reembolso parcial" : "el reembolso"} de tu pedido <b>${orderNum}</b> por <b>${money(amountCents)}</b>.</p>
       <p style="margin:0">${isOnline ? "El importe volverá a tu método de pago en unos días hábiles." : "Coordinaremos la devolución por el mismo medio de pago."} Gracias 🥐</p>`,
+  };
+}
+
+/**
+ * El pedido cambió desde el panel. Customer-facing.
+ *
+ * Lleva el detalle nuevo entero, y no sólo "tu pedido cambió": el cliente
+ * recibe esto sin haberlo pedido, así que tiene que poder comprobar de un
+ * vistazo que lo que dice el correo es lo que él acordó por teléfono.
+ *
+ * `dueCents` es la diferencia por cobrar cuando el pedido creció después de
+ * pagarse. Se dice claramente que **no se le cobró nada**: recibir un correo de
+ * "debes $12" sin saber si ya te lo sacaron de la tarjeta es exactamente el
+ * tipo de susto que no queremos causar.
+ */
+export function orderEditedEmail(
+  orderNum: string,
+  lines: { name: string; qty: number; lineTotalCents: number }[],
+  totalCents: number,
+  money_: { refundCents?: number; dueCents?: number },
+  locale: Locale = "es"
+) {
+  const en = locale === "en";
+  const rows = lines
+    .map(
+      (l) =>
+        `<tr><td style="padding:4px 0">${escapeHtml(l.name)} × ${fmtQty(l.qty)}</td>` +
+        `<td style="padding:4px 0;text-align:right">${money(l.lineTotalCents)}</td></tr>`
+    )
+    .join("");
+  const tabla = `<table style="width:100%;border-collapse:collapse;font-size:14px;margin:0 0 12px">${rows}
+      <tr><td style="padding:8px 0 0;border-top:1px solid rgba(59,10,10,.15);font-weight:700">${en ? "Total" : "Total"}</td>
+      <td style="padding:8px 0 0;border-top:1px solid rgba(59,10,10,.15);text-align:right;font-weight:700">${money(totalCents)}</td></tr></table>`;
+
+  const refund = money_.refundCents && money_.refundCents > 0
+    ? en
+      ? `<p style="margin:0 0 12px">We're refunding <b>${money(money_.refundCents)}</b> — it'll be back in your account within a few business days.</p>`
+      : `<p style="margin:0 0 12px">Te devolvemos <b>${money(money_.refundCents)}</b> — lo verás de vuelta en unos días hábiles.</p>`
+    : "";
+  const due = money_.dueCents && money_.dueCents > 0
+    ? en
+      ? `<p style="margin:0 0 12px">There's <b>${money(money_.dueCents)}</b> left to pay. <b>We haven't charged you anything</b> — we'll sort it out with you directly.</p>`
+      : `<p style="margin:0 0 12px">Queda una diferencia de <b>${money(money_.dueCents)}</b> por pagar. <b>No te cobramos nada</b> — lo coordinamos contigo.</p>`
+    : "";
+
+  if (en) {
+    return {
+      locale,
+      subject: `We updated your order ${orderNum}`,
+      preview: `Your order ${orderNum} is now ${money(totalCents)}.`,
+      body: `<p style="margin:0 0 12px">We updated your order <b>${orderNum}</b>. This is how it stands now:</p>
+      ${tabla}${refund}${due}
+      <p style="margin:0 0 12px">If something doesn't look right, just reply to this email.</p>
+      <p style="margin:16px 0 0">${cta(siteUrl() + "/app/orders", "View my order")}</p>`,
+    };
+  }
+  return {
+    locale,
+    subject: `Actualizamos tu pedido ${orderNum}`,
+    preview: `Tu pedido ${orderNum} queda en ${money(totalCents)}.`,
+    body: `<p style="margin:0 0 12px">Actualizamos tu pedido <b>${orderNum}</b>. Así queda:</p>
+      ${tabla}${refund}${due}
+      <p style="margin:0 0 12px">Si algo no cuadra, responde este correo y lo vemos.</p>
+      <p style="margin:16px 0 0">${cta(siteUrl() + "/app/orders", "Ver mi pedido")}</p>`,
   };
 }
 

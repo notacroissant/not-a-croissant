@@ -4,6 +4,7 @@ import { stripe } from "@/lib/stripe";
 import { sendEmail, orderCancelledEmail } from "@/lib/email";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { fmtCents } from "@/lib/format";
+import { netPaidCents } from "@/lib/orderEdit";
 import type { Order } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -58,8 +59,13 @@ export async function POST(req: Request) {
     ...(refunded ? { paymentStatus: "refunded" as const } : {}),
   });
 
+  // Lo que vuelve es lo que el cliente tiene PUESTO —lo cobrado menos lo ya
+  // devuelto—, que es exactamente lo que Stripe reembolsa sin monto. En un
+  // pedido editado eso ya no es totalCents, y el correo le prometía al cliente
+  // una cifra distinta de la que le llegaba a la tarjeta.
+  const vueltoCents = netPaidCents(order);
   if (order.customerEmail) {
-    const mail = orderCancelledEmail(order.orderNum, refunded ? order.totalCents : null, isOnline, order.locale);
+    const mail = orderCancelledEmail(order.orderNum, refunded ? vueltoCents : null, isOnline, order.locale);
     void sendEmail({ to: order.customerEmail, ...mail });
   }
 
@@ -67,12 +73,15 @@ export async function POST(req: Request) {
   await auditLog({
     action: "order.cancel",
     actor: actorFrom(decoded),
-    summary: `Canceló el pedido ${order.orderNum} (${fmtCents(order.totalCents)}) ${refunded ? "con reembolso" : "sin reembolso"}`,
+    summary: `Canceló el pedido ${order.orderNum} (${fmtCents(order.totalCents)}) ${
+      refunded ? `con reembolso de ${fmtCents(vueltoCents)}` : "sin reembolso"
+    }`,
     meta: {
       orderId,
       orderNum: order.orderNum,
       totalCents: order.totalCents,
       refunded,
+      refundedCents: refunded ? vueltoCents : 0,
     },
     flagged: true,
   });
