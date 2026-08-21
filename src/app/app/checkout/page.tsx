@@ -273,8 +273,11 @@ export default function CheckoutPage() {
         </div>
       </div>
 
-      <div style={{ padding: "6px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
-        {/* Order summary */}
+      <div className="pane-2col" style={{ padding: "6px 20px 20px", flex: 1, overflowY: "auto" }}>
+        {/* El resumen del pedido. Va primero en el HTML porque en un teléfono
+            es lo que hay que ver al llegar; en un monitor el CSS lo manda a la
+            columna de la derecha y lo deja fijo mientras se rellena el resto. */}
+        <div className="pane-side">
         <div className="card" style={{ padding: "16px 18px", display: "flex", flexDirection: "column", gap: 9, flex: "none" }}>
           {lines.map((l) => (
             <div key={l.productId} style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
@@ -325,7 +328,9 @@ export default function CheckoutPage() {
             </div>
           )}
         </div>
+        </div>
 
+        <div className="pane-main">
         {phase === "form" ? (
           <>
             {storeClosed && (
@@ -540,6 +545,7 @@ export default function CheckoutPage() {
             />
           )
         )}
+        </div>
       </div>
     </>
   );

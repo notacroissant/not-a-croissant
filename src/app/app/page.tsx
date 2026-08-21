@@ -128,7 +128,12 @@ export default function ShopPage() {
         }
       />
 
-      <div style={{ padding: "18px 20px 0", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
+      {/* En el teléfono, una columna. A partir de 1024px, dos: los productos a
+          la izquierda y el carrito fijo a la derecha (ver .pane-2col en
+          globals.css). El corte lo hace el CSS, no una condición en JS, para
+          que no haya un primer pintado con la maqueta equivocada. */}
+      <div className="pane-2col" style={{ padding: "18px 20px 0", flex: 1, overflowY: "auto" }}>
+        <div className="pane-main">
         {!store.preordersOpen && (
           <div
             className="card"
@@ -199,7 +204,12 @@ export default function ShopPage() {
             ))}
           </div>
         )}
+        </div>
 
+        {/* La columna del carrito: los avisos que impiden pagar, el resumen y el
+            botón. En el teléfono siguen debajo de los productos; en un monitor
+            se quedan fijos a la derecha, a la vista todo el rato. */}
+        <div className="pane-side">
         {/* Some products aren't worth making one of. Say it here, with the fix
             one tap away, instead of letting the server refuse at checkout. */}
         <Collapse open={short.length > 0} gap={COLUMN_GAP}>
@@ -298,6 +308,7 @@ export default function ShopPage() {
             </button>
           </div>
         )}
+        </div>
       </div>
     </>
   );

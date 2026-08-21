@@ -77,7 +77,9 @@ export default function AccountPage() {
   return (
     <>
       <PageHeader eyebrow={t("account.eyebrow")} title={t("account.title")} subtitle={name} />
-      <div style={{ padding: "8px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
+      {/* Una lista de texto no se ensancha: una línea de 1200px se lee peor
+          que una de 720. En un monitor, columna centrada. */}
+      <div className="pane-narrow" style={{ padding: "8px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
         {/* profile card */}
         <div className="card" style={{ padding: 18, display: "flex", gap: 14, alignItems: "center", flex: "none" }}>
           <div style={{ width: 52, height: 52, borderRadius: "50%", background: "var(--cream-alt)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22 }}>

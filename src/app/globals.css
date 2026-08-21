@@ -360,7 +360,7 @@ select:focus {
      full-width layout, a top nav header spanning the screen, a centered
      content container, and natural document scroll (no locked viewport). */
   .portal-shell {
-    --portal-max: 960px;
+    --portal-max: 1200px;
     height: auto;
     min-height: 100dvh;
     display: block;
@@ -415,6 +415,81 @@ select:focus {
   .portal-grid {
     grid-template-columns: repeat(3, 1fr);
     gap: 14px;
+  }
+}
+
+/* ── La tienda en un monitor ─────────────────────────────────────────
+   Hasta aquí, /app era la misma columna del teléfono estirada: los productos
+   uno debajo de otro y el botón de pagar pegado al borde de abajo. Eso en un
+   móvil es lo correcto —el pulgar llega ahí— pero en un monitor deja media
+   pantalla vacía y el carrito fuera de la vista.
+
+   A partir de 1024px la tienda y el checkout pasan a dos columnas, con el
+   carrito y el resumen fijos a la derecha: el patrón de cualquier tienda de
+   escritorio, y el que hace que el total esté siempre visible sin una barra
+   flotando abajo.
+
+   Pedidos y Cuenta NO se ensanchan: son listas de texto, y una línea de 1200px
+   se lee peor que una de 720. Ahí lo correcto es una columna centrada. */
+/* La columna del teléfono. Vive en la clase y NO en el style= de cada pantalla
+   a propósito: un estilo en línea gana siempre sobre la hoja, así que con
+   `display:flex` escrito ahí la maqueta de escritorio no llegaba a aplicarse
+   nunca. */
+.pane-2col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* En el teléfono estas dos cajas no existen: `display: contents` hace que sus
+   hijos sigan siendo hijos directos de la columna, exactamente como antes. La
+   maqueta de móvil no cambia ni un píxel. */
+.pane-main,
+.pane-side {
+  display: contents;
+}
+
+@media (min-width: 1024px) {
+  .pane-2col {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 28px;
+    align-items: start;
+  }
+  .pane-main,
+  .pane-side {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  /* El orden lo manda el CSS y no el DOM: en el checkout el resumen va PRIMERO
+     en el HTML —en un teléfono es lo que hay que ver al llegar— pero a la
+     derecha en un monitor. */
+  .pane-2col > .pane-main {
+    order: 1;
+  }
+  .pane-2col > .pane-side {
+    order: 2;
+  }
+  /* El resumen acompaña al scroll en vez de esperar al final de la página. */
+  .pane-side {
+    position: sticky;
+    top: 24px;
+  }
+  /* La barra de pagar deja de estar pegada abajo: dentro de la columna
+     derecha ya está a la vista, y pegada quedaba flotando en medio de la nada. */
+  .pane-side .nac-bar-up {
+    position: static !important;
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    background: none !important;
+  }
+  .pane-narrow {
+    max-width: 760px;
+    margin-inline: auto;
+    width: 100%;
   }
 }
 

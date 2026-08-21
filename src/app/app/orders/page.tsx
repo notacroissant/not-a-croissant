@@ -73,7 +73,9 @@ export default function OrdersPage() {
   return (
     <>
       <PageHeader eyebrow={t("orders.eyebrow")} title={t("orders.title")} />
-      <div style={{ padding: "6px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
+      {/* Una lista de texto no se ensancha: una línea de 1200px se lee peor
+          que una de 720. En un monitor, columna centrada. */}
+      <div className="pane-narrow" style={{ padding: "6px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
         {error && (
           <div className="card" style={{ padding: "12px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 13, color: "var(--terracotta)" }}>
             <IconLabel name="alert" size={13}>{error}</IconLabel>
