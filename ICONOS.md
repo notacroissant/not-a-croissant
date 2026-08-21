@@ -1,14 +1,14 @@
-# Iconos — el juego, y qué falta por enchufar
+# Iconos — el juego de la marca
 
-## Estado
+## Estado: hecho
 
-**Los 24 iconos que faltaban están hechos y en el juego.** El set son ahora **46**
-(`src/components/ui/Icon.tsx`). Este documento queda como la especificación con
-la que se dibujaron y como la lista de lo que todavía no se ha cambiado en las
-pantallas.
+**46 iconos** en `src/components/ui/Icon.tsx`, y las pantallas ya no usan emoji
+del sistema operativo. Se cambiaron unos 160 sitios en dos tandas: los 113 que
+vivían en JSX y las 44 claves de idioma que llevaban el emoji dentro del texto.
 
-Lo que falta es sustituir los emoji por ellos: son unos 200 sitios repartidos por
-el panel y la tienda, y va aparte porque toca muchos archivos.
+Este documento queda como la especificación con la que se dibujaron y —lo más
+importante para quien venga después— como el registro de **qué emoji se quedan a
+propósito**, que está al final.
 
 ## Por qué
 
@@ -40,12 +40,30 @@ Referencia viva: abre `src/components/ui/Icon.tsx` y mira `store`, `truck` o
 
 ---
 
-## Antes de dibujar nada: 12 ya están hechos
+## Cómo se pone un icono junto a un texto
 
-Doce emoji tienen ya su icono en el juego y simplemente no se están usando.
-Son **105 sitios** que se arreglan sin dibujar una sola línea.
+Con `IconLabel`, no a mano:
 
-| emoji | icono que ya existe | sitios |
+```tsx
+<IconLabel name="truck" size={13}>Delivery</IconLabel>
+```
+
+Existe porque son más de cien sitios. Puestos a mano, cada uno acabaría con su
+propia separación, y una fila de botones con los iconos bailando media línea
+entre sí se ve descuidada aunque cada uno por separado esté bien. `inline-flex` +
+`align-items:center` alinea por el centro óptico y no por la línea base, que es
+lo que hunde un icono cuadrado junto a letras.
+
+Para un icono suelto dentro de una frase, `<Icon>` con
+`verticalAlign: "-2px"`.
+
+---
+
+## Los 12 que ya existían
+
+Estaban dibujados y sin usar. Fueron los primeros en entrar.
+
+| emoji | icono | sitios |
 |---|---|---|
 | 🚗 | `truck` | 32 |
 | 📍 | `pin` | 19 |
@@ -62,10 +80,9 @@ Son **105 sitios** que se arreglan sin dibujar una sola línea.
 
 ---
 
-## Los 24, ya dibujados
+## Los 24 nuevos
 
-Todos están en el juego. El número es en cuántos sitios del código sigue
-apareciendo el emoji que van a sustituir.
+El número es en cuántos sitios estaba el emoji que sustituyeron.
 
 ### Los cuatro que cambian la cara de la aplicación
 
@@ -126,14 +143,44 @@ Esto importa tanto como la lista. Estos emoji **se quedan**:
 
 ---
 
-## Lo que queda
+## Lo que se queda en emoji, a propósito
 
-Sustituir los emoji por los iconos en las pantallas. Dos tandas:
+Esto es lo que más importa de este documento. Si alguien viene a "terminar de
+limpiar los emoji", que lea esto primero: **ya está terminado**. Lo que queda
+está donde debe.
 
-1. **Los 12 que ya existían** y no se estaban usando — 105 sitios, sin dibujar nada.
-2. **Los 24 nuevos** — el resto.
+- **Los correos** (28). Un SVG dentro de un email no se ve en la mitad de los
+  clientes. Ahí el emoji es la respuesta correcta, no una dejadez.
+- **Los de producto** — ❄️ 🍫 🧀 🍮 🥐. Son **datos**, los edita el dueño desde el
+  panel, y sólo salen cuando un producto no tiene foto todavía.
+- **Los de badges** de cliente (⭐ 🌱 🔁 📦 ⚠️). Viven junto a un color y un nombre
+  y son deliberadamente juguetones. Si algún día se convierten, va como decisión
+  de diseño y no de limpieza.
+- **Las notificaciones push y las notas del servidor.** Van a la bandeja del
+  sistema o a un documento de Firestore, no al DOM.
+- **La etiqueta del mapa de reparto.** Google Maps sólo acepta texto ahí.
+- **Los que están en medio de una frase** — "¡Gracias! Te avisamos primero. 🥐",
+  "No hay entregas pendientes ahora mismo. 🚗". Eso no es interfaz, es voz de
+  marca, y un icono ahí estaría fuera de sitio.
+- **✓ ✕ ▾ ▲**. No son emoji: son caracteres tipográficos que pinta la fuente de
+  la marca. El problema eran los emoji de color, que los pinta el sistema.
 
-Un test (`src/lib/__tests__/iconos.test.ts`) vigila que ningún icono traiga color
-ni grosor propios: uno que fije su color deja de obedecer a `currentColor` y se
+### Una que sí se movió tarde
+
+`statusNote` —la frase de estado del seguimiento del pedido— terminaba en emoji
+("En el horno · 72 horas, sin atajos 🔥") y estaba clasificada como voz de marca.
+Se vio en pantalla que no lo era: quedaba una llama de color justo debajo de la
+llama dibujada de su propia tarjeta, la misma idea contada de dos maneras en
+cuatro centímetros. Se quitó.
+
+La lección, por si sirve: la frontera entre "voz" e "interfaz" no se decide
+leyendo el código. Se decide mirando la pantalla.
+
+---
+
+## Un guardarraíl
+
+`src/lib/__tests__/iconos.test.ts` rechaza cualquier icono que traiga color o
+grosor propios: uno que fije su color deja de obedecer a `currentColor` y se
 vuelve invisible sobre el fondo contrario. A esta casa ya le pasó con el
 logotipo del pie, granate sobre granate.

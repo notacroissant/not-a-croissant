@@ -5,6 +5,7 @@ import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-
 import type { Appearance } from "@stripe/stripe-js";
 import { getStripe } from "@/lib/stripe-client";
 import { fmtCents } from "@/lib/format";
+import { IconLabel } from "@/components/ui/Icon";
 
 const appearance: Appearance = {
   theme: "flat",
@@ -72,7 +73,7 @@ function PayForm({
         {busy ? "Procesando..." : `Pagar ${fmtCents(totalCents)}`}
       </button>
       <div style={{ textAlign: "center", fontSize: 11, color: "rgba(59,10,10,.55)" }}>
-        🔒 Pago seguro con Stripe · Apple Pay y Google Pay disponibles
+        <IconLabel name="lock" size={12}>Pago seguro con Stripe · Apple Pay y Google Pay disponibles</IconLabel>
       </div>
     </form>
   );

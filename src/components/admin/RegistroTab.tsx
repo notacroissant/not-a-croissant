@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { AuditRow } from "@/app/api/admin/audit/route";
+import Icon, { IconLabel } from "@/components/ui/Icon";
 
 export interface AuditActions {
   /**
@@ -61,14 +62,14 @@ export default function RegistroTab({ actions }: { actions: AuditActions }) {
     <>
       <div style={{ display: "flex", gap: 6, flex: "none" }}>
         <FilterChip active={!onlyFlagged} onClick={() => setOnlyFlagged(false)} label="Todo" />
-        <FilterChip active={onlyFlagged} onClick={() => setOnlyFlagged(true)} label="⚠️ Solo lo sensible" />
+        <FilterChip active={onlyFlagged} onClick={() => setOnlyFlagged(true)} label={<IconLabel name="alert" size={12}>Solo lo sensible</IconLabel>} />
       </div>
 
       {loading ? (
         <div style={{ display: "grid", placeItems: "center", padding: 24 }}><div className="spinner" /></div>
       ) : error ? (
         <div className="card" style={{ padding: "14px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 13, lineHeight: 1.5 }}>
-          <div style={{ fontWeight: 700, color: "var(--terracotta)", marginBottom: 4 }}>⚠ No pudimos cargar el registro</div>
+          <div style={{ fontWeight: 700, color: "var(--terracotta)", marginBottom: 4 }}><IconLabel name="alert" size={13}>No pudimos cargar el registro</IconLabel></div>
           <div style={{ color: "rgba(59,10,10,.7)" }}>{error}</div>
           <button onClick={() => setAttempt((a) => a + 1)} className="btn" style={{ marginTop: 10, padding: "8px 16px", fontSize: 12.5, background: "#fff", border: "1px solid var(--line-strong)", color: "var(--ink)", fontWeight: 700 }}>
             Reintentar
@@ -97,7 +98,7 @@ export default function RegistroTab({ actions }: { actions: AuditActions }) {
             }}
           >
             <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.4 }}>
-              {e.flagged ? "⚠️ " : ""}{e.summary || e.action}
+              {e.flagged && <Icon name="alert" size={12} style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }} />}{e.summary || e.action}
             </div>
             <div style={{ fontSize: 11, color: "rgba(59,10,10,.55)", marginTop: 4, display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>
@@ -119,7 +120,7 @@ export default function RegistroTab({ actions }: { actions: AuditActions }) {
   );
 }
 
-function FilterChip({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {
+function FilterChip({ active, onClick, label }: { active: boolean; onClick: () => void; label: React.ReactNode }) {
   return (
     <button
       onClick={onClick}

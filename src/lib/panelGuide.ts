@@ -187,7 +187,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
             "Abre el comprobante y compruébalo contra tu cuenta de Zelle de verdad.",
             "Si el dinero está, toca “Marcar como pagado”. El cliente recibe la confirmación.",
           ],
-          warn: "Marcar pagado un Zelle SIN comprobante se puede hacer, pero queda señalado con ⚠️ en el Registro. Si lo haces, que sea porque viste el dinero en tu cuenta.",
+          warn: "Marcar pagado un Zelle SIN comprobante se puede hacer, pero queda señalado con un aviso en el Registro. Si lo haces, que sea porque viste el dinero en tu cuenta.",
         },
       ],
     },
@@ -375,7 +375,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       lead: "Qué se hizo en el panel, quién lo hizo y cuándo. No se puede editar ni borrar.",
       can: [
         "Cada acción importante deja una línea con el nombre de quien la hizo.",
-        "Las marcadas con ⚠️ son las que conviene mirar dos veces — por ejemplo, un Zelle marcado pagado sin comprobante.",
+        "Las marcadas con un triángulo de aviso son las que conviene mirar dos veces — por ejemplo, un Zelle marcado pagado sin comprobante.",
         "Filtras para ver sólo las señaladas.",
       ],
       cant: ["Editarlo o borrarlo: ni tú ni nadie. Es a prueba de arrepentimientos, y por eso sirve."],
@@ -512,5 +512,5 @@ export const GLOSSARY: GlossaryEntry[] = [
   { term: "Tope de docenas", def: "Cuántas docenas aceptas por día. Cuando se llena, la tienda deja de tomar pedidos para esa fecha." },
   { term: "Badge", def: "La etiqueta de un cliente en su ficha. “Nuevo” y “Frecuente” se ponen solos; el resto los pones tú." },
   { term: "Registro", def: "El historial de quién hizo qué en el panel. No se edita ni se borra." },
-  { term: "Señalado (⚠️)", def: "Una acción del Registro que conviene mirar dos veces. No significa que esté mal: significa que importa." },
+  { term: "Señalado", def: "Una acción del Registro que conviene mirar dos veces. No significa que esté mal: significa que importa." },
 ];

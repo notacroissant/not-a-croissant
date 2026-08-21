@@ -7,7 +7,7 @@ import { collection, doc, limit, onSnapshot, orderBy, query } from "firebase/fir
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
-import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, lineTotalCents, priceLabel, smallestStep, snapQtyAdmin, statusActionLabel } from "@/lib/catalog";
+import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, lineTotalCents, priceLabel, smallestStep, snapQtyAdmin, statusActionIcon, statusActionLabel } from "@/lib/catalog";
 import { priceWarnings } from "@/lib/priceWarnings";
 import { describeItems, fmtCents, fmtCentsShort, fmtQty, fmtQtyUnit, formatAddress, formatOrderDate, mapsUrl, parseQty, toDateInput } from "@/lib/format";
 import { uploadImage, uploadReceipt } from "@/lib/uploadImage";
@@ -15,7 +15,7 @@ import { waLink } from "@/lib/whatsapp";
 import PushToggle from "@/components/portal/PushToggle";
 import SectionLabel from "@/components/ui/SectionLabel";
 import HelpTip from "@/components/ui/HelpTip";
-import { type IconName } from "@/components/ui/Icon";
+import Icon, { IconLabel, type IconName } from "@/components/ui/Icon";
 import AdminBar from "@/components/admin/AdminBar";
 import PanelTour from "@/components/admin/PanelTour";
 import SiteMediaConfig from "@/components/admin/SiteMediaConfig";
@@ -167,7 +167,7 @@ const SECTION_INFO: Record<Section, { title: string; desc: string; help: string 
   registro: {
     title: "Registro de actividad",
     desc: "Qué se hizo en el panel, quién lo hizo y cuándo.",
-    help: "Cada acción importante del panel (marcar un pago, cancelar o reembolsar un pedido, cambiar un precio, borrar un cupón, cambiar un rol) deja una línea aquí con el nombre de quien la hizo. Las marcadas con ⚠️ son las que conviene mirar dos veces, como marcar pagado un pedido sin comprobante. El registro no se puede editar ni borrar: ni tú ni nadie, es a prueba de arrepentimientos.",
+    help: "Cada acción importante del panel (marcar un pago, cancelar o reembolsar un pedido, cambiar un precio, borrar un cupón, cambiar un rol) deja una línea aquí con el nombre de quien la hizo. Las marcadas con un triángulo de aviso son las que conviene mirar dos veces, como marcar pagado un pedido sin comprobante. El registro no se puede editar ni borrar: ni tú ni nadie, es a prueba de arrepentimientos.",
   },
 };
 
@@ -237,7 +237,7 @@ function GlobalSearchResults({ orders, query: rawQ, onPickOrder, onPickCustomer 
           ))}
           {customers.map((c) => (
             <button key={c} onClick={() => onPickCustomer(c)} style={rowStyle}>
-              <span style={{ fontWeight: 700 }}>👤 {c}</span>
+              <IconLabel name="user" size={13}><span style={{ fontWeight: 700 }}>{c}</span></IconLabel>
               <span style={{ color: "rgba(59,10,10,.55)", flex: "none" }}>ver ficha →</span>
             </button>
           ))}
@@ -723,7 +723,7 @@ export default function AdminPage() {
       <div style={{ position: "relative", margin: "0 20px 10px", flex: "none" }}>
         <input
           className="field"
-          placeholder="🔎 Buscar pedido o cliente (nº, nombre o email)…"
+          placeholder="Buscar pedido o cliente (nº, nombre o email)…"
           value={gq}
           onChange={(e) => setGq(e.target.value)}
           style={{ width: "100%", fontSize: 13 }}
@@ -786,7 +786,7 @@ export default function AdminPage() {
       <div style={{ padding: "12px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
         {error && (
           <div className="card" style={{ padding: "12px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 13, color: "var(--terracotta)" }}>
-            ⚠ {error}
+            <IconLabel name="alert" size={13}>{error}</IconLabel>
           </div>
         )}
         {!ready ? (
@@ -936,7 +936,7 @@ function BakeList({ orders }: { orders: Order[] }) {
           ))}
           <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
             <a href={wa} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "#25D366", color: "#fff", padding: "9px 10px", fontSize: 12, fontWeight: 700 }}>
-              💬 Compartir
+              <IconLabel name="chat" size={14}>Compartir</IconLabel>
             </a>
             <button onClick={copy} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "9px 10px", fontSize: 12 }}>
               {copied ? "✓ Copiado" : "Copiar"}
@@ -989,7 +989,7 @@ function HoyTab({ orders, go }: { orders: Order[]; go: (s: Section) => void }) {
           <div key={o.id} className="card" style={{ padding: "12px 16px", flex: "none", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <div>
               <div style={{ fontWeight: 700, fontSize: 13.5 }}>{o.orderNum} · {o.customerName}</div>
-              <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)", marginTop: 2 }}>{describeItems(o.items)} · {o.fulfillment === "delivery" ? "🚗" : "📍"}</div>
+              <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)", marginTop: 2 }}>{describeItems(o.items)} · <Icon name={o.fulfillment === "delivery" ? "truck" : "pin"} size={12} style={{ display: "inline-block", verticalAlign: "-2px" }} /></div>
             </div>
             <div style={{ background: CHIP_BG[o.status], color: CHIP_C[o.status], borderRadius: 999, padding: "4px 10px", fontSize: 10.5, fontWeight: 700 }}>
               {STATUS_LABELS[o.status].toUpperCase()}
@@ -1127,7 +1127,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
   if (!open) {
     return (
       <button onClick={() => setOpen(true)} className="btn btn-terracotta" style={{ flex: "none", padding: 13, fontSize: 14 }}>
-        ➕ Pedido manual (IG / boca)
+        <IconLabel name="plus" size={15}>Pedido manual (IG / boca)</IconLabel>
       </button>
     );
   }
@@ -1135,7 +1135,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
   return (
     <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 11 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ fontWeight: 700, fontSize: 15 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>➕ Pedido manual <HelpTip align="left" text="Carga aquí los pedidos que te llegan por fuera de la app (Instagram, WhatsApp, boca a boca). Entran al mismo flujo que los demás: lista de horneada, pipeline y ventas." /></span></div>
+        <div style={{ fontWeight: 700, fontSize: 15 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="plus" size={15} />Pedido manual <HelpTip align="left" text="Carga aquí los pedidos que te llegan por fuera de la app (Instagram, WhatsApp, boca a boca). Entran al mismo flujo que los demás: lista de horneada, pipeline y ventas." /></span></div>
         <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", color: "rgba(59,10,10,.5)", cursor: "pointer", fontSize: 13 }}>cerrar ▲</button>
       </div>
 
@@ -1177,7 +1177,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
       <div style={{ display: "flex", gap: 8 }}>
         {(["pickup", "delivery"] as const).map((f) => (
           <button key={f} onClick={() => setFulfillment(f)} className="btn" style={{ flex: 1, padding: 10, fontSize: 12.5, fontWeight: 700, background: fulfillment === f ? "var(--ink)" : "#fff", color: fulfillment === f ? "var(--cream)" : "rgba(59,10,10,.7)", border: "1px solid var(--line-strong)" }}>
-            {f === "pickup" ? "📍 Pickup" : "🚗 Delivery"}
+            <IconLabel name={f === "pickup" ? "pin" : "truck"} size={14}>{f === "pickup" ? "Pickup" : "Delivery"}</IconLabel>
           </button>
         ))}
       </div>
@@ -1415,7 +1415,7 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
 
       {pendingCents > 0 && (
         <div className="card" style={{ padding: "12px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 13 }}>
-          ⏳ <b>{fmtCents(pendingCents)}</b> en pagos pendientes de confirmar (mira la pestaña Pagos).
+          <Icon name="clock" size={13} style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }} /><b>{fmtCents(pendingCents)}</b> en pagos pendientes de confirmar (mira la pestaña Pagos).
         </div>
       )}
 
@@ -1524,7 +1524,7 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
         disabled={orders.length === 0}
         style={{ flex: "none", background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: 12, fontSize: 13, fontWeight: 700, marginTop: 4 }}
       >
-        ⬇︎ Descargar ventas (CSV)
+        <IconLabel name="download" size={14}>Descargar ventas (CSV)</IconLabel>
       </button>
       <HelpTip align="right" text="Baja una planilla con todos los pagos (fecha, cliente, ítems, total, método) para tu contabilidad o Excel." />
 
@@ -1838,13 +1838,13 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
         <input ref={fileRef} type="file" accept="image/*,application/pdf" style={{ display: "none" }} onChange={(e) => onReceipt(e.target.files?.[0] ?? null)} />
         {receiptUrl ? (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, background: "var(--cream-alt)", borderRadius: 12, padding: "8px 12px", fontSize: 12.5 }}>
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>📎 {receiptName || "Factura adjunta"}</span>
+            <IconLabel name="paperclip" size={13}><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{receiptName || "Factura adjunta"}</span></IconLabel>
             <button onClick={() => { setReceiptUrl(null); setReceiptName(""); }} style={{ background: "none", border: "none", color: "var(--terracotta)", fontWeight: 700, cursor: "pointer", flex: "none" }}>Quitar</button>
           </div>
         ) : (
           <>
             <button onClick={() => fileRef.current?.click()} className="btn" disabled={uploading} style={{ background: "#fff", border: "1px dashed var(--line-strong)", color: "rgba(59,10,10,.7)", padding: 12, fontSize: 12.5, fontWeight: 700 }}>
-              {uploading ? "Subiendo…" : "📎 Adjuntar factura (foto o PDF)"}
+              {uploading ? "Subiendo…" : <IconLabel name="paperclip" size={13}>Adjuntar factura (foto o PDF)</IconLabel>}
             </button>
             <HelpTip align="left" text="Opcional: guarda la foto o el PDF de la factura junto al gasto, para tenerlo a mano después." />
           </>
@@ -1868,7 +1868,7 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
             className="btn"
             style={{ background: "transparent", border: "none", color: "var(--terracotta)", padding: "4px 6px", fontSize: 12, fontWeight: 700 }}
           >
-            ⬇︎ CSV
+            <IconLabel name="download" size={13}>CSV</IconLabel>
           </button>
         )}
       </div>
@@ -1885,7 +1885,7 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
                 {e.date}{e.note ? ` · ${e.note}` : ""}
               </div>
               {e.receiptUrl && (
-                <a href={e.receiptUrl} target="_blank" rel="noreferrer" style={{ fontSize: 11.5, color: "var(--terracotta)", fontWeight: 700 }}>📎 Ver factura</a>
+                <a href={e.receiptUrl} target="_blank" rel="noreferrer" style={{ fontSize: 11.5, color: "var(--terracotta)", fontWeight: 700 }}><IconLabel name="paperclip" size={12}>Ver factura</IconLabel></a>
               )}
             </div>
             <button onClick={() => remove(e)} className="btn" style={{ background: "transparent", color: "rgba(59,10,10,.5)", padding: 8, fontSize: 13, flex: "none" }} aria-label="Borrar gasto">
@@ -2033,7 +2033,7 @@ function CuponesTab({ actions }: { actions: CouponActions }) {
   return (
     <>
       <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
-        <div style={{ fontWeight: 700, fontSize: 14 }}>🏷️ Nuevo cupón</div>
+        <div style={{ fontWeight: 700, fontSize: 14 }}><IconLabel name="tag" size={14}>Nuevo cupón</IconLabel></div>
         <label style={{ display: "block" }}>
           <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Código</div>
           <input className="field" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="NAC10" style={{ textTransform: "uppercase" }} />
@@ -2068,7 +2068,7 @@ function CuponesTab({ actions }: { actions: CouponActions }) {
           <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Vence (opc.)</div>
           <input type="date" className="field" value={expires} onChange={(e) => setExpires(e.target.value)} style={{ maxWidth: 180 }} />
         </label>
-        {error && <div style={{ fontSize: 12.5, color: "var(--terracotta)" }}>⚠ {error}</div>}
+        {error && <div style={{ fontSize: 12.5, color: "var(--terracotta)" }}><IconLabel name="alert" size={12}>{error}</IconLabel></div>}
         <button onClick={create} className="btn btn-terracotta" disabled={busy} style={{ padding: 13, fontSize: 13.5 }}>
           {busy ? "Guardando…" : "Crear cupón"}
         </button>
@@ -2147,7 +2147,7 @@ function AnuncioTab({ onSend }: { onSend: (subject: string, message: string) => 
   return (
     <>
       <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
-        <div style={{ fontWeight: 700, fontSize: 14 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>📣 Anuncio a clientes <HelpTip align="left" text="Manda un email a TODOS los suscriptores de la lista de una sola vez (por ejemplo, para avisar una horneada nueva). Te pide confirmación antes de enviar." /></span></div>
+        <div style={{ fontWeight: 700, fontSize: 14 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="megaphone" size={14} />Anuncio a clientes <HelpTip align="left" text="Manda un email a TODOS los suscriptores de la lista de una sola vez (por ejemplo, para avisar una horneada nueva). Te pide confirmación antes de enviar." /></span></div>
         <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)", marginTop: -4 }}>
           Se envía por email a todos los suscriptores de la lista.
         </div>
@@ -2159,7 +2159,7 @@ function AnuncioTab({ onSend }: { onSend: (subject: string, message: string) => 
           <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>Mensaje</div>
           <textarea className="field" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={4000} rows={6} placeholder="Cuenta la novedad… (los saltos de línea se respetan)" style={{ width: "100%", resize: "vertical" }} />
         </label>
-        {error && <div style={{ fontSize: 12.5, color: "var(--terracotta)" }}>⚠ {error}</div>}
+        {error && <div style={{ fontSize: 12.5, color: "var(--terracotta)" }}><IconLabel name="alert" size={12}>{error}</IconLabel></div>}
         {result && <div style={{ fontSize: 12.5, color: "var(--ink)", fontWeight: 600 }}>{result}</div>}
         <button onClick={send} className="btn btn-terracotta" disabled={!canSend} style={{ padding: 13, fontSize: 13.5 }}>
           {busy ? "Enviando…" : "Enviar anuncio"}
@@ -2376,7 +2376,7 @@ function BadgeManager({ custom, actions, onReload }: { custom: Badge[]; actions:
     return (
       <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flex: "none" }}>
         <button onClick={() => setOpen(true)} className="btn" style={{ background: "#fff", border: "1px solid rgba(59,10,10,.2)", color: "var(--ink)", padding: "11px 14px", fontSize: 13, fontWeight: 700, textAlign: "left" }}>
-          🏷️ Administrar badges ▾
+          <IconLabel name="tag" size={14}>Administrar badges ▾</IconLabel>
         </button>
         <HelpTip align="left" text="Los badges son etiquetas para organizar clientes (VIP, Debe, Mayorista…). Crea los tuyos con nombre, emoji y color. “Nuevo” y “Frecuente” se asignan solos." />
       </span>
@@ -2386,7 +2386,7 @@ function BadgeManager({ custom, actions, onReload }: { custom: Badge[]; actions:
   return (
     <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ fontWeight: 700, fontSize: 14 }}>🏷️ Badges</div>
+        <div style={{ fontWeight: 700, fontSize: 14 }}><IconLabel name="tag" size={14}>Badges</IconLabel></div>
         <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", color: "rgba(59,10,10,.5)", cursor: "pointer", fontSize: 13 }}>ocultar ▲</button>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
@@ -2514,12 +2514,12 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta, accountActions, onD
           {!editing ? (
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {wa && (
-                <a href={wa} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, minWidth: 110, background: "#25D366", color: "#fff", padding: "8px 10px", fontSize: 12, fontWeight: 700 }}>💬 WhatsApp</a>
+                <a href={wa} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, minWidth: 110, background: "#25D366", color: "#fff", padding: "8px 10px", fontSize: 12, fontWeight: 700 }}><IconLabel name="chat" size={12}>WhatsApp</IconLabel></a>
               )}
               {c.phone && (
-                <a href={`tel:${c.phone}`} className="btn" style={{ flex: 1, minWidth: 90, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 10px", fontSize: 12 }}>📞 Llamar</a>
+                <a href={`tel:${c.phone}`} className="btn" style={{ flex: 1, minWidth: 90, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 10px", fontSize: 12 }}><IconLabel name="phone" size={12}>Llamar</IconLabel></a>
               )}
-              <button onClick={() => { setForm({ name: c.name, phone: c.phone ?? "", email: c.email }); setEditing(true); }} className="btn" style={{ flex: "none", background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 12px", fontSize: 12, fontWeight: 700 }}>✎ Editar</button>
+              <button onClick={() => { setForm({ name: c.name, phone: c.phone ?? "", email: c.email }); setEditing(true); }} className="btn" style={{ flex: "none", background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 12px", fontSize: 12, fontWeight: 700 }}><IconLabel name="edit" size={12}>Editar</IconLabel></button>
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -2606,7 +2606,7 @@ function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () =>
         </a>
       ) : (
         <div style={{ fontSize: 12, color: "var(--terracotta)", lineHeight: 1.45, background: "rgba(180,83,42,.08)", border: "1px solid rgba(180,83,42,.28)", borderRadius: 10, padding: "9px 11px" }}>
-          <b>⚠️ Sin comprobante.</b> El cliente todavía no subió la captura de la transferencia. Antes de marcarlo pagado, mira tú misma en tu cuenta de Zelle que el dinero haya llegado.
+          <b><IconLabel name="alert" size={13}>Sin comprobante.</IconLabel></b> El cliente todavía no subió la captura de la transferencia. Antes de marcarlo pagado, mira tú misma en tu cuenta de Zelle que el dinero haya llegado.
         </div>
       )}
       <button
@@ -2694,7 +2694,7 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
   if (!open) {
     return (
       <button onClick={() => setOpen(true)} className="btn" style={{ flex: "none", background: "#fff", border: "1px solid rgba(59,10,10,.2)", color: "var(--ink)", padding: "12px 14px", fontSize: 13, fontWeight: 700, textAlign: "left" }}>
-        ⚙️ Ajustes del negocio (Zelle · entrega · producción) ▾
+        <IconLabel name="settings" size={14}>Ajustes del negocio (Zelle · entrega · producción) ▾</IconLabel>
       </button>
     );
   }
@@ -2702,12 +2702,12 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
   return (
     <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 16 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ fontWeight: 700, fontSize: 15 }}>⚙️ Ajustes del negocio</div>
+        <div style={{ fontWeight: 700, fontSize: 15 }}><IconLabel name="settings" size={15}>Ajustes del negocio</IconLabel></div>
         <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", color: "rgba(59,10,10,.5)", cursor: "pointer", fontSize: 13 }}>ocultar ▲</button>
       </div>
 
       {/* Cobros */}
-      <CfgGroup label="💳 Cobros" hint="Datos que ve el cliente al pagar por Zelle.">
+      <CfgGroup label={<IconLabel name="card" size={14}>Cobros</IconLabel>} hint="Datos que ve el cliente al pagar por Zelle.">
         <CfgField label="Zelle · correo o teléfono">
           <input className="field" value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="pagos@notacroissant.com" />
         </CfgField>
@@ -2727,7 +2727,7 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
       </CfgGroup>
 
       {/* Entrega */}
-      <CfgGroup label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>🚗 Entrega <HelpTip align="left" text="Los puntos de retiro que ve el cliente (uno por línea) y el costo de envío que se suma a los pedidos de delivery. Costo 0 = envío gratis." /></span>} hint="Puntos de retiro y costo de envío.">
+      <CfgGroup label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="truck" size={14} />Entrega <HelpTip align="left" text="Los puntos de retiro que ve el cliente (uno por línea) y el costo de envío que se suma a los pedidos de delivery. Costo 0 = envío gratis." /></span>} hint="Puntos de retiro y costo de envío.">
         <CfgField label="Puntos de retiro (uno por línea)">
           <textarea className="field" value={pickups} onChange={(e) => setPickups(e.target.value)} rows={2} placeholder="Williamsburg&#10;Astoria" style={{ width: "100%", resize: "vertical" }} />
         </CfgField>
@@ -2740,14 +2740,14 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
       </CfgGroup>
 
       {/* Producción */}
-      <CfgGroup label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>🔥 Producción <HelpTip align="left" text="Tope de docenas que aceptas por día. Cuando se llega al tope, la tienda deja de tomar pedidos para ese día. 0 = sin límite." /></span>} hint="Tope de docenas que puedes hornear por día.">
+      <CfgGroup label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="flame" size={14} />Producción <HelpTip align="left" text="Tope de docenas que aceptas por día. Cuando se llega al tope, la tienda deja de tomar pedidos para ese día. 0 = sin límite." /></span>} hint="Tope de docenas que puedes hornear por día.">
         <CfgField label="Máx. docenas por día (0 = sin límite)">
           <input className="field" inputMode="numeric" value={maxDozens} onChange={(e) => setMaxDozens(e.target.value)} placeholder="0" style={{ maxWidth: 120 }} />
         </CfgField>
       </CfgGroup>
 
       {/* Tienda cerrada */}
-      <CfgGroup label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>😴 Tienda cerrada <HelpTip align="left" text="Este mensaje se le muestra al cliente cuando cierras la tienda (por vacaciones, etc.). Para cerrarla, usa el interruptor de arriba." /></span>} hint="Se muestra a los clientes cuando cierras la tienda (arriba).">
+      <CfgGroup label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="moon" size={14} />Tienda cerrada <HelpTip align="left" text="Este mensaje se le muestra al cliente cuando cierras la tienda (por vacaciones, etc.). Para cerrarla, usa el interruptor de arriba." /></span>} hint="Se muestra a los clientes cuando cierras la tienda (arriba).">
         <CfgField label="Mensaje">
           <textarea className="field" value={closedMessage} onChange={(e) => setClosedMessage(e.target.value)} rows={2} placeholder="Estamos cerrados por vacaciones. Volvemos el 15." style={{ width: "100%", resize: "vertical" }} />
         </CfgField>
@@ -3122,7 +3122,7 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
             lineHeight: 1.5,
           }}
         >
-          <b>⚠️ Este producto tiene un texto propio que tapa el precio.</b>
+          <b><IconLabel name="alert" size={13}>Este producto tiene un texto propio que tapa el precio.</IconLabel></b>
           <div style={{ marginTop: 3 }}>
             En la tienda el cliente ve «{sub}» en vez de tus precios.
           </div>
@@ -3203,7 +3203,7 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
           {/* Warn, never block: the owner may have a reason. */}
           {warnings.map((w) => (
             <div key={w} style={{ fontSize: 12, color: "var(--terracotta)", lineHeight: 1.45 }}>
-              ⚠ {w}
+              <IconLabel name="alert" size={12}>{w}</IconLabel>
             </div>
           ))}
         </div>
@@ -3368,11 +3368,11 @@ function ContactButtons({ order: o }: { order: Order }) {
     <>
       {wa && (
         <a href={wa} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "#25D366", color: "#fff", padding: "8px 10px", fontSize: 12, fontWeight: 700 }}>
-          💬 WhatsApp
+          <IconLabel name="chat" size={14}>WhatsApp</IconLabel>
         </a>
       )}
       <a href={`tel:${o.customerPhone}`} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 10px", fontSize: 12 }}>
-        📞 Llamar
+        <IconLabel name="phone" size={14}>Llamar</IconLabel>
       </a>
     </>
   );
@@ -3381,10 +3381,10 @@ function ContactButtons({ order: o }: { order: Order }) {
 /** Shows the confirmed date (✅) if set, else the customer's preferred date (a coordinar). */
 function DateLine({ order: o, mt }: { order: Order; mt: number }) {
   if (o.confirmedDate) {
-    return <div style={{ color: "var(--maroon)", fontWeight: 700, marginTop: mt }}>📅 {o.confirmedDate} ✅ (confirmada)</div>;
+    return <div style={{ color: "var(--maroon)", fontWeight: 700, marginTop: mt }}><IconLabel name="calendar" size={13}>{o.confirmedDate}<Icon name="check" size={13} stroke={2.4} /> (confirmada)</IconLabel></div>;
   }
   if (o.pickupDate) {
-    return <div style={{ color: "rgba(59,10,10,.7)", marginTop: mt }}>📅 Fecha preferida: <b>{o.pickupDate}</b> (a coordinar)</div>;
+    return <div style={{ color: "rgba(59,10,10,.7)", marginTop: mt }}><IconLabel name="calendar" size={13}><span>Fecha preferida: <b>{o.pickupDate}</b> (a coordinar)</span></IconLabel></div>;
   }
   return null;
 }
@@ -3506,7 +3506,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
       {/* Fulfillment detail */}
       {fulfillment === "delivery" && o.address ? (
         <div style={{ background: "var(--cream-alt)", borderRadius: 12, padding: "10px 12px", marginBottom: 12, fontSize: 12.5 }}>
-          <div style={{ fontWeight: 700 }}>🚗 Delivery</div>
+          <div style={{ fontWeight: 700 }}><IconLabel name="truck" size={14}>Delivery</IconLabel></div>
           <div style={{ color: "rgba(59,10,10,.75)", marginTop: 2 }}>{formatAddress(o.address)}</div>
           {o.address.instructions && (
             <div style={{ color: "rgba(59,10,10,.6)", fontStyle: "italic", marginTop: 2 }}>“{o.address.instructions}”</div>
@@ -3514,14 +3514,14 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
           <DateLine order={o} mt={4} />
           <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
             <a href={mapsUrl(o.address)} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "var(--ink)", color: "var(--cream)", padding: "8px 10px", fontSize: 12 }}>
-              🗺️ Mapa
+              <IconLabel name="map" size={13}>Mapa</IconLabel>
             </a>
             <ContactButtons order={o} />
           </div>
         </div>
       ) : (
         <div style={{ background: "var(--cream-alt)", borderRadius: 12, padding: "10px 12px", marginBottom: 12, fontSize: 12.5 }}>
-          <div style={{ fontWeight: 700 }}>📍 Pickup</div>
+          <div style={{ fontWeight: 700 }}><IconLabel name="pin" size={14}>Pickup</IconLabel></div>
           <DateLine order={o} mt={2} />
           <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
             <ContactButtons order={o} />
@@ -3531,13 +3531,13 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
 
       {o.adminNote && !open && (
         <div style={{ fontSize: 12, color: "rgba(59,10,10,.7)", background: "var(--cream-alt)", borderRadius: 10, padding: "8px 10px", marginBottom: 10 }}>
-          📝 {o.adminNote}
+          <IconLabel name="note" size={13}>{o.adminNote}</IconLabel>
         </div>
       )}
 
       {!cancelled && o.status < 4 ? (
         <button onClick={go} className="btn btn-primary" disabled={busy} style={{ width: "100%", padding: 11, fontSize: 12.5 }}>
-          {busy ? "..." : statusActionLabel(o.status, fulfillment)}
+          {busy ? "..." : <IconLabel name={statusActionIcon(o.status, fulfillment) ?? "check"} size={14}>{statusActionLabel(o.status, fulfillment)}</IconLabel>}
         </button>
       ) : !cancelled ? (
         <div style={{ textAlign: "center", fontSize: 12, color: "rgba(59,10,10,.5)", padding: 4 }}>
@@ -3557,7 +3557,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
         <div style={{ borderTop: "1px solid rgba(59,10,10,.1)", marginTop: 8, paddingTop: 10, display: "flex", flexDirection: "column", gap: 10 }}>
           <div>
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", marginBottom: 5 }}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Confirmar fecha {o.confirmedDate ? "✅" : "· a coordinar"} <HelpTip align="left" text="Pon la fecha final acordada. Al confirmarla se le avisa al cliente y, en los pedidos de delivery, se habilita el pago (hasta ese momento el delivery queda reservado sin pagar)." /></span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Confirmar fecha {o.confirmedDate ? <Icon name="check" size={13} stroke={2.4} /> : "· a coordinar"} <HelpTip align="left" text="Pon la fecha final acordada. Al confirmarla se le avisa al cliente y, en los pedidos de delivery, se habilita el pago (hasta ese momento el delivery queda reservado sin pagar)." /></span>
             </div>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <input type="date" className="field" value={dateVal} onChange={(e) => setDateVal(e.target.value)} style={{ flex: 1 }} />

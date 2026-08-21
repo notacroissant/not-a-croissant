@@ -8,6 +8,7 @@ import PageHeader from "@/components/ui/PageHeader";
 import Diagrama from "@/components/admin/Diagrama";
 import { GLOSSARY, HELP, ROLE_TITLE, ROLE_TAGLINE, type GuideRole, type HelpSection } from "@/lib/panelGuide";
 import { resetTour } from "@/components/admin/PanelTour";
+import { IconLabel } from "@/components/ui/Icon";
 
 /**
  * La guía del panel, por rol.
@@ -202,7 +203,7 @@ export default function AyudaPage() {
                           </ol>
                           {h.warn && (
                             <div style={{ marginTop: 7, fontSize: 12.5, lineHeight: 1.45, color: TERRACOTTA, fontWeight: 600 }}>
-                              ⚠ {h.warn}
+                              <IconLabel name="alert" size={13}>{h.warn}</IconLabel>
                             </div>
                           )}
                         </div>

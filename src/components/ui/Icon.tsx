@@ -392,3 +392,39 @@ export default function Icon({
     </svg>
   );
 }
+
+/**
+ * Un icono pegado a su texto.
+ *
+ * Existe porque son más de cien sitios donde antes había un emoji al principio
+ * de una etiqueta ("➕ Pedido manual"). Puestos a mano, cada uno acabaría con su
+ * propia separación y su propia alineación, y eso se nota: una fila de botones
+ * con los iconos bailando media línea entre sí se ve descuidada aunque cada uno
+ * por separado esté bien.
+ *
+ * `inline-flex` + `align-items:center` alinea por el centro óptico y no por la
+ * línea base, que es lo que hace que un icono cuadrado parezca hundido junto a
+ * letras. El `gap` es el mismo aire que dejaba el espacio después del emoji.
+ */
+export function IconLabel({
+  name,
+  size = 15,
+  stroke,
+  color,
+  gap = 6,
+  children,
+}: {
+  name: IconName;
+  size?: number;
+  stroke?: number;
+  color?: string;
+  gap?: number;
+  children: React.ReactNode;
+}) {
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap }}>
+      <Icon name={name} size={size} stroke={stroke} color={color} />
+      {children}
+    </span>
+  );
+}

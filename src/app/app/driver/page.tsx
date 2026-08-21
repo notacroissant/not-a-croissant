@@ -12,6 +12,7 @@ import { describeItems, formatAddress, mapsUrl } from "@/lib/format";
 import { liveTrackingEnabled } from "@/lib/maps";
 import type { MessageKey } from "@/lib/i18n";
 import type { Order, OrderStatus } from "@/lib/types";
+import { IconLabel } from "@/components/ui/Icon";
 
 // A driver only ever sees these three states, so the panel carries its own
 // labels instead of the Spanish-only STATUS_LABELS the obrador panel uses.
@@ -150,7 +151,7 @@ export default function DriverPage() {
           <div style={{ background: sharing ? "var(--ink)" : "var(--cream-alt)", color: sharing ? "var(--cream)" : "var(--ink)", borderRadius: 14, padding: "12px 14px", flex: "none" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
               <div style={{ fontSize: 13, fontWeight: 700 }}>
-                {sharing ? t("driver.shareOn") : t("driver.shareOff")}
+                <IconLabel name="pin" size={12}>{sharing ? t("driver.shareOn") : t("driver.shareOff")}</IconLabel>
               </div>
               <button
                 onClick={sharing ? stopSharing : startSharing}
@@ -222,7 +223,7 @@ function DeliveryCard({ order: o, onAdvance }: { order: Order; onAdvance: () => 
       <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.65)", margin: "6px 0 10px" }}>{describeItems(o.items, locale)}</div>
 
       {o.address && (
-        <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 2 }}>📍 {formatAddress(o.address)}</div>
+        <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 2 }}><IconLabel name="pin" size={13}>{formatAddress(o.address)}</IconLabel></div>
       )}
       {o.address?.instructions && (
         <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.6)", fontStyle: "italic", marginBottom: 8 }}>“{o.address.instructions}”</div>
@@ -231,12 +232,12 @@ function DeliveryCard({ order: o, onAdvance }: { order: Order; onAdvance: () => 
       <div style={{ display: "flex", gap: 8, margin: "8px 0 12px" }}>
         {o.address && (
           <a href={mapsUrl(o.address)} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "var(--ink)", color: "var(--cream)", padding: "10px", fontSize: 13 }}>
-            {t("driver.directions")}
+            <IconLabel name="map" size={13}>{t("driver.directions")}</IconLabel>
           </a>
         )}
         {o.customerPhone && (
           <a href={`tel:${o.customerPhone}`} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "10px", fontSize: 13 }}>
-            {t("driver.call")}
+            <IconLabel name="phone" size={13}>{t("driver.call")}</IconLabel>
           </a>
         )}
       </div>

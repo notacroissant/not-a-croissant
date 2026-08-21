@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { confirmMatches } from "@/lib/userDelete";
 import type { DeletableUser } from "@/app/api/admin/team/route";
+import { IconLabel } from "@/components/ui/Icon";
 
 /**
  * "Borrar la cuenta" — the only action in the panel that can't be undone.
@@ -123,7 +124,7 @@ export default function DeleteAccountBlock({
     <div style={{ display: "flex", flexDirection: "column", gap: 9, marginTop: 4 }}>
       {loadError ? (
         <div style={DANGER_BOX}>
-          <b>⚠ No pudimos revisar esta cuenta.</b>
+          <b><IconLabel name="alert" size={13}>No pudimos revisar esta cuenta.</IconLabel></b>
           <div style={{ marginTop: 3 }}>{loadError}</div>
           <button type="button" onClick={expand} style={{ ...LINK_BTN, marginTop: 7 }}>
             Reintentar
@@ -140,12 +141,12 @@ export default function DeleteAccountBlock({
               be deleted is noise when the answer is "you can't". */}
           {info.block ? (
             <div style={DANGER_BOX}>
-              <div style={{ fontWeight: 800, marginBottom: 5 }}>⚠️ No se puede borrar todavía</div>
+              <div style={{ fontWeight: 800, marginBottom: 5 }}><IconLabel name="alert" size={14}>No se puede borrar todavía</IconLabel></div>
               <div style={{ color: "rgba(59,10,10,.75)" }}>{info.blockMessage}</div>
             </div>
           ) : (
           <div style={DANGER_BOX}>
-            <div style={{ fontWeight: 800, marginBottom: 5 }}>⚠️ Borrar la cuenta de {name}</div>
+            <div style={{ fontWeight: 800, marginBottom: 5 }}><IconLabel name="alert" size={14}>Borrar la cuenta de {name}</IconLabel></div>
             <div style={{ color: "rgba(59,10,10,.75)" }}>
               Se borra la cuenta de <b>{info.email || "(sin email)"}</b>. No se puede deshacer — ni
               desde aquí ni desde ningún lado.
@@ -190,7 +191,7 @@ export default function DeleteAccountBlock({
           )}
 
           {error && (
-            <div style={{ fontSize: 12.5, color: "var(--terracotta)", lineHeight: 1.45 }}>⚠ {error}</div>
+            <div style={{ fontSize: 12.5, color: "var(--terracotta)", lineHeight: 1.45 }}><IconLabel name="alert" size={12}>{error}</IconLabel></div>
           )}
 
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>

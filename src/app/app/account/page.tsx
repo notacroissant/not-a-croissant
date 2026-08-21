@@ -14,6 +14,7 @@ import SubscriptionCard from "@/components/portal/SubscriptionCard";
 import ReferralCard from "@/components/portal/ReferralCard";
 import { formatAddress } from "@/lib/format";
 import type { DeliveryAddress } from "@/lib/types";
+import { IconLabel } from "@/components/ui/Icon";
 
 export default function AccountPage() {
   const { user, profile, isAdmin, isDriver, logout } = useAuth();
@@ -100,9 +101,9 @@ export default function AccountPage() {
                   {t("common.edit")}
                 </button>
               </div>
-              <Row label={t("account.nameRow")} value={profile?.name || "—"} border />
-              <Row label={t("account.phoneRow")} value={profile?.phone || t("account.noPhone")} border />
-              <Row label={t("account.pickupRow")} value={profile?.defaultPickup || t("account.noPickup")} border />
+              <Row label={<IconLabel name="user" size={12}>{t("account.nameRow")}</IconLabel>} value={profile?.name || "—"} border />
+              <Row label={<IconLabel name="phone" size={12}>{t("account.phoneRow")}</IconLabel>} value={profile?.phone || t("account.noPhone")} border />
+              <Row label={<IconLabel name="pin" size={12}>{t("account.pickupRow")}</IconLabel>} value={profile?.defaultPickup || t("account.noPickup")} border />
               {saved && (
                 <div style={{ padding: "8px 18px", fontSize: 12, color: "var(--terracotta)", fontWeight: 700 }}>{t("account.saved")}</div>
               )}
@@ -123,7 +124,7 @@ export default function AccountPage() {
             </div>
           )}
           <div style={{ padding: "15px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14, borderTop: "1px solid rgba(59,10,10,.08)" }}>
-            <span style={{ fontWeight: 600 }}>{t("account.notify")}</span>
+            <IconLabel name="bell" size={13}><span style={{ fontWeight: 600 }}>{t("account.notify")}</span></IconLabel>
             <button
               onClick={toggleNotify}
               className="btn"
@@ -138,7 +139,7 @@ export default function AccountPage() {
             </button>
           </div>
           <div style={{ padding: "15px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14, borderTop: "1px solid rgba(59,10,10,.08)" }}>
-            <span style={{ fontWeight: 600 }}>🌐 {t("account.language")}</span>
+            <IconLabel name="globe" size={13}><span style={{ fontWeight: 600 }}>{t("account.language")}</span></IconLabel>
             <div style={{ display: "flex", gap: 6 }}>
               {([["es", "Español"], ["en", "English"]] as [Locale, string][]).map(([code, label]) => (
                 <button
@@ -174,7 +175,7 @@ export default function AccountPage() {
             className="btn btn-primary"
             style={{ textAlign: "center", padding: 14, fontSize: 13.5, flex: "none" }}
           >
-            {t("account.adminLink")}
+            <IconLabel name="flame" size={14}>{t("account.adminLink")}</IconLabel>
           </Link>
         )}
         {isDriver && (
@@ -183,7 +184,7 @@ export default function AccountPage() {
             className="btn"
             style={{ textAlign: "center", padding: 14, fontSize: 13.5, background: "var(--terracotta)", color: "#fff", flex: "none" }}
           >
-            {t("account.driverLink")}
+            <IconLabel name="truck" size={14}>{t("account.driverLink")}</IconLabel>
           </Link>
         )}
 
@@ -317,7 +318,7 @@ function Field({ label, value, onChange, placeholder }: { label: string; value: 
   );
 }
 
-function Row({ label, value, border }: { label: string; value: string; border?: boolean }) {
+function Row({ label, value, border }: { label: React.ReactNode; value: string; border?: boolean }) {
   return (
     <div
       style={{

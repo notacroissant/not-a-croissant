@@ -327,6 +327,11 @@ export const STATUS_LABELS = ["Recibido", "Horneando", "Listo", "En camino", "En
  * Editorial note the customer sees, per status. Depends on fulfillment for the
  * "ready" step and, at status 0, on whether the order is actually paid — so a
  * reserved-but-unpaid order never claims "Pago confirmado".
+ *
+ * Sin emoji al final, y eso se decidió mirando la pantalla: esta frase vive en
+ * la misma tarjeta que el icono de la etapa, así que un 🔥 de color aquí abajo
+ * quedaba justo debajo de una llama dibujada a línea arriba. La misma idea
+ * contada de dos maneras en cuatro centímetros. El icono ya la cuenta.
  */
 export function statusNote(status: OrderStatus, fulfillment: Fulfillment, paid = false, locale: Locale = "es"): string {
   const en = locale === "en";
@@ -335,12 +340,12 @@ export function statusNote(status: OrderStatus, fulfillment: Fulfillment, paid =
       if (paid) return en ? "Payment confirmed — heading to the bakery soon" : "Pago confirmado — entra al obrador pronto";
       return en ? "Order received — we'll confirm the details" : "Pedido recibido — te confirmamos los detalles";
     case 1:
-      return en ? "In the oven · 72 hours, no shortcuts 🔥" : "En el horno · 72 horas, sin atajos 🔥";
+      return en ? "In the oven · 72 hours, no shortcuts" : "En el horno · 72 horas, sin atajos";
     case 2:
-      if (fulfillment === "delivery") return en ? "Ready! Heading out for delivery soon 🚗" : "¡Lista! Sale a reparto en breve 🚗";
-      return en ? "Ready! We'll see you at pickup 📍" : "¡Lista! Te esperamos en el pickup 📍";
+      if (fulfillment === "delivery") return en ? "Ready! Heading out for delivery soon" : "¡Lista! Sale a reparto en breve";
+      return en ? "Ready! We'll see you at pickup" : "¡Lista! Te esperamos en el pickup";
     case 3:
-      return en ? "On its way to your door 🚗" : "En camino a tu puerta 🚗";
+      return en ? "On its way to your door" : "En camino a tu puerta";
     default:
       return "";
   }
@@ -390,12 +395,29 @@ export function nextStatus(status: OrderStatus, fulfillment: Fulfillment): Order
   return (status + 1) as OrderStatus;
 }
 
+/**
+ * Button label for advancing an order (obrador + driver), y su icono aparte.
+ *
+ * El emoji vivía dentro de la etiqueta. Se saca porque este botón es el que más
+ * se toca del panel, y un emoji lo dibuja el sistema operativo de cada teléfono:
+ * el mismo botón se veía de tres formas distintas. El icono va en una función
+ * hermana para que la etiqueta siga siendo texto puro — así se puede medir, se
+ * puede traducir y se puede leer en voz alta.
+ */
+export function statusActionIcon(status: OrderStatus, fulfillment: Fulfillment): "flame" | "check" | "truck" | "box" | null {
+  if (status === 0) return "flame";
+  if (status === 1) return "check";
+  if (status === 2) return fulfillment === "delivery" ? "truck" : "box";
+  if (status === 3) return "check";
+  return null;
+}
+
 /** Button label for advancing an order (obrador + driver). */
 export function statusActionLabel(status: OrderStatus, fulfillment: Fulfillment): string {
-  if (status === 0) return "🔥 Empezar a hornear";
-  if (status === 1) return "✓ Marcar como listo";
-  if (status === 2) return fulfillment === "delivery" ? "🚗 Salió a reparto" : "📦 Marcar retirado";
-  if (status === 3) return "✓ Marcar entregado";
+  if (status === 0) return "Empezar a hornear";
+  if (status === 1) return "Marcar como listo";
+  if (status === 2) return fulfillment === "delivery" ? "Salió a reparto" : "Marcar retirado";
+  if (status === 3) return "Marcar entregado";
   return "";
 }
 

@@ -18,7 +18,7 @@ import { canOptimize } from "@/lib/imageHost";
 import Mascot from "@/components/Mascot";
 import AppHeader from "@/components/ui/AppHeader";
 import SectionLabel from "@/components/ui/SectionLabel";
-import Icon from "@/components/ui/Icon";
+import Icon, { IconLabel } from "@/components/ui/Icon";
 import AnimatedCents, { RollingNumber } from "@/components/ui/Animated";
 import Collapse from "@/components/ui/Collapse";
 import type { Order, Product } from "@/lib/types";
@@ -134,7 +134,7 @@ export default function ShopPage() {
             className="card"
             style={{ padding: "14px 16px", background: "var(--amber-bg, #fdf1d6)", border: "1px solid rgba(180,120,20,.3)", fontSize: 13, lineHeight: 1.5, color: "var(--ink)", flex: "none" }}
           >
-            <div style={{ fontWeight: 700, marginBottom: 4 }}>{t("store.closedTitle")}</div>
+            <div style={{ fontWeight: 700, marginBottom: 4 }}><IconLabel name="moon" size={14}>{t("store.closedTitle")}</IconLabel></div>
             {store.closedMessage}
           </div>
         )}

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { enablePush, pushConfigured } from "@/lib/firebase/messaging";
+import { IconLabel } from "@/components/ui/Icon";
 
 /** Admin button to enable order push notifications on this device. */
 export default function PushToggle() {
@@ -41,7 +42,7 @@ export default function PushToggle() {
     <div className="card" style={{ padding: "12px 16px", flex: "none" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
         <div>
-          <div style={{ fontWeight: 700, fontSize: 13.5 }}>{t("push.title")}</div>
+          <div style={{ fontWeight: 700, fontSize: 13.5 }}><IconLabel name="bell" size={13}>{t("push.title")}</IconLabel></div>
           <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>{t("push.subtitle")}</div>
         </div>
         <button
@@ -55,7 +56,7 @@ export default function PushToggle() {
       </div>
       {msg && <div style={{ fontSize: 11.5, marginTop: 8, color: done ? "var(--terracotta)" : "var(--maroon)" }}>{msg}</div>}
       <div style={{ fontSize: 11, color: "rgba(59,10,10,.5)", marginTop: 6 }}>
-        {t("push.iphoneHint")}
+        <IconLabel name="mobile" size={12}>{t("push.iphoneHint")}</IconLabel>
       </div>
     </div>
   );
