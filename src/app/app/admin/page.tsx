@@ -36,6 +36,7 @@ import QtyStepper from "@/components/ui/QtyStepper";
 import Sheet from "@/components/ui/Sheet";
 import { isAccountId, MANUAL_USER_ID } from "@/lib/userDelete";
 import { contactKeyOf, customerKeyOf, isManualKey } from "@/lib/customerKey";
+import { fichasRapidas, buscarFichas, direccionCorta, type FichaRapida } from "@/lib/clienteConocido";
 import type { TeamMember } from "@/app/api/admin/team/route";
 import type { AuditRow } from "@/app/api/admin/audit/route";
 import type { PayoutRow, PayoutsResponse } from "@/app/api/admin/payouts/route";
@@ -1167,48 +1168,47 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
   // Existing-customer quick fill: typing a name, phone or email that matches a
   // known customer (from recent orders) offers to auto-complete the contact.
   const [custQ, setCustQ] = useState("");
-  const knownCustomers = useMemo(() => {
-    // Se queda el pedido MÁS NUEVO de cada persona, no el primero que aparezca:
-    // de ahí sale si este cliente es mayorista, y esa respuesta tiene que ser
-    // la de la última vez, no la de una cualquiera.
-    const map = new Map<string, { name: string; phone: string; email: string; wholesale: boolean; at: number }>();
-    for (const o of orders) {
-      const key = contactKeyOf(o);
-      if (!key) continue;
-      const prev = map.get(key);
-      if (prev && prev.at >= o.createdAt) continue;
-      map.set(key, {
-        name: o.customerName || "",
-        phone: o.customerPhone || "",
-        email: o.customerEmail || "",
-        wholesale: o.wholesale === true,
-        at: o.createdAt,
-      });
-    }
-    return [...map.values()];
-  }, [orders]);
-  const custMatches = useMemo(() => {
-    const q = custQ.trim().toLowerCase();
-    if (q.length < 2) return [];
-    return knownCustomers
-      .filter(
-        (c) =>
-          c.name.toLowerCase().includes(q) ||
-          c.email.toLowerCase().includes(q) ||
-          c.phone.toLowerCase().includes(q)
-      )
-      .slice(0, 5);
-  }, [custQ, knownCustomers]);
-  // Elegir un cliente conocido trae también su lista de precios: si su último
-  // pedido fue mayorista, éste arranca mayorista. Es lo que hace que la marca
-  // haya que ponerla UNA vez y no en cada pedido.
-  function pickCustomer(c: { name: string; phone: string; email: string; wholesale: boolean }) {
+  // Todo lo que ya sabemos de quien pidió antes: contacto, lista de precios y
+  // dirección. Sale de los pedidos que esta pantalla ya tiene cargados, así que
+  // no cuesta una consulta más. La lógica vive en clienteConocido.ts, aparte,
+  // para poder probarla.
+  const fichas = useMemo(() => fichasRapidas(orders), [orders]);
+  const custMatches = useMemo(() => buscarFichas(fichas, custQ), [custQ, fichas]);
+  const [autorrellenado, setAutorrellenado] = useState("");
+
+  /**
+   * Elegir a un cliente conocido trae TODO lo suyo, no sólo el nombre.
+   *
+   * Su lista de precios: si su último pedido fue mayorista, éste arranca
+   * mayorista, y así la marca hay que ponerla una vez y no en cada pedido.
+   *
+   * Y su dirección, que es lo que de verdad se escribía una y otra vez. Viene
+   * de la última vez que pidió a domicilio, aunque desde entonces haya venido a
+   * recoger. Se rellena siempre, incluso si este pedido arranca como retiro:
+   * así, si acaba siendo delivery, ya está puesta. Y se puede corregir a mano,
+   * porque la gente se muda.
+   */
+  function pickCustomer(c: FichaRapida) {
     setName(c.name);
     setPhone(c.phone);
     setEmail(c.email);
     setCustQ("");
     setWholesale(c.wholesale);
+    setFulfillment(c.fulfillment);
+    if (c.address) {
+      setAddr({
+        line1: c.address.line1 ?? "",
+        line2: c.address.line2 ?? "",
+        city: c.address.city ?? "",
+        zip: c.address.zip ?? "",
+        instructions: c.address.instructions ?? "",
+      });
+    }
+    // Que se sepa que lo puso la aplicación y no tú: una dirección que aparece
+    // sola sin decir de dónde salió es una dirección que nadie se cree.
+    setAutorrellenado(c.address ? "Traído de su último pedido, dirección incluida." : "Traído de su último pedido.");
   }
+
   const [qty, setQty] = useState<Record<string, number>>({});
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
   const [addr, setAddr] = useState({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
@@ -1228,7 +1228,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
   function reset() {
     setName(""); setPhone(""); setEmail(""); setQty({}); setFulfillment("pickup");
     setAddr({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
-    setDate(today); setPaid(false); setMethod("cash"); setNotes(""); setWholesale(false);
+    setDate(today); setPaid(false); setMethod("cash"); setNotes(""); setWholesale(false); setAutorrellenado("");
   }
 
   async function submit() {
@@ -1300,7 +1300,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
       >
     <div style={{ display: "flex", flexDirection: "column", gap: 11 }}>
 
-      <input className="field" value={name} onChange={(e) => { setName(e.target.value); setCustQ(e.target.value); }} placeholder="Nombre del cliente *" />
+      <input className="field" value={name} onChange={(e) => { setName(e.target.value); setCustQ(e.target.value); setAutorrellenado(""); }} placeholder="Nombre del cliente *" />
       {/* type="tel" saca el teclado numérico en el móvil, y formatPhoneInput
           pone los paréntesis solo — pero deja en paz un @usuario de Instagram,
           que en este campo es un contacto tan válido como un número. */}
@@ -1310,10 +1310,10 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
         inputMode="tel"
         autoComplete="tel"
         value={phone}
-        onChange={(e) => { const v = formatPhoneInput(e.target.value); setPhone(v); setCustQ(v); }}
+        onChange={(e) => { const v = formatPhoneInput(e.target.value); setPhone(v); setCustQ(v); setAutorrellenado(""); }}
         placeholder="Teléfono / @IG (opcional)"
       />
-      <input className="field" type="email" value={email} onChange={(e) => { setEmail(e.target.value); setCustQ(e.target.value); }} placeholder="Email (opcional — recibe avisos)" />
+      <input className="field" type="email" value={email} onChange={(e) => { setEmail(e.target.value); setCustQ(e.target.value); setAutorrellenado(""); }} placeholder="Email (opcional — recibe avisos)" />
       {custMatches.length > 0 && (
         <div className="card" style={{ padding: "6px 0", border: "1px solid rgb(var(--accent-rgb) / .3)" }}>
           <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--terracotta)", padding: "3px 12px 5px" }}>
@@ -1329,8 +1329,22 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
               <span style={{ color: "var(--text-faint)" }}>
                 {c.email ? ` · ${c.email}` : ""}{c.phone ? ` · ${formatPhoneDisplay(c.phone)}` : ""}
               </span>
+              {/* La dirección, a la vista antes de tocar: es lo que más se
+                  agradece que se rellene solo y lo que peor sienta si se
+                  rellena mal. */}
+              {c.address && (
+                <span style={{ display: "block", marginTop: 2, fontSize: 11.5, color: "var(--terracotta)", fontWeight: 600 }}>
+                  <IconLabel name="pin" size={11}>{direccionCorta(c.address)}</IconLabel>
+                </span>
+              )}
             </button>
           ))}
+        </div>
+      )}
+
+      {autorrellenado && (
+        <div style={{ fontSize: 12, color: "var(--terracotta)", fontWeight: 600, marginTop: -3 }}>
+          <IconLabel name="check" size={12}>{autorrellenado}</IconLabel>
         </div>
       )}
 
