@@ -21,6 +21,9 @@ export type AuditAction =
   | "order.confirm-date"
   | "order.note"
   | "order.manual-create"
+  // Editar un pedido ya creado: cambia productos, cantidades o descuento, y
+  // con eso el total. Va siempre marcada — es dinero.
+  | "order.edit"
   // Catalog & business config
   | "config.save"
   // Los textos de la página, editados desde el panel. Van marcados: cambian lo

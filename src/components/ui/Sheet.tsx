@@ -1,0 +1,202 @@
+"use client";
+
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import Icon from "./Icon";
+
+/**
+ * El pop-up de la casa. El primero del proyecto, así que se hace una vez y bien.
+ *
+ * En el teléfono ocupa la pantalla entera y sube desde abajo, que es lo que
+ * "pop out" significa en un móvil: la tarjeta centrada de escritorio, en 390px
+ * de ancho, es una ventanita con dos dedos de margen inútil a los lados. En
+ * pantalla grande sí es una tarjeta centrada.
+ *
+ * Lo que hace de verdad, y por lo que no basta con un div con position fixed:
+ *
+ *  - **Cierra con Esc, con el fondo y con la ✕.** Las tres, porque cada persona
+ *    prueba una distinta y quedarse encerrado en un formulario asusta.
+ *  - **Atrapa el foco.** Sin esto, el tabulador se escapa a los botones de
+ *    detrás: quien navega con teclado acaba pulsando "Cancelar pedido" creyendo
+ *    que sigue dentro del pop-up.
+ *  - **Bloquea el scroll de detrás.** Si no, al llegar al final del pop-up la
+ *    página de atrás empieza a moverse sola y se pierde el sitio.
+ *  - **Devuelve el foco** a lo que lo abrió al cerrarse.
+ *  - Va por un portal al <body>: dentro de la tarjeta del pedido heredaría su
+ *    recorte y su apilado, y saldría cortado.
+ *
+ * Sin librerías: es esto.
+ */
+
+const FOCUSABLE =
+  'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+export default function Sheet({
+  open,
+  onClose,
+  title,
+  subtitle,
+  children,
+  footer,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: ReactNode;
+  subtitle?: ReactNode;
+  children: ReactNode;
+  /** Barra fija abajo (los botones de acción), siempre a la vista. */
+  footer?: ReactNode;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  const devolverFoco = useRef<HTMLElement | null>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    devolverFoco.current = document.activeElement as HTMLElement | null;
+
+    // El scroll de detrás, quieto.
+    const previo = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    // El primer campo, enfocado — pero el panel primero, para que quien usa
+    // lector de pantalla oiga el título antes que el contenido.
+    const t = setTimeout(() => panel.current?.focus(), 0);
+
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+        return;
+      }
+      if (e.key !== "Tab" || !panel.current) return;
+      const focos = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+        (el) => el.offsetParent !== null || el === document.activeElement
+      );
+      if (focos.length === 0) {
+        e.preventDefault();
+        panel.current.focus();
+        return;
+      }
+      const primero = focos[0];
+      const ultimo = focos[focos.length - 1];
+      const activo = document.activeElement;
+      // El ciclo se cierra a mano: el navegador, por su cuenta, sigue hasta la
+      // barra de direcciones y de ahí a la página de atrás.
+      if (e.shiftKey && (activo === primero || activo === panel.current)) {
+        e.preventDefault();
+        ultimo.focus();
+      } else if (!e.shiftKey && activo === ultimo) {
+        e.preventDefault();
+        primero.focus();
+      }
+    }
+
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("keydown", onKey, true);
+      document.body.style.overflow = previo;
+      devolverFoco.current?.focus?.();
+    };
+  }, [open, onClose]);
+
+  if (!open || typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      onMouseDown={(e) => {
+        // mousedown y no click: si el gesto EMPEZÓ dentro (arrastrando para
+        // seleccionar un texto) y terminó fuera, un onClick en el fondo
+        // cerraría el pop-up y se perdería lo escrito.
+        if (e.target === e.currentTarget) onClose();
+      }}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 1000,
+        background: "rgba(59,10,10,.45)",
+        display: "flex",
+        alignItems: "flex-end",
+        justifyContent: "center",
+        padding: 0,
+      }}
+    >
+      <div
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="sheet-panel"
+        style={{
+          background: "var(--cream)",
+          width: "100%",
+          maxWidth: 520,
+          maxHeight: "100dvh",
+          display: "flex",
+          flexDirection: "column",
+          outline: "none",
+          boxShadow: "0 -8px 40px rgba(59,10,10,.25)",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "flex-start",
+            justifyContent: "space-between",
+            gap: 12,
+            padding: "16px 18px 12px",
+            borderBottom: "1px solid rgba(59,10,10,.1)",
+            flex: "none",
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <h2 id={titleId} style={{ margin: 0, fontSize: 16, fontWeight: 800, color: "var(--ink)" }}>
+              {title}
+            </h2>
+            {subtitle && (
+              <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.6)", marginTop: 3 }}>{subtitle}</div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar"
+            style={{
+              background: "none",
+              border: 0,
+              padding: 6,
+              margin: -6,
+              cursor: "pointer",
+              color: "rgba(59,10,10,.55)",
+              flex: "none",
+              lineHeight: 0,
+            }}
+          >
+            <Icon name="x" size={20} />
+          </button>
+        </div>
+
+        <div style={{ overflowY: "auto", padding: "14px 18px", flex: 1, WebkitOverflowScrolling: "touch" }}>
+          {children}
+        </div>
+
+        {footer && (
+          <div
+            style={{
+              flex: "none",
+              padding: "12px 18px calc(12px + env(safe-area-inset-bottom))",
+              borderTop: "1px solid rgba(59,10,10,.1)",
+              background: "var(--cream)",
+            }}
+          >
+            {footer}
+          </div>
+        )}
+      </div>
+
+    </div>,
+    document.body
+  );
+}

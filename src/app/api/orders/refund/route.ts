@@ -4,6 +4,7 @@ import { stripe } from "@/lib/stripe";
 import { sendEmail, refundEmail } from "@/lib/email";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { fmtCents } from "@/lib/format";
+import { chargedCentsOf } from "@/lib/orderEdit";
 import type { Order } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -46,9 +47,13 @@ export async function POST(req: Request) {
     );
   }
 
-  // How much has already been refunded, and how much is left.
+  // Cuánto se devolvió ya y cuánto queda. El techo es lo que de verdad se le
+  // COBRÓ al cliente, no la factura: editar un pedido reescribe totalCents, y
+  // usar la factura después de una edición a la baja recortaba el reembolso
+  // posible justo en la diferencia que la edición ya había devuelto.
   const alreadyRefunded = Math.max(0, Math.floor(Number(order.refundedCents) || 0));
-  const remaining = Math.max(0, order.totalCents - alreadyRefunded);
+  const charged = chargedCentsOf(order);
+  const remaining = Math.max(0, charged - alreadyRefunded);
   if (remaining <= 0) {
     return NextResponse.json({ ok: true, alreadyRefunded: true });
   }
@@ -79,11 +84,11 @@ export async function POST(req: Request) {
     tx.update(ref, {
       refundedCents: total,
       // Only flip the payment status once the whole order is covered.
-      ...(total >= order.totalCents ? { paymentStatus: "refunded" } : {}),
+      ...(total >= charged ? { paymentStatus: "refunded" } : {}),
     });
     return total;
   });
-  const fullyRefunded = refundedCents >= order.totalCents;
+  const fullyRefunded = refundedCents >= charged;
 
   if (order.customerEmail) {
     const mail = refundEmail(order.orderNum, amountCents, isPartial, isOnline, order.locale);

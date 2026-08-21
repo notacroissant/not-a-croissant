@@ -1547,3 +1547,28 @@ select:focus {
   }
 }
 
+
+/* ── El pop-up (components/ui/Sheet.tsx) ──────────────────────────────
+   Teléfono: la pantalla entera, subiendo desde abajo. Una tarjeta centrada
+   en 390px deja dos dedos de margen muerto a los lados y encoge justo el
+   formulario que se vino a llenar. En pantalla grande sí es una tarjeta. */
+.sheet-panel {
+  border-radius: 18px 18px 0 0;
+  height: 100dvh;
+  animation: sheet-up .22s ease-out;
+}
+@media (min-width: 560px) {
+  .sheet-panel {
+    border-radius: 18px;
+    height: auto;
+    max-height: min(88dvh, 780px);
+    margin: auto;
+  }
+}
+@keyframes sheet-up {
+  from { transform: translateY(14px); opacity: 0; }
+  to   { transform: none; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-panel { animation: none; }
+}
