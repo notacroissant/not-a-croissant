@@ -10,9 +10,9 @@ import { IconLabel } from "@/components/ui/Icon";
 const appearance: Appearance = {
   theme: "flat",
   variables: {
-    colorPrimary: "#b4532a",
+    colorPrimary: "#9e2c20",
     colorBackground: "#ffffff",
-    colorText: "#3b0a0a",
+    colorText: "#1c1816",
     fontFamily: "Archivo, sans-serif",
     borderRadius: "14px",
   },
@@ -72,7 +72,7 @@ function PayForm({
       >
         {busy ? "Procesando..." : `Pagar ${fmtCents(totalCents)}`}
       </button>
-      <div style={{ textAlign: "center", fontSize: 11, color: "rgba(59,10,10,.55)" }}>
+      <div style={{ textAlign: "center", fontSize: 11, color: "rgb(var(--ink-rgb) / .55)" }}>
         <IconLabel name="lock" size={12}>Pago seguro con Stripe · Apple Pay y Google Pay disponibles</IconLabel>
       </div>
     </form>

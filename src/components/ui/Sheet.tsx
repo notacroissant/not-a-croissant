@@ -115,7 +115,7 @@ export default function Sheet({
         position: "fixed",
         inset: 0,
         zIndex: 1000,
-        background: "rgba(59,10,10,.45)",
+        background: "rgb(var(--ink-rgb) / .45)",
         display: "flex",
         alignItems: "flex-end",
         justifyContent: "center",
@@ -137,7 +137,7 @@ export default function Sheet({
           display: "flex",
           flexDirection: "column",
           outline: "none",
-          boxShadow: "0 -8px 40px rgba(59,10,10,.25)",
+          boxShadow: "0 -8px 40px rgb(var(--ink-rgb) / .25)",
         }}
       >
         <div
@@ -147,7 +147,7 @@ export default function Sheet({
             justifyContent: "space-between",
             gap: 12,
             padding: "16px 18px 12px",
-            borderBottom: "1px solid rgba(59,10,10,.1)",
+            borderBottom: "1px solid rgb(var(--ink-rgb) / .1)",
             flex: "none",
           }}
         >
@@ -156,7 +156,7 @@ export default function Sheet({
               {title}
             </h2>
             {subtitle && (
-              <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.6)", marginTop: 3 }}>{subtitle}</div>
+              <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .6)", marginTop: 3 }}>{subtitle}</div>
             )}
           </div>
           <button
@@ -169,7 +169,7 @@ export default function Sheet({
               padding: 6,
               margin: -6,
               cursor: "pointer",
-              color: "rgba(59,10,10,.55)",
+              color: "rgb(var(--ink-rgb) / .55)",
               flex: "none",
               lineHeight: 0,
             }}
@@ -187,7 +187,7 @@ export default function Sheet({
             style={{
               flex: "none",
               padding: "12px 18px calc(12px + env(safe-area-inset-bottom))",
-              borderTop: "1px solid rgba(59,10,10,.1)",
+              borderTop: "1px solid rgb(var(--ink-rgb) / .1)",
               background: "var(--cream)",
             }}
           >

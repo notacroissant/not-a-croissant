@@ -23,7 +23,7 @@ export default function LangToggle({ locale }: { locale: Locale }) {
   }
 
   return (
-    <div style={{ display: "inline-flex", gap: 2, border: "1px solid rgba(59,10,10,.2)", borderRadius: 999, padding: 2 }}>
+    <div style={{ display: "inline-flex", gap: 2, border: "1px solid rgb(var(--ink-rgb) / .2)", borderRadius: 999, padding: 2 }}>
       {(["es", "en"] as Locale[]).map((l) => (
         <button
           key={l}
@@ -36,8 +36,8 @@ export default function LangToggle({ locale }: { locale: Locale }) {
             padding: "3px 10px",
             fontSize: 12,
             fontWeight: 700,
-            background: locale === l ? "var(--ink, #3b0a0a)" : "transparent",
-            color: locale === l ? "#f6efe4" : "rgba(59,10,10,.6)",
+            background: locale === l ? "var(--ink, #1c1816)" : "transparent",
+            color: locale === l ? "#f6efe4" : "rgb(var(--ink-rgb) / .6)",
           }}
         >
           {l.toUpperCase()}

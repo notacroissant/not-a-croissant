@@ -36,7 +36,7 @@ import type { Order, Product } from "@/lib/types";
  * versión de la aritmética que algún día se desincroniza de la primera.
  */
 
-const MUTED = "rgba(59,10,10,.6)";
+const MUTED = "rgb(var(--ink-rgb) / .6)";
 
 export default function EditarPedido({
   order,
@@ -153,7 +153,7 @@ export default function EditarPedido({
               type="button"
               onClick={onClose}
               className="btn"
-              style={{ flex: 1, padding: 12, fontSize: 13, background: "#fff", border: "1px solid var(--line-strong)", color: "rgba(59,10,10,.7)", fontWeight: 700 }}
+              style={{ flex: 1, padding: 12, fontSize: 13, background: "#fff", border: "1px solid var(--line-strong)", color: "rgb(var(--ink-rgb) / .7)", fontWeight: 700 }}
             >
               Cancelar
             </button>
@@ -179,7 +179,7 @@ export default function EditarPedido({
             <div key={p.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
               <div style={{ fontSize: 13.5, flex: 1, minWidth: 0 }}>
                 {p.emoji} {p.nameEs}
-                <span style={{ color: "rgba(59,10,10,.5)", fontSize: 12 }}> · {fmtCents(p.priceCents)}</span>
+                <span style={{ color: "rgb(var(--ink-rgb) / .5)", fontSize: 12 }}> · {fmtCents(p.priceCents)}</span>
                 {/* En línea y no debajo: partido en dos renglones, el escalón de
                     al lado deja de estar a la altura del nombre y la fila se ve
                     torcida justo en la que acabas de tocar. */}
@@ -213,7 +213,7 @@ export default function EditarPedido({
               fontSize: 12.5,
               fontWeight: 700,
               background: modo === m ? "var(--ink)" : "#fff",
-              color: modo === m ? "var(--cream)" : "rgba(59,10,10,.7)",
+              color: modo === m ? "var(--cream)" : "rgb(var(--ink-rgb) / .7)",
               border: "1px solid var(--line-strong)",
             }}
           >
@@ -250,7 +250,7 @@ export default function EditarPedido({
         El motivo queda en el registro. Dentro de tres meses, un −$5 sin motivo no se puede auditar.
       </div>
 
-      <div style={{ marginTop: 16, borderTop: "1px solid rgba(59,10,10,.1)", paddingTop: 12, fontSize: 12.5, color: MUTED, display: "flex", flexDirection: "column", gap: 4 }}>
+      <div style={{ marginTop: 16, borderTop: "1px solid rgb(var(--ink-rgb) / .1)", paddingTop: 12, fontSize: 12.5, color: MUTED, display: "flex", flexDirection: "column", gap: 4 }}>
         <Fila label="Productos" value={fmtCents(next.itemsCents)} />
         {next.discountCents > 0 && <Fila label="Descuento" value={`−${fmtCents(next.discountCents)}`} />}
         {next.deliveryFeeCents > 0 && <Fila label="Envío (no cambia)" value={fmtCents(next.deliveryFeeCents)} />}
@@ -315,7 +315,7 @@ function ResumenDinero({
         background: "var(--cream-alt)",
         borderRadius: 12,
         padding: "10px 12px",
-        border: outcome.kind === "none" ? "1px solid rgba(59,10,10,.1)" : "1px solid rgba(180,83,42,.35)",
+        border: outcome.kind === "none" ? "1px solid rgb(var(--ink-rgb) / .1)" : "1px solid rgb(var(--accent-rgb) / .35)",
       }}
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, fontSize: 13 }}>

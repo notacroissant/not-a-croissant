@@ -34,7 +34,7 @@ const ROLE_LABEL: Record<TeamRole, string> = {
 };
 
 const ROLE_COLOR: Record<TeamRole, string> = {
-  customer: "rgba(59,10,10,.35)",
+  customer: "rgb(var(--ink-rgb) / .35)",
   driver: "var(--gold)",
   editor: "#4a7c59",
   admin: "var(--terracotta)",
@@ -213,13 +213,13 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
           searching ? (
             <div style={{ display: "grid", placeItems: "center", padding: 12 }}><div className="spinner" /></div>
           ) : results.length === 0 ? (
-            <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.55)", lineHeight: 1.45 }}>
+            <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .55)", lineHeight: 1.45 }}>
               No encontramos a nadie con ese email — todavía no tiene cuenta. Invitala por email aquí abajo.
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {extraResults.length === 0 && (
-                <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.55)" }}>Esa persona ya está en el equipo, más abajo.</div>
+                <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .55)" }}>Esa persona ya está en el equipo, más abajo.</div>
               )}
               {extraResults.map((m) => (
                 <PersonRow key={m.uid} m={m} busy={busyUid === m.uid} isMe={m.uid === meUid} onChange={(to) => changeRole(m, to)} account={actions.account} onDeleted={() => { setDone(`Se borró la cuenta de ${who(m)}.`); void reload(q).catch(() => {}); }} />
@@ -237,10 +237,10 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
         </div>
       )}
       {done && (
-        <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.6)", flex: "none" }}>✓ {done}</div>
+        <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .6)", flex: "none" }}>✓ {done}</div>
       )}
 
-      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none" }}>
+      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", flex: "none" }}>
         Equipo {team.length > 0 ? `(${team.length})` : ""}
       </div>
       {loading ? (
@@ -248,13 +248,13 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
       ) : loadError ? (
         <div className="card" style={{ padding: "14px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 13, lineHeight: 1.5 }}>
           <div style={{ fontWeight: 700, color: "var(--terracotta)", marginBottom: 4 }}><IconLabel name="alert" size={13}>No pudimos cargar el equipo</IconLabel></div>
-          <div style={{ color: "rgba(59,10,10,.7)" }}>{loadError}</div>
+          <div style={{ color: "rgb(var(--ink-rgb) / .7)" }}>{loadError}</div>
           <button onClick={() => setAttempt((a) => a + 1)} className="btn" style={{ marginTop: 10, padding: "8px 16px", fontSize: 12.5, background: "#fff", border: "1px solid var(--line-strong)", color: "var(--ink)", fontWeight: 700 }}>
             Reintentar
           </button>
         </div>
       ) : team.length === 0 ? (
-        <div style={{ textAlign: "center", color: "rgba(59,10,10,.55)", fontSize: 13, padding: 20, lineHeight: 1.5 }}>
+        <div style={{ textAlign: "center", color: "rgb(var(--ink-rgb) / .55)", fontSize: 13, padding: 20, lineHeight: 1.5 }}>
           Todavía eres la única del equipo. Busca a alguien por email aquí arriba para sumarlo.
         </div>
       ) : (
@@ -305,7 +305,7 @@ function PersonRow({ m, busy, isMe = false, onChange, account, onDeleted, card =
             </span>
           )}
         </div>
-        <div style={{ fontSize: 11, color: "rgba(59,10,10,.55)", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div style={{ fontSize: 11, color: "rgb(var(--ink-rgb) / .55)", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {m.email || "—"}
         </div>
         {m.envLocked && (
@@ -451,8 +451,8 @@ function InviteCard({ actions }: { actions: InviteActions }) {
       {loadError && <div style={{ fontSize: 12.5, color: "var(--terracotta)" }}><IconLabel name="alert" size={12}>{loadError}</IconLabel></div>}
 
       {pending.length > 0 && (
-        <div style={{ borderTop: "1px solid rgba(59,10,10,.1)", paddingTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
-          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)" }}>
+        <div style={{ borderTop: "1px solid rgb(var(--ink-rgb) / .1)", paddingTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)" }}>
             Invitaciones sin aceptar
           </div>
           {pending.map((i) => (

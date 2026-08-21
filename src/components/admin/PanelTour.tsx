@@ -142,14 +142,14 @@ export default function PanelTour({ role, uid, force }: { role: GuideRole; uid: 
           {i + 1} de {steps.length}
         </div>
         <div style={{ fontSize: 19, fontWeight: 800, margin: "5px 0 6px", color: "var(--ink)" }}>{step.title}</div>
-        <p style={{ fontSize: 14, lineHeight: 1.55, color: "rgba(59,10,10,.78)", margin: 0 }}>{step.body}</p>
+        <p style={{ fontSize: 14, lineHeight: 1.55, color: "rgb(var(--ink-rgb) / .78)", margin: 0 }}>{step.body}</p>
 
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 16 }}>
           {!last && (
             <button
               type="button"
               onClick={cerrar}
-              style={{ background: "none", border: "none", color: "rgba(59,10,10,.5)", fontSize: 13, fontWeight: 600, cursor: "pointer", padding: 0, fontFamily: "inherit" }}
+              style={{ background: "none", border: "none", color: "rgb(var(--ink-rgb) / .5)", fontSize: 13, fontWeight: 600, cursor: "pointer", padding: 0, fontFamily: "inherit" }}
             >
               Saltar
             </button>
@@ -160,7 +160,7 @@ export default function PanelTour({ role, uid, force }: { role: GuideRole; uid: 
               type="button"
               onClick={() => setI((n) => n - 1)}
               className="btn"
-              style={{ background: "#fff", border: "1px solid rgba(59,10,10,.2)", color: "var(--ink)", padding: "9px 14px", fontSize: 13, fontWeight: 700 }}
+              style={{ background: "#fff", border: "1px solid rgb(var(--ink-rgb) / .2)", color: "var(--ink)", padding: "9px 14px", fontSize: 13, fontWeight: 700 }}
             >
               Atrás
             </button>

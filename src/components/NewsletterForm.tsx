@@ -47,7 +47,7 @@ export default function NewsletterForm({ text }: { text: SiteTextData }) {
           width: 320,
           maxWidth: "100%",
           background: "#fff",
-          border: "1px solid rgba(59,10,10,.25)",
+          border: "1px solid rgb(var(--ink-rgb) / .25)",
           borderRadius: 999,
           padding: "15px 22px",
           fontSize: 14,

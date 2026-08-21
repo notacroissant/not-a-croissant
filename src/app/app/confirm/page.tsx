@@ -102,7 +102,7 @@ function ConfirmInner() {
           ) : null}
         </>
       )}
-      <div style={{ fontSize: 13.5, lineHeight: 1.6, color: "rgba(59,10,10,.7)" }}>
+      <div style={{ fontSize: 13.5, lineHeight: 1.6, color: "rgb(var(--ink-rgb) / .7)" }}>
         {reserved ? (
           <>
             <b>{t("confirm.reservedBodyBold")}</b> {t("confirm.reservedBodyRest")}

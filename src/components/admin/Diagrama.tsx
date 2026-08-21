@@ -15,8 +15,8 @@ import type { DiagramName } from "@/lib/panelGuide";
 const INK = "var(--ink)";
 const TERRACOTTA = "var(--terracotta)";
 const GOLD = "var(--gold)";
-const LINE = "rgba(59,10,10,.22)";
-const MUTED = "rgba(59,10,10,.55)";
+const LINE = "rgb(var(--ink-rgb) / .22)";
+const MUTED = "rgb(var(--ink-rgb) / .55)";
 
 /** Marco común: se adapta al ancho, conserva la proporción y se anuncia solo. */
 function Marco({

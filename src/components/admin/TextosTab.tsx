@@ -215,13 +215,13 @@ export default function TextosTab({ actions }: { actions: TextActions }) {
             >
               <span style={{ minWidth: 0 }}>
                 <span style={{ fontWeight: 700, fontSize: 14 }}>{g.label}</span>
-                <span style={{ display: "block", fontSize: 11.5, color: "rgba(59,10,10,.55)", marginTop: 2 }}>
+                <span style={{ display: "block", fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)", marginTop: 2 }}>
                   {rows.length} {rows.length === 1 ? "texto" : "textos"}
                   {cambiados > 0 ? ` · ${cambiados} cambiado${cambiados === 1 ? "" : "s"}` : ""}
                   {sucios > 0 ? ` · ${sucios} sin guardar` : ""}
                 </span>
               </span>
-              <span style={{ color: "rgba(59,10,10,.5)", fontSize: 13 }}>{filtrando ? "" : abierto ? "▲" : "▼"}</span>
+              <span style={{ color: "rgb(var(--ink-rgb) / .5)", fontSize: 13 }}>{filtrando ? "" : abierto ? "▲" : "▼"}</span>
             </button>
 
             {/* Se monta al abrir, y no con <Collapse>: son 119 textos por dos
@@ -229,12 +229,12 @@ export default function TextosTab({ actions }: { actions: TextActions }) {
                 rodillas. */}
             {abierto && (
               <div style={{ padding: "0 14px 14px", display: "flex", flexDirection: "column", gap: 16 }}>
-                <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)", lineHeight: 1.5 }}>{g.hint}</div>
+                <div style={{ fontSize: 12, color: "rgb(var(--ink-rgb) / .6)", lineHeight: 1.5 }}>{g.hint}</div>
 
                 {rows.map((key) => {
                   const vars = requiredVars(key);
                   return (
-                    <div key={key} style={{ borderTop: "1px solid rgba(59,10,10,.08)", paddingTop: 12 }}>
+                    <div key={key} style={{ borderTop: "1px solid rgb(var(--ink-rgb) / .08)", paddingTop: 12 }}>
                       {/* El original NO se repite arriba: en un texto sin tocar
                           diría exactamente lo que ya dice el campo. Aparece
                           debajo del campo, y sólo cuando lo cambiaste — que es
@@ -251,7 +251,7 @@ export default function TextosTab({ actions }: { actions: TextActions }) {
                         return (
                           <div key={locale} style={{ marginBottom: 8 }}>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                              <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.5)" }}>
+                              <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .5)" }}>
                                 {LOCALE_LABEL[locale]}
                                 {isEdited(key, locale) && <span style={{ color: "var(--terracotta)" }}> · cambiado</span>}
                                 {isDirty(key, locale) && <span style={{ color: "var(--terracotta)" }}> · sin guardar</span>}
@@ -283,7 +283,7 @@ export default function TextosTab({ actions }: { actions: TextActions }) {
                               />
                             )}
                             {value.trim() !== original && (
-                              <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.5)", lineHeight: 1.45, marginTop: 4 }}>
+                              <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .5)", lineHeight: 1.45, marginTop: 4 }}>
                                 Original: {original}
                               </div>
                             )}
@@ -311,13 +311,13 @@ export default function TextosTab({ actions }: { actions: TextActions }) {
       <div className="card" style={{ padding: 14, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
         <button
           onClick={() => setResetOpen((v) => !v)}
-          style={{ background: "none", border: 0, padding: 0, textAlign: "left", cursor: "pointer", fontSize: 13, fontWeight: 700, color: "rgba(59,10,10,.7)" }}
+          style={{ background: "none", border: 0, padding: 0, textAlign: "left", cursor: "pointer", fontSize: 13, fontWeight: 700, color: "rgb(var(--ink-rgb) / .7)" }}
         >
           ↺ Volver a los textos originales {resetOpen ? "▲" : "▼"}
         </button>
         {resetOpen && (
           <>
-            <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.7)", lineHeight: 1.5 }}>
+            <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .7)", lineHeight: 1.5 }}>
               Borra los {editedTotal || 0} cambios y devuelve la página a los textos con los que salió, en los dos
               idiomas. Las fotos, los productos y los precios no se tocan.
             </div>

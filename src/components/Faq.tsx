@@ -42,7 +42,7 @@ export default function Faq({ text, menu }: { text: SiteTextData; menu: string[]
       {FAQ_KEYS.map((f, i) => {
         const isOpen = open === i;
         return (
-          <div key={i} style={{ borderBottom: "1px solid rgba(59,10,10,.2)" }}>
+          <div key={i} style={{ borderBottom: "1px solid rgb(var(--ink-rgb) / .2)" }}>
             <button
               type="button"
               className="nac-faq-q"
@@ -58,7 +58,7 @@ export default function Faq({ text, menu }: { text: SiteTextData; menu: string[]
             </button>
             <Collapse open={isOpen}>
               <div id={`faq-a-${i}`} style={{ padding: "0 4px 24px" }}>
-                <p style={{ margin: 0, fontSize: 15, lineHeight: 1.65, color: "rgba(59,10,10,.8)" }}>
+                <p style={{ margin: 0, fontSize: 15, lineHeight: 1.65, color: "rgb(var(--ink-rgb) / .8)" }}>
                   {t(f.a, vars)}
                 </p>
               </div>

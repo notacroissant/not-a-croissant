@@ -18,8 +18,8 @@ const labelStyle: React.CSSProperties = {
 const inputStyle: React.CSSProperties = {
   width: "100%",
   boxSizing: "border-box",
-  background: "rgba(246,239,228,.08)",
-  border: "1px solid rgba(246,239,228,.3)",
+  background: "rgb(var(--cream-rgb) / .08)",
+  border: "1px solid rgb(var(--cream-rgb) / .3)",
   borderRadius: 10,
   padding: "13px 14px",
   color: "var(--cream)",
@@ -89,13 +89,13 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
         <div className="display" style={{ fontSize: 26 }}>
           {t("preorder.doneTitle")}
         </div>
-        <p style={{ margin: "14px 0 20px", color: "rgba(246,239,228,.8)", lineHeight: 1.6 }}>
+        <p style={{ margin: "14px 0 20px", color: "rgb(var(--cream-rgb) / .8)", lineHeight: 1.6 }}>
           {t("preorder.doneBody")}
         </p>
         <Link
           href="/app"
           className="btn"
-          style={{ background: "var(--gold)", color: "var(--maroon)", padding: "14px 28px", display: "inline-block" }}
+          style={{ background: "var(--terracotta)", color: "var(--cream)", padding: "14px 28px", display: "inline-block" }}
         >
           {t("preorder.doneCta")}
         </Link>
@@ -107,10 +107,10 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
     return (
       <div style={{ background: "var(--ink)", color: "var(--cream)", borderRadius: 24, padding: 44, textAlign: "center" }}>
         <div className="display" style={{ fontSize: 24 }}>{t("preorder.closedTitle")}</div>
-        <p style={{ margin: "14px 0 20px", color: "rgba(246,239,228,.8)", lineHeight: 1.6 }}>
+        <p style={{ margin: "14px 0 20px", color: "rgb(var(--cream-rgb) / .8)", lineHeight: 1.6 }}>
           {t("preorder.closedBody")}
         </p>
-        <Link href="/#faq" className="btn" style={{ background: "var(--gold)", color: "var(--maroon)", padding: "14px 28px", display: "inline-block" }}>
+        <Link href="/#faq" className="btn" style={{ background: "var(--terracotta)", color: "var(--cream)", padding: "14px 28px", display: "inline-block" }}>
           {t("preorder.closedCta")}
         </Link>
       </div>
@@ -125,7 +125,7 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
       <h3 className="display" style={{ margin: 0, fontSize: 24 }}>
         {t("preorder.formTitle")}
       </h3>
-      <p style={{ margin: "10px 0 28px", fontSize: 14, lineHeight: 1.5, color: "rgba(246,239,228,.75)" }}>
+      <p style={{ margin: "10px 0 28px", fontSize: 14, lineHeight: 1.5, color: "rgb(var(--cream-rgb) / .75)" }}>
         {t("preorder.formIntro")}
       </p>
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -169,7 +169,7 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
                       width: 40,
                       height: 44,
                       borderRadius: 10,
-                      border: "1px solid rgba(246,239,228,.3)",
+                      border: "1px solid rgb(var(--cream-rgb) / .3)",
                       background: "transparent",
                       color: "var(--cream)",
                       cursor: "pointer",
@@ -188,7 +188,7 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
             style={{
               marginTop: 10,
               background: "transparent",
-              border: "1px dashed rgba(246,239,228,.4)",
+              border: "1px dashed rgb(var(--cream-rgb) / .4)",
               color: "var(--gold)",
               borderRadius: 10,
               padding: "10px 14px",
@@ -229,7 +229,7 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
                       fontWeight: active ? 700 : 600,
                       background: active ? "var(--gold)" : "transparent",
                       color: active ? "var(--maroon)" : "var(--cream)",
-                      border: active ? "none" : "1px solid rgba(246,239,228,.3)",
+                      border: active ? "none" : "1px solid rgb(var(--cream-rgb) / .3)",
                     }}
                   >
                     <IconLabel name={f === "pickup" ? "pin" : "truck"} size={13}>{f === "pickup" ? t("preorder.pickup") : t("preorder.delivery")}</IconLabel>
@@ -250,7 +250,7 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
           type="submit"
           className="btn"
           disabled={state === "loading"}
-          style={{ background: "var(--gold)", color: "var(--maroon)", padding: 17, fontSize: 15, letterSpacing: ".04em" }}
+          style={{ background: "var(--terracotta)", color: "var(--cream)", padding: 17, fontSize: 15, letterSpacing: ".04em" }}
         >
           {state === "loading" ? t("preorder.sending") : t("preorder.submit")}
         </button>

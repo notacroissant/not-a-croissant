@@ -28,7 +28,7 @@ import { IconLabel } from "@/components/ui/Icon";
  */
 
 const TERRACOTTA = "var(--terracotta)";
-const MUTED = "rgba(59,10,10,.6)";
+const MUTED = "rgb(var(--ink-rgb) / .6)";
 
 /** Todo el texto de una sección, en una sola cadena, para poder buscarlo. */
 function heno(s: HelpSection): string {
@@ -116,7 +116,7 @@ export default function AyudaPage() {
         {/* El índice: con nueve secciones, saber qué hay antes de bajar. */}
         {!buscando && secciones.length > 2 && (
           <div className="card" style={{ padding: 14 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.45)", marginBottom: 8 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .45)", marginBottom: 8 }}>
               En esta guía
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
@@ -124,12 +124,12 @@ export default function AyudaPage() {
                 <a
                   key={s.id}
                   href={`#${s.id}`}
-                  style={{ fontSize: 12.5, fontWeight: 600, color: TERRACOTTA, textDecoration: "none", border: "1px solid rgba(180,83,42,.3)", borderRadius: 999, padding: "5px 11px" }}
+                  style={{ fontSize: 12.5, fontWeight: 600, color: TERRACOTTA, textDecoration: "none", border: "1px solid rgb(var(--accent-rgb) / .3)", borderRadius: 999, padding: "5px 11px" }}
                 >
                   {s.heading}
                 </a>
               ))}
-              <a href="#glosario" style={{ fontSize: 12.5, fontWeight: 600, color: TERRACOTTA, textDecoration: "none", border: "1px solid rgba(180,83,42,.3)", borderRadius: 999, padding: "5px 11px" }}>
+              <a href="#glosario" style={{ fontSize: 12.5, fontWeight: 600, color: TERRACOTTA, textDecoration: "none", border: "1px solid rgb(var(--accent-rgb) / .3)", borderRadius: 999, padding: "5px 11px" }}>
                 Glosario
               </a>
             </div>
@@ -154,26 +154,26 @@ export default function AyudaPage() {
                   </Link>
                 )}
               </div>
-              <p style={{ margin: "6px 0 0", fontSize: 13.5, lineHeight: 1.55, color: "rgba(59,10,10,.75)" }}>{s.lead}</p>
+              <p style={{ margin: "6px 0 0", fontSize: 13.5, lineHeight: 1.55, color: "rgb(var(--ink-rgb) / .75)" }}>{s.lead}</p>
 
               {s.diagram && <Diagrama name={s.diagram} />}
 
               {s.can.length > 0 && (
                 <ul style={{ margin: "12px 0 0", paddingLeft: 18, display: "flex", flexDirection: "column", gap: 5 }}>
                   {s.can.map((c, k) => (
-                    <li key={k} style={{ fontSize: 13.5, lineHeight: 1.5, color: "rgba(59,10,10,.8)" }}>{c}</li>
+                    <li key={k} style={{ fontSize: 13.5, lineHeight: 1.5, color: "rgb(var(--ink-rgb) / .8)" }}>{c}</li>
                   ))}
                 </ul>
               )}
 
               {s.cant && s.cant.length > 0 && (
                 <div style={{ marginTop: s.can.length ? 12 : 8 }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.45)", marginBottom: 4 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .45)", marginBottom: 4 }}>
                     Lo que no {s.can.length ? "puedes" : "ves"}
                   </div>
                   <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 5 }}>
                     {s.cant.map((c, k) => (
-                      <li key={k} style={{ fontSize: 13.5, lineHeight: 1.5, color: "rgba(59,10,10,.55)" }}>{c}</li>
+                      <li key={k} style={{ fontSize: 13.5, lineHeight: 1.5, color: "rgb(var(--ink-rgb) / .55)" }}>{c}</li>
                     ))}
                   </ul>
                 </div>
@@ -194,11 +194,11 @@ export default function AyudaPage() {
                   {abre && (
                     <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 14 }}>
                       {s.howTo.map((h) => (
-                        <div key={h.goal} style={{ borderLeft: "2px solid rgba(180,83,42,.35)", paddingLeft: 12 }}>
+                        <div key={h.goal} style={{ borderLeft: "2px solid rgb(var(--accent-rgb) / .35)", paddingLeft: 12 }}>
                           <div style={{ fontWeight: 700, fontSize: 13.5, color: "var(--ink)" }}>{h.goal}</div>
                           <ol style={{ margin: "6px 0 0", paddingLeft: 18, display: "flex", flexDirection: "column", gap: 4 }}>
                             {h.steps.map((paso, k) => (
-                              <li key={k} style={{ fontSize: 13, lineHeight: 1.5, color: "rgba(59,10,10,.8)" }}>{paso}</li>
+                              <li key={k} style={{ fontSize: 13, lineHeight: 1.5, color: "rgb(var(--ink-rgb) / .8)" }}>{paso}</li>
                             ))}
                           </ol>
                           {h.warn && (
@@ -219,14 +219,14 @@ export default function AyudaPage() {
         {glosario.length > 0 && (
           <section id="glosario" className="card" style={{ padding: 16, scrollMarginTop: 16 }}>
             <h2 style={{ margin: 0, fontWeight: 800, fontSize: 16, color: "var(--ink)" }}>Glosario</h2>
-            <p style={{ margin: "6px 0 12px", fontSize: 13.5, lineHeight: 1.55, color: "rgba(59,10,10,.75)" }}>
+            <p style={{ margin: "6px 0 12px", fontSize: 13.5, lineHeight: 1.55, color: "rgb(var(--ink-rgb) / .75)" }}>
               Las palabras de la casa. Si algo no se entiende, empieza por aquí.
             </p>
             <dl style={{ margin: 0, display: "flex", flexDirection: "column", gap: 10 }}>
               {glosario.map((g) => (
                 <div key={g.term}>
                   <dt style={{ fontWeight: 700, fontSize: 13.5, color: "var(--ink)" }}>{g.term}</dt>
-                  <dd style={{ margin: "2px 0 0", fontSize: 13, lineHeight: 1.5, color: "rgba(59,10,10,.7)" }}>{g.def}</dd>
+                  <dd style={{ margin: "2px 0 0", fontSize: 13, lineHeight: 1.5, color: "rgb(var(--ink-rgb) / .7)" }}>{g.def}</dd>
                 </div>
               ))}
             </dl>
@@ -242,7 +242,7 @@ export default function AyudaPage() {
               router.push(volver);
             }}
             className="btn"
-            style={{ background: "#fff", border: "1px solid rgba(59,10,10,.2)", color: "var(--ink)", padding: "11px 16px", fontSize: 13.5, fontWeight: 700, marginTop: 4 }}
+            style={{ background: "#fff", border: "1px solid rgb(var(--ink-rgb) / .2)", color: "var(--ink)", padding: "11px 16px", fontSize: 13.5, fontWeight: 700, marginTop: 4 }}
           >
             {repetido ? "Abriendo el recorrido…" : "↻ Ver el recorrido guiado otra vez"}
           </button>

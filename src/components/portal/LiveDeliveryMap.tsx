@@ -75,7 +75,7 @@ export default function LiveDeliveryMap({
   return (
     <div
       ref={divRef}
-      style={{ width: "100%", height: 200, borderRadius: 14, overflow: "hidden", marginTop: 10, background: "rgba(59,10,10,.06)" }}
+      style={{ width: "100%", height: 200, borderRadius: 14, overflow: "hidden", marginTop: 10, background: "rgb(var(--ink-rgb) / .06)" }}
     />
   );
 }

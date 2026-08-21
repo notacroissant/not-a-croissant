@@ -87,7 +87,7 @@ export default function OrdersPage() {
         ) : (
           <>
             {active.length === 0 ? (
-              <div style={{ textAlign: "center", padding: "26px 20px", color: "rgba(59,10,10,.55)", fontSize: 13.5, flex: "none" }}>
+              <div style={{ textAlign: "center", padding: "26px 20px", color: "rgb(var(--ink-rgb) / .55)", fontSize: 13.5, flex: "none" }}>
                 {t("orders.emptyActive")}
                 <br />
                 <span onClick={() => router.push("/app")} style={{ color: "var(--terracotta)", fontWeight: 700, cursor: "pointer" }}>
@@ -114,7 +114,7 @@ export default function OrdersPage() {
             )}
 
             {past.length > 0 && (
-              <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)", flex: "none", marginTop: 4 }}>
+              <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", flex: "none", marginTop: 4 }}>
                 {t("orders.past")}
               </div>
             )}
@@ -124,7 +124,7 @@ export default function OrdersPage() {
                   <div style={{ fontWeight: 700, fontSize: 13.5 }}>
                     {o.orderNum} · {formatOrderDate(o.createdAt, locale)}
                   </div>
-                  <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)", marginTop: 2 }}>
+                  <div style={{ fontSize: 12, color: "rgb(var(--ink-rgb) / .6)", marginTop: 2 }}>
                     {describeItems(o.items, locale)} · {fmtCents(o.totalCents)}
                   </div>
                 </div>
@@ -253,7 +253,7 @@ function PayNowLink({ id, totalCents }: { id: string; totalCents: number }) {
   return (
     <Link
       href={`/app/pay?order=${id}`}
-      style={{ display: "block", textAlign: "center", background: "var(--gold)", color: "var(--maroon)", padding: "11px", fontSize: 13, fontWeight: 700, borderRadius: 12, marginTop: 10 }}
+      style={{ display: "block", textAlign: "center", background: "var(--terracotta)", color: "var(--cream)", padding: "11px", fontSize: 13, fontWeight: 700, borderRadius: 12, marginTop: 10 }}
     >
       <IconLabel name="card" size={13}>{t("orders.payNow", { total: fmtCents(totalCents) })}</IconLabel>
     </Link>
@@ -297,7 +297,7 @@ function ZellePending({ order: o }: { order: Order }) {
         onClick={() => inputRef.current?.click()}
         className="btn"
         disabled={busy}
-        style={{ width: "100%", background: "var(--gold)", color: "var(--maroon)", padding: "10px", fontSize: 12.5, fontWeight: 700 }}
+        style={{ width: "100%", background: "var(--terracotta)", color: "var(--cream)", padding: "10px", fontSize: 12.5, fontWeight: 700 }}
       >
         {busy ? t("orders.uploading") : <IconLabel name="bank" size={13}>{t("orders.zelleUpload")}</IconLabel>}
       </button>

@@ -75,7 +75,7 @@ export default function OrderJourney({ order: o }: { order: Order }) {
   }, [o.status]);
 
   const gold = "var(--gold)";
-  const dim = "rgba(246,239,228,.45)";
+  const dim = "rgb(var(--cream-rgb) / .45)";
   const baking = o.status === 1;
 
   return (
@@ -96,7 +96,7 @@ export default function OrderJourney({ order: o }: { order: Order }) {
       {/* The track the mascot walks along */}
       <div style={{ position: "relative", height: 34 }}>
         {/* Rail */}
-        <div style={{ position: "absolute", left: 5, right: 5, top: 24, height: 4, background: "rgba(246,239,228,.18)", borderRadius: 99 }} />
+        <div style={{ position: "absolute", left: 5, right: 5, top: 24, height: 4, background: "rgb(var(--cream-rgb) / .18)", borderRadius: 99 }} />
         {/* Filled portion up to current progress */}
         <div
           style={{
@@ -127,8 +127,8 @@ export default function OrderJourney({ order: o }: { order: Order }) {
                 width: 12,
                 height: 12,
                 borderRadius: "50%",
-                background: reached ? gold : "rgba(246,239,228,.25)",
-                border: reached ? "none" : "1px solid rgba(246,239,228,.35)",
+                background: reached ? gold : "rgb(var(--cream-rgb) / .25)",
+                border: reached ? "none" : "1px solid rgb(var(--cream-rgb) / .35)",
                 transition: "background .4s ease",
               }}
             />

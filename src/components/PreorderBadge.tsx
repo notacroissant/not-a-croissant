@@ -16,7 +16,7 @@ export default function PreorderBadge({ text }: { text: SiteTextData }) {
         display: "inline-flex",
         alignItems: "center",
         gap: 8,
-        border: "1px solid rgba(246,239,228,.5)",
+        border: "1px solid rgb(var(--cream-rgb) / .5)",
         borderRadius: 999,
         padding: "8px 18px",
         fontSize: 13,

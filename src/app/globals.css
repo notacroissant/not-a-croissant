@@ -1,21 +1,45 @@
-/* ── Design tokens ── */
+/* ── Design tokens ──────────────────────────────────────────────────────
+   La paleta entera se cambia AQUÍ, y sólo aquí.
+
+   Antes no era verdad: había 447 colores escritos a mano por las pantallas
+   (`rgba(59,10,10,.6)` y compañía) que no seguían a ninguna variable, así que
+   "cambiar los colores" significaba tocar cuarenta ficheros. Ahora todo eso
+   pasa por --ink-rgb / --accent-rgb / --cream-rgb.
+
+   Los correos son la excepción a propósito (src/lib/email.ts): un cliente de
+   email no entiende var(), así que ahí los colores siguen escritos enteros.
+
+   Por qué esta paleta y no la anterior: la de antes era crema + marrón oscuro
+   + un durazno anaranjado (#e0a374) de acento. Eso es, literalmente, Burger
+   King — el naranja sobre marrón es su firma. Se quitan los dos naranjas.
+
+   Se queda la crema, que hace un trabajo real: es el color de la miga y el de
+   la bolsa de papel. Lo que cambia es todo lo demás: el granate pasa a una
+   tinta casi negra y cálida, y el acento a un rojo hondo de horno. Crema +
+   tinta + un rojo es una paleta de panadería de toda la vida, y no se parece a
+   ninguna cadena. */
 :root {
+  /* La base en RGB, para poder pedir transparencias sin repetir el color. */
+  --ink-rgb: 28 24 22;
+  --accent-rgb: 158 44 32;
+  --cream-rgb: 246 239 228;
+
   --cream: #f6efe4;
-  --cream-alt: #f1e4d3;
-  --surface: #efe9df;
-  --ink: #3b0a0a; /* text, primary buttons */
-  --terracotta: #b4532a; /* accent, prices, active */
-  --gold: #e0a374; /* accent on dark */
-  --maroon: #2e0808;
+  --cream-alt: #efe6d8; /* un punto más frío que antes: el viejo tiraba a naranja */
+  --surface: #ece5d9;
+  --ink: #1c1816; /* texto y botones principales — tinta cálida, no marrón */
+  --terracotta: #9e2c20; /* acento: precios, activos. Rojo de horno, no naranja */
+  --gold: #e8c9a0; /* acento SOBRE fondo oscuro, donde el rojo no contrastaría */
+  --maroon: #17120f; /* el fondo oscuro del héroe */
   --white: #ffffff;
 
   /* Hairline borders + soft, warm elevation (premium, not boxy). */
-  --line: rgba(59, 10, 10, 0.1);
-  --line-strong: rgba(59, 10, 10, 0.18);
-  --card-shadow: 0 1px 3px rgba(59, 10, 10, 0.05);
-  --shadow-sm: 0 2px 10px rgba(59, 10, 10, 0.06);
-  --shadow-md: 0 8px 28px rgba(59, 10, 10, 0.1);
-  --shadow-lg: 0 18px 50px rgba(59, 10, 10, 0.14);
+  --line: rgb(var(--ink-rgb) / 0.1);
+  --line-strong: rgb(var(--ink-rgb) / 0.18);
+  --card-shadow: 0 1px 3px rgb(var(--ink-rgb) / 0.05);
+  --shadow-sm: 0 2px 10px rgb(var(--ink-rgb) / 0.06);
+  --shadow-md: 0 8px 28px rgb(var(--ink-rgb) / 0.1);
+  --shadow-lg: 0 18px 50px rgb(var(--ink-rgb) / 0.14);
 
   --radius-card: 18px;
   --radius-lg: 22px;
@@ -75,7 +99,7 @@ textarea:focus,
 select:focus {
   outline: none;
   border-color: var(--terracotta);
-  box-shadow: 0 0 0 3px rgba(180, 83, 42, 0.16);
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.16);
 }
 
 .display {
@@ -112,11 +136,11 @@ select:focus {
 .btn-terracotta {
   background: var(--terracotta);
   color: #fff;
-  box-shadow: 0 6px 18px rgba(180, 83, 42, 0.28);
+  box-shadow: 0 6px 18px rgb(var(--accent-rgb) / 0.28);
 }
 .btn-terracotta:hover {
   background: var(--ink);
-  box-shadow: 0 6px 18px rgba(59, 10, 10, 0.26);
+  box-shadow: 0 6px 18px rgb(var(--ink-rgb) / 0.26);
 }
 .btn:disabled {
   opacity: 0.5;
@@ -143,7 +167,7 @@ select:focus {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .field::placeholder {
-  color: rgba(59, 10, 10, 0.4);
+  color: rgb(var(--ink-rgb) / 0.4);
 }
 
 /* Small caps section label (editorial rhythm). */
@@ -152,7 +176,7 @@ select:focus {
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: rgba(59, 10, 10, 0.5);
+  color: rgb(var(--ink-rgb) / 0.5);
 }
 
 /* Status chip. */
@@ -171,7 +195,7 @@ select:focus {
 .skeleton {
   position: relative;
   overflow: hidden;
-  background: rgba(59, 10, 10, 0.07);
+  background: rgb(var(--ink-rgb) / 0.07);
   border-radius: 12px;
 }
 .skeleton::after {
@@ -201,7 +225,7 @@ select:focus {
 .spinner {
   width: 26px;
   height: 26px;
-  border: 3px solid rgba(59, 10, 10, 0.15);
+  border: 3px solid rgb(var(--ink-rgb) / 0.15);
   border-top-color: var(--terracotta);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
@@ -217,7 +241,7 @@ select:focus {
   height: 8px;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(59, 10, 10, 0.18);
+  background: rgb(var(--ink-rgb) / 0.18);
   border-radius: 8px;
 }
 
@@ -311,7 +335,7 @@ select:focus {
   display: flex;
   flex-direction: column;
   background: var(--cream);
-  box-shadow: 0 0 40px rgba(59, 10, 10, 0.06);
+  box-shadow: 0 0 40px rgb(var(--ink-rgb) / 0.06);
   overflow: hidden;
   overscroll-behavior: none;
 }
@@ -839,9 +863,9 @@ select:focus {
   position: relative;
   overflow: hidden;
   background:
-    radial-gradient(112% 62% at 50% 8%, rgba(255, 249, 240, 0.95) 0%, rgba(246, 239, 228, 0) 64%),
+    radial-gradient(112% 62% at 50% 8%, rgba(255, 249, 240, 0.95) 0%, rgb(var(--cream-rgb) / 0) 64%),
     radial-gradient(78% 52% at 78% 96%, rgba(224, 163, 116, 0.2) 0%, rgba(224, 163, 116, 0) 70%),
-    radial-gradient(70% 48% at 14% 88%, rgba(180, 83, 42, 0.12) 0%, rgba(180, 83, 42, 0) 70%),
+    radial-gradient(70% 48% at 14% 88%, rgb(var(--accent-rgb) / 0.12) 0%, rgb(var(--accent-rgb) / 0) 70%),
     var(--surface);
 }
 
@@ -893,8 +917,8 @@ select:focus {
   padding: 34px 28px 30px;
   box-shadow:
     0 2px 0 rgba(255, 255, 255, 0.6) inset,
-    0 26px 60px rgba(59, 10, 10, 0.16),
-    0 4px 14px rgba(59, 10, 10, 0.06);
+    0 26px 60px rgb(var(--ink-rgb) / 0.16),
+    0 4px 14px rgb(var(--ink-rgb) / 0.06);
   display: flex;
   flex-direction: column;
   gap: 13px;
@@ -934,13 +958,13 @@ select:focus {
 }
 .invite-muted {
   font-size: 13.5px;
-  color: rgba(59, 10, 10, 0.65);
+  color: rgb(var(--ink-rgb) / 0.65);
   text-align: center;
 }
 .invite-email {
   font-size: 12.5px;
   text-align: center;
-  color: rgba(59, 10, 10, 0.6);
+  color: rgb(var(--ink-rgb) / 0.6);
 }
 .invite-form {
   display: flex;
@@ -967,7 +991,7 @@ select:focus {
 }
 .invite-footnote {
   font-size: 12px;
-  color: rgba(59, 10, 10, 0.5);
+  color: rgb(var(--ink-rgb) / 0.5);
   text-align: center;
 }
 .invite-tagline {
@@ -1015,7 +1039,7 @@ select:focus {
   display: block;
   font-size: 12.5px;
   line-height: 1.5;
-  color: rgba(59, 10, 10, 0.7);
+  color: rgb(var(--ink-rgb) / 0.7);
   margin-top: 4px;
 }
 
@@ -1093,7 +1117,7 @@ select:focus {
   background: linear-gradient(168deg, #d9b98f 0%, #c9a575 58%, #b98f5a 100%);
   box-shadow:
     0 2px 0 rgba(255, 255, 255, 0.35) inset,
-    0 26px 60px rgba(59, 10, 10, 0.2);
+    0 26px 60px rgb(var(--ink-rgb) / 0.2);
 }
 /* El pliegue por donde se abre. Sin esto no hay nada que delate dónde está la
    junta, y una carta cerrada se lee como una tarjeta lisa. */
@@ -1108,11 +1132,11 @@ select:focus {
 }
 .invite-flap-inner-top::before {
   bottom: 50%;
-  background: linear-gradient(to bottom, rgba(59, 10, 10, 0) 0%, rgba(59, 10, 10, 0.28) 100%);
+  background: linear-gradient(to bottom, rgb(var(--ink-rgb) / 0) 0%, rgb(var(--ink-rgb) / 0.28) 100%);
 }
 .invite-flap-inner-bottom::before {
   top: 50%;
-  background: linear-gradient(to top, rgba(59, 10, 10, 0) 0%, rgba(59, 10, 10, 0.28) 100%);
+  background: linear-gradient(to top, rgb(var(--ink-rgb) / 0) 0%, rgb(var(--ink-rgb) / 0.28) 100%);
 }
 
 /* El DORSO del papel, que es lo que se ve cuando la solapa pasa de los 90°.
@@ -1129,7 +1153,7 @@ select:focus {
   transform: rotateX(180deg);
   backface-visibility: hidden;
   background: linear-gradient(168deg, #efe2cf 0%, #e7d7c0 60%, #dcc9ad 100%);
-  box-shadow: 0 2px 14px rgba(59, 10, 10, 0.12) inset;
+  box-shadow: 0 2px 14px rgb(var(--ink-rgb) / 0.12) inset;
 }
 
 .invite-flap-inner::after {
@@ -1163,7 +1187,7 @@ select:focus {
   position: absolute;
   top: calc(50% + 88px);
   font-size: 14px;
-  color: rgba(59, 10, 10, 0.5);
+  color: rgb(var(--ink-rgb) / 0.5);
   text-align: center;
   margin: 0;
 }
@@ -1347,7 +1371,7 @@ select:focus {
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.01em;
-  color: rgba(59, 10, 10, 0.5);
+  color: rgb(var(--ink-rgb) / 0.5);
   transition: color 0.15s ease;
   -webkit-tap-highlight-color: transparent;
 }
@@ -1392,7 +1416,7 @@ select:focus {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  background: rgba(59, 10, 10, 0.35);
+  background: rgb(var(--ink-rgb) / 0.35);
 }
 .admin-more .nac-sheet {
   background: var(--cream);
@@ -1405,7 +1429,7 @@ select:focus {
   width: 38px;
   height: 4px;
   border-radius: 999px;
-  background: rgba(59, 10, 10, 0.18);
+  background: rgb(var(--ink-rgb) / 0.18);
   margin: 0 auto 12px;
 }
 .admin-more-item {
@@ -1425,7 +1449,7 @@ select:focus {
   box-shadow: var(--card-shadow);
 }
 .admin-more-item:active {
-  background: rgba(59, 10, 10, 0.05);
+  background: rgb(var(--ink-rgb) / 0.05);
 }
 .admin-more-title {
   display: block;
@@ -1439,7 +1463,7 @@ select:focus {
 .admin-more-desc {
   display: block;
   font-size: 12px;
-  color: rgba(59, 10, 10, 0.55);
+  color: rgb(var(--ink-rgb) / 0.55);
   margin-top: 2px;
   line-height: 1.4;
 }
@@ -1447,7 +1471,7 @@ select:focus {
 /* The "Más" sheet slides up from the bar it belongs to. */
 .nac-sheet {
   animation: nac-sheet-up 0.26s cubic-bezier(0.2, 0.9, 0.3, 1) both;
-  box-shadow: 0 -10px 40px rgba(59, 10, 10, 0.18);
+  box-shadow: 0 -10px 40px rgb(var(--ink-rgb) / 0.18);
 }
 @keyframes nac-sheet-up {
   from {
@@ -1475,9 +1499,9 @@ select:focus {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  border: 1px solid rgba(59, 10, 10, 0.28);
+  border: 1px solid rgb(var(--ink-rgb) / 0.28);
   background: transparent;
-  color: rgba(59, 10, 10, 0.55);
+  color: rgb(var(--ink-rgb) / 0.55);
   font-size: 11px;
   font-weight: 800;
   line-height: 1;
@@ -1509,7 +1533,7 @@ select:focus {
   white-space: normal;
   padding: 8px 10px;
   border-radius: 8px;
-  box-shadow: 0 6px 22px rgba(59, 10, 10, 0.28);
+  box-shadow: 0 6px 22px rgb(var(--ink-rgb) / 0.28);
   display: none;
 }
 /* Horizontal anchoring — pick per placement to avoid clipping at screen edges. */

@@ -70,19 +70,19 @@ export default function RegistroTab({ actions }: { actions: AuditActions }) {
       ) : error ? (
         <div className="card" style={{ padding: "14px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 13, lineHeight: 1.5 }}>
           <div style={{ fontWeight: 700, color: "var(--terracotta)", marginBottom: 4 }}><IconLabel name="alert" size={13}>No pudimos cargar el registro</IconLabel></div>
-          <div style={{ color: "rgba(59,10,10,.7)" }}>{error}</div>
+          <div style={{ color: "rgb(var(--ink-rgb) / .7)" }}>{error}</div>
           <button onClick={() => setAttempt((a) => a + 1)} className="btn" style={{ marginTop: 10, padding: "8px 16px", fontSize: 12.5, background: "#fff", border: "1px solid var(--line-strong)", color: "var(--ink)", fontWeight: 700 }}>
             Reintentar
           </button>
         </div>
       ) : entries.length === 0 ? (
-        <div style={{ textAlign: "center", color: "rgba(59,10,10,.55)", fontSize: 13, padding: 24, lineHeight: 1.5 }}>
+        <div style={{ textAlign: "center", color: "rgb(var(--ink-rgb) / .55)", fontSize: 13, padding: 24, lineHeight: 1.5 }}>
           {onlyFlagged ? "No hay acciones sensibles registradas. ✓" : "Todavía no hay actividad registrada."}
         </div>
       ) : (
         <>
         {truncated && (
-          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", flex: "none", lineHeight: 1.4 }}>
+          <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)", flex: "none", lineHeight: 1.4 }}>
             Mostrando la actividad más reciente — puede haber entradas más viejas que no aparecen aquí.
           </div>
         )}
@@ -94,20 +94,20 @@ export default function RegistroTab({ actions }: { actions: AuditActions }) {
               padding: "11px 14px",
               flex: "none",
               borderLeft: e.flagged ? "4px solid var(--terracotta)" : undefined,
-              background: e.flagged ? "rgba(180,83,42,.07)" : undefined,
+              background: e.flagged ? "rgb(var(--accent-rgb) / .07)" : undefined,
             }}
           >
             <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.4 }}>
               {e.flagged && <Icon name="alert" size={12} style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }} />}{e.summary || e.action}
             </div>
-            <div style={{ fontSize: 11, color: "rgba(59,10,10,.55)", marginTop: 4, display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+            <div style={{ fontSize: 11, color: "rgb(var(--ink-rgb) / .55)", marginTop: 4, display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>
                 {e.actorEmail || "—"}
               </span>
               <span>·</span>
               <span>{whenLabel(e.createdAt)}</span>
               {e.action && (
-                <span style={{ background: "var(--cream-alt)", color: "rgba(59,10,10,.6)", fontSize: 9.5, fontWeight: 700, letterSpacing: ".04em", padding: "2px 6px", borderRadius: 999 }}>
+                <span style={{ background: "var(--cream-alt)", color: "rgb(var(--ink-rgb) / .6)", fontSize: 9.5, fontWeight: 700, letterSpacing: ".04em", padding: "2px 6px", borderRadius: 999 }}>
                   {e.action}
                 </span>
               )}
@@ -132,7 +132,7 @@ function FilterChip({ active, onClick, label }: { active: boolean; onClick: () =
         fontSize: 11.5,
         fontWeight: 700,
         background: active ? "var(--ink)" : "#fff",
-        color: active ? "var(--cream)" : "rgba(59,10,10,.6)",
+        color: active ? "var(--cream)" : "rgb(var(--ink-rgb) / .6)",
         border: "1px solid var(--line)",
       }}
     >
