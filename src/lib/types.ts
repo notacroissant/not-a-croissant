@@ -163,6 +163,27 @@ export interface Order {
   discountReason?: string | null;
   /** Cuándo se editó el pedido por última vez desde el panel (epoch ms). */
   editedAt?: number | null;
+  /**
+   * La factura de Stripe de este pedido, cuando se le mandó una.
+   *
+   * La factura es de Stripe, no nuestra: el correo, la página de pago, el PDF
+   * y los recordatorios los pone Stripe con los ajustes de la cuenta. Lo que
+   * guardamos aquí es sólo el hilo para volver a encontrarla y saber en qué
+   * quedó, sin tener que entrar al panel de Stripe a mirar.
+   */
+  stripeInvoiceId?: string | null;
+  /** El enlace a la factura alojada en Stripe (lo que ve el cliente). */
+  stripeInvoiceUrl?: string | null;
+  /** Su estado en Stripe: draft, open (enviada, sin pagar), paid, void, uncollectible. */
+  stripeInvoiceStatus?: string | null;
+  /** Cuándo se le mandó (epoch ms). */
+  stripeInvoiceSentAt?: number | null;
+  /**
+   * El cliente de Stripe al que se le facturó. Se guarda para volver a usar EL
+   * MISMO la próxima vez: sin esto, cada pedido crearía un cliente nuevo y el
+   * historial del negocio en Stripe quedaría partido en pedazos.
+   */
+  stripeCustomerId?: string | null;
   /** When the order was cancelled by the obrador (epoch ms), or null. */
   cancelledAt: number | null;
   notes: string | null;

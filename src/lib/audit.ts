@@ -24,6 +24,9 @@ export type AuditAction =
   // Editar un pedido ya creado: cambia productos, cantidades o descuento, y
   // con eso el total. Va siempre marcada — es dinero.
   | "order.edit"
+  // Mandarle la factura de Stripe a un cliente: es pedirle dinero, con su
+  // nombre y su importe, así que va marcada.
+  | "order.invoice"
   // Catalog & business config
   | "config.save"
   // Los textos de la página, editados desde el panel. Van marcados: cambian lo
