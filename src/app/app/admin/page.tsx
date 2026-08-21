@@ -12,6 +12,7 @@ import { priceWarnings } from "@/lib/priceWarnings";
 import { describeItems, fmtCents, fmtCentsShort, fmtQty, fmtQtyUnit, formatAddress, formatOrderDate, mapsUrl, parseQty, toDateInput } from "@/lib/format";
 import { uploadImage, uploadReceipt } from "@/lib/uploadImage";
 import { waLink } from "@/lib/whatsapp";
+import { formatPhoneDisplay, formatPhoneInput, telHref } from "@/lib/phone";
 import PushToggle from "@/components/portal/PushToggle";
 import SectionLabel from "@/components/ui/SectionLabel";
 import HelpTip from "@/components/ui/HelpTip";
@@ -1048,7 +1049,7 @@ interface OrderActions {
   edit: (payload: Record<string, unknown>) => Promise<string | null>;
 }
 
-type StatusFilter = "all" | "active" | "coordinar" | "pending" | "cancelled";
+type StatusFilter = "all" | "active" | "coordinar" | "pending" | "sinfactura" | "cancelled";
 
 // ── Manual order (IG / word of mouth), created by the obrador ─────────
 const MANUAL_PAY = [
@@ -1255,7 +1256,18 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
       </div>
 
       <input className="field" value={name} onChange={(e) => { setName(e.target.value); setCustQ(e.target.value); }} placeholder="Nombre del cliente *" />
-      <input className="field" value={phone} onChange={(e) => { setPhone(e.target.value); setCustQ(e.target.value); }} placeholder="Teléfono / @IG (opcional)" />
+      {/* type="tel" saca el teclado numérico en el móvil, y formatPhoneInput
+          pone los paréntesis solo — pero deja en paz un @usuario de Instagram,
+          que en este campo es un contacto tan válido como un número. */}
+      <input
+        className="field"
+        type="tel"
+        inputMode="tel"
+        autoComplete="tel"
+        value={phone}
+        onChange={(e) => { const v = formatPhoneInput(e.target.value); setPhone(v); setCustQ(v); }}
+        placeholder="Teléfono / @IG (opcional)"
+      />
       <input className="field" type="email" value={email} onChange={(e) => { setEmail(e.target.value); setCustQ(e.target.value); }} placeholder="Email (opcional — recibe avisos)" />
       {custMatches.length > 0 && (
         <div className="card" style={{ padding: "6px 0", border: "1px solid rgba(180,83,42,.3)" }}>
@@ -1270,7 +1282,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
             >
               <span style={{ fontWeight: 700 }}>{c.name || "—"}</span>
               <span style={{ color: "rgba(59,10,10,.55)" }}>
-                {c.email ? ` · ${c.email}` : ""}{c.phone ? ` · ${c.phone}` : ""}
+                {c.email ? ` · ${c.email}` : ""}{c.phone ? ` · ${formatPhoneDisplay(c.phone)}` : ""}
               </span>
             </button>
           ))}
@@ -1367,6 +1379,9 @@ function HorneadaTab({ orders, actions, seed }: { orders: Order[]; actions: Orde
     if (filter === "active" && (o.status >= 4 || o.cancelledAt)) return false;
     if (filter === "coordinar" && (o.status >= 4 || o.cancelledAt || o.confirmedDate)) return false;
     if (filter === "pending" && (o.paymentStatus !== "pending" || o.cancelledAt)) return false;
+    // "Sin factura": lo que está entregado o en marcha, sin cobrar y sin
+    // factura mandada. Es la lista de a quién le tienes que pedir el dinero.
+    if (filter === "sinfactura" && (o.stripeInvoiceId || o.paymentStatus === "paid" || o.cancelledAt)) return false;
     if (filter === "cancelled" && !o.cancelledAt) return false;
     if (!q) return true;
     return (
@@ -1381,6 +1396,7 @@ function HorneadaTab({ orders, actions, seed }: { orders: Order[]; actions: Orde
     { key: "active", label: "Activos" },
     { key: "coordinar", label: "Por coordinar" },
     { key: "pending", label: "Pago pend." },
+    { key: "sinfactura", label: "Sin factura" },
     { key: "cancelled", label: "Cancelados" },
   ];
 
@@ -2637,14 +2653,14 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta, accountActions, onD
                 <a href={wa} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, minWidth: 110, background: "#25D366", color: "#fff", padding: "8px 10px", fontSize: 12, fontWeight: 700 }}><IconLabel name="chat" size={12}>WhatsApp</IconLabel></a>
               )}
               {c.phone && (
-                <a href={`tel:${c.phone}`} className="btn" style={{ flex: 1, minWidth: 90, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 10px", fontSize: 12 }}><IconLabel name="phone" size={12}>Llamar</IconLabel></a>
+                <a href={telHref(c.phone) ?? "#"} className="btn" style={{ flex: 1, minWidth: 90, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 10px", fontSize: 12 }}><IconLabel name="phone" size={12}>Llamar</IconLabel></a>
               )}
               <button onClick={() => { setForm({ name: c.name, phone: c.phone ?? "", email: c.email }); setEditing(true); }} className="btn" style={{ flex: "none", background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 12px", fontSize: 12, fontWeight: 700 }}><IconLabel name="edit" size={12}>Editar</IconLabel></button>
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <input className="field" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Nombre" />
-              <input className="field" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="Teléfono" />
+              <input className="field" type="tel" inputMode="tel" autoComplete="tel" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: formatPhoneInput(e.target.value) }))} placeholder="Teléfono" />
               <input className="field" type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="Email" />
               <div style={{ display: "flex", gap: 8 }}>
                 <button onClick={saveEdit} className="btn btn-terracotta" style={{ flex: 1, padding: 10, fontSize: 13 }}>Guardar</button>
@@ -2716,7 +2732,7 @@ function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () =>
         <div style={{ fontWeight: 700, color: "var(--terracotta)" }}>{fmtCents(o.totalCents)}</div>
       </div>
       <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.6)", margin: "3px 0 10px" }}>
-        {o.customerEmail || o.customerPhone || "Pedido manual"} · {formatOrderDate(o.createdAt)}
+        {o.customerEmail || formatPhoneDisplay(o.customerPhone) || "Pedido manual"} · {formatOrderDate(o.createdAt)}
       </div>
       {o.zelleProofUrl ? (
         <a href={o.zelleProofUrl} target="_blank" rel="noreferrer" style={{ display: "block" }}>
@@ -3584,7 +3600,7 @@ function ContactButtons({ order: o }: { order: Order }) {
           <IconLabel name="chat" size={14}>WhatsApp</IconLabel>
         </a>
       )}
-      <a href={`tel:${o.customerPhone}`} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 10px", fontSize: 12 }}>
+      <a href={telHref(o.customerPhone) ?? "#"} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 10px", fontSize: 12 }}>
         <IconLabel name="phone" size={14}>Llamar</IconLabel>
       </a>
     </>
@@ -3778,6 +3794,15 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
       {/* Una factura mandada y sin pagar es dinero esperando: tiene que verse
           desde la lista, con el enlace a la de Stripe para poder reenviarla o
           enseñársela al cliente por teléfono sin entrar a Stripe. */}
+      {/* Y si NO se ha mandado, también hay que verlo. Un pedido entregado y sin
+          cobrar es dinero perdido justo por no acordarse; el hueco callado era
+          exactamente la forma de que se pierda. */}
+      {!o.stripeInvoiceId && !cancelled && o.paymentStatus !== "paid" && o.paymentStatus !== "refunded" && (
+        <div style={{ background: "var(--cream-alt)", border: "1px dashed rgba(59,10,10,.25)", borderRadius: 10, padding: "7px 10px", marginBottom: 10, fontSize: 12, color: "rgba(59,10,10,.6)", fontWeight: 700 }}>
+          <IconLabel name="mail" size={13}>Factura sin enviar</IconLabel>
+        </div>
+      )}
+
       {o.stripeInvoiceId && !cancelled && (
         <div style={{ background: "var(--cream-alt)", border: "1px solid rgba(59,10,10,.12)", borderRadius: 10, padding: "7px 10px", marginBottom: 10, fontSize: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <span style={{ fontWeight: 700, color: o.stripeInvoiceStatus === "paid" ? "rgba(59,10,10,.6)" : "var(--terracotta)" }}>
@@ -3788,7 +3813,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
                   ? "Factura anulada"
                   : o.stripeInvoiceStatus === "uncollectible"
                     ? "Factura incobrable"
-                    : "Factura enviada, sin pagar"}
+                    : `Factura enviada${o.stripeInvoiceSentAt ? ` el ${formatOrderDate(o.stripeInvoiceSentAt)}` : ""}, sin pagar`}
             </IconLabel>
           </span>
           {o.stripeInvoiceUrl && (

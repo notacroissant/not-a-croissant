@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { telHref } from "@/lib/phone";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { collection, doc, onSnapshot, query, setDoc, where } from "firebase/firestore";
@@ -236,7 +237,7 @@ function DeliveryCard({ order: o, onAdvance }: { order: Order; onAdvance: () => 
           </a>
         )}
         {o.customerPhone && (
-          <a href={`tel:${o.customerPhone}`} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "10px", fontSize: 13 }}>
+          <a href={telHref(o.customerPhone) ?? "#"} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "10px", fontSize: 13 }}>
             <IconLabel name="phone" size={13}>{t("driver.call")}</IconLabel>
           </a>
         )}
