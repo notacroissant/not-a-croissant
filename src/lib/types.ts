@@ -163,6 +163,10 @@ export interface Order {
   discountReason?: string | null;
   /** Cuándo se editó el pedido por última vez desde el panel (epoch ms). */
   editedAt?: number | null;
+  /** Cuándo se corrigió a mano el estado o el método de pago (epoch ms). */
+  paymentEditedAt?: number | null;
+  /** Cuándo se fijó el estado del pedido a mano desde el panel (epoch ms). */
+  statusEditedAt?: number | null;
   /**
    * La factura de Stripe de este pedido, cuando se le mandó una.
    *

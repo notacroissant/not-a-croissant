@@ -5,9 +5,10 @@ import Sheet from "@/components/ui/Sheet";
 import QtyStepper from "@/components/ui/QtyStepper";
 import Icon, { IconLabel } from "@/components/ui/Icon";
 import SectionLabel from "@/components/ui/SectionLabel";
+import HelpTip from "@/components/ui/HelpTip";
 import { useCart } from "@/context/CartContext";
 import { useStoreConfig } from "@/components/useStoreConfig";
-import { smallestStep, snapQtyAdmin, wholesaleView } from "@/lib/catalog";
+import { customerSteps, smallestStep, snapQtyAdmin, wholesaleView } from "@/lib/catalog";
 import { fmtCents, fmtQty } from "@/lib/format";
 import {
   netPaidCents,
@@ -16,7 +17,8 @@ import {
   MAX_REASON_LEN,
   type EditDiscount,
 } from "@/lib/orderEdit";
-import type { Order, Product } from "@/lib/types";
+import { cobradoPorStripe } from "@/lib/orderPayment";
+import type { Fulfillment, Order, Product } from "@/lib/types";
 
 /**
  * Editar un pedido ya creado: productos, cantidades y descuento.
@@ -44,12 +46,18 @@ export default function EditarPedido({
   open,
   onClose,
   onSave,
+  onPayment,
+  onStatus,
 }: {
   order: Order;
   open: boolean;
   onClose: () => void;
   /** Devuelve null si salió bien, o el mensaje de error para enseñar. */
   onSave: (payload: Record<string, unknown>) => Promise<string | null>;
+  /** Corregir a mano si está pagado y por qué medio. Devuelve el error, o null. */
+  onPayment: (payload: Record<string, unknown>) => Promise<string | null>;
+  /** Fijar el estado del pedido, también hacia atrás. */
+  onStatus: (status: number) => Promise<string | null>;
 }) {
   const { catalog } = useCart();
   const store = useStoreConfig();
@@ -198,6 +206,12 @@ export default function EditarPedido({
         })}
       </div>
 
+      {/* El estado y el pago: se corrigen aquí, donde ya se está mirando el
+          pedido, en vez de en otra pantalla. Guardan solos al tocar, porque
+          son de una decisión —"esto ya salió", "esto lo pagó en efectivo"— y
+          no de las que se piensan junto al resto. */}
+      <EstadoYPago order={order} onPayment={onPayment} onStatus={onStatus} />
+
       <SectionLabel>Descuento</SectionLabel>
       <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
         {(["fixed", "percent"] as const).map((m) => (
@@ -259,6 +273,140 @@ export default function EditarPedido({
   );
 }
 
+
+/**
+ * Dónde va el pedido y cómo se pagó, corregibles a mano.
+ *
+ * Dos filas de botones y nada más. Se guarda al tocar, sin un "guardar" aparte,
+ * porque cada uno es una decisión suelta: "esto ya salió a reparto", "esto lo
+ * pagó en efectivo". Meterlos en el mismo guardado que los productos obligaría
+ * a confirmar dos cosas que no tienen nada que ver.
+ *
+ * Lo que NO está aquí, a propósito: «reembolsado». Marcarlo no devuelve un
+ * centavo, y quien lo tocara creería que el cliente ya tiene su dinero. Eso se
+ * hace desde el botón de reembolsar, en «Gestionar», que sí lo mueve.
+ */
+function EstadoYPago({
+  order,
+  onPayment,
+  onStatus,
+}: {
+  order: Order;
+  onPayment: (payload: Record<string, unknown>) => Promise<string | null>;
+  onStatus: (status: number) => Promise<string | null>;
+}) {
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [aviso, setAviso] = useState("");
+
+  const pasos = customerSteps(order.fulfillment as Fulfillment);
+  const porStripe = cobradoPorStripe(order);
+  const reembolsado = order.paymentStatus === "refunded";
+
+  async function fijarEstado(n: number) {
+    if (n === order.status) return;
+    setBusy(`s${n}`); setError(""); setAviso("");
+    try {
+      const err = await onStatus(n);
+      if (err) setError(err);
+      else if (n < order.status) setAviso("Listo. Al retroceder no se le avisa al cliente.");
+    } finally { setBusy(""); }
+  }
+
+  async function fijarPago(patch: Record<string, unknown>) {
+    setBusy(JSON.stringify(patch)); setError(""); setAviso("");
+    try {
+      const err = await onPayment({ orderId: order.id, ...patch });
+      if (err) setError(err);
+    } finally { setBusy(""); }
+  }
+
+  const chip = (activo: boolean, disabled: boolean, onClick: () => void, key: string, hijo: React.ReactNode) => (
+    <button
+      key={key}
+      type="button"
+      onClick={onClick}
+      disabled={disabled || busy !== ""}
+      style={{
+        padding: "8px 12px",
+        borderRadius: 999,
+        fontSize: 12.5,
+        fontWeight: 700,
+        cursor: disabled ? "default" : "pointer",
+        border: `1px solid ${activo ? "var(--terracotta)" : "var(--line-strong)"}`,
+        background: activo ? "var(--terracotta)" : "#fff",
+        color: activo ? "var(--cream)" : disabled ? "var(--text-faint)" : "var(--ink)",
+        opacity: disabled && !activo ? 0.5 : 1,
+      }}
+    >
+      {hijo}
+    </button>
+  );
+
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <SectionLabel>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          Estado del pedido
+          <HelpTip align="left" text="Toca dónde va de verdad. Se puede volver atrás para corregir un toque de más — y al retroceder NO se le avisa al cliente, para no mandarle dos veces el mismo aviso." />
+        </span>
+      </SectionLabel>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 14 }}>
+        {pasos.map((p) => chip(order.status === p.status, false, () => void fijarEstado(p.status), `s${p.status}`, busy === `s${p.status}` ? "…" : p.label))}
+      </div>
+
+      <SectionLabel>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          Pago
+          <HelpTip align="left" text="Arriba, si ya te pagó. Abajo, por qué medio. Se guardan al tocar. «Reembolsado» no está aquí a propósito: marcarlo no devolvería el dinero — eso se hace desde “Gestionar → Reembolsar”." />
+        </span>
+      </SectionLabel>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+        {(reembolsado
+          ? ([["refunded", "Reembolsado"]] as const)
+          : ([["pending", "Sin pagar"], ["paid", "Pagado"], ["failed", "Cobro fallido"]] as const)
+        ).map(([v, l]) =>
+          chip(order.paymentStatus === v, reembolsado, () => void fijarPago({ paymentStatus: v }), v, busy.includes(v) ? "…" : l)
+        )}
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        {(["cash", "zelle", "card", "other"] as const).map((v) =>
+          chip(
+            order.paymentMethod === v,
+            porStripe || reembolsado,
+            () => void fijarPago({ paymentMethod: v }),
+            v,
+            busy.includes(v) ? "…" : PAGO_ES[v]
+          )
+        )}
+      </div>
+
+      {porStripe && (
+        <div style={{ marginTop: 7, fontSize: 11.5, lineHeight: 1.45, color: MUTED }}>
+          El método no se puede cambiar: este pedido lo cobró Stripe de verdad, y decir que fue
+          otra cosa sólo rompería la cuenta de comisiones.
+        </div>
+      )}
+      {reembolsado && (
+        <div style={{ marginTop: 7, fontSize: 11.5, lineHeight: 1.45, color: MUTED }}>
+          Reembolsado: el pago ya se cerró y no se toca desde aquí.
+        </div>
+      )}
+      {aviso && (
+        <div style={{ marginTop: 7, fontSize: 12, lineHeight: 1.45, color: MUTED, fontWeight: 600 }}>
+          <IconLabel name="check" size={12}>{aviso}</IconLabel>
+        </div>
+      )}
+      {error && (
+        <div style={{ marginTop: 7, fontSize: 12, lineHeight: 1.45, color: "var(--terracotta)", fontWeight: 600 }}>
+          <IconLabel name="alert" size={12}>{error}</IconLabel>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const PAGO_ES: Record<string, string> = { cash: "Efectivo", zelle: "Zelle", card: "Tarjeta", other: "Otro" };
 
 function Fila({ label, value }: { label: string; value: string }) {
   return (

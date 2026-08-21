@@ -1,0 +1,144 @@
+import type { Order, PaymentMethod, PaymentStatus } from "./types";
+
+/**
+ * Corregir a mano cómo y si se pagó un pedido.
+ *
+ * Hace falta porque la realidad de un mostrador no cabe en un formulario: el
+ * cliente dijo Zelle y al final te pagó en efectivo, o pagó al recoger, o el
+ * pedido entró marcado como pagado por error. Hasta ahora eso no se podía
+ * arreglar desde el panel y quedaba mintiendo en las Ventas para siempre.
+ *
+ * Y es la parte más delicada de la aplicación, porque aquí se declara dinero.
+ * Por eso las reglas viven en funciones puras: se pueden leer de un tirón y se
+ * pueden probar sin base de datos, en vez de estar repartidas por una ruta.
+ */
+
+/** Los estados que una persona puede fijar a mano. */
+export const ESTADOS_A_MANO: PaymentStatus[] = ["pending", "paid", "failed"];
+
+/** Los métodos que una persona puede fijar a mano. */
+export const METODOS_A_MANO: PaymentMethod[] = ["cash", "zelle", "card", "other"];
+
+/** Los que cobra Stripe: el dinero pasó por la pasarela, con su comisión. */
+const POR_STRIPE = new Set<PaymentMethod>(["card", "apple", "google"]);
+
+export interface CambioDePago {
+  paymentStatus?: PaymentStatus;
+  paymentMethod?: PaymentMethod;
+}
+
+/**
+ * Por qué NO se puede hacer este cambio, en una frase para el obrador, o null.
+ *
+ * Las tres cosas que no se dejan, y el porqué de cada una:
+ *
+ *  1. **Poner "reembolsado" a mano.** Marcarlo no devuelve un centavo. Quien lo
+ *     hiciera creería que el cliente ya tiene su dinero, y el cliente estaría
+ *     esperándolo. Los reembolsos se hacen desde el botón de reembolsar, que sí
+ *     mueve el dinero de verdad.
+ *  2. **Cambiar el método de un pedido que Stripe cobró.** Si hay un cobro real
+ *     en Stripe, decir que fue "efectivo" no lo convierte en efectivo: sólo
+ *     rompe la cuenta de comisiones y el reembolso, que necesita saber por dónde
+ *     salió el dinero.
+ *  3. **Tocar un pedido cancelado.** Su pago ya lo cerró la cancelación.
+ */
+export function bloqueoDeCambio(o: Order, c: CambioDePago): string | null {
+  if (o.cancelledAt) {
+    return "Este pedido está cancelado: su pago ya se cerró al cancelarlo.";
+  }
+  if (c.paymentStatus && !ESTADOS_A_MANO.includes(c.paymentStatus)) {
+    return c.paymentStatus === "refunded"
+      ? "Marcar «reembolsado» no devuelve el dinero. Usa el botón de reembolsar, que sí lo mueve."
+      : "Ese estado de pago no existe.";
+  }
+  if (c.paymentMethod && !METODOS_A_MANO.includes(c.paymentMethod)) {
+    return "Ese método de pago no existe.";
+  }
+  if (o.paymentStatus === "refunded" && c.paymentStatus && c.paymentStatus !== "refunded") {
+    return "Este pedido está reembolsado. Sacarlo de ahí a mano dejaría el dinero descuadrado.";
+  }
+  if (c.paymentMethod && c.paymentMethod !== o.paymentMethod && cobradoPorStripe(o)) {
+    return "Este pedido lo cobró Stripe. Cambiarle el método no mueve el dinero, sólo rompe la cuenta de comisiones.";
+  }
+  return null;
+}
+
+/** ¿El dinero de este pedido pasó de verdad por Stripe? */
+export function cobradoPorStripe(o: Order): boolean {
+  if (!POR_STRIPE.has(o.paymentMethod)) return false;
+  if (o.stripePaymentIntentId) return true;
+  // Una factura de Stripe pagada también es un cobro real, aunque el pedido
+  // llevara "card" sin PaymentIntent propio.
+  return o.stripeInvoiceStatus === "paid";
+}
+
+export interface ResultadoDeCambio {
+  /** Lo que hay que escribir en el pedido. Vacío = no hay nada que cambiar. */
+  patch: Record<string, unknown>;
+  /** Frase para el registro, en español y para una persona. */
+  resumen: string;
+  /** ¿Merece una segunda mirada? Declarar dinero cobrado siempre la merece. */
+  flagged: boolean;
+}
+
+const ESTADO_ES: Record<PaymentStatus, string> = {
+  pending: "sin pagar",
+  paid: "pagado",
+  failed: "cobro fallido",
+  refunded: "reembolsado",
+};
+
+const METODO_ES: Record<PaymentMethod, string> = {
+  cash: "efectivo",
+  zelle: "Zelle",
+  card: "tarjeta",
+  apple: "Apple Pay",
+  google: "Google Pay",
+  other: "otro",
+};
+
+/**
+ * Qué se escribe y qué se cuenta.
+ *
+ * Lo que no es obvio y por eso está aquí: al pasar un pedido a un método que NO
+ * es de pasarela se BORRA la comisión de Stripe que tuviera anotada. Si te
+ * pagaron en efectivo, Stripe no se quedó nada, y dejar esa cifra puesta
+ * restaría de tu ganancia neta un dinero que nadie te cobró.
+ */
+export function aplicarCambio(o: Order, c: CambioDePago): ResultadoDeCambio {
+  const patch: Record<string, unknown> = {};
+  const partes: string[] = [];
+
+  const estado = c.paymentStatus;
+  if (estado && estado !== o.paymentStatus) {
+    patch.paymentStatus = estado;
+    partes.push(`de ${ESTADO_ES[o.paymentStatus]} a ${ESTADO_ES[estado]}`);
+  }
+
+  const metodo = c.paymentMethod;
+  if (metodo && metodo !== o.paymentMethod) {
+    patch.paymentMethod = metodo;
+    partes.push(`el método de ${METODO_ES[o.paymentMethod]} a ${METODO_ES[metodo]}`);
+    if (!POR_STRIPE.has(metodo) && typeof o.stripeFeeCents === "number") {
+      patch.stripeFeeCents = null;
+      partes.push("y se quita la comisión de Stripe que tenía anotada");
+    }
+  }
+
+  // Un pedido que pasa a pagado ya no debe nada: la diferencia por cobrar que
+  // hubiera dejado una edición queda saldada.
+  if (patch.paymentStatus === "paid" && (o.balanceDueCents ?? 0) > 0) {
+    patch.balanceDueCents = 0;
+    partes.push("y se salda la diferencia por cobrar");
+  }
+
+  if (Object.keys(patch).length > 0) patch.paymentEditedAt = Date.now();
+
+  return {
+    patch,
+    resumen: partes.length ? `Cambió el pago ${partes.join(", ")}` : "Sin cambios en el pago",
+    // Declarar cobrado algo que la aplicación no cobró es dinero que sólo
+    // existe porque alguien lo escribió. Siempre se mira dos veces.
+    flagged: patch.paymentStatus === "paid",
+  };
+}

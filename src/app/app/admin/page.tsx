@@ -33,6 +33,7 @@ import type { DeletableUser } from "@/app/api/admin/team/route";
 import DeleteAccountBlock, { type DeleteAccountActions } from "@/components/admin/DeleteAccountBlock";
 import EditarPedido from "@/components/admin/EditarPedido";
 import QtyStepper from "@/components/ui/QtyStepper";
+import Sheet from "@/components/ui/Sheet";
 import { isAccountId, MANUAL_USER_ID } from "@/lib/userDelete";
 import { contactKeyOf, customerKeyOf, isManualKey } from "@/lib/customerKey";
 import type { TeamMember } from "@/app/api/admin/team/route";
@@ -669,6 +670,26 @@ export default function AdminPage() {
     return data as PayoutsResponse;
   }
 
+  /**
+   * Como orderAction, pero devuelve el MENSAJE de error en vez de un booleano.
+   *
+   * Las rutas nuevas rechazan por motivos que el obrador tiene que leer —"este
+   * pedido lo cobró Stripe", "un pedido de retiro no pasa por en camino"— y un
+   * `false` mudo lo dejaría tocando el mismo botón sin saber qué pasa.
+   */
+  async function postAdmin(path: string, payload: Record<string, unknown>): Promise<string | null> {
+    const token = await getToken();
+    if (!token) return "No pudimos verificar tu sesión. Recarga la página.";
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return typeof data.error === "string" && data.error ? data.error : "No se pudo guardar.";
+    return null;
+  }
+
   async function orderAction(path: string, orderId: string, extra?: Record<string, unknown>) {
     const token = await getToken();
     if (!token) return false;
@@ -697,6 +718,8 @@ export default function AdminPage() {
       if (!res.ok) return typeof data.error === "string" && data.error ? data.error : "Stripe no pudo mandar la factura.";
       return null;
     },
+    payment: (payload: Record<string, unknown>) => postAdmin("/api/admin/orders/payment", payload),
+    setStatus: (o: Order, status: number) => postAdmin("/api/admin/orders/status", { orderId: o.id, status }),
     edit: async (payload: Record<string, unknown>) => {
       const token = await getToken();
       if (!token) return "No pudimos verificar tu sesión. Recarga la página.";
@@ -1042,6 +1065,10 @@ interface OrderActions {
    * de error, o null si salió bien.
    */
   invoice: (o: Order) => Promise<string | null>;
+  /** Corregir a mano si está pagado y por qué medio. Devuelve el error, o null. */
+  payment: (payload: Record<string, unknown>) => Promise<string | null>;
+  /** Fijar el estado del pedido, también hacia atrás. Devuelve el error, o null. */
+  setStatus: (o: Order, status: number) => Promise<string | null>;
   /**
    * Editar productos, cantidades y descuento. Devuelve el MENSAJE de error, o
    * null si salió bien — y no un booleano como las demás: esta puede fallar por
@@ -1233,20 +1260,45 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
     }
   }
 
-  if (!open) {
-    return (
+  /**
+   * El formulario vive en un pop-up y no desplegado dentro de la pestaña.
+   *
+   * Desplegado empujaba la lista de pedidos hacia abajo, así que cargar uno
+   * nuevo te hacía perder de vista los que ya tenías; y en un teléfono el botón
+   * de crear quedaba a un scroll largo del primer campo. Dentro del Sheet, el
+   * formulario ocupa la pantalla, el botón de crear vive fijo en la barra de
+   * abajo y al cerrar la lista sigue donde estaba.
+   */
+  return (
+    <>
       <button onClick={() => setOpen(true)} className="btn btn-terracotta" style={{ flex: "none", padding: 13, fontSize: 14 }}>
         <IconLabel name="plus" size={15}>Pedido manual (IG / boca)</IconLabel>
       </button>
-    );
-  }
 
-  return (
-    <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 11 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ fontWeight: 700, fontSize: 15 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="plus" size={15} />Pedido manual <HelpTip align="left" text="Carga aquí los pedidos que te llegan por fuera de la app (Instagram, WhatsApp, boca a boca). Entran al mismo flujo que los demás: lista de horneada, pipeline y ventas." /></span></div>
-        <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", color: "var(--text-faint)", cursor: "pointer", fontSize: 13 }}>cerrar ▲</button>
-      </div>
+      <Sheet
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Pedido manual"
+        subtitle="Los que llegan por fuera de la app: Instagram, WhatsApp, boca a boca."
+        footer={
+          <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontWeight: 700, fontSize: 15 }}>
+              <span>Total{fee > 0 ? " (con envío)" : ""}</span>
+              <span style={{ color: "var(--terracotta)" }}>{fmtCents(total)}</span>
+            </div>
+            {msg && <div style={{ fontSize: 13, color: msg.startsWith("✓") ? "#2e7d32" : "var(--terracotta)", fontWeight: 700 }}>{msg}</div>}
+            <div style={{ display: "flex", gap: 8 }}>
+              <button onClick={() => setOpen(false)} className="btn" style={{ flex: 1, padding: 13, fontSize: 13, background: "#fff", border: "1px solid var(--line-strong)", color: "var(--text-faint)", fontWeight: 700 }}>
+                Cancelar
+              </button>
+              <button onClick={submit} className="btn btn-terracotta" disabled={busy || !name.trim() || !hasItems} style={{ flex: 2, padding: 13, fontSize: 14, opacity: busy || !name.trim() || !hasItems ? 0.5 : 1 }}>
+                {busy ? "Creando…" : "Crear pedido"}
+              </button>
+            </div>
+          </div>
+        }
+      >
+    <div style={{ display: "flex", flexDirection: "column", gap: 11 }}>
 
       <input className="field" value={name} onChange={(e) => { setName(e.target.value); setCustQ(e.target.value); }} placeholder="Nombre del cliente *" />
       {/* type="tel" saca el teclado numérico en el móvil, y formatPhoneInput
@@ -1341,17 +1393,9 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
 
       <input className="field" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Nota (ej. pedido por IG @...)" />
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontWeight: 700, fontSize: 15, marginTop: 2 }}>
-        <span>Total{fee > 0 ? " (con envío)" : ""}</span>
-        <span style={{ color: "var(--terracotta)" }}>{fmtCents(total)}</span>
-      </div>
-
-      {msg && <div style={{ fontSize: 13, color: msg.startsWith("✓") ? "#2e7d32" : "var(--terracotta)", fontWeight: 700 }}>{msg}</div>}
-
-      <button onClick={submit} className="btn btn-terracotta" disabled={busy || !name.trim() || !hasItems} style={{ padding: 14, fontSize: 14.5 }}>
-        {busy ? "Creando…" : "Crear pedido"}
-      </button>
     </div>
+      </Sheet>
+    </>
   );
 }
 
@@ -1379,7 +1423,7 @@ function HorneadaTab({ orders, actions, seed }: { orders: Order[]; actions: Orde
     if (filter === "pending" && (o.paymentStatus !== "pending" || o.cancelledAt)) return false;
     // "Sin factura": lo que está entregado o en marcha, sin cobrar y sin
     // factura mandada. Es la lista de a quién le tienes que pedir el dinero.
-    if (filter === "sinfactura" && (o.stripeInvoiceId || o.paymentStatus === "paid" || o.cancelledAt)) return false;
+    if (filter === "sinfactura" && (!o.wholesale || o.stripeInvoiceId || o.paymentStatus === "paid" || o.cancelledAt)) return false;
     if (filter === "cancelled" && !o.cancelledAt) return false;
     if (!q) return true;
     return (
@@ -3847,7 +3891,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
       {/* Y si NO se ha mandado, también hay que verlo. Un pedido entregado y sin
           cobrar es dinero perdido justo por no acordarse; el hueco callado era
           exactamente la forma de que se pierda. */}
-      {!o.stripeInvoiceId && !cancelled && o.paymentStatus !== "paid" && o.paymentStatus !== "refunded" && (
+      {o.wholesale && !o.stripeInvoiceId && !cancelled && o.paymentStatus !== "paid" && o.paymentStatus !== "refunded" && (
         <div style={{ background: "var(--cream-alt)", border: "1px dashed rgb(var(--ink-rgb) / .25)", borderRadius: 10, padding: "7px 10px", marginBottom: 10, fontSize: 12, color: "var(--text-faint)", fontWeight: 700 }}>
           <IconLabel name="mail" size={13}>Factura sin enviar</IconLabel>
         </div>
@@ -3966,7 +4010,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
           </div>
           {/* Cobrar por Stripe. La app no cobra: le pide a Stripe que mande su
               factura, con su correo, su página de pago y sus recordatorios. */}
-          {o.paymentStatus !== "paid" && o.paymentStatus !== "refunded" && !cancelled && (
+          {o.wholesale && o.paymentStatus !== "paid" && o.paymentStatus !== "refunded" && !cancelled && (
             <div>
               <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
@@ -4018,7 +4062,14 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
       )}
 
       {editando && (
-        <EditarPedido order={o} open={editando} onClose={() => setEditando(false)} onSave={actions.edit} />
+        <EditarPedido
+          order={o}
+          open={editando}
+          onClose={() => setEditando(false)}
+          onSave={actions.edit}
+          onPayment={actions.payment}
+          onStatus={(status) => actions.setStatus(o, status)}
+        />
       )}
     </div>
   );

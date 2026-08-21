@@ -74,6 +74,17 @@ export function invoiceTotalCents(lines: InvoiceLine[]): number {
  * es peor que un botón apagado que dice por qué.
  */
 export function invoiceBlocker(o: Order): string | null {
+  // Las facturas son para los mayoristas y sólo para ellos.
+  //
+  // Un cliente de mostrador paga en el momento —por la web, por Zelle o en
+  // efectivo— y mandarle una factura a quince días no tiene sentido: es un
+  // negocio quien pide plazo. Además la regla vive AQUÍ, y no sólo en el botón
+  // del panel, para que el servidor y la pantalla digan lo mismo: un botón que
+  // se puede pulsar y el servidor luego rechaza es peor que un botón apagado
+  // que dice por qué.
+  if (!o.wholesale) {
+    return "Las facturas son para los pedidos mayoristas. Este no lo es.";
+  }
   if (o.cancelledAt) return "Este pedido está cancelado.";
   if (o.paymentStatus === "paid") return "Este pedido ya está pagado.";
   if (o.paymentStatus === "refunded") return "Este pedido está reembolsado.";

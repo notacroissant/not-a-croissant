@@ -20,7 +20,7 @@ function pedido(over: Partial<Order> = {}): Order {
     ],
     status: 0, fulfillment: "pickup", pickupDate: null, confirmedDate: null, dateConfirmedAt: null,
     address: null, customerPhone: null, deliveryFeeCents: 0, totalCents: 22000, dozens: 10,
-    paymentMethod: "card", paymentStatus: "pending", stripePaymentIntentId: null,
+    paymentMethod: "card", paymentStatus: "pending", stripePaymentIntentId: null, wholesale: true,
     zelleProofUrl: null, zelleMarkedSentAt: null, adminNote: null, cancelledAt: null,
     notes: null, createdAt: 0, ...over,
   } as Order;
@@ -81,8 +81,16 @@ describe("las líneas de la factura", () => {
 });
 
 describe("cuándo NO se puede facturar", () => {
-  it("un pedido normal se puede", () => {
+  it("un pedido mayorista se puede", () => {
     expect(invoiceBlocker(pedido())).toBeNull();
+  });
+
+  // Un cliente de mostrador paga en el momento; mandarle una factura a quince
+  // días no tiene sentido. La regla vive en la misma función que usa el botón,
+  // así que la pantalla y el servidor no pueden discrepar.
+  it("uno que NO es mayorista, no", () => {
+    expect(invoiceBlocker(pedido({ wholesale: false }))).toMatch(/mayorista/i);
+    expect(invoiceBlocker(pedido({ wholesale: undefined }))).toMatch(/mayorista/i);
   });
 
   it("sin email no hay a dónde mandarla, y lo dice", () => {

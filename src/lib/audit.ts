@@ -27,6 +27,11 @@ export type AuditAction =
   // Mandarle la factura de Stripe a un cliente: es pedirle dinero, con su
   // nombre y su importe, así que va marcada.
   | "order.invoice"
+  // Corregir a mano si un pedido está pagado y por qué medio. Va marcada
+  // cuando declara dinero cobrado que la aplicación no cobró.
+  | "order.payment"
+  // Fijar el estado del pedido a mano, incluido hacia atrás.
+  | "order.set-status"
   // Catalog & business config
   | "config.save"
   // Los textos de la página, editados desde el panel. Van marcados: cambian lo
