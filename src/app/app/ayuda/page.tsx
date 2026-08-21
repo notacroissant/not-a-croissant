@@ -96,7 +96,10 @@ export default function AyudaPage() {
         title={`Guía · ${ROLE_TITLE[role]}`}
         subtitle={ROLE_TAGLINE[role]}
         right={
-          <Link href={volver} style={{ fontSize: 13, fontWeight: 700, color: TERRACOTTA, textDecoration: "none" }}>
+          <Link
+            href={volver}
+            style={{ fontSize: 13, fontWeight: 700, color: TERRACOTTA, textDecoration: "none", whiteSpace: "nowrap", display: "inline-block", padding: "13px 0 13px 12px", margin: "-13px 0" }}
+          >
             ← Al panel
           </Link>
         }
@@ -124,12 +127,12 @@ export default function AyudaPage() {
                 <a
                   key={s.id}
                   href={`#${s.id}`}
-                  style={{ fontSize: 12.5, fontWeight: 600, color: TERRACOTTA, textDecoration: "none", border: "1px solid rgb(var(--accent-rgb) / .3)", borderRadius: 999, padding: "5px 11px" }}
+                  className="dia-chip"
                 >
                   {s.heading}
                 </a>
               ))}
-              <a href="#glosario" style={{ fontSize: 12.5, fontWeight: 600, color: TERRACOTTA, textDecoration: "none", border: "1px solid rgb(var(--accent-rgb) / .3)", borderRadius: 999, padding: "5px 11px" }}>
+              <a href="#glosario" className="dia-chip">
                 Glosario
               </a>
             </div>
@@ -149,7 +152,7 @@ export default function AyudaPage() {
               <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
                 <h2 style={{ margin: 0, fontWeight: 800, fontSize: 16, color: "var(--ink)" }}>{s.heading}</h2>
                 {s.linkable !== false && isStaff && (
-                  <Link href={`/app/admin?s=${s.id}`} style={{ fontSize: 12, fontWeight: 700, color: TERRACOTTA, textDecoration: "none", flex: "none" }}>
+                  <Link href={`/app/admin?s=${s.id}`} style={{ fontSize: 12, fontWeight: 700, color: TERRACOTTA, textDecoration: "none", flex: "none", whiteSpace: "nowrap", padding: "13px 0 13px 12px", margin: "-13px 0" }}>
                     Ir ahí →
                   </Link>
                 )}
@@ -186,7 +189,7 @@ export default function AyudaPage() {
                   <button
                     type="button"
                     onClick={() => setAbierta(abierta === s.id ? null : s.id)}
-                    style={{ background: "none", border: 0, padding: 0, cursor: "pointer", fontSize: 12, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: TERRACOTTA }}
+                    style={{ background: "none", border: 0, padding: "13px 0", margin: "-13px 0", cursor: "pointer", fontSize: 12, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: TERRACOTTA, textAlign: "left" }}
                     aria-expanded={abre}
                   >
                     Cómo se hace ({s.howTo.length}) {buscando ? "" : abre ? "▲" : "▼"}
