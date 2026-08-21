@@ -79,7 +79,7 @@ export default function SiteMediaConfig({ onSave }: { onSave: (patch: Record<str
       <button
         onClick={() => setOpen(true)}
         className="btn"
-        style={{ flex: "none", background: "#fff", border: "1px solid rgba(59,10,10,.2)", color: "var(--ink)", padding: "12px 14px", fontSize: 13, fontWeight: 700, textAlign: "left" }}
+        style={{ flex: "none", background: "#fff", border: "1px solid rgb(var(--ink-rgb) / .2)", color: "var(--ink)", padding: "12px 14px", fontSize: 13, fontWeight: 700, textAlign: "left" }}
       >
         <IconLabel name="image" size={14}>Fotos de la página (portada · galería) ▾</IconLabel>
       </button>
@@ -103,7 +103,7 @@ export default function SiteMediaConfig({ onSave }: { onSave: (patch: Record<str
       <MediaSlot label="Sección “72 horas. A mano.”" url={processUrl} busy={busy === "process"} onPick={(f) => upload("process", f)} />
 
       <div>
-        <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.5)", marginBottom: 7, display: "inline-flex", alignItems: "center", gap: 6 }}>
+        <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .5)", marginBottom: 7, display: "inline-flex", alignItems: "center", gap: 6 }}>
           Galería (hasta 8)
           <HelpTip align="left" text="Se muestran en una grilla en la página principal, debajo de la historia. Si no subes ninguna, la sección no aparece." />
         </div>
@@ -140,11 +140,11 @@ function MediaSlot({ label, url, busy, onPick }: { label: string; url: string; b
         // eslint-disable-next-line @next/next/no-img-element
         <img src={url} alt="" style={{ width: 68, height: 68, objectFit: "cover", borderRadius: 10, border: "1px solid var(--line)", flex: "none" }} />
       ) : (
-        <div style={{ width: 68, height: 68, borderRadius: 10, background: "var(--cream-alt)", display: "grid", placeItems: "center", color: "rgba(59,10,10,.35)", flex: "none" }}><Icon name="image" size={24} /></div>
+        <div style={{ width: 68, height: 68, borderRadius: 10, background: "var(--cream-alt)", display: "grid", placeItems: "center", color: "rgb(var(--ink-rgb) / .35)", flex: "none" }}><Icon name="image" size={24} /></div>
       )}
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 13, fontWeight: 700 }}>{label}</div>
-        <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)" }}>{url ? "Toca “Cambiar” para reemplazarla" : "Sin foto propia — se usa la actual del sitio"}</div>
+        <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)" }}>{url ? "Toca “Cambiar” para reemplazarla" : "Sin foto propia — se usa la actual del sitio"}</div>
       </div>
       <PickButton busy={busy} onPick={onPick} label={url ? "Cambiar" : "Subir"} />
     </div>
@@ -162,8 +162,8 @@ function PickButton({ busy, onPick, label, size }: { busy: boolean; onPick: (f: 
         className="btn"
         style={
           size
-            ? { width: size, height: size, borderRadius: 10, background: "var(--cream-alt)", border: "1px dashed rgba(59,10,10,.3)", color: "var(--terracotta)", fontSize: 20, padding: 0, flex: "none" }
-            : { background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", padding: "8px 13px", fontSize: 12.5, fontWeight: 700, flex: "none" }
+            ? { width: size, height: size, borderRadius: 10, background: "var(--cream-alt)", border: "1px dashed rgb(var(--ink-rgb) / .3)", color: "var(--terracotta)", fontSize: 20, padding: 0, flex: "none" }
+            : { background: "#fff", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "var(--ink)", padding: "8px 13px", fontSize: 12.5, fontWeight: 700, flex: "none" }
         }
       >
         {busy ? "…" : label}

@@ -16,7 +16,7 @@ export default function TabBar() {
   const pathname = usePathname();
   const { t } = useI18n();
   const active = "var(--terracotta)";
-  const inactive = "rgba(59,10,10,.42)";
+  const inactive = "rgb(var(--ink-rgb) / .42)";
 
   return (
     <nav
@@ -26,7 +26,7 @@ export default function TabBar() {
         justifyContent: "space-around",
         padding: "8px 0 max(6px, env(safe-area-inset-bottom))",
         borderTop: "1px solid var(--line)",
-        background: "rgba(246,239,228,.92)",
+        background: "rgb(var(--cream-rgb) / .92)",
         backdropFilter: "saturate(1.2) blur(8px)",
         WebkitBackdropFilter: "saturate(1.2) blur(8px)",
         flex: "none",

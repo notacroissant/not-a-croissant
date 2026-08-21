@@ -71,7 +71,7 @@ function LoginInner() {
           background: "var(--cream)",
           borderRadius: 28,
           padding: "36px 28px",
-          boxShadow: "0 10px 40px rgba(59,10,10,.1)",
+          boxShadow: "0 10px 40px rgb(var(--ink-rgb) / .1)",
           display: "flex",
           flexDirection: "column",
           gap: 14,
@@ -87,7 +87,7 @@ function LoginInner() {
             <>{t("login.createTitle1")}<br />{t("login.createTitle2")}</>
           )}
         </div>
-        <div style={{ fontSize: 13.5, color: "rgba(59,10,10,.65)", textAlign: "center", marginBottom: 10 }}>
+        <div style={{ fontSize: 13.5, color: "rgb(var(--ink-rgb) / .65)", textAlign: "center", marginBottom: 10 }}>
           {mode === "login" ? t("login.subtitleLogin") : t("login.subtitleSignup")}
         </div>
 
@@ -125,9 +125,9 @@ function LoginInner() {
         </form>
 
         <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "4px 0" }}>
-          <div style={{ flex: 1, height: 1, background: "rgba(59,10,10,.15)" }} />
-          <span style={{ fontSize: 12, color: "rgba(59,10,10,.5)" }}>{t("login.or")}</span>
-          <div style={{ flex: 1, height: 1, background: "rgba(59,10,10,.15)" }} />
+          <div style={{ flex: 1, height: 1, background: "rgb(var(--ink-rgb) / .15)" }} />
+          <span style={{ fontSize: 12, color: "rgb(var(--ink-rgb) / .5)" }}>{t("login.or")}</span>
+          <div style={{ flex: 1, height: 1, background: "rgb(var(--ink-rgb) / .15)" }} />
         </div>
 
         {/* "Sign in with Apple" is intentionally not offered: on the web it needs a
@@ -144,7 +144,7 @@ function LoginInner() {
           {t("login.continueGoogle")}
         </button>
 
-        <div style={{ textAlign: "center", fontSize: 12.5, color: "rgba(59,10,10,.55)", marginTop: 6 }}>
+        <div style={{ textAlign: "center", fontSize: 12.5, color: "rgb(var(--ink-rgb) / .55)", marginTop: 6 }}>
           {mode === "login" ? (
             <>
               {t("login.firstTime")}{" "}
@@ -161,7 +161,7 @@ function LoginInner() {
             </>
           )}
         </div>
-        <Link href="/" style={{ textAlign: "center", fontSize: 12.5, color: "rgba(59,10,10,.5)", marginTop: 2 }}>
+        <Link href="/" style={{ textAlign: "center", fontSize: 12.5, color: "rgb(var(--ink-rgb) / .5)", marginTop: 2 }}>
           {t("login.backToSite")}
         </Link>
       </div>

@@ -94,8 +94,8 @@ export default function SubscriptionCard() {
       disabled={disabled}
       className="btn"
       style={{
-        background: on ? "var(--terracotta)" : "rgba(59,10,10,.1)",
-        color: on ? "#fff" : "rgba(59,10,10,.6)",
+        background: on ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .1)",
+        color: on ? "#fff" : "rgb(var(--ink-rgb) / .6)",
         padding: "6px 13px",
         fontSize: 12,
         fontWeight: 700,
@@ -116,18 +116,18 @@ export default function SubscriptionCard() {
             padding: "3px 10px",
             fontSize: 10.5,
             fontWeight: 700,
-            background: active ? "rgba(74,124,89,.15)" : "rgba(59,10,10,.08)",
-            color: active ? "#2f5d3c" : "rgba(59,10,10,.55)",
+            background: active ? "rgba(74,124,89,.15)" : "rgb(var(--ink-rgb) / .08)",
+            color: active ? "#2f5d3c" : "rgb(var(--ink-rgb) / .55)",
           }}
         >
           {active ? t("account.subActive") : t("account.subPaused")}
         </span>
       </div>
-      <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.65)", marginTop: 4, lineHeight: 1.5 }}>{t("account.subBody")}</div>
+      <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .65)", marginTop: 4, lineHeight: 1.5 }}>{t("account.subBody")}</div>
 
       {loaded && (
         <>
-          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgba(59,10,10,.5)", margin: "13px 0 7px" }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .5)", margin: "13px 0 7px" }}>
             {t("account.subChoose")}
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
@@ -148,7 +148,7 @@ export default function SubscriptionCard() {
             {chip(fulfillment === "delivery", <IconLabel name="truck" size={13}>Delivery</IconLabel>, () => setFulfillment("delivery"), !hasAddress)}
           </div>
           {!hasAddress && (
-            <div style={{ fontSize: 11, color: "rgba(59,10,10,.5)", marginTop: 5 }}>{t("account.subNeedsAddr")}</div>
+            <div style={{ fontSize: 11, color: "rgb(var(--ink-rgb) / .5)", marginTop: 5 }}>{t("account.subNeedsAddr")}</div>
           )}
 
           {hasItems && (
@@ -164,7 +164,7 @@ export default function SubscriptionCard() {
                 <button onClick={() => save(true)} className="btn btn-terracotta" disabled={busy} style={{ flex: 1, padding: 11, fontSize: 13 }}>
                   {busy ? "…" : t("account.subSave")}
                 </button>
-                <button onClick={() => save(false)} className="btn" disabled={busy} style={{ padding: 11, fontSize: 13, background: "transparent", border: "1px solid rgba(59,10,10,.25)", color: "rgba(59,10,10,.7)" }}>
+                <button onClick={() => save(false)} className="btn" disabled={busy} style={{ padding: 11, fontSize: 13, background: "transparent", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "rgb(var(--ink-rgb) / .7)" }}>
                   {t("account.subPause")}
                 </button>
               </>

@@ -136,7 +136,7 @@ export default function DeliveryFields({
     // mounted on purpose: the map is loaded on demand and shouldn't load for
     // somebody who is picking up.)
     <div className="nac-rise" style={{ flex: "none", display: "flex", flexDirection: "column", gap: 8 }}>
-      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(59,10,10,.55)" }}>
+      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)" }}>
         {t("delivery.addressTitle")}
       </div>
       <input
@@ -163,7 +163,7 @@ export default function DeliveryFields({
               {t("delivery.locationConfirmed")}
             </div>
           ) : geocoding ? (
-            <div style={{ fontSize: 12, color: "rgba(59,10,10,.6)" }}><IconLabel name="search" size={12}>{t("delivery.locating")}</IconLabel></div>
+            <div style={{ fontSize: 12, color: "rgb(var(--ink-rgb) / .6)" }}><IconLabel name="search" size={12}>{t("delivery.locating")}</IconLabel></div>
           ) : notFound ? (
             <div style={{ fontSize: 12, color: "var(--terracotta)" }}>
               {t("delivery.notFound")}

@@ -61,14 +61,14 @@ export default function ReferralCard() {
   return (
     <div className="card" style={{ padding: 18, flex: "none" }}>
       <div style={{ fontWeight: 700, fontSize: 14.5 }}><IconLabel name="gift" size={14}>{t("account.refTitle")}</IconLabel></div>
-      <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.65)", marginTop: 4, lineHeight: 1.5 }}>{t("account.refBody")}</div>
+      <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .65)", marginTop: 4, lineHeight: 1.5 }}>{t("account.refBody")}</div>
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 12 }}>
         <span
           style={{
             flex: 1,
             textAlign: "center",
             background: "var(--cream-alt)",
-            border: "1px dashed rgba(59,10,10,.3)",
+            border: "1px dashed rgb(var(--ink-rgb) / .3)",
             borderRadius: 12,
             padding: "10px 12px",
             fontWeight: 800,
@@ -82,7 +82,7 @@ export default function ReferralCard() {
           {copied ? t("account.refCopied") : t("account.refShare")}
         </button>
       </div>
-      <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", marginTop: 8 }}>
+      <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)", marginTop: 8 }}>
         {uses === 0 ? t("account.refUsesZero") : uses === 1 ? t("account.refUsesOne") : t("account.refUsesMany", { n: uses })}
       </div>
     </div>

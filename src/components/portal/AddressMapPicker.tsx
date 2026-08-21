@@ -70,7 +70,7 @@ export default function AddressMapPicker({
   return (
     <div
       ref={divRef}
-      style={{ width: "100%", height: 170, borderRadius: 14, overflow: "hidden", background: "rgba(59,10,10,.06)" }}
+      style={{ width: "100%", height: 170, borderRadius: 14, overflow: "hidden", background: "rgb(var(--ink-rgb) / .06)" }}
     />
   );
 }

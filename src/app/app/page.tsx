@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import SharedQtyStepper from "@/components/ui/QtyStepper";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -118,7 +119,7 @@ export default function ShopPage() {
                   fontWeight: 700,
                   borderRadius: 999,
                   padding: "1px 6px",
-                  boxShadow: "0 2px 6px rgba(180,83,42,.4)",
+                  boxShadow: "0 2px 6px rgb(var(--accent-rgb) / .4)",
                 }}
               >
                 <RollingNumber value={count} text={fmtQty(count)} />
@@ -128,7 +129,12 @@ export default function ShopPage() {
         }
       />
 
-      <div style={{ padding: "18px 20px 0", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
+      {/* En el teléfono, una columna. A partir de 1024px, dos: los productos a
+          la izquierda y el carrito fijo a la derecha (ver .pane-2col en
+          globals.css). El corte lo hace el CSS, no una condición en JS, para
+          que no haya un primer pintado con la maqueta equivocada. */}
+      <div className="pane-2col" style={{ padding: "18px 20px 0", flex: 1, overflowY: "auto" }}>
+        <div className="pane-main">
         {!store.preordersOpen && (
           <div
             className="card"
@@ -148,8 +154,8 @@ export default function ShopPage() {
               gap: 10,
               padding: "12px 14px",
               borderRadius: 14,
-              background: "rgba(180,83,42,.08)",
-              border: "1px solid rgba(180,83,42,.28)",
+              background: "rgb(var(--accent-rgb) / .08)",
+              border: "1px solid rgb(var(--accent-rgb) / .28)",
               flex: "none",
             }}
           >
@@ -182,7 +188,7 @@ export default function ShopPage() {
           >
             <Mascot size={64} />
             <div className="display" style={{ fontSize: 19, lineHeight: 1.1 }}>{t("store.emptyTitle")}</div>
-            <div style={{ fontSize: 13.5, lineHeight: 1.55, color: "rgba(59,10,10,.62)", maxWidth: 280 }}>
+            <div style={{ fontSize: 13.5, lineHeight: 1.55, color: "rgb(var(--ink-rgb) / .62)", maxWidth: 280 }}>
               {t("store.emptyBody")}
             </div>
           </div>
@@ -199,13 +205,18 @@ export default function ShopPage() {
             ))}
           </div>
         )}
+        </div>
 
+        {/* La columna del carrito: los avisos que impiden pagar, el resumen y el
+            botón. En el teléfono siguen debajo de los productos; en un monitor
+            se quedan fijos a la derecha, a la vista todo el rato. */}
+        <div className="pane-side">
         {/* Some products aren't worth making one of. Say it here, with the fix
             one tap away, instead of letting the server refuse at checkout. */}
         <Collapse open={short.length > 0} gap={COLUMN_GAP}>
           <div
             className="card"
-            style={{ padding: "12px 14px", background: "var(--cream-alt)", border: "1px solid rgba(180,83,42,.3)", fontSize: 12.5, lineHeight: 1.5, display: "flex", flexDirection: "column", gap: 9 }}
+            style={{ padding: "12px 14px", background: "var(--cream-alt)", border: "1px solid rgb(var(--accent-rgb) / .3)", fontSize: 12.5, lineHeight: 1.5, display: "flex", flexDirection: "column", gap: 9 }}
           >
             <div>
               {shortShown.map((p) => (
@@ -220,7 +231,7 @@ export default function ShopPage() {
                   key={p.id}
                   onClick={() => setQty(p.id, minQtyOf(p))}
                   className="btn nac-press"
-                  style={{ padding: "8px 12px", fontSize: 12, fontWeight: 700, borderRadius: 999, background: "#fff", border: "1px solid rgba(180,83,42,.4)", color: "var(--terracotta)" }}
+                  style={{ padding: "8px 12px", fontSize: 12, fontWeight: 700, borderRadius: 999, background: "#fff", border: "1px solid rgb(var(--accent-rgb) / .4)", color: "var(--terracotta)" }}
                 >
                   {t("store.minQtyFix", { n: fmtQtyUnit(p.unit, minQtyOf(p), locale), name: productText(p, locale).name })}
                 </button>
@@ -234,7 +245,7 @@ export default function ShopPage() {
         <Collapse open={hasItems && !ruleOk} gap={COLUMN_GAP}>
           <div
             className="card"
-            style={{ padding: "12px 14px", background: "var(--cream-alt)", border: "1px solid rgba(180,83,42,.3)", fontSize: 12.5, lineHeight: 1.5, display: "flex", flexDirection: "column", gap: 9 }}
+            style={{ padding: "12px 14px", background: "var(--cream-alt)", border: "1px solid rgb(var(--accent-rgb) / .3)", fontSize: 12.5, lineHeight: 1.5, display: "flex", flexDirection: "column", gap: 9 }}
           >
             <div>
               <div style={{ fontWeight: 700, marginBottom: 3 }}>{t("store.completeTitle")}</div>
@@ -250,7 +261,7 @@ export default function ShopPage() {
                       key={c.productId}
                       onClick={() => setQty(c.productId, (qty[c.productId] || 0) + c.addQty)}
                       className="btn nac-press"
-                      style={{ padding: "8px 12px", fontSize: 12, fontWeight: 700, borderRadius: 999, background: "#fff", border: "1px solid rgba(180,83,42,.4)", color: "var(--terracotta)" }}
+                      style={{ padding: "8px 12px", fontSize: 12, fontWeight: 700, borderRadius: 999, background: "#fff", border: "1px solid rgb(var(--accent-rgb) / .4)", color: "var(--terracotta)" }}
                     >
                       {t("store.completeAdd", {
                         qty: fmtQtyUnit(p.unit, c.addQty, locale),
@@ -286,7 +297,7 @@ export default function ShopPage() {
               style={{ width: "100%", padding: "16px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 15, opacity: canCheckout ? 1 : 0.5 }}
             >
               <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span style={{ background: "rgba(246,239,228,.18)", borderRadius: 999, padding: "2px 9px", fontSize: 13 }}>
+                <span style={{ background: "rgb(var(--cream-rgb) / .18)", borderRadius: 999, padding: "2px 9px", fontSize: 13 }}>
                   <RollingNumber value={count} text={fmtQty(count)} />
                 </span>
                 {t("store.checkout")}
@@ -298,6 +309,7 @@ export default function ShopPage() {
             </button>
           </div>
         )}
+        </div>
       </div>
     </>
   );
@@ -415,7 +427,7 @@ function ProductCard({
         display: "flex",
         flexDirection: "column",
         flex: "none",
-        borderColor: selected ? "rgba(180,83,42,.4)" : "var(--line)",
+        borderColor: selected ? "rgb(var(--accent-rgb) / .4)" : "var(--line)",
         // Capped so the last tile of a long catalog doesn't keep the customer
         // waiting for a decoration.
         "--i": Math.min(index, 5),
@@ -442,7 +454,7 @@ function ProductCard({
           <span
             style={{
               position: "absolute",
-              background: "rgba(59,10,10,.82)",
+              background: "rgb(var(--ink-rgb) / .82)",
               color: "var(--cream)",
               borderRadius: 999,
               padding: "5px 13px",
@@ -476,7 +488,7 @@ function ProductCard({
         <div style={{ fontWeight: 700, fontSize: 14, lineHeight: 1.25, opacity: soldOut ? 0.55 : 1 }}>{name}</div>
         <div style={{ fontSize: 12, fontWeight: 600, color: "var(--terracotta)", opacity: soldOut ? 0.55 : 1 }}>{sub}</div>
         {min > smallestStep(p) && !soldOut && (
-          <div style={{ fontSize: 11, color: "rgba(59,10,10,.55)" }}>
+          <div style={{ fontSize: 11, color: "rgb(var(--ink-rgb) / .55)" }}>
             {t("store.minLabel", { n: fmtQtyUnit(p.unit, min, locale) })}
           </div>
         )}
@@ -498,106 +510,30 @@ function ProductCard({
  * number turns it into a field, so a five-dozen order for an office is one entry
  * instead of thirty taps — the steppers stay compact and the list stays dense.
  */
+/**
+ * El contador de la tienda. La mecánica —los botones y el número escribible—
+ * vive en components/ui/QtyStepper, compartida con el mostrador; lo que cambia
+ * aquí son las reglas del CLIENTE: el mínimo del producto y el stock.
+ */
 function QtyStepper({ product: p, qty, setQty }: { product: Product; qty: number; setQty: (qty: number) => void }) {
   const { t } = useI18n();
-  const [typing, setTyping] = useState(false);
-  const [draft, setDraft] = useState("");
-
-  const step = allowsHalfDozen(p) ? 0.5 : 1;
-  const min = minQtyOf(p);
   const stock = typeof p.stock === "number" ? p.stock : null;
-  const ceiling = Math.min(MAX_QTY, stock ?? MAX_QTY);
-
-  function commit() {
-    // Backing out of an empty field shouldn't wipe the line you already had.
-    if (draft.trim() !== "") {
-      const n = snapQty(p, Number(draft.replace(",", ".")));
-      setQty(Math.min(n, ceiling));
-    }
-    setTyping(false);
-    setDraft("");
-  }
-
-  const round = (n: number) => Math.round(n * 2) / 2;
-
-  if (typing) {
-    return (
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <input
-          className="field"
-          inputMode="decimal"
-          autoFocus
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && commit()}
-          onBlur={commit}
-          aria-label={t("store.otherQtyPrompt")}
-          style={{ flex: 1, minWidth: 0, padding: "7px 10px", fontSize: 14, textAlign: "center" }}
-        />
-        <button
-          // onBlur already commits; this is the visible way to finish on a
-          // number pad, which has no return key.
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={commit}
-          className="btn nac-press"
-          aria-label={t("store.otherQtyDone")}
-          style={{ width: 30, height: 30, borderRadius: 999, background: "var(--terracotta)", border: 0, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}
-        >
-          <Icon name="check" size={16} stroke={2.6} />
-        </button>
-      </div>
-    );
-  }
-
-  const btn = (delta: number, disabled: boolean, children: React.ReactNode) => (
-    <button
-      // Going down past the minimum empties the line — snapQty would otherwise
-      // bounce it back up and the button would look stuck.
-      onClick={() => setQty(delta < 0 ? stepDown(p, qty, -delta) : round(qty + delta))}
-      disabled={disabled}
-      className="btn nac-press"
-      style={{
-        width: 30,
-        height: 30,
-        borderRadius: 999,
-        background: "#fff",
-        border: "1px solid var(--line)",
-        color: disabled ? "rgba(59,10,10,.25)" : "var(--terracotta)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        flex: "none",
-      }}
-      aria-label={delta > 0 ? t("common.add") : t("common.subtract")}
-    >
-      {children}
-    </button>
-  );
-
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 6,
-        background: "var(--cream-alt)",
-        borderRadius: 999,
-        padding: 5,
+    <SharedQtyStepper
+      qty={qty}
+      onChange={setQty}
+      step={allowsHalfDozen(p) ? 0.5 : 1}
+      ceiling={Math.min(MAX_QTY, stock ?? MAX_QTY)}
+      snap={(n) => snapQty(p, n)}
+      stepDown={(q, st) => stepDown(p, q, st)}
+      firstStep={minQtyOf(p)}
+      rolling
+      labels={{
+        add: t("common.add"),
+        subtract: t("common.subtract"),
+        type: t("store.otherQtyPrompt"),
+        done: t("store.otherQtyDone"),
       }}
-    >
-      {btn(-step, qty <= 0, <Icon name="minus" size={16} stroke={2.4} />)}
-      <button
-        onClick={() => {
-          setDraft(qty > 0 ? String(qty) : "");
-          setTyping(true);
-        }}
-        aria-label={t("store.otherQtyPrompt")}
-        style={{ minWidth: 34, textAlign: "center", fontWeight: 700, fontSize: 15, background: "none", border: 0, color: "inherit", cursor: "pointer", padding: 0, fontFamily: "inherit" }}
-      >
-        <RollingNumber value={qty} text={fmtQty(qty)} />
-      </button>
-      {btn(qty === 0 ? min : step, qty >= ceiling, <Icon name="plus" size={16} stroke={2.4} />)}
-    </div>
+    />
   );
 }

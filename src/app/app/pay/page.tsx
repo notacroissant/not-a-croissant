@@ -100,13 +100,13 @@ function PayInner() {
   );
 
   if (loading) return <div style={{ flex: 1, display: "grid", placeItems: "center" }}><div className="spinner" /></div>;
-  if (!order) return wrap(<p style={{ color: "rgba(59,10,10,.6)" }}>{t("pay.notFound")} <Link href="/app/orders" style={{ color: "var(--terracotta)", fontWeight: 700 }}>{t("common.myOrders")}</Link></p>);
+  if (!order) return wrap(<p style={{ color: "rgb(var(--ink-rgb) / .6)" }}>{t("pay.notFound")} <Link href="/app/orders" style={{ color: "var(--terracotta)", fontWeight: 700 }}>{t("common.myOrders")}</Link></p>);
 
   if (order.paymentStatus === "paid") {
     return wrap(
       <div style={{ textAlign: "center", padding: 20 }}>
         <div style={{ color: "var(--terracotta)" }}><Icon name="check" size={40} stroke={2.2} /></div>
-        <p style={{ color: "rgba(59,10,10,.7)" }}>{t("pay.alreadyPaid")}</p>
+        <p style={{ color: "rgb(var(--ink-rgb) / .7)" }}>{t("pay.alreadyPaid")}</p>
         <Link href="/app/orders" className="btn btn-primary" style={{ padding: "12px 24px", fontSize: 14 }}>{t("common.myOrders")}</Link>
       </div>
     );
@@ -116,7 +116,7 @@ function PayInner() {
     return wrap(
       <div style={{ textAlign: "center", padding: 20 }}>
         <div style={{ color: "var(--terracotta)" }}><Icon name="truck" size={40} /></div>
-        <p style={{ color: "rgba(59,10,10,.7)" }}>{t("pay.reservedGuard")}</p>
+        <p style={{ color: "rgb(var(--ink-rgb) / .7)" }}>{t("pay.reservedGuard")}</p>
         <Link href="/app/orders" className="btn btn-primary" style={{ padding: "12px 24px", fontSize: 14 }}>{t("common.myOrders")}</Link>
       </div>
     );
@@ -127,7 +127,7 @@ function PayInner() {
       <div className="card" style={{ padding: "14px 18px", flex: "none" }}>
         <div style={{ fontWeight: 700 }}>{order.orderNum}</div>
         {(order.confirmedDate || order.pickupDate) && (
-          <div style={{ fontSize: 13, color: "rgba(59,10,10,.65)", marginTop: 2 }}>
+          <div style={{ fontSize: 13, color: "rgb(var(--ink-rgb) / .65)", marginTop: 2 }}>
             <Icon name="calendar" size={13} style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }} />{order.confirmedDate ? t("pay.dateConfirmed", { kind: order.fulfillment === "delivery" ? t("pay.delivery") : t("pay.pickup"), date: order.confirmedDate }) : t("pay.datePreferred", { date: order.pickupDate ?? "" })}
           </div>
         )}
@@ -135,7 +135,7 @@ function PayInner() {
           <span>{t("common.total")}</span><span style={{ color: "var(--terracotta)" }}>{fmtCents(order.totalCents)}</span>
         </div>
         {order.deliveryFeeCents > 0 && (
-          <div style={{ fontSize: 11.5, color: "rgba(59,10,10,.55)", marginTop: 3 }}>{t("pay.includesShipping", { fee: fmtCents(order.deliveryFeeCents) })}</div>
+          <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)", marginTop: 3 }}>{t("pay.includesShipping", { fee: fmtCents(order.deliveryFeeCents) })}</div>
         )}
       </div>
 
@@ -151,7 +151,7 @@ function PayInner() {
               </span>
             )}
           </button>
-          <button onClick={() => payWith("zelle")} disabled={busy} className="btn" style={{ padding: 16, fontSize: 15, background: "#fff", border: "1px solid rgba(59,10,10,.25)", color: "var(--ink)", fontWeight: 700 }}>
+          <button onClick={() => payWith("zelle")} disabled={busy} className="btn" style={{ padding: 16, fontSize: 15, background: "#fff", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "var(--ink)", fontWeight: 700 }}>
             <IconLabel name="bank" size={14}>{t("pay.payZelle")}</IconLabel>
           </button>
         </>
@@ -182,7 +182,7 @@ function PayInner() {
             // eslint-disable-next-line @next/next/no-img-element
             <img src={preview} alt={t("common.proofAlt")} style={{ width: "100%", borderRadius: 14, maxHeight: 260, objectFit: "cover", flex: "none" }} />
           ) : (
-            <button onClick={() => fileRef.current?.click()} className="btn" style={{ flex: "none", border: "2px dashed rgba(59,10,10,.3)", background: "#fff", borderRadius: 14, padding: 22, fontSize: 13.5, color: "rgba(59,10,10,.7)" }}>
+            <button onClick={() => fileRef.current?.click()} className="btn" style={{ flex: "none", border: "2px dashed rgb(var(--ink-rgb) / .3)", background: "#fff", borderRadius: 14, padding: 22, fontSize: 13.5, color: "rgb(var(--ink-rgb) / .7)" }}>
               <IconLabel name="paperclip" size={14}>{t("pay.uploadProof")}</IconLabel>
             </button>
           )}
@@ -203,7 +203,7 @@ function ChangeMethod({ onClick }: { onClick: () => void }) {
     <button
       onClick={onClick}
       className="btn"
-      style={{ background: "transparent", color: "rgba(59,10,10,.6)", fontSize: 12.5, fontWeight: 700, padding: 8, flex: "none" }}
+      style={{ background: "transparent", color: "rgb(var(--ink-rgb) / .6)", fontSize: 12.5, fontWeight: 700, padding: 8, flex: "none" }}
     >
       {t("pay.changeMethod")}
     </button>

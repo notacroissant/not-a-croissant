@@ -81,9 +81,9 @@ export default async function HomePage() {
           alignItems: "center",
           justifyContent: "space-between",
           padding: "16px clamp(20px,5vw,56px)",
-          background: "rgba(246,239,228,.95)",
+          background: "rgb(var(--cream-rgb) / .95)",
           backdropFilter: "blur(8px)",
-          borderBottom: "1px solid rgba(59,10,10,.15)",
+          borderBottom: "1px solid rgb(var(--ink-rgb) / .15)",
         }}
       >
         {/* logo-wordmark.png, not logo.png: the square original is 2001×2001
@@ -153,11 +153,17 @@ export default async function HomePage() {
             position: "absolute",
             inset: 0,
             background:
-              // The flat left-to-right wash, plus a vignette so the corners
-              // settle and the headline sits on something instead of floating.
-              "radial-gradient(120% 90% at 18% 50%, rgba(30,5,5,.28) 0%, rgba(30,5,5,0) 55%)," +
-              "linear-gradient(90deg,rgba(30,5,5,.84) 0%,rgba(30,5,5,.55) 45%,rgba(30,5,5,.14) 100%)," +
-              "radial-gradient(140% 120% at 50% 50%, rgba(30,5,5,0) 42%, rgba(30,5,5,.45) 100%)",
+              // El lavado de izquierda a derecha, más una viñeta para que las
+              // esquinas se asienten y el titular se apoye en algo en vez de
+              // flotar.
+              //
+              // El tinte era rojizo (rgba(30,5,5)) y teñía de marrón la foto
+              // entera: sobre ese marrón, cualquier acento cálido se leía como
+              // naranja de comida rápida. Ahora es un negro cálido neutro, así
+              // que la medialuna sale del color que de verdad tiene.
+              "radial-gradient(120% 90% at 18% 50%, rgba(20,16,14,.30) 0%, rgba(20,16,14,0) 55%)," +
+              "linear-gradient(90deg,rgba(20,16,14,.86) 0%,rgba(20,16,14,.56) 45%,rgba(20,16,14,.12) 100%)," +
+              "radial-gradient(140% 120% at 50% 50%, rgba(20,16,14,0) 42%, rgba(20,16,14,.45) 100%)",
           }}
         />
         <div style={{ position: "relative", padding: "80px clamp(20px,5vw,56px)", maxWidth: 760, color: "var(--cream)" }}>
@@ -165,20 +171,29 @@ export default async function HomePage() {
           <h1 className="display" style={{ margin: 0, fontSize: "clamp(48px,9vw,92px)", lineHeight: 0.95, letterSpacing: "-.01em" }}>
             <Words text={t("landing.hero.title")} />
             <br />
+            {/* El titular entero en crema, de un solo color.
+                Iba en dos tonos, y con el botón principal ahora en rojo eran
+                tres colores peleando en la misma pantalla. La fuerza de esta
+                marca es la tipografía, no el contraste de dos cremas: una sola
+                frase sólida, y el único punto de color es donde hay que
+                pulsar. */}
             <Words
               text={t("landing.hero.better")}
               from={t("landing.hero.title").split(" ").length}
-              style={{ color: "var(--gold)" }}
             />
           </h1>
-          <p style={{ margin: "26px 0 0", fontSize: 20, lineHeight: 1.5, maxWidth: 440, color: "rgba(246,239,228,.9)" }}>
+          <p style={{ margin: "26px 0 0", fontSize: 20, lineHeight: 1.5, maxWidth: 440, color: "rgb(var(--cream-rgb) / .9)" }}>
             {t("landing.hero.subtitle")}
           </p>
           <div style={{ display: "flex", gap: 14, marginTop: 36, flexWrap: "wrap" }}>
             <Link
               href="/app"
               className="btn"
-              style={{ background: "var(--gold)", color: "var(--maroon)", padding: "17px 34px", fontSize: 15, letterSpacing: ".04em" }}
+              // El botón principal en el rojo de horno y no en el color claro:
+              // sobre una foto oscura, un botón claro se confunde con el texto
+              // de al lado, y el único sitio donde se quiere pulsar tiene que
+              // ser el que más grita.
+              style={{ background: "var(--terracotta)", color: "var(--cream)", padding: "17px 34px", fontSize: 15, letterSpacing: ".04em" }}
             >
               {t("landing.hero.preorder")}
             </Link>
@@ -186,7 +201,7 @@ export default async function HomePage() {
               href="#how"
               className="btn"
               style={{
-                border: "1px solid rgba(246,239,228,.6)",
+                border: "1px solid rgb(var(--cream-rgb) / .6)",
                 background: "transparent",
                 color: "var(--cream)",
                 padding: "17px 34px",
@@ -202,7 +217,7 @@ export default async function HomePage() {
       </section>
 
       {/* STORY */}
-      <Reveal as="section" id="story" className="two-col" style={{ padding: "100px clamp(20px,5vw,56px)", borderBottom: "1px solid rgba(59,10,10,.15)" }}>
+      <Reveal as="section" id="story" className="two-col" style={{ padding: "100px clamp(20px,5vw,56px)", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
         <div>
           <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 16 }}>
             {t("landing.story.eyebrow")}
@@ -212,7 +227,7 @@ export default async function HomePage() {
             <br />
             {t("landing.story.title2")}
           </h2>
-          <p style={{ margin: "26px 0 0", fontSize: 17, lineHeight: 1.65, color: "rgba(59,10,10,.8)", maxWidth: 480 }}>
+          <p style={{ margin: "26px 0 0", fontSize: 17, lineHeight: 1.65, color: "rgb(var(--ink-rgb) / .8)", maxWidth: 480 }}>
             {t("landing.story.body")}
           </p>
         </div>
@@ -223,7 +238,7 @@ export default async function HomePage() {
 
       {/* GALLERY — real photos uploaded from the admin ("Fotos de la página") */}
       {media.gallery.length > 0 && (
-        <section id="gallery" style={{ padding: "90px clamp(20px,5vw,56px)", borderBottom: "1px solid rgba(59,10,10,.15)" }}>
+        <section id="gallery" style={{ padding: "90px clamp(20px,5vw,56px)", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
           <Reveal>
             <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 10 }}>
               {t("landing.gallery.eyebrow")}
@@ -262,7 +277,7 @@ export default async function HomePage() {
             <br />
             {t("landing.process.title2")}
           </h2>
-          <p style={{ margin: "26px 0 0", fontSize: 17, lineHeight: 1.65, color: "rgba(246,239,228,.8)", maxWidth: 460 }}>
+          <p style={{ margin: "26px 0 0", fontSize: 17, lineHeight: 1.65, color: "rgb(var(--cream-rgb) / .8)", maxWidth: 460 }}>
             {t("landing.process.body")}
           </p>
           {/* The three figures climb to their value when they reach the screen.
@@ -291,12 +306,12 @@ export default async function HomePage() {
       {/* SOCIAL PROOF. Era el final de "cómo se pide"; ahora es lo único que
           queda aquí, y se queda a propósito: una frase de alguien que ya la
           probó, justo antes de que la página pida algo. */}
-      <section style={{ padding: "100px clamp(20px,5vw,56px)", borderBottom: "1px solid rgba(59,10,10,.15)" }}>
+      <section style={{ padding: "100px clamp(20px,5vw,56px)", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
         <Reveal style={{ margin: "0 auto", maxWidth: 720, textAlign: "center" }}>
           <div className="serif-italic" style={{ fontSize: 30, lineHeight: 1.35, color: "var(--ink)" }}>
             {t("landing.how.quote")}
           </div>
-          <div style={{ marginTop: 16, fontSize: 13, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: "rgba(59,10,10,.6)" }}>
+          <div style={{ marginTop: 16, fontSize: 13, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .6)" }}>
             {t("landing.how.quoteAuthor")}
           </div>
         </Reveal>
@@ -311,7 +326,7 @@ export default async function HomePage() {
           <h2 className="display" style={{ margin: "0 0 18px", fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
             {t("landing.order.title")}
           </h2>
-          <p style={{ margin: "0 0 56px", fontSize: 16, lineHeight: 1.6, maxWidth: 520, color: "rgba(59,10,10,.75)" }}>
+          <p style={{ margin: "0 0 56px", fontSize: 16, lineHeight: 1.6, maxWidth: 520, color: "rgb(var(--ink-rgb) / .75)" }}>
             {t("landing.order.body")}{" "}
             <span className="serif-italic">{t("landing.order.accent")}</span>{" "}
             <Link href="/app" style={{ color: "var(--terracotta)", fontWeight: 700 }}>
@@ -369,7 +384,7 @@ export default async function HomePage() {
                     either, and this text is what was making the row too wide. */}
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontWeight: 700, fontSize: 17 }}>{row.title}</div>
-                  <div style={{ fontSize: 14, color: "rgba(59,10,10,.7)", marginTop: 3 }}>{row.sub}</div>
+                  <div style={{ fontSize: 14, color: "rgb(var(--ink-rgb) / .7)", marginTop: 3 }}>{row.sub}</div>
                 </div>
               </div>
             ))}
@@ -420,7 +435,7 @@ export default async function HomePage() {
             <div
               key={c.n}
               style={{
-                border: "1px solid rgba(59,10,10,.2)",
+                border: "1px solid rgb(var(--ink-rgb) / .2)",
                 borderRadius: 20,
                 padding: 34,
                 height: "100%",
@@ -431,7 +446,7 @@ export default async function HomePage() {
             >
               <div className="display" style={{ fontSize: 15, color: "var(--terracotta)" }}>{c.n}</div>
               <h3 style={{ margin: 0, fontSize: 21, fontWeight: 700 }}>{c.title}</h3>
-              <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: "rgba(59,10,10,.75)" }}>{c.body}</p>
+              <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: "rgb(var(--ink-rgb) / .75)" }}>{c.body}</p>
             </div>
           ))}
         </Stagger>
@@ -439,7 +454,7 @@ export default async function HomePage() {
       </section>
 
       {/* NEWSLETTER */}
-      <Reveal as="section" style={{ padding: "90px clamp(20px,5vw,56px)", textAlign: "center", borderBottom: "1px solid rgba(59,10,10,.15)" }}>
+      <Reveal as="section" style={{ padding: "90px clamp(20px,5vw,56px)", textAlign: "center", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
         {/* The mascot's first appearance on the public page. The best asset the
             brand has, and until now nobody who arrived here ever saw it. */}
         <div style={{ display: "flex", justifyContent: "center", marginBottom: 10 }}>
@@ -453,11 +468,11 @@ export default async function HomePage() {
         <h2 className="display" style={{ margin: 0, fontSize: "clamp(34px,5vw,46px)", lineHeight: 1 }}>
           {t("landing.news.title")}
         </h2>
-        <p style={{ margin: "20px auto 32px", maxWidth: 460, fontSize: 16, lineHeight: 1.6, color: "rgba(59,10,10,.75)" }}>
+        <p style={{ margin: "20px auto 32px", maxWidth: 460, fontSize: 16, lineHeight: 1.6, color: "rgb(var(--ink-rgb) / .75)" }}>
           {t("landing.news.body")}
         </p>
         <NewsletterForm text={text} />
-        <p style={{ margin: "18px 0 0", fontSize: 12, color: "rgba(59,10,10,.5)" }}>
+        <p style={{ margin: "18px 0 0", fontSize: 12, color: "rgb(var(--ink-rgb) / .5)" }}>
           {t("landing.news.disclaimer")}
         </p>
       </Reveal>
@@ -479,7 +494,7 @@ export default async function HomePage() {
       <footer style={{ background: "var(--maroon)", color: "var(--cream)", padding: "64px clamp(20px,5vw,56px) 36px" }}>
         <div className="footer-grid">
           <div>
-            {/* The cream cut. The footer is --maroon (#2e0808) and the logo's
+            {/* The cream cut. The footer is --maroon (#17120f) and the logo's
                 own ink is #490000: a contrast ratio of 1.1:1, so until now the
                 logo down here was a dark smudge on a dark background. */}
             <Image
@@ -489,14 +504,14 @@ export default async function HomePage() {
               height={44}
               style={{ display: "block", margin: "0 0 18px" }}
             />
-            <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: "rgba(246,239,228,.7)" }}>
+            <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: "rgb(var(--cream-rgb) / .7)" }}>
               {t("landing.footer.tagline1")}
               <br />
               {t("landing.footer.tagline2")}
             </p>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 12, fontSize: 14 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color: "rgba(246,239,228,.5)", marginBottom: 4 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color: "rgb(var(--cream-rgb) / .5)", marginBottom: 4 }}>
               {t("landing.footer.navigate")}
             </div>
             <a href="#story" style={{ color: "var(--cream)" }}>{t("landing.nav.story")}</a>
@@ -505,7 +520,7 @@ export default async function HomePage() {
             <a href="#faq" style={{ color: "var(--cream)" }}>{t("landing.nav.faq")}</a>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 12, fontSize: 14 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color: "rgba(246,239,228,.5)", marginBottom: 4 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color: "rgb(var(--cream-rgb) / .5)", marginBottom: 4 }}>
               {t("landing.footer.follow")}
             </div>
             <a href="https://instagram.com/notacroissantnyc" style={{ color: "var(--cream)" }}>@notacroissantnyc</a>
@@ -518,18 +533,18 @@ export default async function HomePage() {
             justifyContent: "space-between",
             marginTop: 52,
             paddingTop: 24,
-            borderTop: "1px solid rgba(246,239,228,.15)",
+            borderTop: "1px solid rgb(var(--cream-rgb) / .15)",
             fontSize: 13,
-            color: "rgba(246,239,228,.5)",
+            color: "rgb(var(--cream-rgb) / .5)",
             flexWrap: "wrap",
             gap: 8,
           }}
         >
           <span>{t("landing.footer.rights")}</span>
           <span style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-            <Link href="/terms" style={{ color: "rgba(246,239,228,.7)" }}>{t("landing.footer.terms")}</Link>
-            <Link href="/privacy" style={{ color: "rgba(246,239,228,.7)" }}>{t("landing.footer.privacy")}</Link>
-            <Link href="/refunds" style={{ color: "rgba(246,239,228,.7)" }}>{t("landing.footer.refunds")}</Link>
+            <Link href="/terms" style={{ color: "rgb(var(--cream-rgb) / .7)" }}>{t("landing.footer.terms")}</Link>
+            <Link href="/privacy" style={{ color: "rgb(var(--cream-rgb) / .7)" }}>{t("landing.footer.privacy")}</Link>
+            <Link href="/refunds" style={{ color: "rgb(var(--cream-rgb) / .7)" }}>{t("landing.footer.refunds")}</Link>
           </span>
         </div>
       </footer>

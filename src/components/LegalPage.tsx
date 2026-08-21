@@ -8,7 +8,7 @@ export function LH({ children }: { children: ReactNode }) {
 }
 
 export function LP({ children }: { children: ReactNode }) {
-  return <p style={{ fontSize: 15, lineHeight: 1.7, color: "rgba(59,10,10,.85)", margin: "0 0 12px" }}>{children}</p>;
+  return <p style={{ fontSize: 15, lineHeight: 1.7, color: "rgb(var(--ink-rgb) / .85)", margin: "0 0 12px" }}>{children}</p>;
 }
 
 export default function LegalPage({
@@ -28,9 +28,9 @@ export default function LegalPage({
       {/* The trimmed wordmark — logo.png is a mostly-empty square. */}
       <Image src="/logo-wordmark.png" alt="Not a Croissant" width={101} height={34} style={{ display: "block", margin: "22px 0 14px" }} />
       <h1 className="display" style={{ fontSize: "clamp(32px,6vw,46px)", lineHeight: 1.05, margin: 0 }}>{title}</h1>
-      <div style={{ fontSize: 12.5, color: "rgba(59,10,10,.5)", margin: "8px 0 20px" }}>{t(locale, "legal.updatedLabel")} {updated}</div>
+      <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .5)", margin: "8px 0 20px" }}>{t(locale, "legal.updatedLabel")} {updated}</div>
       {children}
-      <p style={{ fontSize: 12.5, color: "rgba(59,10,10,.5)", lineHeight: 1.6, marginTop: 32, borderTop: "1px solid rgba(59,10,10,.15)", paddingTop: 16 }}>
+      <p style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .5)", lineHeight: 1.6, marginTop: 32, borderTop: "1px solid rgb(var(--ink-rgb) / .15)", paddingTop: 16 }}>
         {t(locale, "legal.disclaimer")}
       </p>
     </main>

@@ -33,8 +33,8 @@ export interface DeleteAccountActions {
 
 const DANGER_BOX: React.CSSProperties = {
   color: "var(--terracotta)",
-  background: "rgba(180,83,42,.08)",
-  border: "1px solid rgba(180,83,42,.28)",
+  background: "rgb(var(--accent-rgb) / .08)",
+  border: "1px solid rgb(var(--accent-rgb) / .28)",
   borderRadius: 10,
   padding: "10px 12px",
   fontSize: 12.5,
@@ -131,7 +131,7 @@ export default function DeleteAccountBlock({
           </button>
         </div>
       ) : !info ? (
-        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "rgba(59,10,10,.55)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "rgb(var(--ink-rgb) / .55)" }}>
           <div className="spinner" style={{ width: 16, height: 16, borderWidth: 2 }} />
           Revisando la cuenta…
         </div>
@@ -142,12 +142,12 @@ export default function DeleteAccountBlock({
           {info.block ? (
             <div style={DANGER_BOX}>
               <div style={{ fontWeight: 800, marginBottom: 5 }}><IconLabel name="alert" size={14}>No se puede borrar todavía</IconLabel></div>
-              <div style={{ color: "rgba(59,10,10,.75)" }}>{info.blockMessage}</div>
+              <div style={{ color: "rgb(var(--ink-rgb) / .75)" }}>{info.blockMessage}</div>
             </div>
           ) : (
           <div style={DANGER_BOX}>
             <div style={{ fontWeight: 800, marginBottom: 5 }}><IconLabel name="alert" size={14}>Borrar la cuenta de {name}</IconLabel></div>
-            <div style={{ color: "rgba(59,10,10,.75)" }}>
+            <div style={{ color: "rgb(var(--ink-rgb) / .75)" }}>
               Se borra la cuenta de <b>{info.email || "(sin email)"}</b>. No se puede deshacer — ni
               desde aquí ni desde ningún lado.
               <ul style={{ margin: "7px 0 0", paddingLeft: 17 }}>
@@ -170,7 +170,7 @@ export default function DeleteAccountBlock({
 
           {!info.block && (
             <>
-              <label style={{ fontSize: 12, color: "rgba(59,10,10,.65)" }}>
+              <label style={{ fontSize: 12, color: "rgb(var(--ink-rgb) / .65)" }}>
                 Para confirmar, escribe <b>{expected}</b>
               </label>
               <input
@@ -222,8 +222,8 @@ export default function DeleteAccountBlock({
                 padding: "9px 14px",
                 fontSize: 12.5,
                 background: "#fff",
-                border: "1px solid rgba(59,10,10,.3)",
-                color: "rgba(59,10,10,.7)",
+                border: "1px solid rgb(var(--ink-rgb) / .3)",
+                color: "rgb(var(--ink-rgb) / .7)",
                 fontWeight: 700,
               }}
             >
