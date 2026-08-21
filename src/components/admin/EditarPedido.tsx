@@ -37,7 +37,7 @@ import type { Order, Product } from "@/lib/types";
  * versión de la aritmética que algún día se desincroniza de la primera.
  */
 
-const MUTED = "rgb(var(--ink-rgb) / .6)";
+const MUTED = "var(--text-faint)";
 
 export default function EditarPedido({
   order,
@@ -173,7 +173,7 @@ export default function EditarPedido({
             <div key={p.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
               <div style={{ fontSize: 13.5, flex: 1, minWidth: 0 }}>
                 {p.emoji} {p.nameEs}
-                <span style={{ color: "rgb(var(--ink-rgb) / .5)", fontSize: 12 }}> · {fmtCents(p.priceCents)}</span>
+                <span style={{ color: "var(--text-faint)", fontSize: 12 }}> · {fmtCents(p.priceCents)}</span>
                 {/* En línea y no debajo: partido en dos renglones, el escalón de
                     al lado deja de estar a la altura del nombre y la fila se ve
                     torcida justo en la que acabas de tocar. */}

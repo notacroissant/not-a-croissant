@@ -95,7 +95,7 @@ export default function SubscriptionCard() {
       className="btn"
       style={{
         background: on ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .1)",
-        color: on ? "#fff" : "rgb(var(--ink-rgb) / .6)",
+        color: on ? "#fff" : "var(--text-faint)",
         padding: "6px 13px",
         fontSize: 12,
         fontWeight: 700,
@@ -117,7 +117,7 @@ export default function SubscriptionCard() {
             fontSize: 10.5,
             fontWeight: 700,
             background: active ? "rgba(74,124,89,.15)" : "rgb(var(--ink-rgb) / .08)",
-            color: active ? "#2f5d3c" : "rgb(var(--ink-rgb) / .55)",
+            color: active ? "#2f5d3c" : "var(--text-faint)",
           }}
         >
           {active ? t("account.subActive") : t("account.subPaused")}
@@ -127,7 +127,7 @@ export default function SubscriptionCard() {
 
       {loaded && (
         <>
-          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .5)", margin: "13px 0 7px" }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", margin: "13px 0 7px" }}>
             {t("account.subChoose")}
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
@@ -136,9 +136,9 @@ export default function SubscriptionCard() {
                 <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {p.emoji} {locale === "en" ? p.nameEn || p.nameEs : p.nameEs}
                 </span>
-                <button onClick={() => bump(p.id, -1)} className="btn" style={{ width: 26, height: 26, borderRadius: 999, padding: 0, background: "#fff", border: "1px solid var(--line)", color: "var(--terracotta)" }}>−</button>
+                <button onClick={() => bump(p.id, -1)} className="btn" style={{ width: 30, height: 30, borderRadius: 999, padding: 0, background: "#fff", border: "1px solid var(--line)", color: "var(--terracotta)" }}>−</button>
                 <span style={{ minWidth: 16, textAlign: "center", fontWeight: 700 }}>{items[p.id] || 0}</span>
-                <button onClick={() => bump(p.id, 1)} className="btn" style={{ width: 26, height: 26, borderRadius: 999, padding: 0, background: "#fff", border: "1px solid var(--line)", color: "var(--terracotta)" }}>＋</button>
+                <button onClick={() => bump(p.id, 1)} className="btn" style={{ width: 30, height: 30, borderRadius: 999, padding: 0, background: "#fff", border: "1px solid var(--line)", color: "var(--terracotta)" }}>＋</button>
               </div>
             ))}
           </div>
@@ -148,7 +148,7 @@ export default function SubscriptionCard() {
             {chip(fulfillment === "delivery", <IconLabel name="truck" size={13}>Delivery</IconLabel>, () => setFulfillment("delivery"), !hasAddress)}
           </div>
           {!hasAddress && (
-            <div style={{ fontSize: 11, color: "rgb(var(--ink-rgb) / .5)", marginTop: 5 }}>{t("account.subNeedsAddr")}</div>
+            <div style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 5 }}>{t("account.subNeedsAddr")}</div>
           )}
 
           {hasItems && (

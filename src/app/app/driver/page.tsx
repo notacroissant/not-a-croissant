@@ -137,7 +137,7 @@ export default function DriverPage() {
           {t("driver.title")}
         </div>
         <div style={{ display: "flex", gap: 14, alignItems: "baseline" }}>
-          <Link href="/app/ayuda" style={{ fontSize: 13, fontWeight: 700, color: "rgb(var(--ink-rgb) / .55)", textDecoration: "none" }}>
+          <Link href="/app/ayuda" style={{ fontSize: 13, fontWeight: 700, color: "var(--text-faint)", textDecoration: "none" }}>
             ? Ayuda
           </Link>
           <Link href="/app" className="serif-italic" style={{ fontSize: 14, color: "var(--terracotta)" }}>
@@ -173,7 +173,7 @@ export default function DriverPage() {
           {!ready ? (
             <div style={{ display: "grid", placeItems: "center", padding: 30 }}><div className="spinner" /></div>
           ) : queue.length === 0 ? (
-            <div style={{ textAlign: "center", color: "rgb(var(--ink-rgb) / .55)", fontSize: 13.5, padding: 24 }}>
+            <div style={{ textAlign: "center", color: "var(--text-faint)", fontSize: 13.5, padding: 24 }}>
               {t("driver.empty")}
             </div>
           ) : (
@@ -183,13 +183,13 @@ export default function DriverPage() {
 
         {delivered.length > 0 && (
           <>
-            <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", flex: "none", marginTop: 6 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", flex: "none", marginTop: 6 }}>
               {t("driver.deliveredTitle")}
             </div>
             {delivered.map((o) => (
               <div key={o.id} className="card" style={{ padding: "12px 16px", display: "flex", justifyContent: "space-between", fontSize: 13, flex: "none" }}>
                 <span style={{ fontWeight: 700 }}>{o.orderNum} · {o.customerName}</span>
-                <span style={{ color: "rgb(var(--ink-rgb) / .5)" }}>{t("driver.deliveredMark")}</span>
+                <span style={{ color: "var(--text-faint)" }}>{t("driver.deliveredMark")}</span>
               </div>
             ))}
           </>
@@ -227,7 +227,7 @@ function DeliveryCard({ order: o, onAdvance }: { order: Order; onAdvance: () => 
         <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 2 }}><IconLabel name="pin" size={13}>{formatAddress(o.address)}</IconLabel></div>
       )}
       {o.address?.instructions && (
-        <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .6)", fontStyle: "italic", marginBottom: 8 }}>“{o.address.instructions}”</div>
+        <div style={{ fontSize: 12.5, color: "var(--text-faint)", fontStyle: "italic", marginBottom: 8 }}>“{o.address.instructions}”</div>
       )}
 
       <div style={{ display: "flex", gap: 8, margin: "8px 0 12px" }}>

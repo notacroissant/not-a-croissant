@@ -103,7 +103,7 @@ export default function SiteMediaConfig({ onSave }: { onSave: (patch: Record<str
       <MediaSlot label="Sección “72 horas. A mano.”" url={processUrl} busy={busy === "process"} onPick={(f) => upload("process", f)} />
 
       <div>
-        <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .5)", marginBottom: 7, display: "inline-flex", alignItems: "center", gap: 6 }}>
+        <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 7, display: "inline-flex", alignItems: "center", gap: 6 }}>
           Galería (hasta 8)
           <HelpTip align="left" text="Se muestran en una grilla en la página principal, debajo de la historia. Si no subes ninguna, la sección no aparece." />
         </div>
@@ -144,7 +144,7 @@ function MediaSlot({ label, url, busy, onPick }: { label: string; url: string; b
       )}
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 13, fontWeight: 700 }}>{label}</div>
-        <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)" }}>{url ? "Toca “Cambiar” para reemplazarla" : "Sin foto propia — se usa la actual del sitio"}</div>
+        <div style={{ fontSize: 11.5, color: "var(--text-faint)" }}>{url ? "Toca “Cambiar” para reemplazarla" : "Sin foto propia — se usa la actual del sitio"}</div>
       </div>
       <PickButton busy={busy} onPick={onPick} label={url ? "Cambiar" : "Subir"} />
     </div>

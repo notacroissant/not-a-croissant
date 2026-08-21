@@ -72,7 +72,7 @@ function PayForm({
       >
         {busy ? "Procesando..." : `Pagar ${fmtCents(totalCents)}`}
       </button>
-      <div style={{ textAlign: "center", fontSize: 11, color: "rgb(var(--ink-rgb) / .55)" }}>
+      <div style={{ textAlign: "center", fontSize: 11, color: "var(--text-faint)" }}>
         <IconLabel name="lock" size={12}>Pago seguro con Stripe · Apple Pay y Google Pay disponibles</IconLabel>
       </div>
     </form>

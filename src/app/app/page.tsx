@@ -488,7 +488,7 @@ function ProductCard({
         <div style={{ fontWeight: 700, fontSize: 14, lineHeight: 1.25, opacity: soldOut ? 0.55 : 1 }}>{name}</div>
         <div style={{ fontSize: 12, fontWeight: 600, color: "var(--terracotta)", opacity: soldOut ? 0.55 : 1 }}>{sub}</div>
         {min > smallestStep(p) && !soldOut && (
-          <div style={{ fontSize: 11, color: "rgb(var(--ink-rgb) / .55)" }}>
+          <div style={{ fontSize: 11, color: "var(--text-faint)" }}>
             {t("store.minLabel", { n: fmtQtyUnit(p.unit, min, locale) })}
           </div>
         )}

@@ -215,13 +215,13 @@ export default function TextosTab({ actions }: { actions: TextActions }) {
             >
               <span style={{ minWidth: 0 }}>
                 <span style={{ fontWeight: 700, fontSize: 14 }}>{g.label}</span>
-                <span style={{ display: "block", fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)", marginTop: 2 }}>
+                <span style={{ display: "block", fontSize: 11.5, color: "var(--text-faint)", marginTop: 2 }}>
                   {rows.length} {rows.length === 1 ? "texto" : "textos"}
                   {cambiados > 0 ? ` · ${cambiados} cambiado${cambiados === 1 ? "" : "s"}` : ""}
                   {sucios > 0 ? ` · ${sucios} sin guardar` : ""}
                 </span>
               </span>
-              <span style={{ color: "rgb(var(--ink-rgb) / .5)", fontSize: 13 }}>{filtrando ? "" : abierto ? "▲" : "▼"}</span>
+              <span style={{ color: "var(--text-faint)", fontSize: 13 }}>{filtrando ? "" : abierto ? "▲" : "▼"}</span>
             </button>
 
             {/* Se monta al abrir, y no con <Collapse>: son 119 textos por dos
@@ -229,7 +229,7 @@ export default function TextosTab({ actions }: { actions: TextActions }) {
                 rodillas. */}
             {abierto && (
               <div style={{ padding: "0 14px 14px", display: "flex", flexDirection: "column", gap: 16 }}>
-                <div style={{ fontSize: 12, color: "rgb(var(--ink-rgb) / .6)", lineHeight: 1.5 }}>{g.hint}</div>
+                <div style={{ fontSize: 12, color: "var(--text-faint)", lineHeight: 1.5 }}>{g.hint}</div>
 
                 {rows.map((key) => {
                   const vars = requiredVars(key);
@@ -251,7 +251,7 @@ export default function TextosTab({ actions }: { actions: TextActions }) {
                         return (
                           <div key={locale} style={{ marginBottom: 8 }}>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                              <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .5)" }}>
+                              <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)" }}>
                                 {LOCALE_LABEL[locale]}
                                 {isEdited(key, locale) && <span style={{ color: "var(--terracotta)" }}> · cambiado</span>}
                                 {isDirty(key, locale) && <span style={{ color: "var(--terracotta)" }}> · sin guardar</span>}
@@ -283,7 +283,7 @@ export default function TextosTab({ actions }: { actions: TextActions }) {
                               />
                             )}
                             {value.trim() !== original && (
-                              <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .5)", lineHeight: 1.45, marginTop: 4 }}>
+                              <div style={{ fontSize: 11.5, color: "var(--text-faint)", lineHeight: 1.45, marginTop: 4 }}>
                                 Original: {original}
                               </div>
                             )}

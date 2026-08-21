@@ -89,7 +89,7 @@ export default function OrdersPage() {
         ) : (
           <>
             {active.length === 0 ? (
-              <div style={{ textAlign: "center", padding: "26px 20px", color: "rgb(var(--ink-rgb) / .55)", fontSize: 13.5, flex: "none" }}>
+              <div style={{ textAlign: "center", padding: "26px 20px", color: "var(--text-faint)", fontSize: 13.5, flex: "none" }}>
                 {t("orders.emptyActive")}
                 <br />
                 <span onClick={() => router.push("/app")} style={{ color: "var(--terracotta)", fontWeight: 700, cursor: "pointer" }}>
@@ -116,7 +116,7 @@ export default function OrdersPage() {
             )}
 
             {past.length > 0 && (
-              <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", flex: "none", marginTop: 4 }}>
+              <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", flex: "none", marginTop: 4 }}>
                 {t("orders.past")}
               </div>
             )}
@@ -126,7 +126,7 @@ export default function OrdersPage() {
                   <div style={{ fontWeight: 700, fontSize: 13.5 }}>
                     {o.orderNum} · {formatOrderDate(o.createdAt, locale)}
                   </div>
-                  <div style={{ fontSize: 12, color: "rgb(var(--ink-rgb) / .6)", marginTop: 2 }}>
+                  <div style={{ fontSize: 12, color: "var(--text-faint)", marginTop: 2 }}>
                     {describeItems(o.items, locale)} · {fmtCents(o.totalCents)}
                   </div>
                 </div>

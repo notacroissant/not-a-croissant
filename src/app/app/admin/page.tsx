@@ -227,7 +227,7 @@ function GlobalSearchResults({ orders, query: rawQ, onPickOrder, onPickCustomer 
       style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: 50, padding: "4px 0", maxHeight: 300, overflowY: "auto", boxShadow: "0 10px 34px rgb(var(--ink-rgb) / .18)" }}
     >
       {empty ? (
-        <div style={{ padding: "10px 12px", fontSize: 12.5, color: "rgb(var(--ink-rgb) / .55)" }}>Sin resultados para “{rawQ.trim()}”.</div>
+        <div style={{ padding: "10px 12px", fontSize: 12.5, color: "var(--text-faint)" }}>Sin resultados para “{rawQ.trim()}”.</div>
       ) : (
         <>
           {matchedOrders.map((o) => (
@@ -235,7 +235,7 @@ function GlobalSearchResults({ orders, query: rawQ, onPickOrder, onPickCustomer 
               <span style={{ fontWeight: 700 }}>
                 {o.orderNum} · {o.customerName || "—"}
               </span>
-              <span style={{ color: "rgb(var(--ink-rgb) / .55)", flex: "none" }}>
+              <span style={{ color: "var(--text-faint)", flex: "none" }}>
                 {o.cancelledAt ? "cancelado" : STATUS_LABELS[o.status].toLowerCase()} · {fmtCents(o.totalCents)}
               </span>
             </button>
@@ -243,7 +243,7 @@ function GlobalSearchResults({ orders, query: rawQ, onPickOrder, onPickCustomer 
           {customers.map((c) => (
             <button key={c} onClick={() => onPickCustomer(c)} style={rowStyle}>
               <IconLabel name="user" size={13}><span style={{ fontWeight: 700 }}>{c}</span></IconLabel>
-              <span style={{ color: "rgb(var(--ink-rgb) / .55)", flex: "none" }}>ver ficha →</span>
+              <span style={{ color: "var(--text-faint)", flex: "none" }}>ver ficha →</span>
             </button>
           ))}
         </>
@@ -261,7 +261,7 @@ function TabIntro({ section }: { section: Section }) {
         <span className="display" style={{ fontSize: 19, lineHeight: 1.1 }}>{info.title}</span>
         <HelpTip text={info.help} align="left" />
       </div>
-      <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .6)", marginTop: 3, lineHeight: 1.45 }}>{info.desc}</div>
+      <div style={{ fontSize: 12.5, color: "var(--text-faint)", marginTop: 3, lineHeight: 1.45 }}>{info.desc}</div>
     </div>
   );
 }
@@ -737,7 +737,7 @@ export default function AdminPage() {
           </div>
         </div>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
-          <Link href="/app/ayuda" style={{ fontSize: 13, fontWeight: 700, color: "rgb(var(--ink-rgb) / .55)", textDecoration: "none" }}>
+          <Link href="/app/ayuda" style={{ fontSize: 13, fontWeight: 700, color: "var(--text-faint)", textDecoration: "none" }}>
             ? Ayuda
           </Link>
           <Link href="/app" className="serif-italic" style={{ fontSize: 14.5, color: "var(--terracotta)" }}>
@@ -794,7 +794,7 @@ export default function AdminPage() {
                   fontWeight: 700,
                   borderRadius: 999,
                   background: on ? "#fff" : "transparent",
-                  color: on ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .55)",
+                  color: on ? "var(--terracotta)" : "var(--text-faint)",
                   boxShadow: on ? "var(--card-shadow)" : "none",
                   display: "inline-flex",
                   alignItems: "center",
@@ -950,11 +950,11 @@ function BakeList({ orders }: { orders: Order[] }) {
   return (
     <div className="card" style={{ padding: "12px 16px", flex: "none", display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-        <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)" }}>Lista de horneada</span>
+        <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)" }}>Lista de horneada</span>
         <input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} style={{ maxWidth: 150, padding: "6px 8px", fontSize: 12.5 }} />
       </div>
       {bake.length === 0 ? (
-        <div style={{ fontSize: 13, color: "rgb(var(--ink-rgb) / .55)", textAlign: "center", padding: 8 }}>Nada agendado para esa fecha.</div>
+        <div style={{ fontSize: 13, color: "var(--text-faint)", textAlign: "center", padding: 8 }}>Nada agendado para esa fecha.</div>
       ) : (
         <>
           {bake.map((b) => (
@@ -1002,23 +1002,23 @@ function HoyTab({ orders, go }: { orders: Order[]; go: (s: Section) => void }) {
       </div>
 
       <div className="card" style={{ padding: "12px 16px", flex: "none", display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-        <span style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .6)" }}>Ingresos de hoy</span>
+        <span style={{ fontSize: 12.5, color: "var(--text-faint)" }}>Ingresos de hoy</span>
         <span className="display" style={{ fontSize: 20, color: "var(--terracotta)" }}>{fmtCents(todayRevenue)}</span>
       </div>
 
       <BakeList orders={orders} />
 
-      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", flex: "none" }}>
+      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", flex: "none" }}>
         Pedidos de hoy
       </div>
       {todayOrders.length === 0 ? (
-        <div style={{ textAlign: "center", color: "rgb(var(--ink-rgb) / .55)", fontSize: 13, padding: 16 }}>Sin pedidos para hoy.</div>
+        <div style={{ textAlign: "center", color: "var(--text-faint)", fontSize: 13, padding: 16 }}>Sin pedidos para hoy.</div>
       ) : (
         todayOrders.map((o) => (
           <div key={o.id} className="card" style={{ padding: "12px 16px", flex: "none", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <div>
               <div style={{ fontWeight: 700, fontSize: 13.5 }}>{o.orderNum} · {o.customerName}</div>
-              <div style={{ fontSize: 12, color: "rgb(var(--ink-rgb) / .6)", marginTop: 2 }}>{describeItems(o.items)} · <Icon name={o.fulfillment === "delivery" ? "truck" : "pin"} size={12} style={{ display: "inline-block", verticalAlign: "-2px" }} /></div>
+              <div style={{ fontSize: 12, color: "var(--text-faint)", marginTop: 2 }}>{describeItems(o.items)} · <Icon name={o.fulfillment === "delivery" ? "truck" : "pin"} size={12} style={{ display: "inline-block", verticalAlign: "-2px" }} /></div>
             </div>
             <div style={{ background: CHIP_BG[o.status], color: CHIP_C[o.status], borderRadius: 999, padding: "4px 10px", fontSize: 10.5, fontWeight: 700 }}>
               {STATUS_LABELS[o.status].toUpperCase()}
@@ -1245,7 +1245,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
     <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 11 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <div style={{ fontWeight: 700, fontSize: 15 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="plus" size={15} />Pedido manual <HelpTip align="left" text="Carga aquí los pedidos que te llegan por fuera de la app (Instagram, WhatsApp, boca a boca). Entran al mismo flujo que los demás: lista de horneada, pipeline y ventas." /></span></div>
-        <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", color: "rgb(var(--ink-rgb) / .5)", cursor: "pointer", fontSize: 13 }}>cerrar ▲</button>
+        <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", color: "var(--text-faint)", cursor: "pointer", fontSize: 13 }}>cerrar ▲</button>
       </div>
 
       <input className="field" value={name} onChange={(e) => { setName(e.target.value); setCustQ(e.target.value); }} placeholder="Nombre del cliente *" />
@@ -1274,7 +1274,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
               style={{ display: "block", width: "100%", textAlign: "left", padding: "8px 12px", fontSize: 12.5, background: "transparent", border: 0, borderTop: "1px solid rgb(var(--ink-rgb) / .06)", cursor: "pointer" }}
             >
               <span style={{ fontWeight: 700 }}>{c.name || "—"}</span>
-              <span style={{ color: "rgb(var(--ink-rgb) / .55)" }}>
+              <span style={{ color: "var(--text-faint)" }}>
                 {c.email ? ` · ${c.email}` : ""}{c.phone ? ` · ${formatPhoneDisplay(c.phone)}` : ""}
               </span>
             </button>
@@ -1290,7 +1290,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
       <SectionLabel>Productos</SectionLabel>
       {products.map((p) => (
         <div key={p.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-          <div style={{ fontSize: 13.5, flex: 1, minWidth: 0 }}>{p.emoji} {p.nameEs} <span style={{ color: "rgb(var(--ink-rgb) / .5)", fontSize: 12 }}>· {fmtCents(p.priceCents)}</span></div>
+          <div style={{ fontSize: 13.5, flex: 1, minWidth: 0 }}>{p.emoji} {p.nameEs} <span style={{ color: "var(--text-faint)", fontSize: 12 }}>· {fmtCents(p.priceCents)}</span></div>
           {/* Tocando el número sale el teclado: treinta docenas son treinta
               toques con los botones, y eso en un pedido mayorista es absurdo. */}
           <QtyStepper
@@ -1325,12 +1325,12 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
       )}
 
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: "rgb(var(--ink-rgb) / .55)" }}>Fecha</span>
+        <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-faint)" }}>Fecha</span>
         <input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} style={{ flex: 1 }} />
       </div>
 
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <button onClick={() => setPaid((v) => !v)} className="btn" style={{ padding: "10px 14px", fontSize: 12.5, fontWeight: 700, background: paid ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .1)", color: paid ? "#fff" : "rgb(var(--ink-rgb) / .6)" }}>
+        <button onClick={() => setPaid((v) => !v)} className="btn" style={{ padding: "10px 14px", fontSize: 12.5, fontWeight: 700, background: paid ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .1)", color: paid ? "#fff" : "var(--text-faint)" }}>
           {paid ? "✓ Cobrado" : "A cobrar"}
         </button>
         <select className="field" value={method} onChange={(e) => setMethod(e.target.value)} style={{ flex: 1 }}>
@@ -1425,7 +1425,7 @@ function HorneadaTab({ orders, actions, seed }: { orders: Order[]; actions: Orde
               fontWeight: 700,
               borderRadius: 999,
               background: filter === f.key ? "var(--terracotta)" : "#fff",
-              color: filter === f.key ? "#fff" : "rgb(var(--ink-rgb) / .6)",
+              color: filter === f.key ? "#fff" : "var(--text-faint)",
               border: "1px solid rgb(var(--ink-rgb) / .15)",
             }}
           >
@@ -1435,7 +1435,7 @@ function HorneadaTab({ orders, actions, seed }: { orders: Order[]; actions: Orde
       </div>
 
       {shown.length === 0 ? (
-        <div style={{ textAlign: "center", color: "rgb(var(--ink-rgb) / .55)", fontSize: 13.5, padding: 24 }}>
+        <div style={{ textAlign: "center", color: "var(--text-faint)", fontSize: 13.5, padding: 24 }}>
           {orders.length === 0 ? "Todavía no hay pedidos." : "Ningún pedido coincide."}
         </div>
       ) : (
@@ -1540,7 +1540,7 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
         {periods.map((p) => (
           <div key={p.label} className="card" style={{ padding: 14, borderRadius: 16, flex: "none" }}>
             <div className="display" style={{ fontSize: 22, color: "var(--terracotta)" }}>{fmtCentsShort(sum(p.since))}</div>
-            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .6)", marginTop: 2 }}>
+            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", marginTop: 2 }}>
               {p.label} · {count(p.since)} {count(p.since) === 1 ? "pago" : "pagos"}
             </div>
           </div>
@@ -1562,7 +1562,7 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
               key={w}
               onClick={() => setWin(w)}
               className="btn"
-              style={{ padding: "5px 12px", fontSize: 11.5, fontWeight: 700, borderRadius: 999, background: win === w ? "#fff" : "transparent", color: win === w ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .55)", boxShadow: win === w ? "var(--card-shadow)" : "none" }}
+              style={{ padding: "5px 12px", fontSize: 11.5, fontWeight: 700, borderRadius: 999, background: win === w ? "#fff" : "transparent", color: win === w ? "var(--terracotta)" : "var(--text-faint)", boxShadow: win === w ? "var(--card-shadow)" : "none" }}
             >
               {lbl}
             </button>
@@ -1573,11 +1573,11 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, flex: "none" }}>
         <div className="card" style={{ padding: 14, borderRadius: 16, flex: "none" }}>
           <div className="display" style={{ fontSize: 20, color: "var(--ink)" }}>{fmtCents(analytics.aov)}</div>
-          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .6)", marginTop: 2 }}>Ticket promedio</div>
+          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", marginTop: 2 }}>Ticket promedio</div>
         </div>
         <div className="card" style={{ padding: 14, borderRadius: 16, flex: "none" }}>
           <div className="display" style={{ fontSize: 20, color: "var(--ink)" }}>{analytics.orders}</div>
-          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .6)", marginTop: 2 }}>Pedidos pagados</div>
+          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", marginTop: 2 }}>Pedidos pagados</div>
         </div>
       </div>
 
@@ -1599,18 +1599,18 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
             <span>Te entra al banco</span>
             <span style={{ color: "var(--terracotta)" }}>{fmtCents(analytics.revenue - analytics.fees)}</span>
           </div>
-          <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)" }}>Antes de tus gastos — la ganancia neta está en Gastos.</div>
+          <div style={{ fontSize: 11.5, color: "var(--text-faint)" }}>Antes de tus gastos — la ganancia neta está en Gastos.</div>
         </div>
       )}
 
       <DepositosCard load={loadPayouts} />
 
       {/* Best-sellers */}
-      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", flex: "none", marginTop: 4 }}>
+      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", flex: "none", marginTop: 4 }}>
         Más vendidos
       </div>
       {analytics.products.length === 0 ? (
-        <div style={{ textAlign: "center", color: "rgb(var(--ink-rgb) / .55)", fontSize: 13, padding: 16 }}>Sin ventas en este período.</div>
+        <div style={{ textAlign: "center", color: "var(--text-faint)", fontSize: 13, padding: 16 }}>Sin ventas en este período.</div>
       ) : (
         <div className="card" style={{ padding: "6px 14px", flex: "none" }}>
           {analytics.products.map((p, i) => {
@@ -1625,7 +1625,7 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
                   <div style={{ flex: 1, height: 6, borderRadius: 999, background: "var(--cream-alt)", overflow: "hidden" }}>
                     <div style={{ width: `${pct}%`, height: "100%", background: "var(--terracotta)", borderRadius: 999 }} />
                   </div>
-                  <span style={{ fontSize: 11, color: "rgb(var(--ink-rgb) / .6)", fontWeight: 700, minWidth: 78, textAlign: "right" }}>
+                  <span style={{ fontSize: 11, color: "var(--text-faint)", fontWeight: 700, minWidth: 78, textAlign: "right" }}>
                     {p.units} u · {pct}%
                   </span>
                 </div>
@@ -1638,7 +1638,7 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
       {/* Payment method breakdown */}
       {analytics.payments.length > 0 && (
         <>
-          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", flex: "none", marginTop: 4 }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", flex: "none", marginTop: 4 }}>
             Por método de pago
           </div>
           <div className="card" style={{ padding: "6px 14px", flex: "none" }}>
@@ -1662,11 +1662,11 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
       </button>
       <HelpTip align="right" text="Baja una planilla con todos los pagos (fecha, cliente, ítems, total, método) para tu contabilidad o Excel." />
 
-      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", flex: "none" }}>
+      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", flex: "none" }}>
         Pagos recientes
       </div>
       {paid.length === 0 ? (
-        <div style={{ textAlign: "center", color: "rgb(var(--ink-rgb) / .55)", fontSize: 13.5, padding: 20 }}>
+        <div style={{ textAlign: "center", color: "var(--text-faint)", fontSize: 13.5, padding: 20 }}>
           Todavía no hay pagos confirmados.
         </div>
       ) : (
@@ -1674,7 +1674,7 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
           <div key={o.id} className="card" style={{ padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none" }}>
             <div>
               <div style={{ fontWeight: 700, fontSize: 13.5 }}>{o.orderNum} · {o.customerName}</div>
-              <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .6)", marginTop: 2 }}>
+              <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 2 }}>
                 {formatOrderDate(o.createdAt)} · {PAY_LABEL[o.paymentMethod] ?? o.paymentMethod}
               </div>
             </div>
@@ -1726,7 +1726,7 @@ const PAYOUT_STATE: Record<string, { label: string; color: string }> = {
   paid: { label: "Depositado", color: "#4a7c59" },
   in_transit: { label: "En camino al banco", color: "#8a6a52" },
   pending: { label: "Programado", color: "#8a6a52" },
-  canceled: { label: "Cancelado", color: "rgb(var(--ink-rgb) / .5)" },
+  canceled: { label: "Cancelado", color: "var(--text-faint)" },
   failed: { label: "Falló", color: "#b00020" },
 };
 
@@ -1779,7 +1779,7 @@ function DepositosCard({ load }: { load: () => Promise<PayoutsResponse> }) {
           {err}
         </div>
       ) : loading && !data ? (
-        <div className="card" style={{ padding: "12px 16px", flex: "none", fontSize: 13, color: "rgb(var(--ink-rgb) / .55)" }}>
+        <div className="card" style={{ padding: "12px 16px", flex: "none", fontSize: 13, color: "var(--text-faint)" }}>
           Consultando a Stripe…
         </div>
       ) : !data?.configured ? (
@@ -1791,7 +1791,7 @@ function DepositosCard({ load }: { load: () => Promise<PayoutsResponse> }) {
           <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 8 }}>
             {next ? (
               <>
-                <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)" }}>Próximo depósito</div>
+                <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)" }}>Próximo depósito</div>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
                   <span className="display" style={{ fontSize: 24, color: "var(--terracotta)" }}>{fmtCents(next.amountCents)}</span>
                   <span style={{ fontSize: 13, fontWeight: 700 }}>llega el {formatOrderDate(next.arrivalAt)}</span>
@@ -1815,7 +1815,7 @@ function DepositosCard({ load }: { load: () => Promise<PayoutsResponse> }) {
               <span style={{ fontWeight: 700 }}>{fmtCents(data.pendingCents)}</span>
             </div>
             {data.schedule && (
-              <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)" }}>Stripe deposita {data.schedule}.</div>
+              <div style={{ fontSize: 11.5, color: "var(--text-faint)" }}>Stripe deposita {data.schedule}.</div>
             )}
           </div>
 
@@ -1833,14 +1833,14 @@ function DepositosCard({ load }: { load: () => Promise<PayoutsResponse> }) {
 }
 
 function PayoutLine({ p, first }: { p: PayoutRow; first: boolean }) {
-  const state = PAYOUT_STATE[p.status] ?? { label: p.status, color: "rgb(var(--ink-rgb) / .6)" };
+  const state = PAYOUT_STATE[p.status] ?? { label: p.status, color: "var(--text-faint)" };
   return (
     <div style={{ padding: "10px 0", borderTop: first ? "none" : "1px solid rgb(var(--ink-rgb) / .08)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", fontSize: 13.5 }}>
         <span style={{ fontWeight: 700 }}>{fmtCents(p.amountCents)}</span>
         <span style={{ fontSize: 12, fontWeight: 700, color: state.color }}>{state.label}</span>
       </div>
-      <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)", marginTop: 2 }}>
+      <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 2 }}>
         {formatOrderDate(p.arrivalAt)}
         {p.failureMessage ? ` · ${p.failureMessage}` : ""}
       </div>
@@ -1959,7 +1959,7 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
         <SectionLabel>Registrar gasto</SectionLabel>
         <div style={{ display: "flex", gap: 10 }}>
           <div style={{ flex: 1, display: "flex", alignItems: "center", gap: 6 }}>
-            <span style={{ fontWeight: 700, color: "rgb(var(--ink-rgb) / .6)" }}>$</span>
+            <span style={{ fontWeight: 700, color: "var(--text-faint)" }}>$</span>
             <input className="field" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
           </div>
           <select className="field" value={category} onChange={(e) => setCategory(e.target.value)} style={{ flex: 1 }}>
@@ -2009,20 +2009,20 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
       {loading ? (
         <div style={{ display: "grid", placeItems: "center", padding: 20 }}><div className="spinner" /></div>
       ) : expenses.length === 0 ? (
-        <div style={{ textAlign: "center", color: "rgb(var(--ink-rgb) / .55)", fontSize: 13.5, padding: 20 }}>Todavía no cargaste gastos.</div>
+        <div style={{ textAlign: "center", color: "var(--text-faint)", fontSize: 13.5, padding: 20 }}>Todavía no cargaste gastos.</div>
       ) : (
         expenses.map((e) => (
           <div key={e.id} className="card" style={{ padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none" }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: 13.5 }}>{fmtCents(e.amountCents)} · {e.category}</div>
-              <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .6)", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {e.date}{e.note ? ` · ${e.note}` : ""}
               </div>
               {e.receiptUrl && (
                 <a href={e.receiptUrl} target="_blank" rel="noreferrer" style={{ fontSize: 11.5, color: "var(--terracotta)", fontWeight: 700 }}><IconLabel name="paperclip" size={12}>Ver factura</IconLabel></a>
               )}
             </div>
-            <button onClick={() => remove(e)} className="btn" style={{ background: "transparent", color: "rgb(var(--ink-rgb) / .5)", padding: 8, fontSize: 13, flex: "none" }} aria-label="Borrar gasto">
+            <button onClick={() => remove(e)} className="btn" style={{ background: "transparent", color: "var(--text-faint)", padding: 8, fontSize: 13, flex: "none" }} aria-label="Borrar gasto">
               ✕
             </button>
           </div>
@@ -2037,11 +2037,11 @@ function PagosTab({ orders, onVerify }: { orders: Order[]; onVerify: (o: Order) 
   const zellePending = orders.filter((o) => o.paymentMethod === "zelle" && o.paymentStatus === "pending" && !o.cancelledAt);
   return (
     <>
-      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", flex: "none" }}>
+      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", flex: "none" }}>
         Zelle por verificar {zellePending.length > 0 ? `(${zellePending.length})` : ""}
       </div>
       {zellePending.length === 0 ? (
-        <div style={{ textAlign: "center", color: "rgb(var(--ink-rgb) / .55)", fontSize: 13, padding: "14px 20px", flex: "none" }}>
+        <div style={{ textAlign: "center", color: "var(--text-faint)", fontSize: 13, padding: "14px 20px", flex: "none" }}>
           No hay pagos por Zelle pendientes. ✓
         </div>
       ) : (
@@ -2169,11 +2169,11 @@ function CuponesTab({ actions }: { actions: CouponActions }) {
       <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ fontWeight: 700, fontSize: 14 }}><IconLabel name="tag" size={14}>Nuevo cupón</IconLabel></div>
         <label style={{ display: "block" }}>
-          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", marginBottom: 5 }}>Código</div>
+          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>Código</div>
           <input className="field" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="NAC10" style={{ textTransform: "uppercase" }} />
         </label>
         <label style={{ display: "block" }}>
-          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", marginBottom: 5 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Tipo <HelpTip align="left" text="“% de descuento” resta un porcentaje del total; “$ de descuento” resta un monto fijo; “Envío gratis” cubre el costo de delivery." /></span></div>
+          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Tipo <HelpTip align="left" text="“% de descuento” resta un porcentaje del total; “$ de descuento” resta un monto fijo; “Envío gratis” cubre el costo de delivery." /></span></div>
           <select className="field" value={type} onChange={(e) => setType(e.target.value as CouponType)}>
             <option value="percent">% de descuento</option>
             <option value="fixed">$ de descuento</option>
@@ -2182,7 +2182,7 @@ function CuponesTab({ actions }: { actions: CouponActions }) {
         </label>
         {type !== "shipping" && (
           <label style={{ display: "block" }}>
-            <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", marginBottom: 5 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>
               {type === "percent" ? "Porcentaje (1-100)" : "Monto en USD"}
             </div>
             <input className="field" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder={type === "percent" ? "10" : "5"} style={{ maxWidth: 140 }} />
@@ -2190,16 +2190,16 @@ function CuponesTab({ actions }: { actions: CouponActions }) {
         )}
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <label style={{ display: "block", flex: 1, minWidth: 120 }}>
-            <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", marginBottom: 5 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Mínimo (USD, opc.) <HelpTip align="left" text="Compra mínima para que el cupón aplique. Déjalo vacío si no quieres mínimo." /></span></div>
+            <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Mínimo (USD, opc.) <HelpTip align="left" text="Compra mínima para que el cupón aplique. Déjalo vacío si no quieres mínimo." /></span></div>
             <input className="field" inputMode="decimal" value={minDollars} onChange={(e) => setMinDollars(e.target.value)} placeholder="0" />
           </label>
           <label style={{ display: "block", flex: 1, minWidth: 120 }}>
-            <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", marginBottom: 5 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Límite de usos (opc.) <HelpTip align="left" text="Cuántas veces se puede usar en total entre todos los clientes. 0 o vacío = sin límite." /></span></div>
+            <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Límite de usos (opc.) <HelpTip align="left" text="Cuántas veces se puede usar en total entre todos los clientes. 0 o vacío = sin límite." /></span></div>
             <input className="field" inputMode="numeric" value={usageLimit} onChange={(e) => setUsageLimit(e.target.value)} placeholder="0 = sin límite" />
           </label>
         </div>
         <label style={{ display: "block" }}>
-          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", marginBottom: 5 }}>Vence (opc.)</div>
+          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>Vence (opc.)</div>
           <input type="date" className="field" value={expires} onChange={(e) => setExpires(e.target.value)} style={{ maxWidth: 180 }} />
         </label>
         {error && <div style={{ fontSize: 12.5, color: "var(--terracotta)" }}><IconLabel name="alert" size={12}>{error}</IconLabel></div>}
@@ -2208,13 +2208,13 @@ function CuponesTab({ actions }: { actions: CouponActions }) {
         </button>
       </div>
 
-      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", flex: "none" }}>
+      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", flex: "none" }}>
         Cupones
       </div>
       {loading ? (
         <div style={{ display: "grid", placeItems: "center", padding: 20 }}><div className="spinner" /></div>
       ) : coupons.length === 0 ? (
-        <div style={{ textAlign: "center", color: "rgb(var(--ink-rgb) / .55)", fontSize: 13, padding: 20 }}>Sin cupones todavía.</div>
+        <div style={{ textAlign: "center", color: "var(--text-faint)", fontSize: 13, padding: 20 }}>Sin cupones todavía.</div>
       ) : (
         coupons.map((c) => (
           <div key={c.code} className="card" style={{ padding: "12px 16px", flex: "none", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, opacity: c.active ? 1 : 0.55 }}>
@@ -2222,7 +2222,7 @@ function CuponesTab({ actions }: { actions: CouponActions }) {
               <div style={{ fontWeight: 700, fontSize: 14 }}>
                 {c.code} <span style={{ fontWeight: 400, color: "var(--terracotta)", fontSize: 12.5 }}>· {describe(c)}</span>
               </div>
-              <div style={{ fontSize: 11, color: "rgb(var(--ink-rgb) / .55)", marginTop: 2 }}>
+              <div style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 2 }}>
                 {COUPON_TYPE_LABEL[c.type]}
                 {c.minCents > 0 ? ` · mín ${fmtCents(c.minCents)}` : ""}
                 {c.usageLimit > 0 ? ` · ${c.usedCount}/${c.usageLimit} usos` : ` · ${c.usedCount} usos`}
@@ -2282,15 +2282,15 @@ function AnuncioTab({ onSend }: { onSend: (subject: string, message: string) => 
     <>
       <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ fontWeight: 700, fontSize: 14 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="megaphone" size={14} />Anuncio a clientes <HelpTip align="left" text="Manda un email a TODOS los suscriptores de la lista de una sola vez (por ejemplo, para avisar una horneada nueva). Te pide confirmación antes de enviar." /></span></div>
-        <div style={{ fontSize: 12, color: "rgb(var(--ink-rgb) / .6)", marginTop: -4 }}>
+        <div style={{ fontSize: 12, color: "var(--text-faint)", marginTop: -4 }}>
           Se envía por email a todos los suscriptores de la lista.
         </div>
         <label style={{ display: "block" }}>
-          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", marginBottom: 5 }}>Asunto</div>
+          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>Asunto</div>
           <input className="field" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={140} placeholder="Nueva horneada este viernes 🥐" />
         </label>
         <label style={{ display: "block" }}>
-          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", marginBottom: 5 }}>Mensaje</div>
+          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>Mensaje</div>
           <textarea className="field" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={4000} rows={6} placeholder="Cuenta la novedad… (los saltos de línea se respetan)" style={{ width: "100%", resize: "vertical" }} />
         </label>
         {error && <div style={{ fontSize: 12.5, color: "var(--terracotta)" }}><IconLabel name="alert" size={12}>{error}</IconLabel></div>}
@@ -2502,7 +2502,7 @@ function ClientesTab({ orders, badgeActions, metaActions, accountActions, seed }
         <button
           onClick={() => setFilterBadge(null)}
           className="btn"
-          style={{ flex: "none", padding: "5px 12px", borderRadius: 999, fontSize: 11.5, fontWeight: 700, background: filterBadge === null ? "var(--ink)" : "#fff", color: filterBadge === null ? "var(--cream)" : "rgb(var(--ink-rgb) / .6)", border: "1px solid var(--line)" }}
+          style={{ flex: "none", padding: "5px 12px", borderRadius: 999, fontSize: 11.5, fontWeight: 700, background: filterBadge === null ? "var(--ink)" : "#fff", color: filterBadge === null ? "var(--cream)" : "var(--text-faint)", border: "1px solid var(--line)" }}
         >
           Todos
         </button>
@@ -2514,7 +2514,7 @@ function ClientesTab({ orders, badgeActions, metaActions, accountActions, seed }
       </div>
 
       {shown.length === 0 ? (
-        <div style={{ textAlign: "center", color: "rgb(var(--ink-rgb) / .55)", fontSize: 13, padding: 20 }}>Sin clientes.</div>
+        <div style={{ textAlign: "center", color: "var(--text-faint)", fontSize: 13, padding: 20 }}>Sin clientes.</div>
       ) : (
         <div className="admin-2col">
           {shown.map((c) => (
@@ -2561,23 +2561,23 @@ function BadgeManager({ custom, actions, onReload }: { custom: Badge[]; actions:
     <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <div style={{ fontWeight: 700, fontSize: 14 }}><IconLabel name="tag" size={14}>Badges</IconLabel></div>
-        <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", color: "rgb(var(--ink-rgb) / .5)", cursor: "pointer", fontSize: 13 }}>ocultar ▲</button>
+        <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", color: "var(--text-faint)", cursor: "pointer", fontSize: 13 }}>ocultar ▲</button>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
         {BUILTIN_BADGES.map((b) => (
           <span key={b.id} style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
             <BadgePill badge={b} />
-            {AUTO_BADGE_IDS.has(b.id) && <span style={{ fontSize: 9, fontWeight: 700, color: "rgb(var(--ink-rgb) / .4)", letterSpacing: ".06em", textTransform: "uppercase" }}>auto</span>}
+            {AUTO_BADGE_IDS.has(b.id) && <span style={{ fontSize: 9, fontWeight: 700, color: "var(--text-faint)", letterSpacing: ".06em", textTransform: "uppercase" }}>auto</span>}
           </span>
         ))}
         {custom.map((b) => (
           <span key={b.id} style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
             <BadgePill badge={b} />
-            <button onClick={() => del(b)} style={{ background: "none", border: "none", color: "rgb(var(--ink-rgb) / .4)", cursor: "pointer", fontSize: 13, padding: 0 }} aria-label="Borrar badge">✕</button>
+            <button onClick={() => del(b)} style={{ background: "none", border: "none", color: "var(--text-faint)", cursor: "pointer", fontSize: 13, padding: 0 }} aria-label="Borrar badge">✕</button>
           </span>
         ))}
       </div>
-      <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)" }}>Crea los tuyos:</div>
+      <div style={{ fontSize: 11.5, color: "var(--text-faint)" }}>Crea los tuyos:</div>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <input className="field" value={emoji} onChange={(e) => setEmoji(e.target.value)} placeholder="🙂" maxLength={2} style={{ width: 56, textAlign: "center" }} />
         <input className="field" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Nombre del badge" style={{ flex: 1, minWidth: 120 }} maxLength={24} />
@@ -2641,20 +2641,20 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta, accountActions, onD
               {shownBadges.map((b) => <BadgePill key={b.id} badge={b} />)}
             </div>
           )}
-          <div style={{ fontSize: 11, color: "rgb(var(--ink-rgb) / .55)", marginTop: 4 }}>
+          <div style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 4 }}>
             {c.count} {c.count === 1 ? "pedido" : "pedidos"}{c.pending > 0 ? ` · ${c.pending} pend.` : ""} · últ. {formatOrderDate(c.lastAt)}
           </div>
           {/* The card outlives the account on purpose (it's built from orders),
               so it has to say so — otherwise you'd try to delete it twice. */}
           {c.deletedAt && (
-            <div style={{ display: "inline-block", marginTop: 5, background: "rgb(var(--ink-rgb) / .1)", color: "rgb(var(--ink-rgb) / .6)", fontSize: 9.5, fontWeight: 700, letterSpacing: ".04em", padding: "2px 7px", borderRadius: 999 }}>
+            <div style={{ display: "inline-block", marginTop: 5, background: "rgb(var(--ink-rgb) / .1)", color: "var(--text-faint)", fontSize: 9.5, fontWeight: 700, letterSpacing: ".04em", padding: "2px 7px", borderRadius: 999 }}>
               CUENTA BORRADA
             </div>
           )}
           {/* Sin cuenta en la aplicación: llegó por Instagram, por teléfono o
               de boca. Decirlo evita buscarle un usuario que no existe. */}
           {isManualKey(c.key) && (
-            <div style={{ display: "inline-block", marginTop: 5, background: "rgb(var(--ink-rgb) / .07)", color: "rgb(var(--ink-rgb) / .55)", fontSize: 9.5, fontWeight: 700, letterSpacing: ".04em", padding: "2px 7px", borderRadius: 999 }}>
+            <div style={{ display: "inline-block", marginTop: 5, background: "rgb(var(--ink-rgb) / .07)", color: "var(--text-faint)", fontSize: 9.5, fontWeight: 700, letterSpacing: ".04em", padding: "2px 7px", borderRadius: 999 }}>
               SIN CUENTA · PEDIDOS A MANO
             </div>
           )}
@@ -2665,7 +2665,7 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta, accountActions, onD
         <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 12 }}>
           {/* Assign badges */}
           <div>
-            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .5)", marginBottom: 6 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Badges <HelpTip align="left" text="Toca un badge para ponérselo o sacárselo. Los marcados como “auto” (Nuevo, Frecuente) se calculan solos según sus pedidos y no se editan a mano." /></span></div>
+            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 6 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Badges <HelpTip align="left" text="Toca un badge para ponérselo o sacárselo. Los marcados como “auto” (Nuevo, Frecuente) se calculan solos según sus pedidos y no se editan a mano." /></span></div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
               {allBadges.map((b) => {
                 const isAuto = autoSet.has(b.id);
@@ -2673,7 +2673,7 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta, accountActions, onD
                   return (
                     <span key={b.id} style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
                       <BadgePill badge={b} active />
-                      <span style={{ fontSize: 9, fontWeight: 700, color: "rgb(var(--ink-rgb) / .4)", letterSpacing: ".06em", textTransform: "uppercase" }}>auto</span>
+                      <span style={{ fontSize: 9, fontWeight: 700, color: "var(--text-faint)", letterSpacing: ".06em", textTransform: "uppercase" }}>auto</span>
                     </span>
                   );
                 }
@@ -2684,7 +2684,7 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta, accountActions, onD
 
           {/* Note */}
           <div>
-            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .5)", marginBottom: 6 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Nota interna <HelpTip align="left" text="Anota lo que quieras recordar de este cliente (ej. alergias, preferencias). Es privado, solo para el equipo." /></span></div>
+            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 6 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Nota interna <HelpTip align="left" text="Anota lo que quieras recordar de este cliente (ej. alergias, preferencias). Es privado, solo para el equipo." /></span></div>
             <textarea className="field" value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Ej. siempre pide sin azúcar" style={{ width: "100%", resize: "vertical" }} />
             <button onClick={saveNote} className="btn" style={{ marginTop: 6, background: "var(--ink)", color: "var(--cream)", padding: "7px 14px", fontSize: 12, fontWeight: 700 }}>
               {noteSaved ? "✓ Guardado" : "Guardar nota"}
@@ -2716,7 +2716,7 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta, accountActions, onD
 
           {/* Order history */}
           <div>
-            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .5)", marginBottom: 4 }}>Historial</div>
+            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 4 }}>Historial</div>
             {orders.map((o) => (
               <div key={o.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, borderTop: "1px solid rgb(var(--ink-rgb) / .08)", padding: "6px 0" }}>
                 <span>{o.orderNum} · {formatOrderDate(o.createdAt)} {o.cancelledAt ? "· ✕" : ""}</span>
@@ -2776,7 +2776,7 @@ function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () =>
         </div>
         <div style={{ fontWeight: 700, color: "var(--terracotta)" }}>{fmtCents(o.totalCents)}</div>
       </div>
-      <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .6)", margin: "3px 0 10px" }}>
+      <div style={{ fontSize: 11.5, color: "var(--text-faint)", margin: "3px 0 10px" }}>
         {o.customerEmail || formatPhoneDisplay(o.customerPhone) || "Pedido manual"} · {formatOrderDate(o.createdAt)}
       </div>
       {o.zelleProofUrl ? (
@@ -2889,7 +2889,7 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
     <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 16 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <div style={{ fontWeight: 700, fontSize: 15 }}><IconLabel name="settings" size={15}>Ajustes del negocio</IconLabel></div>
-        <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", color: "rgb(var(--ink-rgb) / .5)", cursor: "pointer", fontSize: 13 }}>ocultar ▲</button>
+        <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", color: "var(--text-faint)", cursor: "pointer", fontSize: 13 }}>ocultar ▲</button>
       </div>
 
       {/* Cobros */}
@@ -2930,7 +2930,7 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
         </CfgField>
         <CfgField label="Costo de delivery (USD, 0 = gratis)">
           <div style={{ display: "flex", alignItems: "center", gap: 6, maxWidth: 140 }}>
-            <span style={{ fontWeight: 700, color: "rgb(var(--ink-rgb) / .6)" }}>$</span>
+            <span style={{ fontWeight: 700, color: "var(--text-faint)" }}>$</span>
             <input className="field" inputMode="decimal" value={deliveryFee} onChange={(e) => setDeliveryFee(e.target.value)} placeholder="10" />
           </div>
         </CfgField>
@@ -2962,7 +2962,7 @@ function CfgGroup({ label, hint, children }: { label: React.ReactNode; hint?: st
     <div style={{ display: "flex", flexDirection: "column", gap: 9, paddingTop: 12, borderTop: "1px solid rgb(var(--ink-rgb) / .08)" }}>
       <div>
         <div style={{ fontSize: 12.5, fontWeight: 700, color: "var(--ink)" }}>{label}</div>
-        {hint && <div style={{ fontSize: 11, color: "rgb(var(--ink-rgb) / .5)", marginTop: 2 }}>{hint}</div>}
+        {hint && <div style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 2 }}>{hint}</div>}
       </div>
       {children}
     </div>
@@ -2972,7 +2972,7 @@ function CfgGroup({ label, hint, children }: { label: React.ReactNode; hint?: st
 function CfgField({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return (
     <label style={{ display: "block" }}>
-      <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".05em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .5)", marginBottom: 5 }}>{label}</div>
+      <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".05em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>{label}</div>
       {children}
     </label>
   );
@@ -3029,14 +3029,14 @@ function CatalogoTab({ actions, canPrice }: { actions: ProductActions; canPrice:
       <div className="card" style={{ padding: "14px 16px", flex: "none", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div>
           <div style={{ fontWeight: 700, fontSize: 14 }}>Tienda</div>
-          <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)" }}>
+          <div style={{ fontSize: 11.5, color: "var(--text-faint)" }}>
             {preordersOpen ? "Abierta · reciben pedidos" : "Cerrada · no reciben pedidos"}
           </div>
         </div>
         <button
           onClick={() => actions.saveConfig({ preordersOpen: !preordersOpen })}
           className="btn"
-          style={{ background: preordersOpen ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .12)", color: preordersOpen ? "#fff" : "rgb(var(--ink-rgb) / .6)", padding: "8px 16px", fontSize: 12.5, fontWeight: 700 }}
+          style={{ background: preordersOpen ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .12)", color: preordersOpen ? "#fff" : "var(--text-faint)", padding: "8px 16px", fontSize: 12.5, fontWeight: 700 }}
         >
           {preordersOpen ? "Abierta" : "Cerrada"}
         </button>
@@ -3048,7 +3048,7 @@ function CatalogoTab({ actions, canPrice }: { actions: ProductActions; canPrice:
 
       <div style={{ flex: "none" }}>
         <SectionLabel>Productos</SectionLabel>
-        <div style={{ fontSize: 12, color: "rgb(var(--ink-rgb) / .6)", marginTop: 4 }}>
+        <div style={{ fontSize: 12, color: "var(--text-faint)", marginTop: 4 }}>
           Cambia precio, imagen o disponibilidad. Se aplica al instante en la tienda y en el cobro.
         </div>
       </div>
@@ -3098,7 +3098,7 @@ function PriceField({ label, help, value, onChange, valid, placeholder, optional
           borderColor: valid ? undefined : "var(--terracotta)",
         }}
       />
-      {optional && <span style={{ fontSize: 10.5, color: "rgb(var(--ink-rgb) / .4)", width: 46 }}>opcional</span>}
+      {optional && <span style={{ fontSize: 10.5, color: "var(--text-faint)", width: 46 }}>opcional</span>}
       {!optional && <span style={{ width: 46 }} />}
     </div>
   );
@@ -3276,12 +3276,12 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
         <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => onImage(e.target.files?.[0] ?? null)} />
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 700, fontSize: 14 }}>{nameEs.trim() || product.nameEs}</div>
-          <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)" }}>Toca la foto para cambiarla</div>
+          <div style={{ fontSize: 11.5, color: "var(--text-faint)" }}>Toca la foto para cambiarla</div>
         </div>
         <button
           onClick={() => setActive((a) => !a)}
           className="btn"
-          style={{ background: active ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .12)", color: active ? "#fff" : "rgb(var(--ink-rgb) / .6)", padding: "6px 12px", fontSize: 12, fontWeight: 700 }}
+          style={{ background: active ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .12)", color: active ? "#fff" : "var(--text-faint)", padding: "6px 12px", fontSize: 12, fontWeight: 700 }}
         >
           {active ? "Activo" : "Oculto"}
         </button>
@@ -3292,7 +3292,7 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
       {/* What it's called. Editors change how the shop reads; only the owner
           changes what it costs — the price fields below are gated separately. */}
       <div style={{ display: "flex", flexDirection: "column", gap: 7, marginTop: 12 }}>
-        <span style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
+        <span style={{ fontSize: 11.5, color: "var(--text-faint)", display: "inline-flex", alignItems: "center", gap: 5 }}>
           Nombre
           <HelpTip text="Como se llama el producto en la tienda, en el checkout, en la lista de horneada y en los mails. Cambialo cuando quieras: los pedidos viejos conservan el nombre que tenían cuando se hicieron." />
         </span>
@@ -3308,7 +3308,7 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
           <span style={{ fontSize: 11, color: "var(--terracotta)" }}>El nombre no puede quedar vacío.</span>
         )}
 
-        <span style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
+        <span style={{ fontSize: 11.5, color: "var(--text-faint)", display: "inline-flex", alignItems: "center", gap: 5 }}>
           Nombre en inglés
           <HelpTip text="Lo que ve quien tiene la app en inglés. Si lo dejas vacío se usa el nombre en español, así nunca queda un producto sin nombre." />
         </span>
@@ -3365,7 +3365,7 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
           and typing into the wrong one silently mispriced the product. */}
       {canPrice && (
         <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 9 }}>
-          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .5)" }}>
+          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)" }}>
             Precios
           </div>
 
@@ -3409,7 +3409,7 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
               line the shop will print, built with the same priceLabel() the
               shop uses, updating as you type. */}
           <div style={{ background: "var(--cream-alt)", borderRadius: 12, padding: "9px 12px" }}>
-            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .5)" }}>
+            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)" }}>
               Así lo ve el cliente
             </div>
             <div style={{ fontSize: 13.5, fontWeight: 700, color: "var(--terracotta)", marginTop: 3 }}>
@@ -3429,7 +3429,7 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
               el mismo precio contado para otro cliente, y es donde uno lo
               busca cuando piensa "¿cuánto le cobro al café?". */}
           <div style={{ marginTop: 6, paddingTop: 12, borderTop: "1px dashed rgb(var(--ink-rgb) / .18)", display: "flex", flexDirection: "column", gap: 9 }}>
-            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .5)" }}>
+            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)" }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                 Precio mayorista
                 <HelpTip align="left" text="Lo que paga un cliente al por mayor (un café, un negocio). No sale en la tienda: sólo se usa cuando marcas un pedido manual como “Mayorista”. Si lo dejas vacío, a los mayoristas se les cobra el precio de siempre por este producto." />
@@ -3464,18 +3464,18 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
 
             {wsPreview ? (
               <div style={{ background: "var(--cream-alt)", borderRadius: 12, padding: "9px 12px" }}>
-                <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .5)" }}>
+                <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)" }}>
                   Así lo paga un mayorista
                 </div>
                 <div style={{ fontSize: 13.5, fontWeight: 700, color: "var(--terracotta)", marginTop: 3 }}>{wsPreview}</div>
                 {product.unit === "dozen" && validHd && (hdVal ?? product.halfDozenPriceCents ?? 0) > 0 && (
-                  <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)", marginTop: 3 }}>
+                  <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 3 }}>
                     La ½ docena mayorista sale a la mitad de la docena mayorista.
                   </div>
                 )}
               </div>
             ) : (
-              <div style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)", lineHeight: 1.45 }}>
+              <div style={{ fontSize: 11.5, color: "var(--text-faint)", lineHeight: 1.45 }}>
                 Sin precio mayorista: a un pedido mayorista se le cobra {fmtCents(typed.priceCents)} igual que a todos.
               </div>
             )}
@@ -3484,7 +3484,7 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
       )}
 
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
-        <span style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
+        <span style={{ fontSize: 11.5, color: "var(--text-faint)", display: "inline-flex", alignItems: "center", gap: 5 }}>
           Stock
           <HelpTip text="Cuántas unidades quedan a la venta. Al llegar a 0 la tienda muestra “Agotado”. Vacío = sin límite. Se descuenta solo con cada pedido." />
         </span>
@@ -3496,7 +3496,7 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
           onChange={(e) => setStockStr(e.target.value)}
           style={{ maxWidth: 64 }}
         />
-        <span style={{ fontSize: 11.5, color: "rgb(var(--ink-rgb) / .55)", display: "inline-flex", alignItems: "center", gap: 5 }}>
+        <span style={{ fontSize: 11.5, color: "var(--text-faint)", display: "inline-flex", alignItems: "center", gap: 5 }}>
           {product.unit === "dozen" ? "Mínimo (doc)" : "Mínimo (u)"}
           <HelpTip
             text={
@@ -3590,7 +3590,7 @@ function AddProductForm({ onSave }: { onSave: (patch: Record<string, unknown>) =
           Cancelar
         </button>
       </div>
-      <div style={{ fontSize: 11, color: "rgb(var(--ink-rgb) / .5)" }}>Después de crearlo podrás subirle una foto tocando su imagen.</div>
+      <div style={{ fontSize: 11, color: "var(--text-faint)" }}>Después de crearlo podrás subirle una foto tocando su imagen.</div>
     </div>
   );
 }
@@ -3619,7 +3619,7 @@ function Stat({ value, label, dark }: { value: string; label: string; dark?: boo
           fontWeight: 700,
           letterSpacing: ".08em",
           textTransform: "uppercase",
-          color: dark ? undefined : "rgb(var(--ink-rgb) / .6)",
+          color: dark ? undefined : "var(--text-faint)",
           opacity: dark ? 0.8 : 1,
           marginTop: 2,
         }}
@@ -3843,7 +3843,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
           cobrar es dinero perdido justo por no acordarse; el hueco callado era
           exactamente la forma de que se pierda. */}
       {!o.stripeInvoiceId && !cancelled && o.paymentStatus !== "paid" && o.paymentStatus !== "refunded" && (
-        <div style={{ background: "var(--cream-alt)", border: "1px dashed rgb(var(--ink-rgb) / .25)", borderRadius: 10, padding: "7px 10px", marginBottom: 10, fontSize: 12, color: "rgb(var(--ink-rgb) / .6)", fontWeight: 700 }}>
+        <div style={{ background: "var(--cream-alt)", border: "1px dashed rgb(var(--ink-rgb) / .25)", borderRadius: 10, padding: "7px 10px", marginBottom: 10, fontSize: 12, color: "var(--text-faint)", fontWeight: 700 }}>
           <IconLabel name="mail" size={13}>Factura sin enviar</IconLabel>
         </div>
       )}
@@ -3883,7 +3883,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
           <div style={{ fontWeight: 700 }}><IconLabel name="truck" size={14}>Delivery</IconLabel></div>
           <div style={{ color: "rgb(var(--ink-rgb) / .75)", marginTop: 2 }}>{formatAddress(o.address)}</div>
           {o.address.instructions && (
-            <div style={{ color: "rgb(var(--ink-rgb) / .6)", fontStyle: "italic", marginTop: 2 }}>“{o.address.instructions}”</div>
+            <div style={{ color: "var(--text-faint)", fontStyle: "italic", marginTop: 2 }}>“{o.address.instructions}”</div>
           )}
           <DateLine order={o} mt={4} />
           <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
@@ -3914,7 +3914,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
           {busy ? "..." : <IconLabel name={statusActionIcon(o.status, fulfillment) ?? "check"} size={14}>{statusActionLabel(o.status, fulfillment)}</IconLabel>}
         </button>
       ) : !cancelled ? (
-        <div style={{ textAlign: "center", fontSize: 12, color: "rgb(var(--ink-rgb) / .5)", padding: 4 }}>
+        <div style={{ textAlign: "center", fontSize: 12, color: "var(--text-faint)", padding: 4 }}>
           ✓ {fulfillment === "delivery" ? "Entregado" : "Retirado"} — ¡a disfrutar!
         </div>
       ) : null}
@@ -3922,7 +3922,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
       <button
         onClick={() => setOpen((v) => !v)}
         className="btn"
-        style={{ width: "100%", padding: 8, fontSize: 12, background: "transparent", color: "rgb(var(--ink-rgb) / .55)", marginTop: 8 }}
+        style={{ width: "100%", padding: 8, fontSize: 12, background: "transparent", color: "var(--text-faint)", marginTop: 8 }}
       >
         {open ? "Ocultar gestión ▲" : "Gestionar ▾"}
       </button>
@@ -3930,7 +3930,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
       {open && (
         <div style={{ borderTop: "1px solid rgb(var(--ink-rgb) / .1)", marginTop: 8, paddingTop: 10, display: "flex", flexDirection: "column", gap: 10 }}>
           <div>
-            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", marginBottom: 5 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Confirmar fecha {o.confirmedDate ? <Icon name="check" size={13} stroke={2.4} /> : "· a coordinar"} <HelpTip align="left" text="Pon la fecha final acordada. Al confirmarla se le avisa al cliente y, en los pedidos de delivery, se habilita el pago (hasta ese momento el delivery queda reservado sin pagar)." /></span>
             </div>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -3940,11 +3940,11 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
               </button>
             </div>
             {o.pickupDate && !o.confirmedDate && (
-              <div style={{ fontSize: 11, color: "rgb(var(--ink-rgb) / .55)", marginTop: 4 }}>Preferida del cliente: {o.pickupDate}</div>
+              <div style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 4 }}>Preferida del cliente: {o.pickupDate}</div>
             )}
           </div>
           <div>
-            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", marginBottom: 5 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Nota interna <HelpTip align="left" text="Un recordatorio solo para el obrador (ej. “sin azúcar”, “llega 12:30”). El cliente no la ve." /></span>
             </div>
             <textarea
@@ -3963,7 +3963,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
               factura, con su correo, su página de pago y sus recordatorios. */}
           {o.paymentStatus !== "paid" && o.paymentStatus !== "refunded" && !cancelled && (
             <div>
-              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", marginBottom: 5 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                   Cobrar por Stripe
                   <HelpTip align="left" text="Stripe le manda al cliente su factura por email, con los métodos de pago que tengas configurados en tu cuenta. Reutiliza el cliente que ya tienes en Stripe. Cuando la pague, este pedido se marca pagado solo." />

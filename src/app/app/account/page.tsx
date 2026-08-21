@@ -87,7 +87,7 @@ export default function AccountPage() {
           </div>
           <div>
             <div style={{ fontWeight: 700, fontSize: 16 }}>{name}</div>
-            <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .6)" }}>{email}</div>
+            <div style={{ fontSize: 12.5, color: "var(--text-faint)" }}>{email}</div>
           </div>
         </div>
 
@@ -96,10 +96,10 @@ export default function AccountPage() {
           {!editing ? (
             <>
               <div style={{ padding: "13px 18px 4px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)" }}>
+                <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)" }}>
                   {t("account.data")}
                 </span>
-                <button onClick={() => setEditing(true)} className="btn" style={{ background: "transparent", color: "var(--terracotta)", padding: "4px 8px", fontSize: 12.5, fontWeight: 700 }}>
+                <button onClick={() => setEditing(true)} className="btn" style={{ background: "transparent", color: "var(--terracotta)", padding: "8px 10px", margin: "-4px -2px", fontSize: 12.5, fontWeight: 700 }}>
                   {t("common.edit")}
                 </button>
               </div>
@@ -132,8 +132,8 @@ export default function AccountPage() {
               className="btn"
               style={{
                 background: notify ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .12)",
-                color: notify ? "#fff" : "rgb(var(--ink-rgb) / .6)",
-                padding: "6px 14px",
+                color: notify ? "#fff" : "var(--text-faint)",
+                padding: "9px 14px",
                 fontSize: 12.5,
               }}
             >
@@ -150,8 +150,8 @@ export default function AccountPage() {
                   className="btn"
                   style={{
                     background: locale === code ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .12)",
-                    color: locale === code ? "#fff" : "rgb(var(--ink-rgb) / .6)",
-                    padding: "6px 14px",
+                    color: locale === code ? "#fff" : "var(--text-faint)",
+                    padding: "9px 14px",
                     fontSize: 12.5,
                   }}
                 >
@@ -271,14 +271,14 @@ function AddressCard({ uid, initial }: { uid: string; initial: DeliveryAddress |
       <div style={{ padding: "13px 18px 4px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <SectionLabel>{t("delivery.addressTitle")}</SectionLabel>
         {!editing && (
-          <button onClick={() => setEditing(true)} className="btn" style={{ background: "transparent", color: "var(--terracotta)", padding: "4px 8px", fontSize: 12.5, fontWeight: 700 }}>
+          <button onClick={() => setEditing(true)} className="btn" style={{ background: "transparent", color: "var(--terracotta)", padding: "8px 10px", margin: "-4px -2px", fontSize: 12.5, fontWeight: 700 }}>
             {hasAddr ? t("common.edit") : t("account.addAddress")}
           </button>
         )}
       </div>
 
       {!editing ? (
-        <div style={{ padding: "4px 18px 16px", fontSize: 13.5, color: hasAddr ? "var(--ink)" : "rgb(var(--ink-rgb) / .55)" }}>
+        <div style={{ padding: "4px 18px 16px", fontSize: 13.5, color: hasAddr ? "var(--ink)" : "var(--text-faint)" }}>
           {hasAddr ? formatAddress(initial as DeliveryAddress) : t("account.noAddress")}
           {saved && <div style={{ fontSize: 12, color: "var(--terracotta)", fontWeight: 700, marginTop: 6 }}>{t("account.saved")}</div>}
         </div>
@@ -312,7 +312,7 @@ function AddressCard({ uid, initial }: { uid: string; initial: DeliveryAddress |
 function Field({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
   return (
     <label style={{ display: "block" }}>
-      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "rgb(var(--ink-rgb) / .55)", marginBottom: 5 }}>
+      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>
         {label}
       </div>
       <input className="field" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
@@ -332,7 +332,7 @@ function Row({ label, value, border }: { label: React.ReactNode; value: string; 
       }}
     >
       <span style={{ fontWeight: 600 }}>{label}</span>
-      <span style={{ color: "rgb(var(--ink-rgb) / .55)", fontSize: 13 }}>{value}</span>
+      <span style={{ color: "var(--text-faint)", fontSize: 13 }}>{value}</span>
     </div>
   );
 }

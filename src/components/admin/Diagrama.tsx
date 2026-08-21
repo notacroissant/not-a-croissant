@@ -14,9 +14,32 @@ import type { DiagramName } from "@/lib/panelGuide";
 
 const INK = "var(--ink)";
 const TERRACOTTA = "var(--terracotta)";
-const GOLD = "var(--gold)";
+/**
+ * El tono de las anotaciones del diagrama: las flechas finas y las etiquetas
+ * pequeñas que explican por qué pasa algo.
+ *
+ * Era `--gold`, que es el acento pensado para fondos OSCUROS. Sobre la crema de
+ * estas tarjetas daba un contraste de 1.4:1 — es decir, no se leía: "solo",
+ * "tú", "las suyas" y "en cada paso, el cliente recibe un aviso solo" estaban
+ * ahí y no se veían. Un diagrama con la mitad de sus explicaciones invisibles
+ * explica la mitad.
+ */
+const GOLD = "var(--text-faint)";
 const LINE = "rgb(var(--ink-rgb) / .22)";
-const MUTED = "rgb(var(--ink-rgb) / .55)";
+/**
+ * La ✗ de la tabla de permisos.
+ *
+ * Iba dibujada con LINE, el tono de las rayas de separación — 0.22 de
+ * opacidad. Pero una raya es decoración y una ✗ es CONTENIDO: dice que ese rol
+ * no puede hacer eso, y se comparaba con una ✓ granate bien visible al lado.
+ * Es decir, la mitad de la tabla se leía y la otra mitad se adivinaba.
+ *
+ * 0.5 da 3.26:1 sobre la crema, que es lo que pide el mínimo para un símbolo,
+ * y sigue quedando por debajo de la ✓ — que es lo correcto: el "sí" es la
+ * noticia, el "no" es el fondo.
+ */
+const NO = "rgb(var(--ink-rgb) / .5)";
+const MUTED = "var(--text-faint)";
 
 /** Marco común: se adapta al ancho, conserva la proporción y se anuncia solo. */
 function Marco({
@@ -174,7 +197,7 @@ function Roles() {
   const alto = 26 + filas.length * 20;
   const marca = (v: boolean | string, x: number, y: number) => {
     if (v === true) return <path d={`M${x - 4} ${y - 1} l3 3 l6 -7`} stroke={TERRACOTTA} strokeWidth={1.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />;
-    if (v === false) return <path d={`M${x - 3.5} ${y - 4} l7 7 M${x + 3.5} ${y - 4} l-7 7`} stroke={LINE} strokeWidth={1.5} strokeLinecap="round" />;
+    if (v === false) return <path d={`M${x - 3.5} ${y - 4} l7 7 M${x + 3.5} ${y - 4} l-7 7`} stroke={NO} strokeWidth={1.5} strokeLinecap="round" />;
     return <Etiqueta x={x} y={y + 2} size={6.5} color={GOLD}>{v}</Etiqueta>;
   };
   return (

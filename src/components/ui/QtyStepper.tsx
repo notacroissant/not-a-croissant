@@ -167,7 +167,12 @@ export default function QtyStepper({
           setTyping(true);
         }}
         aria-label={labels.type + suf}
-        style={{ minWidth: 34, textAlign: "center", fontWeight: 700, fontSize: 15, background: "none", border: 0, color: "inherit", cursor: "pointer", padding: 0, fontFamily: "inherit" }}
+        // El alto lo daba sólo el texto: 16px. Y este botón no es decorativo,
+        // es la única forma de escribir una cantidad en vez de tocar treinta
+        // veces — así que tiene que ser tan fácil de acertar como el − y el +
+        // que lleva al lado. `alignSelf: stretch` lo estira a la altura de la
+        // fila sin mover nada de sitio.
+        style={{ minWidth: 40, alignSelf: "stretch", textAlign: "center", fontWeight: 700, fontSize: 15, background: "none", border: 0, color: "inherit", cursor: "pointer", padding: "0 4px", fontFamily: "inherit" }}
       >
         {rolling ? <RollingNumber value={qty} text={fmtQty(qty)} /> : fmtQty(qty)}
       </button>

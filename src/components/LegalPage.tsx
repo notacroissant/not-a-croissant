@@ -24,13 +24,13 @@ export default function LegalPage({
 }) {
   return (
     <main style={{ maxWidth: 760, margin: "0 auto", padding: "36px clamp(20px,5vw,40px) 80px" }}>
-      <Link href="/" style={{ fontSize: 13.5, color: "var(--terracotta)", fontWeight: 700 }}>{t(locale, "legal.back")}</Link>
+      <Link href="/" style={{ fontSize: 13.5, color: "var(--terracotta)", fontWeight: 700, padding: "10px 4px", margin: "-10px -4px" }}>{t(locale, "legal.back")}</Link>
       {/* The trimmed wordmark — logo.png is a mostly-empty square. */}
       <Image src="/logo-wordmark.png" alt="Not a Croissant" width={101} height={34} style={{ display: "block", margin: "22px 0 14px" }} />
       <h1 className="display" style={{ fontSize: "clamp(32px,6vw,46px)", lineHeight: 1.05, margin: 0 }}>{title}</h1>
-      <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .5)", margin: "8px 0 20px" }}>{t(locale, "legal.updatedLabel")} {updated}</div>
+      <div style={{ fontSize: 12.5, color: "var(--text-faint)", margin: "8px 0 20px" }}>{t(locale, "legal.updatedLabel")} {updated}</div>
       {children}
-      <p style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .5)", lineHeight: 1.6, marginTop: 32, borderTop: "1px solid rgb(var(--ink-rgb) / .15)", paddingTop: 16 }}>
+      <p style={{ fontSize: 12.5, color: "var(--text-faint)", lineHeight: 1.6, marginTop: 32, borderTop: "1px solid rgb(var(--ink-rgb) / .15)", paddingTop: 16 }}>
         {t(locale, "legal.disclaimer")}
       </p>
     </main>
