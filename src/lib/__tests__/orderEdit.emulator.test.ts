@@ -226,6 +226,30 @@ describe.skipIf(!HAY_EMULADOR)("editar un pedido contra Firestore", () => {
     expect(await stockDe("cf")).toBe(10);
   });
 
+  // El error caro que esto evita: tocar la cantidad de un pedido de un café y
+  // que se repreciara solo a precio de mostrador. Aquí se comprueba de punta a
+  // punta, con el precio mayorista guardado en el documento del producto.
+  it("un pedido mayorista se sigue editando a precio mayorista", async () => {
+    await sembrar([{ ...linea("cf", 2), lineTotalCents: 4400, unitPriceCents: 2200 }], {}, {
+      wholesale: true,
+      totalCents: 4400,
+    });
+    await db.doc("products/cf").set({ stock: 100, wholesalePriceCents: 2200 }, { merge: true });
+    const res = await editar({ items: [{ productId: "cf", qty: 10 }] });
+    expect(res.status).toBe(200);
+    const o = await pedido();
+    expect(o.totalCents).toBe(22000); // 10 × $22, no 10 × $30
+    expect(o.items[0].unitPriceCents).toBe(2200);
+  });
+
+  it("un pedido normal NO se cuela en la lista mayorista", async () => {
+    await sembrar([linea("cf", 2)], {});
+    await db.doc("products/cf").set({ stock: 100, wholesalePriceCents: 2200 }, { merge: true });
+    const res = await editar({ items: [{ productId: "cf", qty: 10 }] });
+    expect(res.status).toBe(200);
+    expect((await pedido()).totalCents).toBe(30000);
+  });
+
   it("un pedido cancelado no se edita", async () => {
     await sembrar([linea("cf", 2)], { cf: 10 }, { cancelledAt: Date.now() });
     const res = await editar({ items: [{ productId: "cf", qty: 5 }] });

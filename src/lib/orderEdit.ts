@@ -1,4 +1,4 @@
-import { lineTotalCents, snapQtyAdmin, MAX_QTY } from "./catalog";
+import { lineTotalCents, snapQtyAdmin, wholesaleById, MAX_QTY } from "./catalog";
 import { cardFeeFor } from "./fees";
 import type { Order, OrderItem, Product } from "./types";
 
@@ -51,6 +51,22 @@ export interface RecalcResult {
    * aparecen los productos que cambiaron.
    */
   stockDelta: Record<string, number>;
+}
+
+/**
+ * El catálogo con el que hay que contar ESTE pedido.
+ *
+ * Un pedido mayorista se recalcula con la lista mayorista, también al
+ * editarlo — si no, tocar la cantidad de un pedido de un café lo repreciaría a
+ * precio de mostrador y el cliente recibiría una factura al doble sin que
+ * nadie lo hubiera decidido. Vive aquí, en una sola función, para que el panel
+ * y el servidor no puedan responder distinto.
+ */
+export function catalogFor(
+  order: Pick<Order, "wholesale">,
+  catalogById: Record<string, Product>
+): Record<string, Product> {
+  return order.wholesale ? wholesaleById(catalogById) : catalogById;
 }
 
 /** El descuento en centavos, ya acotado a lo que se puede descontar. */

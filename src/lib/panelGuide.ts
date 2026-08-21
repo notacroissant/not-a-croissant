@@ -128,6 +128,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       can: [
         "Avanzas cada pedido con el botón grande: Empezar a hornear → Marcar como listo → Salió a reparto o Marcar retirado → Marcar entregado.",
         "Tocas un pedido y se abre para editarlo: cambias productos, cantidades y descuento.",
+        "Un pedido puede ir a precios mayoristas: se marca al cargarlo y el pedido queda etiquetado como tal.",
         "Con “Gestionar” confirmas la fecha final, dejas una nota interna, reembolsas o cancelas.",
         "Con “+ Pedido manual” cargas los que llegan por fuera de la app.",
         "Cada vez que avanzas un pedido, el cliente recibe el aviso solo. No hace falta escribirle.",
@@ -159,6 +160,16 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
             "Si ya te pagó, marca “pagado” y con qué método.",
           ],
           warn: "Aquí puedes cargar cualquier cantidad, también por debajo del mínimo de un producto: el mínimo es una regla para el cliente, no para ti.",
+        },
+        {
+          goal: "Cobrarle a un mayorista (un café, un negocio)",
+          steps: [
+            "Una sola vez, en Catálogo: a cada producto ponle su “Precio mayorista”. Es una segunda lista, no un descuento — no sale en la tienda.",
+            "Carga el pedido con “+ Pedido manual” y toca “Poner mayorista” arriba de los productos: los precios cambian a la lista mayorista delante de ti.",
+            "La próxima vez que elijas a ese mismo cliente de la lista de sugerencias, el pedido arranca mayorista solo. La marca se pone una vez.",
+            "El cobro lo haces por fuera como siempre (tu link de Stripe), y cuando entre el dinero marcas el pedido como pagado.",
+          ],
+          warn: "Un producto sin precio mayorista se le cobra al precio de siempre — no se le hace descuento por su cuenta. Si falta alguno, el formulario te lo dice por su nombre antes de guardar.",
         },
         {
           goal: "Cambiar un pedido que ya existe (agregar, quitar o descontar)",
@@ -259,10 +270,21 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       lead: "Los productos, sus precios y los ajustes del negocio. Todo se aplica al instante en la tienda.",
       can: [
         "Cambias el precio, la foto, el nombre, el stock y la disponibilidad de cada producto.",
+        "Cada producto lleva además un precio mayorista: la segunda lista, la que pagan los cafés y negocios. No sale en la tienda.",
         "Subes las fotos de la página: portada, historia y galería.",
         "En “Ajustes del negocio”: los datos de Zelle, los puntos de retiro, el costo de envío, el recargo por tarjeta, el tope de docenas por día y el mensaje de tienda cerrada.",
       ],
       howTo: [
+        {
+          goal: "Poner la lista de precios mayorista",
+          steps: [
+            "Entra en Catálogo y abre el producto.",
+            "Baja hasta “Precio mayorista” y escribe lo que le cobras a un negocio. Debajo te enseña cómo le queda.",
+            "Repítelo en cada producto que vendas al por mayor. El que dejes vacío se le cobrará al precio de siempre.",
+            "Ese precio no aparece en la tienda: sólo se usa cuando marcas un pedido manual como mayorista.",
+          ],
+          warn: "La ½ docena mayorista no se pone aparte: sale a la mitad de la docena mayorista.",
+        },
         {
           goal: "Cambiar un precio",
           steps: [
@@ -522,6 +544,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   { term: "Mínimo", def: "La cantidad más chica que un CLIENTE puede pedir de un producto. No te aplica a ti en el pedido manual." },
   { term: "Tope de docenas", def: "Cuántas docenas aceptas por día. Cuando se llena, la tienda deja de tomar pedidos para esa fecha." },
   { term: "Badge", def: "La etiqueta de un cliente en su ficha. “Nuevo” y “Frecuente” se ponen solos; el resto los pones tú." },
+  { term: "Mayorista", def: "Un cliente que compra para revender (un café, un negocio) y paga la segunda lista de precios, la que pones en cada producto dentro de Catálogo. Se marca en el pedido, no en la tienda: los mayoristas no compran por la web." },
   { term: "Diferencia por cobrar", def: "Lo que falta de un pedido que creció después de haberse pagado. La app NUNCA la cobra sola: la anota, la enseña en la tarjeta del pedido, y la cobras tú por fuera." },
   { term: "Registro", def: "El historial de quién hizo qué en el panel. No se edita ni se borra." },
   { term: "Señalado", def: "Una acción del Registro que conviene mirar dos veces. No significa que esté mal: significa que importa." },

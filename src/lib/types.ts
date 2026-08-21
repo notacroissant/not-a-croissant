@@ -29,6 +29,18 @@ export interface Product {
    *  of — the pastry cream is made from scratch, so it goes in threes. Absent
    *  or ≤1 means no minimum. The obrador is exempt (manual orders skip it). */
   minQty?: number | null;
+  /**
+   * Precio MAYORISTA para la unidad de venta del producto (la docena en las
+   * clásicas, una medialuna en las rellenas). null/ausente = este producto no
+   * tiene precio mayorista y al por mayor se cobra el de siempre.
+   *
+   * Vive aquí y no en una tabla aparte porque es lo mismo que `priceCents`
+   * contado para otro cliente: la caja de al lado en la misma ficha, que es
+   * donde el dueño va a buscarlo.
+   */
+  wholesalePriceCents?: number | null;
+  /** El equivalente mayorista de `dozenPriceCents` (productos por unidad). */
+  wholesaleDozenPriceCents?: number | null;
 }
 
 export type Fulfillment = "pickup" | "delivery";
@@ -93,6 +105,13 @@ export interface Order {
   source?: "app" | "manual";
   /** True when this order was auto-created from the customer's weekly subscription. */
   subscription?: boolean;
+  /**
+   * Este pedido va a precio MAYORISTA. La marca vive en el pedido y no en el
+   * cliente a propósito: así un pedido viejo conserva lo que de verdad fue
+   * aunque el cliente deje de ser mayorista, y al editarlo se vuelve a
+   * calcular con la lista correcta.
+   */
+  wholesale?: boolean;
   /** Customer's language at order time — used to send emails in their language. */
   locale?: "es" | "en";
   /** Flat delivery fee applied to this order in cents (0 for pickup). Included in totalCents. */

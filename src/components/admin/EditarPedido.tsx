@@ -6,7 +6,7 @@ import Icon, { IconLabel } from "@/components/ui/Icon";
 import SectionLabel from "@/components/ui/SectionLabel";
 import { useCart } from "@/context/CartContext";
 import { useStoreConfig } from "@/components/useStoreConfig";
-import { smallestStep, snapQtyAdmin } from "@/lib/catalog";
+import { smallestStep, snapQtyAdmin, wholesaleView } from "@/lib/catalog";
 import { fmtCents, fmtQty } from "@/lib/format";
 import {
   netPaidCents,
@@ -58,8 +58,13 @@ export default function EditarPedido({
   // seguir viéndose aquí, o editar el pedido lo borraría sin avisar.
   const products = useMemo<Product[]>(() => {
     const enPedido = new Set(order.items.map((i) => i.productId));
-    return catalog.filter((p) => p.active !== false || enPedido.has(p.id));
-  }, [catalog, order.items]);
+    const vivos = catalog.filter((p) => p.active !== false || enPedido.has(p.id));
+    // Ya vienen con la lista que le toca a este pedido, así que el precio que
+    // se LEE en cada fila es el mismo con el que se cobra. Traerlos a precio de
+    // mostrador y cobrar el mayorista por debajo sería enseñar una cifra y
+    // guardar otra.
+    return order.wholesale ? vivos.map(wholesaleView) : vivos;
+  }, [catalog, order.items, order.wholesale]);
 
   const inicial = useMemo(() => {
     const q: Record<string, number> = {};
@@ -134,7 +139,7 @@ export default function EditarPedido({
       open={open}
       onClose={onClose}
       title={`Editar ${order.orderNum}`}
-      subtitle={`${order.customerName} · ${order.paymentStatus === "paid" ? "pagado" : order.paymentStatus === "refunded" ? "reembolsado" : "sin pagar"}`}
+      subtitle={`${order.customerName} · ${order.paymentStatus === "paid" ? "pagado" : order.paymentStatus === "refunded" ? "reembolsado" : "sin pagar"}${order.wholesale ? " · precios mayoristas" : ""}`}
       footer={
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <ResumenDinero order={order} totalDespues={next.totalCents} outcome={outcome} />

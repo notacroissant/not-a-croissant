@@ -7,6 +7,7 @@ import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { sendEmail, orderEditedEmail } from "@/lib/email";
 import { fmtCents, fmtQty } from "@/lib/format";
 import {
+  catalogFor,
   chargedCentsOf,
   lineChanges,
   paymentOutcome,
@@ -73,7 +74,7 @@ export async function POST(req: Request) {
   };
 
   const cfg = ((await adminDb().doc("config/store").get()).data() ?? {}) as Record<string, unknown>;
-  const catalogById = await getCatalogById();
+  const catalogById = catalogFor(order, await getCatalogById());
   const next = recalcOrder(order, catalogById, rawItems, discount, Number(cfg.cardFeePct) || 0);
 
   // Un pedido sin nada dentro no es una edición, es una cancelación — y ésa
