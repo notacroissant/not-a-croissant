@@ -49,6 +49,24 @@ export default function Sheet({
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const devolverFoco = useRef<HTMLElement | null>(null);
+  /**
+   * `onClose` guardado aparte, y esto NO es un detalle de estilo.
+   *
+   * Quien abre un Sheet le pasa casi siempre `onClose={() => setOpen(false)}`,
+   * una función recién hecha en cada pintada. Si el efecto de abajo dependiera
+   * de ella, cada tecla que escribe alguien dentro del pop-up cambiaría el
+   * estado del formulario, repintaría, daría un `onClose` nuevo, y el efecto se
+   * desmontaría y volvería a montar: al limpiar devuelve el foco a lo que abrió
+   * el pop-up, y al volver a entrar se lo lleva al panel. O sea que el campo
+   * perdía el foco en cada letra y en un teléfono se cerraba el teclado.
+   *
+   * Con la función en un ref, el efecto sólo depende de `open`, que es lo único
+   * que de verdad lo hace empezar y terminar.
+   */
+  const cerrar = useRef(onClose);
+  useEffect(() => {
+    cerrar.current = onClose;
+  });
   const titleId = useId();
   // El portal sólo existe después de montar.
   //
@@ -76,7 +94,7 @@ export default function Sheet({
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        cerrar.current();
         return;
       }
       if (e.key !== "Tab" || !panel.current) return;
@@ -109,7 +127,7 @@ export default function Sheet({
       document.body.style.overflow = previo;
       devolverFoco.current?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open || !montado) return null;
 
