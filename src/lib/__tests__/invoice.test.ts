@@ -112,6 +112,12 @@ describe("cuándo NO se puede facturar", () => {
 });
 
 describe("el plazo de pago", () => {
+  // El plazo de la casa es una decisión del negocio, no un número cualquiera:
+  // si alguien lo cambia sin querer, esta línea lo dice en voz alta.
+  it("el de la casa son 15 días", () => {
+    expect(DEFAULT_INVOICE_DAYS).toBe(15);
+  });
+
   it("sin poner nada, el de la casa", () => {
     expect(invoiceDaysFrom(undefined)).toBe(DEFAULT_INVOICE_DAYS);
     expect(invoiceDaysFrom("no es un número")).toBe(DEFAULT_INVOICE_DAYS);

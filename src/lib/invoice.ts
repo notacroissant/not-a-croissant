@@ -12,8 +12,13 @@ import type { Order } from "./types";
  * por un importe distinto del que acordó.
  */
 
-/** Plazo por defecto, en días. Se cambia en Ajustes del negocio. */
-export const DEFAULT_INVOICE_DAYS = 7;
+/**
+ * El plazo de pago de la casa, en días: **15**. Es el que acordó el obrador con
+ * sus mayoristas, así que es lo que vale si nadie toca nada — un valor por
+ * defecto que hay que acordarse de cambiar es un valor por defecto equivocado.
+ * Se puede cambiar en Ajustes del negocio.
+ */
+export const DEFAULT_INVOICE_DAYS = 15;
 /** Stripe no cobra una factura de menos de 50¢. */
 export const MIN_INVOICE_CENTS = 50;
 
