@@ -20,8 +20,18 @@
 export type VeredictoComprobante =
   /** El monto leído coincide con lo que hay que cobrar. */
   | { estado: "coincide"; leidoCents: number }
-  /** Se leyó un monto, y NO es el del pedido. */
-  | { estado: "no-coincide"; leidoCents: number; esperadoCents: number }
+  /**
+   * Pagó de MÁS. No es un problema: es una propina, o alguien que redondeó.
+   *
+   * Va aparte de "no coincide" a propósito, y el motivo importa: la primera
+   * versión de esto comparaba a secas y gritaba igual por cinco dólares de
+   * menos que por cinco de más. Una alarma que salta cuando todo va bien es una
+   * alarma que se deja de mirar, y entonces no sirve para el día que sí hay un
+   * problema.
+   */
+  | { estado: "de-mas"; leidoCents: number; esperadoCents: number; sobranCents: number }
+  /** Pagó de MENOS. Esto sí hay que mirarlo antes de entregar nada. */
+  | { estado: "no-coincide"; leidoCents: number; esperadoCents: number; faltanCents: number }
   /** No se pudo leer ningún monto: la foto está borrosa, cortada, o no es un comprobante. */
   | { estado: "ilegible" }
   /** Ni se intentó: la lectura está apagada o falló la llamada. */
@@ -85,9 +95,11 @@ export function cotejar(leidoCents: number | null, esperadoCents: number): Vered
     return { estado: "ilegible" };
   }
   const leido = Math.floor(leidoCents);
-  return leido === esperado
-    ? { estado: "coincide", leidoCents: leido }
-    : { estado: "no-coincide", leidoCents: leido, esperadoCents: esperado };
+  if (leido === esperado) return { estado: "coincide", leidoCents: leido };
+  if (leido > esperado) {
+    return { estado: "de-mas", leidoCents: leido, esperadoCents: esperado, sobranCents: leido - esperado };
+  }
+  return { estado: "no-coincide", leidoCents: leido, esperadoCents: esperado, faltanCents: esperado - leido };
 }
 
 /** Lee el texto de una captura y lo coteja de una vez. */
@@ -100,8 +112,12 @@ export function fraseDeVeredicto(v: VeredictoComprobante, fmt: (c: number) => st
   switch (v.estado) {
     case "coincide":
       return `El comprobante dice ${fmt(v.leidoCents)}: coincide con el pedido.`;
+    case "de-mas":
+      // Ni "míralo" ni "cuidado": no hay nada que arreglar. Sólo se dice
+      // cuánto sobra, que es lo que hace falta para decidir si es propina.
+      return `Pagó ${fmt(v.sobranCents)} de más: el comprobante dice ${fmt(v.leidoCents)} y el pedido son ${fmt(v.esperadoCents)}.`;
     case "no-coincide":
-      return `El comprobante dice ${fmt(v.leidoCents)} y el pedido son ${fmt(v.esperadoCents)}. Míralo antes de marcarlo pagado.`;
+      return `Faltan ${fmt(v.faltanCents)}: el comprobante dice ${fmt(v.leidoCents)} y el pedido son ${fmt(v.esperadoCents)}. Míralo antes de marcarlo pagado.`;
     case "ilegible":
       return "No se pudo leer el monto de esta captura. Compruébalo tú.";
     case "sin-revisar":

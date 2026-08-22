@@ -14,6 +14,7 @@ import { DEFAULT_DELIVERY_FEE_CENTS, cardFeeFor } from "@/lib/fees";
 import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import { nextOrderNum } from "@/lib/orderNum";
 import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
+import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
 import { bloqueoDeFecha, normalizarBloqueadas, type ConfigAgenda, type PedidoDelDia } from "@/lib/agenda";
 
 export const runtime = "nodejs";
@@ -414,6 +415,10 @@ export async function POST(req: Request) {
   }
 
   await orderRef.set(orderData);
+
+  // Si el cliente pidió a domicilio, la entrega entra en el calendario. Sin
+  // esperarlo: un pedido no puede tardar más porque Google esté lento.
+  sincronizarEntregaEnSegundoPlano({ id: orderRef.id, ...orderData } as never);
 
   // (El uso del cupón ya quedó reservado más arriba, en transacción.)
 

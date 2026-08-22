@@ -25,6 +25,34 @@ const POR_STRIPE = new Set<PaymentMethod>(["card", "apple", "google"]);
 export interface CambioDePago {
   paymentStatus?: PaymentStatus;
   paymentMethod?: PaymentMethod;
+  /** La propina: lo que pagó de más y decidiste quedarte. En centavos. */
+  tipCents?: number;
+}
+
+/**
+ * Tope de la propina: el total del pedido, y nunca más de $200.
+ *
+ * Una propina más grande que el pedido no es una propina, es un dedo gordo o
+ * una transferencia que no era para esto. El tope no es una regla del negocio
+ * —nadie decidió que las propinas se acaben en $200— sino una red: esto suma a
+ * los ingresos, y un cero de más ahí ensucia las cuentas de un mes entero.
+ */
+export const MAX_PROPINA_CENTS = 20_000;
+
+export function topeDePropina(o: Pick<Order, "totalCents">): number {
+  const total = Math.max(0, Math.floor(Number(o.totalCents) || 0));
+  return Math.min(MAX_PROPINA_CENTS, Math.max(total, 0));
+}
+
+/** Por qué NO vale esta propina, en una frase, o null. */
+export function propinaBlocker(o: Pick<Order, "totalCents">, cents: unknown): string | null {
+  const n = Math.floor(Number(cents));
+  if (!Number.isFinite(n) || n < 0) return "La propina tiene que ser un importe positivo.";
+  const tope = topeDePropina(o);
+  if (n > tope) {
+    return `Esa propina es más grande que el pedido. Revísala: como mucho ${(tope / 100).toFixed(2)}.`;
+  }
+  return null;
 }
 
 /**
@@ -122,6 +150,16 @@ export function aplicarCambio(o: Order, c: CambioDePago): ResultadoDeCambio {
     if (!POR_STRIPE.has(metodo) && typeof o.stripeFeeCents === "number") {
       patch.stripeFeeCents = null;
       partes.push("y se quita la comisión de Stripe que tenía anotada");
+    }
+  }
+
+  // La propina, sólo si cambió. Cero también es un cambio: es quitarla.
+  if (typeof c.tipCents === "number" && Number.isFinite(c.tipCents)) {
+    const nueva = Math.max(0, Math.floor(c.tipCents));
+    const antes = Math.max(0, Math.floor(Number(o.tipCents) || 0));
+    if (nueva !== antes) {
+      patch.tipCents = nueva || null;
+      partes.push(nueva > 0 ? `y se anota una propina de ${(nueva / 100).toFixed(2)}` : "y se quita la propina");
     }
   }
 

@@ -206,3 +206,34 @@ queda con el aviso "sin revisar". En el registro del servidor aparece un
 `[vision]` con el motivo (la primera vez, casi siempre un 403 = API sin activar).
 
 Para apagarlo del todo, en Vercel: `VISION_OCR=off`.
+
+## Las entregas en tu Google Calendar (opcional)
+
+Cada pedido **a domicilio** aparece como un evento en tu calendario, con la
+dirección, el teléfono, lo que lleva y si hay que cobrar al entregar. Si mueves
+la fecha, el evento se mueve; si cancelas el pedido, el evento desaparece.
+
+Sólo las entregas a domicilio: un pedido de retiro no es una cita, y meterlo
+llenaría el calendario de eventos que no obligan a nada.
+
+**Los eventos son de día completo**, porque un pedido tiene fecha pero no hora
+— no existe en ningún sitio de la aplicación. Inventar un "9:00" pondría en el
+calendario una hora que nadie acordó.
+
+Sin llave nueva: escribe con la misma cuenta de servicio que ya usas. Dos pasos,
+una vez:
+
+1. **Comparte tu calendario con la cuenta de servicio.** En Google Calendar →
+   los tres puntos de tu calendario → *Configuración y uso compartido* →
+   *Compartir con determinadas personas* → **Añadir**. Pega el email de la
+   cuenta de servicio (el mismo de `FIREBASE_ADMIN_CLIENT_EMAIL`, algo como
+   `...@....iam.gserviceaccount.com`) y dale **"Hacer cambios en los eventos"**.
+2. **En Vercel**, añade la variable `GOOGLE_CALENDAR_ID` con el ID del
+   calendario. Está en esa misma pantalla, más abajo, en *Integrar el
+   calendario* → *ID del calendario*. Si es tu calendario principal, es tu
+   propio email.
+
+Si no lo configuras, no se rompe nada: sin `GOOGLE_CALENDAR_ID` la función está
+apagada y los pedidos funcionan igual. Si algo falla, en el registro del
+servidor aparece un `[gcal]` con el motivo — y el pedido se crea igual: un
+pedido nunca se cae porque el calendario falle.

@@ -135,8 +135,17 @@ export interface Order {
    * como pagado, y que no coincida no impide cobrarlo. Una captura se edita en
    * treinta segundos; lo único que confirma un Zelle es la cuenta de Zelle.
    */
+  /**
+   * La propina: lo que el cliente pagó de MÁS y el obrador decidió quedarse.
+   *
+   * Va aparte de `totalCents` a propósito. El pedido sigue costando lo que
+   * cuesta —editarlo, reembolsarlo o facturarlo no debe tocar la propina— y lo
+   * único que la suma es la cuenta de ingresos. Metiéndola en el total, la
+   * primera edición del pedido la borraría sin que nadie se enterara.
+   */
+  tipCents?: number | null;
   zelleProofAmountCents?: number | null;
-  zelleProofCheck?: "coincide" | "no-coincide" | "ilegible" | "sin-revisar" | null;
+  zelleProofCheck?: "coincide" | "de-mas" | "no-coincide" | "ilegible" | "sin-revisar" | null;
   zelleProofUrl: string | null;
   /** When the customer marked the Zelle payment as sent (epoch ms). */
   zelleMarkedSentAt: number | null;

@@ -4,6 +4,7 @@ import { auditLog, actorFrom } from "@/lib/audit";
 import { sendEmail, dateConfirmedEmail } from "@/lib/email";
 import type { Fulfillment, Order } from "@/lib/types";
 
+import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
 export const runtime = "nodejs";
 
 /** Admin confirms the final delivery/pickup date for an order and notifies the customer. */
@@ -45,6 +46,9 @@ export async function POST(req: Request) {
     meta: { orderId, orderNum: order.orderNum, date, needsPayment },
     flagged: false,
   });
+
+  // La fecha confirmada manda, así que el evento se mueve con ella.
+  sincronizarEntregaEnSegundoPlano({ ...order, confirmedDate: date } as never);
 
   return NextResponse.json({ ok: true });
 }

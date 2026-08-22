@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { fmtCents } from "@/lib/format";
-import { aplicarCambio, bloqueoDeCambio, type CambioDePago } from "@/lib/orderPayment";
+import { aplicarCambio, bloqueoDeCambio, propinaBlocker, type CambioDePago } from "@/lib/orderPayment";
 import type { Order, PaymentMethod, PaymentStatus } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -24,7 +24,7 @@ export async function POST(req: Request) {
   const decoded = await verifyAdmin(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
 
-  let body: { orderId?: string; paymentStatus?: string; paymentMethod?: string };
+  let body: { orderId?: string; paymentStatus?: string; paymentMethod?: string; tipCents?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -42,6 +42,14 @@ export async function POST(req: Request) {
   const cambio: CambioDePago = {};
   if (body.paymentStatus) cambio.paymentStatus = body.paymentStatus as PaymentStatus;
   if (body.paymentMethod) cambio.paymentMethod = body.paymentMethod as PaymentMethod;
+  // La propina: lo que pagó de más. Se valida aparte porque es un importe y no
+  // una opción de una lista — y porque suma a los ingresos, así que un cero de
+  // más aquí ensucia las cuentas de un mes entero.
+  if (body.tipCents !== undefined) {
+    const malo = propinaBlocker(order, body.tipCents);
+    if (malo) return NextResponse.json({ error: malo }, { status: 400 });
+    cambio.tipCents = Math.max(0, Math.floor(Number(body.tipCents)));
+  }
 
   const bloqueo = bloqueoDeCambio(order, cambio);
   if (bloqueo) return NextResponse.json({ error: bloqueo }, { status: 409 });
