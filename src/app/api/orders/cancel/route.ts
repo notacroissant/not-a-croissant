@@ -7,6 +7,7 @@ import { fmtCents } from "@/lib/format";
 import { netPaidCents } from "@/lib/orderEdit";
 import type { Order } from "@/lib/types";
 
+import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
 export const runtime = "nodejs";
 
 /**
@@ -85,6 +86,10 @@ export async function POST(req: Request) {
     },
     flagged: true,
   });
+
+  // El evento del calendario se borra. Un evento que sigue ahí después de
+  // cancelar es una salida que alguien puede hacer.
+  sincronizarEntregaEnSegundoPlano({ ...order, cancelledAt: Date.now() } as never);
 
   return NextResponse.json({ ok: true, refunded });
 }

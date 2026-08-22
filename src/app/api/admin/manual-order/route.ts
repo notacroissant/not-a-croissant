@@ -7,6 +7,7 @@ import { fmtCents } from "@/lib/format";
 import { nextOrderNum } from "@/lib/orderNum";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 import { envioCents, envioBlocker, envioSeEscribe } from "@/lib/envio";
+import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
 import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -141,7 +142,10 @@ export async function POST(req: Request) {
   const now = Date.now();
   const orderRef = adminDb().collection("orders").doc();
 
-  await orderRef.set({
+  // El documento, en una variable: el calendario necesita el pedido entero
+  // justo después de escribirlo, y volver a leerlo de Firestore sería una
+  // consulta de más para tener exactamente esto.
+  const doc = {
     orderNum,
     userId: "manual",
     source: "manual",
@@ -169,7 +173,8 @@ export async function POST(req: Request) {
     cancelledAt: null,
     notes: cleanStr(body.notes).slice(0, 1000) || null,
     createdAt: now,
-  });
+  };
+  await orderRef.set(doc);
 
   // Best-effort stock decrement (clamped at 0). Manual orders never fail on
   // stock — the obrador decides what's actually available.
@@ -196,6 +201,10 @@ export async function POST(req: Request) {
     // Marking it already collected declares money taken outside the system.
     flagged: paid,
   });
+
+  // El calendario, sin esperarlo: crear un pedido no puede tardar más porque
+  // Google esté lento, ni fallar porque Google falle.
+  sincronizarEntregaEnSegundoPlano({ id: orderRef.id, ...doc } as never);
 
   return NextResponse.json({ ok: true, orderId: orderRef.id, orderNum });
 }

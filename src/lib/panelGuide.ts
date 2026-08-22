@@ -136,6 +136,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         "Con “+ Pedido manual” cargas los que llegan por fuera de la app. Si te pagaron por Zelle, ahí mismo le adjuntas la captura.",
         "A un cliente que ya pidió antes no hace falta volver a escribirlo: escribe dos letras de su nombre, su teléfono o su email y elígelo de la lista. Trae su contacto, su dirección y su lista de precios.",
         "Cada vez que avanzas un pedido, el cliente recibe el aviso solo. No hace falta escribirle.",
+        "Si conectaste el calendario, cada entrega a domicilio aparece ahí con la dirección y el teléfono. Mover la fecha mueve el evento; cancelar el pedido lo borra.",
       ],
       howTo: [
         {

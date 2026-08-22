@@ -18,6 +18,7 @@ import {
   type EditLine,
 } from "@/lib/orderEdit";
 import { envioCents, envioBlocker, envioSeEscribe } from "@/lib/envio";
+import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
 import type { DeliveryAddress, Order } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -263,6 +264,10 @@ export async function POST(req: Request) {
 
   try {
     await ref.update(patch);
+    // El calendario, con el pedido ya como quedó. Editar puede mover la fecha,
+    // cambiar la dirección o pasarlo a retiro — y en ese último caso el evento
+    // hay que BORRARLO, que es lo que hace sincronizar con el pedido nuevo.
+    sincronizarEntregaEnSegundoPlano({ ...order, ...patch } as never);
   } catch (err) {
     console.error("[order.edit] no se pudo guardar el pedido", err);
     revertirStock();
