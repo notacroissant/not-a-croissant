@@ -154,7 +154,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
             "Si la captura te llega después: ve a Pagos, busca el pedido y toca “Adjuntar comprobante”.",
             "Si adjuntaste la que no era, tócalo otra vez para cambiarla, o “Quitar”.",
           ],
-          warn: "Sin comprobante guardado, la prueba de que te pagaron vive en un chat de WhatsApp. Adjuntarlo y quitarlo queda registrado a tu nombre.",
+          warn: "Al adjuntarlo, la aplicación lee el monto de la captura y te avisa si no coincide con el pedido. Es sólo un aviso: NUNCA marca nada como pagado. Una captura se edita en treinta segundos, así que lo único que confirma un Zelle sigue siendo tu cuenta de Zelle. Adjuntarlo y quitarlo queda registrado a tu nombre.",
         },
         {
           goal: "Cargar un pedido de alguien que ya pidió antes",

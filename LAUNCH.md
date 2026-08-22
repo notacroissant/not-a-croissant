@@ -184,3 +184,25 @@ Hacé estos dos pedidos reales de punta a punta antes de anunciar:
 ---
 
 Cuando todo esto esté marcado, **estás listo para vender de verdad**. 🥐
+
+## Leer el monto de los comprobantes de Zelle (opcional)
+
+Al adjuntar la captura de un Zelle, la aplicación puede leer el monto y avisar
+si no coincide con el pedido. **Avisa, no decide**: nunca marca nada como
+pagado, porque una captura se edita en treinta segundos y lo único que confirma
+un Zelle sigue siendo la cuenta de Zelle.
+
+No hace falta ninguna llave nueva: usa la misma cuenta de servicio con la que la
+aplicación ya habla con Firebase. Sólo hay que activar la API, una vez:
+
+1. Consola de Google Cloud → el proyecto de la tienda → **APIs y servicios** →
+   **Habilitar APIs** → busca **Cloud Vision API** → Habilitar.
+2. Ya está. El primer comprobante que adjuntes lo leerá.
+
+Cuesta 0 hasta 1000 imágenes al mes; por encima, unos $1.50 por cada 1000.
+
+Si NO la activas, no se rompe nada: el comprobante se guarda igual y el pedido
+queda con el aviso "sin revisar". En el registro del servidor aparece un
+`[vision]` con el motivo (la primera vez, casi siempre un 403 = API sin activar).
+
+Para apagarlo del todo, en Vercel: `VISION_OCR=off`.
