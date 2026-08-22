@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { adminDb, verifyStaff } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
 
+import { normalizarBloqueadas } from "@/lib/agenda";
+
 export const runtime = "nodejs";
 
 /** Plain-Spanish name for each setting, so the audit line reads like a sentence. */
@@ -12,6 +14,7 @@ const CONFIG_LABELS: Record<string, string> = {
   zelleName: "datos de Zelle",
   pickupPoints: "puntos de retiro",
   maxDozensPerDay: "tope de docenas",
+  blockedDates: "días cerrados",
   deliveryFeeCents: "costo de envío",
   cardFeePct: "recargo por tarjeta",
   heroUrl: "fotos de la página",
@@ -36,6 +39,7 @@ export async function POST(req: Request) {
     zelleName?: string;
     pickupPoints?: unknown;
     maxDozensPerDay?: unknown;
+    blockedDates?: unknown;
     deliveryFeeCents?: unknown;
     cardFeePct?: unknown;
     heroUrl?: unknown;
@@ -60,6 +64,11 @@ export async function POST(req: Request) {
   if (body.maxDozensPerDay !== undefined && isAdmin) {
     const n = Math.floor(Number(body.maxDozensPerDay));
     update.maxDozensPerDay = Number.isFinite(n) && n > 0 ? n : 0; // 0 = sin límite
+  }
+  // Los días que el obrador no hornea. Sólo el dueño: cerrar un día es dejar
+  // de vender ese día, y eso no lo decide quien edita las fotos.
+  if (body.blockedDates !== undefined && isAdmin) {
+    update.blockedDates = normalizarBloqueadas(body.blockedDates);
   }
   if (body.deliveryFeeCents !== undefined && isAdmin) {
     const n = Math.floor(Number(body.deliveryFeeCents));

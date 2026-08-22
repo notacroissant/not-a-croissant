@@ -14,8 +14,34 @@ import { DEFAULT_DELIVERY_FEE_CENTS, cardFeeFor } from "@/lib/fees";
 import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import { nextOrderNum } from "@/lib/orderNum";
 import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
+import { bloqueoDeFecha, normalizarBloqueadas, type ConfigAgenda, type PedidoDelDia } from "@/lib/agenda";
 
 export const runtime = "nodejs";
+
+/**
+ * Los pedidos que pesan en un día, mirando las DOS fechas.
+ *
+ * Firestore no sabe hacer un "o" entre dos campos en una sola consulta, así que
+ * son dos y se juntan por id — sin el id, un pedido que tiene las dos fechas
+ * apuntando al mismo día se contaría dos veces y el día parecería el doble de
+ * lleno de lo que está.
+ */
+async function pedidosDelDia(fecha: string) {
+  const col = adminDb().collection("orders");
+  const [porPedida, porConfirmada] = await Promise.all([
+    col.where("pickupDate", "==", fecha).get(),
+    col.where("confirmedDate", "==", fecha).get(),
+  ]);
+  const porId = new Map<string, PedidoDelDia>();
+  for (const snap of [porPedida, porConfirmada]) {
+    snap.forEach((d) => porId.set(d.id, d.data() as PedidoDelDia));
+  }
+  return [...porId.values()];
+}
+
+async function bloqueoDeFechaConDb(fecha: string, docenas: number, cfg: ConfigAgenda) {
+  return bloqueoDeFecha(fecha, docenas, cfg, await pedidosDelDia(fecha));
+}
 
 interface PostBody {
   items: { productId: string; qty: number }[];
@@ -252,23 +278,28 @@ export async function POST(req: Request) {
 
   totalCents = Math.max(0, itemsCents + deliveryFeeCents - discountCents);
 
-  // Daily baking capacity (config/store.maxDozensPerDay; 0 = unlimited).
+  // ── El día: ni cerrado ni lleno ─────────────────────────────────────
+  //
+  // Hasta ahora sólo se miraba el cupo, y ni siquiera bien:
+  //
+  //  - **Un día cerrado no se comprobaba.** La tienda entera se podía cerrar,
+  //    pero un día suelto no, así que si el obrador se iba el jueves la web
+  //    seguía vendiendo para el jueves.
+  //  - **La cuenta del cupo miraba sólo `pickupDate`.** Un pedido movido a ese
+  //    día con `confirmedDate` no pesaba, y el día se sobrevendía justo cuando
+  //    más lleno estaba.
+  //
+  // La regla vive en agenda.ts, compartida con la web del cliente, para que el
+  // calendario no ofrezca un día que esta ruta va a rechazar.
   if (pickupDate) {
-    const maxDozens = Number(cfg.maxDozensPerDay) || 0;
-    if (maxDozens > 0) {
-      const daySnap = await adminDb().collection("orders").where("pickupDate", "==", pickupDate).get();
-      let used = 0;
-      daySnap.forEach((d) => {
-        const o = d.data();
-        if (!o.cancelledAt) used += Number(o.dozens) || 0;
-      });
-      if (used + dozens > maxDozens) {
-        releaseCoupon();
-        return NextResponse.json(
-          { error: "Esa fecha ya está completa. Prueba con otro día." },
-          { status: 409 }
-        );
-      }
+    const cfgAgenda = {
+      blockedDates: normalizarBloqueadas(cfg.blockedDates),
+      maxDozensPerDay: Number(cfg.maxDozensPerDay) || 0,
+    };
+    const bloqueo = await bloqueoDeFechaConDb(pickupDate, dozens, cfgAgenda);
+    if (bloqueo) {
+      releaseCoupon();
+      return NextResponse.json({ error: bloqueo }, { status: 409 });
     }
   }
 

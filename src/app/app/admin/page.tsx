@@ -37,6 +37,8 @@ import Sheet from "@/components/ui/Sheet";
 import { isAccountId, MANUAL_USER_ID } from "@/lib/userDelete";
 import { contactKeyOf, customerKeyOf, isManualKey } from "@/lib/customerKey";
 import { porCobrar } from "@/lib/porCobrar";
+import { normalizarBloqueadas } from "@/lib/agenda";
+import AgendaSemana from "@/components/admin/AgendaSemana";
 import { fichasRapidas, buscarFichas, direccionCorta, type FichaRapida } from "@/lib/clienteConocido";
 import type { TeamMember } from "@/app/api/admin/team/route";
 import type { AuditRow } from "@/app/api/admin/audit/route";
@@ -864,7 +866,7 @@ export default function AdminPage() {
             ) : section === "cupones" ? (
               <CuponesTab actions={couponActions} />
             ) : section === "catalogo" ? (
-              <CatalogoTab actions={productActions} canPrice={isAdmin} />
+              <CatalogoTab actions={productActions} canPrice={isAdmin} orders={orders} />
             ) : section === "textos" ? (
               <TextosTab actions={textActions} />
             ) : section === "anuncio" ? (
@@ -3091,9 +3093,10 @@ function CfgField({ label, children }: { label: React.ReactNode; children: React
   );
 }
 
-function CatalogoTab({ actions, canPrice }: { actions: ProductActions; canPrice: boolean }) {
+function CatalogoTab({ actions, canPrice, orders = [] }: { actions: ProductActions; canPrice: boolean; orders?: Order[] }) {
   const [docs, setDocs] = useState<Record<string, Record<string, unknown>>>({});
   const [preordersOpen, setPreordersOpen] = useState(true);
+  const [blockedDates, setBlockedDates] = useState<string[]>([]);
   const [cfg, setCfg] = useState<BizConfig>({ zelleRecipient: "", zelleName: "", pickupPoints: [], maxDozensPerDay: 0, deliveryFeeCents: DEFAULT_DELIVERY_FEE_CENTS, cardFeePct: 0, invoiceDaysUntilDue: DEFAULT_INVOICE_DAYS, closedMessage: "" });
 
   useEffect(() => {
@@ -3115,6 +3118,7 @@ function CatalogoTab({ actions, canPrice }: { actions: ProductActions; canPrice:
       (snap) => {
         const d = (snap.exists() ? snap.data() : {}) as Record<string, unknown>;
         setPreordersOpen(d.preordersOpen !== false);
+        setBlockedDates(normalizarBloqueadas(d.blockedDates));
         setCfg({
           zelleRecipient: typeof d.zelleRecipient === "string" ? d.zelleRecipient : "",
           zelleName: typeof d.zelleName === "string" ? d.zelleName : "",
@@ -3154,6 +3158,19 @@ function CatalogoTab({ actions, canPrice }: { actions: ProductActions; canPrice:
           {preordersOpen ? "Abierta" : "Cerrada"}
         </button>
       </div>
+      )}
+
+      {canPrice && (
+        <div className="card" style={{ padding: "14px 16px", flex: "none" }}>
+          <AgendaSemana
+            orders={orders}
+            blockedDates={blockedDates}
+            maxDozensPerDay={cfg.maxDozensPerDay}
+            onBlockedChange={async (fechas) =>
+              (await actions.saveConfig({ blockedDates: fechas })) ? null : "No se pudo guardar. Prueba de nuevo."
+            }
+          />
+        </div>
       )}
 
       {canPrice && <BusinessConfig config={cfg} onSave={actions.saveConfig} />}

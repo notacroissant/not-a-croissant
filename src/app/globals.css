@@ -1943,3 +1943,20 @@ select:focus {
   color: var(--terracotta);
   text-decoration: none;
 }
+
+/* Los días alternativos que se ofrecen cuando el elegido no está disponible.
+   Mismo tamaño de toque que el índice de la Ayuda: son la salida del cliente,
+   no un adorno. */
+.dia-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid rgb(var(--accent-rgb) / .4);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--terracotta);
+  cursor: pointer;
+}

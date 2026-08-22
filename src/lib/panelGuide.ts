@@ -303,6 +303,25 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       ],
       howTo: [
         {
+          goal: "Cerrar un día que no horneas",
+          steps: [
+            "Ve a Catálogo y busca «Los próximos días».",
+            "Toca el día: queda tachado y en gris.",
+            "Desde ese momento la web deja de tomar pedidos para ese día.",
+            "Para volver a abrirlo, tócalo otra vez.",
+          ],
+          warn: "Cerrar un día NO cancela los pedidos que ya tuviera: a ésos hay que llamarlos. Y para cerrar varios días seguidos (vacaciones), ciérralos uno a uno o apaga la tienda entera con el interruptor de arriba.",
+        },
+        {
+          goal: "Saber cuánto tienes comprometido cada día",
+          steps: [
+            "Pon el tope de docenas por día en Ajustes del negocio.",
+            "En «Los próximos días» verás en cada uno cuántas docenas llevas de ese tope.",
+            "Un día en granate está lleno: la web ya no toma más pedidos para ese día.",
+            "«Queda poco» avisa cuando faltan tres docenas o menos.",
+          ],
+        },
+        {
           goal: "Poner la lista de precios mayorista",
           steps: [
             "Entra en Catálogo y abre el producto.",
