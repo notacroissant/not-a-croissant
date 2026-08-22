@@ -11,6 +11,7 @@ import { useStoreConfig } from "@/components/useStoreConfig";
 import { customerSteps, smallestStep, snapQtyAdmin, wholesaleView } from "@/lib/catalog";
 import { fmtCents, fmtQty } from "@/lib/format";
 import { envioSeEscribe } from "@/lib/envio";
+import ComprobanteZelle from "./ComprobanteZelle";
 import {
   netPaidCents,
   paymentOutcome,
@@ -500,6 +501,21 @@ function EstadoYPago({
           )
         )}
       </div>
+
+      {/* El comprobante del Zelle, pegado al método de pago que es de lo que
+          habla. Aquí es donde se busca: quien quiere ver o cambiar algo de un
+          pedido lo TOCA, y hasta ahora este pop-up no tenía ningún campo. */}
+      {order.paymentMethod === "zelle" && (
+        <div style={{ marginTop: 10 }}>
+          <SectionLabel>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              Comprobante
+              <HelpTip align="left" text="La captura de la transferencia. Adjúntala aquí si te la mandaron por WhatsApp o Instagram: así deja de vivir en un chat. Se puede cambiar y quitar." />
+            </span>
+          </SectionLabel>
+          <ComprobanteZelle order={order} compacto />
+        </div>
+      )}
 
       {porStripe && (
         <div style={{ marginTop: 7, fontSize: 11.5, lineHeight: 1.45, color: MUTED }}>

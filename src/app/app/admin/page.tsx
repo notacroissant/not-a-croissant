@@ -39,6 +39,9 @@ import { contactKeyOf, customerKeyOf, isManualKey } from "@/lib/customerKey";
 import { porCobrar } from "@/lib/porCobrar";
 import { normalizarBloqueadas } from "@/lib/agenda";
 import AgendaSemana from "@/components/admin/AgendaSemana";
+import ComprobanteZelle from "@/components/admin/ComprobanteZelle";
+// El formulario de pedido manual lo usa directo: ahí el pedido todavía no
+// existe cuando se elige el archivo, así que sube después de crearlo.
 import { useZelleProofAdmin } from "@/components/admin/useZelleProofAdmin";
 import { fichasRapidas, buscarFichas, direccionCorta, type FichaRapida } from "@/lib/clienteConocido";
 import type { TeamMember } from "@/app/api/admin/team/route";
@@ -2937,38 +2940,6 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta, accountActions, onD
 
 function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
-  // Adjuntar el comprobante desde aquí, y no sólo al cargar el pedido: la
-  // captura llega casi siempre DESPUÉS —el cliente la manda por WhatsApp un
-  // rato más tarde— y hasta ahora no había dónde ponerla.
-  const { adjuntar, quitar } = useZelleProofAdmin();
-  const [subiendo, setSubiendo] = useState(false);
-  const [errorProof, setErrorProof] = useState("");
-
-  async function conArchivo(f: File | null) {
-    if (!f) return;
-    setErrorProof("");
-    setSubiendo(true);
-    try {
-      await adjuntar(o.id, f);
-    } catch (e) {
-      setErrorProof((e as Error).message);
-    } finally {
-      setSubiendo(false);
-    }
-  }
-
-  async function quitarProof() {
-    if (!confirm(`¿Quitar el comprobante del pedido ${o.orderNum}?`)) return;
-    setErrorProof("");
-    setSubiendo(true);
-    try {
-      await quitar(o.id);
-    } catch (e) {
-      setErrorProof((e as Error).message);
-    } finally {
-      setSubiendo(false);
-    }
-  }
   // No receipt = there is nothing to check the transfer against. Stop and make
   // it a deliberate decision; with a receipt on screen we don't get in the way.
   const noProof = !o.zelleProofUrl;
@@ -3002,56 +2973,19 @@ function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () =>
       <div style={{ fontSize: 11.5, color: "var(--text-faint)", margin: "3px 0 10px" }}>
         {o.customerEmail || formatPhoneDisplay(o.customerPhone) || "Pedido manual"} · {formatOrderDate(o.createdAt)}
       </div>
-      {o.zelleProofUrl ? (
-        <a href={o.zelleProofUrl} target="_blank" rel="noreferrer" style={{ display: "block" }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={o.zelleProofUrl} alt="Comprobante Zelle" style={{ width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: 12, border: "1px solid rgb(var(--ink-rgb) / .15)" }} />
-          <div style={{ fontSize: 11, color: "var(--terracotta)", marginTop: 4, fontWeight: 700 }}>Ver comprobante en grande →</div>
-        </a>
-      ) : (
+      {!o.zelleProofUrl && (
         <div style={{ fontSize: 12, color: "var(--terracotta)", lineHeight: 1.45, background: "rgb(var(--accent-rgb) / .08)", border: "1px solid rgb(var(--accent-rgb) / .28)", borderRadius: 10, padding: "9px 11px" }}>
-          <b><IconLabel name="alert" size={13}>Sin comprobante.</IconLabel></b> El cliente todavía no subió la captura de la transferencia. Antes de marcarlo pagado, mira tú misma en tu cuenta de Zelle que el dinero haya llegado.
+          <b><IconLabel name="alert" size={13}>Sin comprobante.</IconLabel></b> Todavía no hay captura de la transferencia. Antes de marcarlo pagado, mira tú misma en tu cuenta de Zelle que el dinero haya llegado.
         </div>
       )}
 
-      {/* Subir o cambiar la captura desde el panel. Si te la mandaron por
-          WhatsApp, aquí es donde deja de vivir en un chat. */}
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 8, flexWrap: "wrap" }}>
-        <label
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            minHeight: 40,
-            padding: "0 13px",
-            borderRadius: 999,
-            border: "1px solid rgb(var(--ink-rgb) / .25)",
-            fontSize: 12.5,
-            fontWeight: 700,
-            color: "rgb(var(--ink-rgb) / .75)",
-            cursor: subiendo ? "wait" : "pointer",
-            opacity: subiendo ? 0.5 : 1,
-          }}
-        >
-          <input type="file" accept="image/*" style={{ display: "none" }} disabled={subiendo} onChange={(e) => conArchivo(e.target.files?.[0] ?? null)} />
-          <IconLabel name="paperclip" size={14}>
-            {subiendo ? "Subiendo…" : o.zelleProofUrl ? "Cambiar comprobante" : "Adjuntar comprobante"}
-          </IconLabel>
-        </label>
-        {o.zelleProofUrl && !subiendo && (
-          <button
-            type="button"
-            onClick={quitarProof}
-            style={{ background: "none", border: 0, padding: "10px 0", fontSize: 12, color: "var(--text-faint)", cursor: "pointer" }}
-          >
-            Quitar
-          </button>
-        )}
+      {/* El mismo control que en el pop-up de editar: un solo componente, para
+          que no acaben diciendo cosas distintas. Aquí con miniatura, que es lo
+          que hace falta para verificar un pago de un vistazo. */}
+      <div style={{ marginTop: 8 }}>
+        <ComprobanteZelle order={o} />
       </div>
-      {errorProof && (
-        <div style={{ fontSize: 12, color: "var(--terracotta)", fontWeight: 600, marginTop: 6 }}>
-          <IconLabel name="alert" size={12}>{errorProof}</IconLabel>
-        </div>
-      )}
+
       <button
         onClick={go}
         className={noProof ? "btn" : "btn btn-primary"}
