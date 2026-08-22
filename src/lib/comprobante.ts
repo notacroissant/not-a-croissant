@@ -102,6 +102,19 @@ export function cotejar(leidoCents: number | null, esperadoCents: number): Vered
   return { estado: "no-coincide", leidoCents: leido, esperadoCents: esperado, faltanCents: esperado - leido };
 }
 
+/**
+ * Lo que se guarda en el pedido de un veredicto: el monto que se leyó, o null.
+ *
+ * Existe porque la primera versión guardaba el monto sólo cuando el veredicto
+ * era "coincide" o "no-coincide" — y al aparecer "de-mas" ese caso se quedó
+ * fuera. Efecto: quien pagaba de más quedaba en el pedido como si no se hubiera
+ * leído nada, y el botón de anotar la propina no salía nunca. Aquí no se puede
+ * olvidar un estado nuevo: se guarda el monto siempre que se haya leído uno.
+ */
+export function montoGuardable(v: VeredictoComprobante): number | null {
+  return "leidoCents" in v ? v.leidoCents : null;
+}
+
 /** Lee el texto de una captura y lo coteja de una vez. */
 export function revisarComprobante(texto: string, esperadoCents: number): VeredictoComprobante {
   return cotejar(montoDelComprobante(texto), esperadoCents);
@@ -121,6 +134,9 @@ export function fraseDeVeredicto(v: VeredictoComprobante, fmt: (c: number) => st
     case "ilegible":
       return "No se pudo leer el monto de esta captura. Compruébalo tú.";
     case "sin-revisar":
-      return "Este comprobante no se revisó.";
+      // Se dice en voz alta, y no se calla. Callarlo hacía que un comprobante
+      // sin leer se viera EXACTAMENTE igual que uno leído y correcto: la misma
+      // pantalla en blanco para "todo bien" y para "no se miró nada".
+      return "Este comprobante no se ha leído. Compruébalo tú, o toca Revisar.";
   }
 }

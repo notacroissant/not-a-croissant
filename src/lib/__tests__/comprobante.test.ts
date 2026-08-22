@@ -3,6 +3,7 @@ import {
   cotejar,
   fraseDeVeredicto,
   montoDelComprobante,
+  montoGuardable,
   montosEnTexto,
   revisarComprobante,
 } from "../comprobante";
@@ -182,5 +183,40 @@ describe("fraseDeVeredicto", () => {
     ] as const) {
       expect(fraseDeVeredicto(v, fmtCents).length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("montoGuardable", () => {
+  // Nació de un fallo de verdad: el pedido guardaba el monto leído sólo si el
+  // veredicto era "coincide" o "no-coincide", y al aparecer "de-mas" ese caso
+  // se quedó fuera. Quien pagaba de más quedaba en el pedido como si no se
+  // hubiera leído nada, y el botón de anotar la propina no salía nunca.
+  it("guarda el monto siempre que se haya leído uno", () => {
+    expect(montoGuardable({ estado: "coincide", leidoCents: 6000 })).toBe(6000);
+    expect(montoGuardable({ estado: "de-mas", leidoCents: 6500, esperadoCents: 6000, sobranCents: 500 })).toBe(6500);
+    expect(montoGuardable({ estado: "no-coincide", leidoCents: 5500, esperadoCents: 6000, faltanCents: 500 })).toBe(5500);
+  });
+
+  it("cuando no se leyó nada, no inventa un monto", () => {
+    expect(montoGuardable({ estado: "ilegible" })).toBeNull();
+    expect(montoGuardable({ estado: "sin-revisar" })).toBeNull();
+  });
+
+  it("un veredicto nuevo no se puede olvidar", () => {
+    // La razón de que esto sea una función y no un `if` en la ruta: el estado
+    // que se añada mañana entra solo si trae monto leído.
+    for (const v of [cotejar(6500, 6000), cotejar(6000, 6000), cotejar(5500, 6000)]) {
+      expect(montoGuardable(v), v.estado).toBe("leidoCents" in v ? v.leidoCents : null);
+    }
+  });
+});
+
+describe("la frase de un comprobante sin leer", () => {
+  it("dice que NO se leyó, en vez de callarse", () => {
+    // Callado, un comprobante sin leer se veía igual que uno leído y correcto:
+    // la misma pantalla en blanco para "todo bien" y para "no se miró nada".
+    const f = fraseDeVeredicto({ estado: "sin-revisar" }, (c) => `$${(c / 100).toFixed(2)}`);
+    expect(f.toLowerCase()).toContain("no se ha leído");
+    expect(f).toContain("Revisar");
   });
 });

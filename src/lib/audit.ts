@@ -35,6 +35,7 @@ export type AuditAction =
   // Adjuntar (o quitar) el comprobante de un Zelle. Va marcada: es la prueba
   // de un cobro, y tiene que poder mirarse quién la puso y cuándo.
   | "order.zelle-proof"
+  | "order.zelle-proof.revisar"
   // Catalog & business config
   | "config.save"
   // Los textos de la página, editados desde el panel. Van marcados: cambian lo

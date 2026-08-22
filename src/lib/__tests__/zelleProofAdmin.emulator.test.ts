@@ -259,3 +259,81 @@ describe.skipIf(!HAY_EMULADOR)("adjuntar el comprobante de un Zelle", () => {
     });
   });
 });
+
+describe.skipIf(!HAY_EMULADOR)("volver a revisar el comprobante que ya está", () => {
+  // La lectura corre UNA vez, al adjuntar. Un comprobante guardado mientras
+  // Cloud Vision estaba sin activar se quedaba sin leer para siempre, y la
+  // única forma de pedirlo era volver a subir la misma imagen.
+  const revisar = (id = ORDER_ID) =>
+    POST(new Request("http://x/api/admin/orders/zelle-proof", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer t" },
+      body: JSON.stringify({ orderId: id, revisar: true }),
+    }));
+
+  it("lee el que ya estaba guardado sin leer", async () => {
+    await sembrar({ zelleProofUrl: BUENA, zelleProofCheck: "sin-revisar", totalCents: 3000 } as Partial<Order>);
+    OCR.mockResolvedValue("Zelle\nYou sent $30.00");
+    expect((await revisar()).status).toBe(200);
+    const o = await pedido();
+    expect(o.zelleProofCheck).toBe("coincide");
+    expect(o.zelleProofAmountCents).toBe(3000);
+  });
+
+  it("no toca el comprobante ni el pago", async () => {
+    await sembrar({ zelleProofUrl: BUENA, zelleMarkedSentAt: 123, totalCents: 3000 } as Partial<Order>);
+    OCR.mockResolvedValue("You sent $30.00");
+    await revisar();
+    const o = await pedido();
+    expect(o.zelleProofUrl).toBe(BUENA);
+    expect(o.zelleMarkedSentAt).toBe(123);
+    expect(o.paymentStatus).toBe("pending");
+  });
+
+  it("si Google no contesta, NO borra lo que ya se había leído", async () => {
+    // Cambiar un dato bueno por nada es peor que quedarse como estaba.
+    await sembrar({ zelleProofUrl: BUENA, zelleProofCheck: "coincide", zelleProofAmountCents: 3000, totalCents: 3000 } as Partial<Order>);
+    OCR.mockResolvedValue(null);
+    const res = await revisar();
+    expect(res.status).toBe(200);
+    const cuerpo = (await res.json()) as { estado: string; error?: string };
+    expect(cuerpo.estado).toBe("sin-revisar");
+    expect(cuerpo.error).toContain("Cloud Vision");
+    const o = await pedido();
+    expect(o.zelleProofCheck).toBe("coincide");
+    expect(o.zelleProofAmountCents).toBe(3000);
+  });
+
+  it("un pedido sin comprobante no tiene nada que revisar", async () => {
+    await sembrar();
+    expect((await revisar()).status).toBe(400);
+  });
+
+  it("un pedido que no existe da 404", async () => {
+    expect((await revisar("no-existe")).status).toBe(404);
+  });
+
+  it("queda en el registro, pero SIN marcar: no se declaró ningún dinero", async () => {
+    await sembrar({ zelleProofUrl: BUENA, totalCents: 3000 } as Partial<Order>);
+    OCR.mockResolvedValue("You sent $30.00");
+    await revisar();
+    const log = await db.collection("auditLog").where("action", "==", "order.zelle-proof.revisar").get();
+    expect(log.size).toBeGreaterThan(0);
+    expect(log.docs[0].data().flagged).toBe(false);
+  });
+});
+
+describe.skipIf(!HAY_EMULADOR)("cuando pagan de MÁS", () => {
+  it("guarda el monto leído, que es de lo que sale la propina", async () => {
+    // El fallo: el monto se guardaba sólo si el veredicto era "coincide" o
+    // "no-coincide". Al aparecer "de-mas" ese caso se quedó fuera, así que
+    // quien pagaba de más quedaba como si no se hubiera leído nada — y el
+    // botón de anotar la propina no salía nunca.
+    OCR.mockResolvedValue("Zelle\nYou sent $65.00\nto Ana");
+    await sembrar({ totalCents: 6000 });
+    await adjuntar({ url: BUENA });
+    const o = await pedido();
+    expect(o.zelleProofCheck).toBe("de-mas");
+    expect(o.zelleProofAmountCents).toBe(6500);
+  });
+});

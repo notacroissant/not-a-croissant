@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
-import { textoDeImagen } from "@/lib/vision";
-import { revisarComprobante } from "@/lib/comprobante";
+import { lecturaActiva, textoDeImagen } from "@/lib/vision";
+import { montoGuardable, revisarComprobante } from "@/lib/comprobante";
 import type { Order } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -31,7 +31,7 @@ export async function POST(req: Request) {
   const decoded = await verifyAdmin(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
 
-  let body: { orderId?: string; url?: string | null };
+  let body: { orderId?: string; url?: string | null; revisar?: boolean };
   try {
     body = await req.json();
   } catch {
@@ -40,6 +40,14 @@ export async function POST(req: Request) {
 
   const orderId = String(body.orderId ?? "").trim();
   if (!orderId) return NextResponse.json({ error: "Falta orderId" }, { status: 400 });
+
+  // `revisar: true` no toca el comprobante: vuelve a leer el que ya está.
+  //
+  // Hace falta porque la lectura corre UNA vez, al adjuntar. Un comprobante
+  // guardado mientras Cloud Vision estaba sin activar —o antes de que la
+  // lectura existiera— se queda sin leer para siempre, y no hay forma de
+  // pedirlo salvo volver a subir la misma imagen.
+  if (body.revisar === true) return await revisarElQueHay(orderId, decoded);
 
   // `url: null` quita el comprobante. Hace falta: adjuntar la captura
   // equivocada y no poder deshacerlo deja el pedido diciendo que te pagaron
@@ -104,7 +112,7 @@ export async function POST(req: Request) {
         const v = revisarComprobante(texto, order.totalCents);
         await ref.update({
           zelleProofCheck: v.estado,
-          zelleProofAmountCents: v.estado === "coincide" || v.estado === "no-coincide" ? v.leidoCents : null,
+          zelleProofAmountCents: montoGuardable(v),
         });
       }
     } catch (e) {
@@ -124,4 +132,56 @@ export async function POST(req: Request) {
   });
 
   return NextResponse.json({ ok: true });
+}
+
+/**
+ * Volver a leer el comprobante que ya tiene el pedido.
+ *
+ * No escribe nada del pedido salvo el veredicto: no cambia el comprobante, ni
+ * el estado del pago, ni marca nada. Es la misma ayuda de siempre, pedida a
+ * mano.
+ */
+async function revisarElQueHay(orderId: string, decoded: { uid: string; email?: string }) {
+  const ref = adminDb().doc(`orders/${orderId}`);
+  const snap = await ref.get();
+  if (!snap.exists) return NextResponse.json({ error: "Pedido no encontrado" }, { status: 404 });
+  const order = { id: snap.id, ...(snap.data() as Omit<Order, "id">) };
+
+  if (!order.zelleProofUrl) {
+    return NextResponse.json({ error: "Este pedido no tiene comprobante que revisar." }, { status: 400 });
+  }
+  if (!lecturaActiva()) {
+    return NextResponse.json({ error: "La lectura de comprobantes está apagada (VISION_OCR=off)." }, { status: 409 });
+  }
+
+  let texto: string | null = null;
+  try {
+    texto = await textoDeImagen(order.zelleProofUrl);
+  } catch (e) {
+    console.warn("[order.zelle-proof] no se pudo releer el comprobante:", (e as Error).message);
+  }
+
+  // Sin texto no se pisa lo que hubiera: si antes se había leído un monto y hoy
+  // Google no contesta, borrarlo cambiaría un dato bueno por nada.
+  if (!texto) {
+    return NextResponse.json({
+      ok: true,
+      estado: "sin-revisar",
+      error: "No se pudo leer la imagen. Si es la primera vez, comprueba que la API de Cloud Vision esté activada.",
+    });
+  }
+
+  const v = revisarComprobante(texto, order.totalCents);
+  await ref.update({ zelleProofCheck: v.estado, zelleProofAmountCents: montoGuardable(v) });
+
+  await auditLog({
+    action: "order.zelle-proof.revisar",
+    actor: actorFrom(decoded),
+    summary: `Volvió a leer el comprobante del pedido ${order.orderNum}: ${v.estado}`,
+    meta: { orderId, orderNum: order.orderNum, estado: v.estado },
+    // No es una declaración de dinero: sólo se volvió a mirar una imagen.
+    flagged: false,
+  });
+
+  return NextResponse.json({ ok: true, estado: v.estado });
 }
