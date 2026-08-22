@@ -46,6 +46,7 @@ import { isAccountId, MANUAL_USER_ID } from "@/lib/userDelete";
 import { contactKeyOf, customerKeyOf, isManualKey } from "@/lib/customerKey";
 import { porCobrar } from "@/lib/porCobrar";
 import { ingresoDe, totalIngresos, totalPropinas } from "@/lib/ingresos";
+import { expensesToCsv, ordersToCsv } from "@/lib/exportCsv";
 import ComprobanteZelle from "@/components/admin/ComprobanteZelle";
 import LaSemana from "@/components/admin/LaSemana";
 import { useConfigTienda } from "@/components/admin/useConfigTienda";
@@ -1469,26 +1470,6 @@ function HorneadaTab({ orders, actions, seed }: { orders: Order[]; actions: Orde
 }
 
 // Build a CSV of every order for accounting/export.
-function ordersToCsv(orders: Order[]): string {
-  const esc = (v: string | number) => {
-    const s = String(v ?? "");
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  const header = ["Pedido", "Fecha", "Cliente", "Email", "Items", "Total USD", "Pago", "Estado pago", "Entrega", "Estado"];
-  const rows = orders.map((o) => [
-    o.orderNum,
-    new Date(o.createdAt).toISOString(),
-    o.customerName,
-    o.customerEmail,
-    describeItems(o.items),
-    (o.totalCents / 100).toFixed(2),
-    o.paymentMethod,
-    o.paymentStatus,
-    o.fulfillment,
-    STATUS_LABELS[o.status],
-  ]);
-  return [header, ...rows].map((r) => r.map(esc).join(",")).join("\n");
-}
 
 function downloadCsv(orders: Order[]) {
   const blob = new Blob(["﻿" + ordersToCsv(orders)], { type: "text/csv;charset=utf-8;" });
@@ -1534,10 +1515,10 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
     const scoped = paid.filter((o) => !o.cancelledAt && o.createdAt >= since);
     const revenue = totalIngresos(scoped);
     const propinas = totalPropinas(scoped);
-    // El ticket promedio se calcula SIN las propinas: es lo que gasta un
-    // cliente en pan, y con las propinas dentro subiría sin que nadie hubiera
-    // comprado más. Los ingresos sí las llevan — ese dinero entró.
-    const aov = scoped.length ? Math.round((revenue - propinas) / scoped.length) : 0;
+    // El ticket promedio va CON las propinas, como todo lo demás: la propina es
+    // dinero del obrador igual que el pan, y sacarla de aquí obligaba a explicar
+    // por qué un número de esta pantalla cuenta distinto que los otros.
+    const aov = scoped.length ? Math.round(revenue / scoped.length) : 0;
 
     const byProduct: Record<string, { name: string; emoji: string; units: number; cents: number }> = {};
     let itemsRevenue = 0;
@@ -1635,14 +1616,15 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
             <span style={{ color: "rgb(var(--ink-rgb) / .7)" }}>Cobrado en el período</span>
             <span style={{ fontWeight: 700 }}>{fmtCents(analytics.revenue)}</span>
           </div>
-          {/* La propina está DENTRO de lo cobrado —es dinero que entró— pero se
-              enseña aparte, porque no es venta: un mes bueno de propinas no es
-              un mes bueno de pan, y mezclarlos esconde cuál de los dos fue. */}
+          {/* La propina cuenta como venta en todos los números de la pantalla.
+              Esta línea no la resta: sólo dice cuánta de esa venta vino de
+              propinas, que es lo que hace falta para saber si un mes bueno lo
+              fue por el pan o por lo que dejaron de más. */}
           {analytics.propinas > 0 && (
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "var(--text-faint)" }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                 De eso, propinas
-                <HelpTip text="Lo que algún cliente pagó de más y anotaste como propina desde su comprobante. Cuenta como ingreso, pero no como venta: el ticket promedio no la incluye." />
+                <HelpTip text="Lo que algún cliente pagó de más y anotaste como propina desde su comprobante. Cuenta como venta igual que el pan: está dentro de lo cobrado, del ticket promedio y del desglose por método. Se enseña aparte sólo para que sepas cuánto de este período vino de propinas." />
               </span>
               <span style={{ fontWeight: 700 }}>{fmtCents(analytics.propinas)}</span>
             </div>
@@ -1748,21 +1730,6 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
 // ── Gastos (business expenses + monthly net) ─────────────────────────
 const EXPENSE_CATEGORIES = ["Ingredientes", "Insumos", "Delivery", "Local", "Servicios", "Otros"];
 
-function expensesToCsv(expenses: Expense[]): string {
-  const esc = (v: string | number) => {
-    const s = String(v ?? "");
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  const header = ["Fecha", "Categoría", "Monto USD", "Nota", "Factura"];
-  const rows = expenses.map((e) => [
-    e.date,
-    e.category,
-    (e.amountCents / 100).toFixed(2),
-    e.note ?? "",
-    e.receiptUrl ?? "",
-  ]);
-  return [header, ...rows].map((r) => r.map(esc).join(",")).join("\n");
-}
 
 function downloadExpensesCsv(expenses: Expense[]) {
   const blob = new Blob(["﻿" + expensesToCsv(expenses)], { type: "text/csv;charset=utf-8;" });
