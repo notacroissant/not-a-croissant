@@ -22,6 +22,17 @@ vi.mock("@/lib/firebase/admin", async () => {
   return { ...real, verifyAdmin: async () => ({ uid: "admin1", email: "obrador@example.com" }) };
 });
 
+/**
+ * Vision, simulado. Lo que se prueba no es que Google sepa leer —eso es asunto
+ * suyo— sino qué hacemos con lo que devuelve, y sobre todo qué NO hacemos
+ * cuando no devuelve nada.
+ */
+const OCR = vi.fn(async (_url: string): Promise<string | null> => null);
+vi.mock("@/lib/vision", () => ({
+  textoDeImagen: (url: string) => OCR(url),
+  lecturaActiva: () => true,
+}));
+
 import type { Order } from "../types";
 
 let db: FirebaseFirestore.Firestore;
@@ -60,6 +71,8 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   if (!HAY_EMULADOR) return;
+  OCR.mockReset();
+  OCR.mockResolvedValue(null);
   await db.doc(`orders/${ORDER_ID}`).delete().catch(() => {});
 });
 
@@ -161,5 +174,88 @@ describe.skipIf(!HAY_EMULADOR)("adjuntar el comprobante de un Zelle", () => {
     const log = await db.collection("auditLog").where("action", "==", "order.zelle-proof").get();
     expect(log.size).toBeGreaterThan(0);
     expect(log.docs[0].data().flagged).toBe(true);
+  });
+
+  describe("lo que dice la captura", () => {
+    it("guarda el monto leído y que coincide", async () => {
+      OCR.mockResolvedValue("Zelle\nYou sent $30.00\nto Ana");
+      await sembrar({ totalCents: 3000 });
+      await adjuntar({ url: BUENA });
+      const o = await pedido();
+      expect(o.zelleProofCheck).toBe("coincide");
+      expect(o.zelleProofAmountCents).toBe(3000);
+    });
+
+    it("avisa cuando el comprobante dice otra cosa", async () => {
+      OCR.mockResolvedValue("You sent $45.00");
+      await sembrar({ totalCents: 6000 });
+      await adjuntar({ url: BUENA });
+      const o = await pedido();
+      expect(o.zelleProofCheck).toBe("no-coincide");
+      expect(o.zelleProofAmountCents).toBe(4500);
+    });
+
+    it("NO marca el pedido como pagado, ni cuando coincide", async () => {
+      // Es la regla que gobierna todo esto: avisa, no decide. Una captura se
+      // edita en treinta segundos.
+      OCR.mockResolvedValue("You sent $30.00");
+      await sembrar({ totalCents: 3000 });
+      await adjuntar({ url: BUENA });
+      expect((await pedido()).paymentStatus).toBe("pending");
+    });
+
+    it("una captura ilegible se anota como tal, sin monto inventado", async () => {
+      OCR.mockResolvedValue("una foto de un croissant");
+      await sembrar({ totalCents: 3000 });
+      await adjuntar({ url: BUENA });
+      const o = await pedido();
+      expect(o.zelleProofCheck).toBe("ilegible");
+      expect(o.zelleProofAmountCents).toBeNull();
+    });
+
+    it("si Google no contesta, el comprobante SE GUARDA igual", async () => {
+      // Lo importante de todo el archivo: una ayuda que se cae no puede
+      // impedir que se guarde la prueba de un cobro.
+      OCR.mockResolvedValue(null);
+      await sembrar({ totalCents: 3000 });
+      const res = await adjuntar({ url: BUENA });
+      expect(res.status).toBe(200);
+      const o = await pedido();
+      expect(o.zelleProofUrl).toBe(BUENA);
+      expect(o.zelleProofCheck).toBe("sin-revisar");
+    });
+
+    it("si Vision explota, tampoco se cae el comprobante", async () => {
+      OCR.mockRejectedValue(new Error("403 API disabled"));
+      await sembrar({ totalCents: 3000 });
+      const res = await adjuntar({ url: BUENA }).catch(() => null);
+      expect(res?.status).toBe(200);
+      expect((await pedido()).zelleProofUrl).toBe(BUENA);
+    });
+
+    it("un comprobante nuevo BORRA el veredicto del anterior", async () => {
+      // Si no, durante unos segundos enseñaría el "coincide" del viejo — y ése
+      // es justo el momento en que alguien mira y marca pagado.
+      await sembrar({ totalCents: 3000, zelleProofUrl: BUENA, zelleProofCheck: "coincide", zelleProofAmountCents: 3000 });
+      OCR.mockResolvedValue(null);
+      await adjuntar({ url: BUENA.replace("c.jpg", "d.jpg") });
+      const o = await pedido();
+      expect(o.zelleProofCheck).toBe("sin-revisar");
+      expect(o.zelleProofAmountCents).toBeNull();
+    });
+
+    it("al quitar el comprobante se va también su veredicto", async () => {
+      await sembrar({ zelleProofUrl: BUENA, zelleProofCheck: "coincide", zelleProofAmountCents: 3000 });
+      await adjuntar({ url: null });
+      const o = await pedido();
+      expect(o.zelleProofCheck).toBeNull();
+      expect(o.zelleProofAmountCents).toBeNull();
+    });
+
+    it("no se lee nada al quitar: no hay imagen que leer", async () => {
+      await sembrar({ zelleProofUrl: BUENA });
+      await adjuntar({ url: null });
+      expect(OCR).not.toHaveBeenCalled();
+    });
   });
 });

@@ -128,6 +128,15 @@ export interface Order {
    *  panel falls back to the 2.9% + 30¢ estimate. */
   stripeFeeCents?: number | null;
   /** URL of the Zelle receipt photo the customer uploaded (offline payment proof). */
+  /**
+   * Lo que dice el comprobante, leído de la imagen. Ver comprobante.ts.
+   *
+   * Es un AVISO, no un estado del pago: que el monto coincida no marca nada
+   * como pagado, y que no coincida no impide cobrarlo. Una captura se edita en
+   * treinta segundos; lo único que confirma un Zelle es la cuenta de Zelle.
+   */
+  zelleProofAmountCents?: number | null;
+  zelleProofCheck?: "coincide" | "no-coincide" | "ilegible" | "sin-revisar" | null;
   zelleProofUrl: string | null;
   /** When the customer marked the Zelle payment as sent (epoch ms). */
   zelleMarkedSentAt: number | null;

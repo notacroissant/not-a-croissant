@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { IconLabel } from "@/components/ui/Icon";
 import { useZelleProofAdmin } from "./useZelleProofAdmin";
+import { fraseDeVeredicto, type VeredictoComprobante } from "@/lib/comprobante";
+import { fmtCents } from "@/lib/format";
 import type { Order } from "@/lib/types";
 
 /**
@@ -57,8 +59,41 @@ export default function ComprobanteZelle({
     }
   }
 
+  // Lo que dijo la lectura de la captura. "sin-revisar" no se enseña: no
+  // aporta nada y llenaría de ruido los pedidos de siempre.
+  const veredicto: VeredictoComprobante | null = !order.zelleProofUrl
+    ? null
+    : order.zelleProofCheck === "coincide" && typeof order.zelleProofAmountCents === "number"
+      ? { estado: "coincide", leidoCents: order.zelleProofAmountCents }
+      : order.zelleProofCheck === "no-coincide" && typeof order.zelleProofAmountCents === "number"
+        ? { estado: "no-coincide", leidoCents: order.zelleProofAmountCents, esperadoCents: order.totalCents }
+        : order.zelleProofCheck === "ilegible"
+          ? { estado: "ilegible" }
+          : null;
+  const alarma = veredicto?.estado === "no-coincide";
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+      {/* Lo que dice la captura, al lado de lo que hay que cobrar. Es un AVISO:
+          no marca nada como pagado ni impide cobrarlo. */}
+      {veredicto && (
+        <div
+          style={{
+            fontSize: 12.5,
+            lineHeight: 1.45,
+            fontWeight: alarma ? 700 : 600,
+            color: alarma ? "var(--terracotta)" : "var(--text-faint)",
+            background: alarma ? "rgb(var(--accent-rgb) / .1)" : "transparent",
+            border: alarma ? "1px solid rgb(var(--accent-rgb) / .3)" : "0",
+            borderRadius: alarma ? 10 : 0,
+            padding: alarma ? "8px 10px" : 0,
+          }}
+        >
+          <IconLabel name={alarma ? "alert" : veredicto.estado === "coincide" ? "check" : "search"} size={13}>
+            {fraseDeVeredicto(veredicto, fmtCents)}
+          </IconLabel>
+        </div>
+      )}
       {order.zelleProofUrl && !compacto && (
         <a href={order.zelleProofUrl} target="_blank" rel="noreferrer" style={{ display: "block" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}

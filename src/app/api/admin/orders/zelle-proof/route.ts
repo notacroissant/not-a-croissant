@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
+import { textoDeImagen } from "@/lib/vision";
+import { revisarComprobante } from "@/lib/comprobante";
 import type { Order } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -75,7 +77,40 @@ export async function POST(req: Request) {
     // se borra también: si no, el pedido quedaría diciendo "mandado" sin nada
     // que lo respalde.
     zelleMarkedSentAt: quitar ? null : Date.now(),
+    // El veredicto viejo se limpia YA, antes de leer nada. Si no, un
+    // comprobante nuevo enseñaría durante unos segundos el "coincide" del
+    // anterior — y ése es justo el momento en que alguien mira y marca pagado.
+    zelleProofAmountCents: null,
+    zelleProofCheck: quitar ? null : "sin-revisar",
   });
+
+  // ── Leer el monto de la captura ─────────────────────────────────────
+  //
+  // Después de guardar y no antes, y sin que su fallo cuente: esto es una ayuda
+  // para mirar, y una ayuda que se cae no puede impedir que se guarde un
+  // comprobante. Si Vision está apagada, sin activar o lenta, el pedido queda
+  // igual con su captura y el veredicto en "sin revisar".
+  //
+  // Y no marca nada: sólo deja escrito lo que leyó, para que se vea al lado del
+  // total. Una captura se edita en treinta segundos.
+  if (!quitar) {
+    // El try/catch es a propósito y no de más: `textoDeImagen` se traga sus
+    // errores, pero que esta ruta dependa de que OTRO archivo siga haciéndolo
+    // es depender de una promesa que nadie firmó. Lo encontró una prueba que
+    // hace explotar la lectura: el comprobante se perdía entero.
+    try {
+      const texto = await textoDeImagen(url);
+      if (texto) {
+        const v = revisarComprobante(texto, order.totalCents);
+        await ref.update({
+          zelleProofCheck: v.estado,
+          zelleProofAmountCents: v.estado === "coincide" || v.estado === "no-coincide" ? v.leidoCents : null,
+        });
+      }
+    } catch (e) {
+      console.warn("[order.zelle-proof] no se pudo leer el comprobante:", (e as Error).message);
+    }
+  }
 
   await auditLog({
     action: "order.zelle-proof",
