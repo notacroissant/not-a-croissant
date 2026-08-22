@@ -9,6 +9,7 @@ import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { fmtCents, fmtQtyUnit, isPickupDateValid, minPickupDate } from "@/lib/format";
+import { useAgenda, avisoDeFecha, primerosLibres } from "@/components/useAgenda";
 import { halfDozenRuleOk, soloHalfOk } from "@/lib/catalog";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import type { CouponType, DeliveryAddress, Order, PaymentMethod } from "@/lib/types";
@@ -129,7 +130,27 @@ export default function CheckoutPage() {
       ),
     [lines, catalog]
   );
-  const canSubmit = dateOk && addressOk && phoneOk && !storeClosed && ruleOk;
+  // ── Qué días se puede pedir ──────────────────────────────────────────
+  //
+  // Un día cerrado o completo se dice AQUÍ, con el carrito ya hecho, y no
+  // después de poner la tarjeta. Antes el rechazo llegaba al final: la peor
+  // manera posible de enterarse.
+  const { dias: agendaDias } = useAgenda();
+  const docenasPedidas = useMemo(
+    () =>
+      lines.reduce((a, l) => {
+        const p = catalog.find((x) => x.id === l.productId);
+        return a + l.qty * (p?.dozenFactor ?? 0);
+      }, 0),
+    [lines, catalog]
+  );
+  const avisoFecha = avisoDeFecha(agendaDias, pickupDate, docenasPedidas);
+  const otrosDias = useMemo(
+    () => (avisoFecha ? primerosLibres(agendaDias, docenasPedidas) : []),
+    [avisoFecha, agendaDias, docenasPedidas]
+  );
+
+  const canSubmit = dateOk && addressOk && phoneOk && !storeClosed && ruleOk && !avisoFecha;
   const isOnline = payment === "apple" || payment === "card";
   const deliveryFee = fulfillment === "delivery" ? store.deliveryFeeCents : 0;
   const discountCents = coupon
@@ -390,6 +411,29 @@ export default function CheckoutPage() {
               {!dateOk && (
                 <div style={{ fontSize: 11.5, color: "var(--terracotta)", marginTop: 4 }}>
                   <IconLabel name="alert" size={12}>{t("checkout.leadTime")}</IconLabel>
+                </div>
+              )}
+              {dateOk && avisoFecha && (
+                <div style={{ marginTop: 6 }}>
+                  <div style={{ fontSize: 12, color: "var(--terracotta)", fontWeight: 600, lineHeight: 1.4 }}>
+                    <IconLabel name="alert" size={12}>{avisoFecha}</IconLabel>
+                  </div>
+                  {/* Decir que no sin ofrecer un cuándo es perder al cliente.
+                      Los primeros días que SÍ le caben, a un toque. */}
+                  {otrosDias.length > 0 && (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+                      {otrosDias.map((f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          onClick={() => setPickupDate(f)}
+                          className="dia-chip"
+                        >
+                          {new Date(`${f}T12:00:00Z`).toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "short" })}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
