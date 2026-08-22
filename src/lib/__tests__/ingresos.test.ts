@@ -63,9 +63,10 @@ describe("los totales de un montón de pedidos", () => {
     expect(totalPropinas(pedidos)).toBe(750);
   });
 
-  it("ingresos − propinas es la venta de verdad", () => {
-    // La resta que enseña el panel. Que cuadre no es una casualidad: de eso
-    // depende que "De eso, propinas" no descoloque el ticket promedio.
+  it("ingresos − propinas es lo que costaron los pedidos", () => {
+    // La propina cuenta como venta, así que esta resta no se le quita a nadie:
+    // es la que pinta la línea "De eso, propinas", para poder decir cuánto del
+    // período vino de propinas sin sacarlas de las cuentas.
     expect(totalIngresos(pedidos) - totalPropinas(pedidos)).toBe(13500);
   });
 

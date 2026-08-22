@@ -212,7 +212,7 @@ export interface Order {
   createdAt: number; // epoch ms
 }
 
-/** Discount coupon (Administración → Cupones). Doc id = code (uppercase). */
+/** Discount coupon (admin → Tienda › Promos). Doc id = code (uppercase). */
 export type CouponType = "percent" | "fixed" | "shipping";
 
 export interface Coupon {
