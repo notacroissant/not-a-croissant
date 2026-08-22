@@ -256,4 +256,100 @@ describe.skipIf(!HAY_EMULADOR)("editar un pedido contra Firestore", () => {
     expect(res.status).toBe(409);
     expect(await stockDe("cf")).toBe(10);
   });
+
+  describe("cambiar de retiro a domicilio, y al revés", () => {
+    it("pasar a domicilio guarda la dirección, el envío y el total nuevo", async () => {
+      await db.doc("config/store").set({ deliveryFeeCents: 700 }, { merge: true });
+      await sembrar([linea("cf", 1)], { cf: null });
+      const antes = (await pedido()).totalCents;
+      const res = await editar({
+        items: [{ productId: "cf", qty: 1 }],
+        fulfillment: "delivery",
+        address: { line1: "120 Bedford Ave", city: "Brooklyn", zip: "11211" },
+      });
+      expect(res.status).toBe(200);
+      const o = await pedido();
+      expect(o.fulfillment).toBe("delivery");
+      expect(o.address?.line1).toBe("120 Bedford Ave");
+      expect(o.deliveryFeeCents).toBe(700);
+      expect(o.totalCents).toBe(antes + 700);
+    });
+
+    it("sin dirección no lo pasa a domicilio, y no cambia nada", async () => {
+      await sembrar([linea("cf", 1)], { cf: null });
+      const res = await editar({ items: [{ productId: "cf", qty: 1 }], fulfillment: "delivery" });
+      expect(res.status).toBe(400);
+      expect((await pedido()).fulfillment).toBe("pickup");
+    });
+
+    it("pasar a retiro quita el envío y BORRA la dirección", async () => {
+      // Un pedido de retiro con dirección puesta acaba en la hoja de reparto.
+      // El total sembrado incluye el envío, como en un pedido de verdad.
+      await sembrar([linea("cf", 1)], { cf: null }, {
+        fulfillment: "delivery",
+        deliveryFeeCents: 700,
+        totalCents: 3000 + 700,
+        address: { line1: "120 Bedford Ave", line2: null, city: "Brooklyn", zip: "11211", instructions: null, lat: null, lng: null },
+      });
+      const antes = (await pedido()).totalCents;
+      const res = await editar({ items: [{ productId: "cf", qty: 1 }], fulfillment: "pickup" });
+      expect(res.status).toBe(200);
+      const o = await pedido();
+      expect(o.fulfillment).toBe("pickup");
+      expect(o.deliveryFeeCents).toBe(0);
+      expect(o.address).toBeNull();
+      expect(o.totalCents).toBe(antes - 700);
+    });
+
+    it("un pedido que ya salió a reparto no se pasa a retiro", async () => {
+      await sembrar([linea("cf", 1)], { cf: null }, {
+        fulfillment: "delivery",
+        status: 3,
+        deliveryFeeCents: 700,
+        address: { line1: "120 Bedford Ave", line2: null, city: "Brooklyn", zip: "11211", instructions: null, lat: null, lng: null },
+      });
+      const res = await editar({ items: [{ productId: "cf", qty: 1 }], fulfillment: "pickup" });
+      expect(res.status).toBe(409);
+      expect((await pedido()).fulfillment).toBe("delivery");
+    });
+
+    it("a un mayorista le cobra el envío escrito, no la tarifa de la casa", async () => {
+      await db.doc("config/store").set({ deliveryFeeCents: 700 }, { merge: true });
+      await sembrar([linea("cf", 1)], { cf: null }, { wholesale: true });
+      const res = await editar({
+        items: [{ productId: "cf", qty: 1 }],
+        fulfillment: "delivery",
+        address: { line1: "120 Bedford Ave", city: "Brooklyn", zip: "11211" },
+        deliveryFeeCents: 2500,
+      });
+      expect(res.status).toBe(200);
+      expect((await pedido()).deliveryFeeCents).toBe(2500);
+    });
+
+    it("un pedido PAGADO que pasa a domicilio queda debiendo el envío", async () => {
+      // La regla de siempre: a nadie se le cobra más sin que lo autorice.
+      await db.doc("config/store").set({ deliveryFeeCents: 700 }, { merge: true });
+      await sembrar([linea("cf", 1)], { cf: null }, { paymentStatus: "paid", paymentMethod: "zelle" });
+      const res = await editar({
+        items: [{ productId: "cf", qty: 1 }],
+        fulfillment: "delivery",
+        address: { line1: "120 Bedford Ave", city: "Brooklyn", zip: "11211" },
+      });
+      expect(res.status).toBe(200);
+      expect((await pedido()).balanceDueCents).toBe(700);
+    });
+
+    it("editar sin tocar la entrega no le mueve el envío", async () => {
+      await sembrar([linea("cf", 1)], { cf: null }, {
+        fulfillment: "delivery",
+        deliveryFeeCents: 700,
+        address: { line1: "120 Bedford Ave", line2: null, city: "Brooklyn", zip: "11211", instructions: null, lat: null, lng: null },
+      });
+      const res = await editar({ items: [{ productId: "cf", qty: 2 }] });
+      expect(res.status).toBe(200);
+      const o = await pedido();
+      expect(o.deliveryFeeCents).toBe(700);
+      expect(o.fulfillment).toBe("delivery");
+    });
+  });
 });

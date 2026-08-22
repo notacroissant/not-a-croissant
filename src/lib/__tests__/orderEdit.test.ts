@@ -294,3 +294,102 @@ describe("qué líneas cambiaron", () => {
     expect(lineChanges(items, items)).toEqual([]);
   });
 });
+
+describe("cambiar de retiro a domicilio, y al revés", () => {
+  it("pasar a domicilio suma el envío al total", () => {
+    const r = recalcOrder(
+      pedido({ fulfillment: "pickup", deliveryFeeCents: 0 }),
+      CAT,
+      [{ productId: "cf", qty: 1 }],
+      SIN,
+      0,
+      { fulfillment: "delivery", deliveryFeeCents: 1000 }
+    );
+    expect(r.fulfillment).toBe("delivery");
+    expect(r.deliveryFeeCents).toBe(1000);
+    expect(r.totalCents).toBe(r.itemsCents + 1000);
+  });
+
+  it("pasar a retiro borra el envío", () => {
+    const r = recalcOrder(
+      pedido({ fulfillment: "delivery", deliveryFeeCents: 1000 }),
+      CAT,
+      [{ productId: "cf", qty: 1 }],
+      SIN,
+      0,
+      { fulfillment: "pickup", deliveryFeeCents: 1000 }
+    );
+    expect(r.fulfillment).toBe("pickup");
+    expect(r.deliveryFeeCents).toBe(0);
+    expect(r.totalCents).toBe(r.itemsCents);
+  });
+
+  it("sin cambio de entrega, el envío se queda exactamente donde estaba", () => {
+    // Editar productos no recalcula lo que cuesta llevarlo: ese viaje ya se
+    // acordó, y recalcularlo movería dinero que nadie pidió mover.
+    const r = recalcOrder(
+      pedido({ fulfillment: "delivery", deliveryFeeCents: 1000 }),
+      CAT,
+      [{ productId: "cf", qty: 3 }]
+    );
+    expect(r.deliveryFeeCents).toBe(1000);
+  });
+
+  it("un pedido sin fulfillment guardado no pierde su envío al editarlo", () => {
+    // Los documentos viejos, de antes de que el campo existiera. Derivar la
+    // entrega del pedido les borraba el envío: dinero perdido sin pedirlo.
+    const r = recalcOrder(
+      pedido({ deliveryFeeCents: 1000, fulfillment: undefined as never }),
+      CAT,
+      [{ productId: "cf", qty: 1 }]
+    );
+    expect(r.deliveryFeeCents).toBe(1000);
+  });
+
+  it("el descuento no se come el envío al pasar a domicilio", () => {
+    const r = recalcOrder(
+      pedido({ fulfillment: "pickup", deliveryFeeCents: 0 }),
+      CAT,
+      [{ productId: "cf", qty: 1 }],
+      { mode: "percent", value: 100, reason: "todo gratis" },
+      0,
+      { fulfillment: "delivery", deliveryFeeCents: 1000 }
+    );
+    // Se descuenta la mercadería, no el viaje.
+    expect(r.totalCents).toBe(1000);
+  });
+
+  it("un envío negativo o roto cuenta como cero, no como NaN", () => {
+    const r = recalcOrder(
+      pedido({ fulfillment: "pickup", deliveryFeeCents: 0 }),
+      CAT,
+      [{ productId: "cf", qty: 1 }],
+      SIN,
+      0,
+      { fulfillment: "delivery", deliveryFeeCents: -500 }
+    );
+    expect(r.deliveryFeeCents).toBe(0);
+    expect(Number.isFinite(r.totalCents)).toBe(true);
+  });
+
+  it("pasar a domicilio en un pedido PAGADO deja la diferencia por cobrar", () => {
+    // La regla de siempre: a nadie se le cobra más sin que lo autorice.
+    const pagado = pedido({ paymentStatus: "paid", fulfillment: "pickup", deliveryFeeCents: 0 });
+    const r = recalcOrder(pagado, CAT, [{ productId: "cf", qty: 1 }], SIN, 0, {
+      fulfillment: "delivery",
+      deliveryFeeCents: 1000,
+    });
+    const out = paymentOutcome({ ...pagado, totalCents: r.itemsCents }, r.totalCents);
+    expect(out).toEqual({ kind: "due", cents: 1000 });
+  });
+
+  it("pasar a retiro en un pedido PAGADO devuelve el envío", () => {
+    const pagado = pedido({ paymentStatus: "paid", fulfillment: "delivery", deliveryFeeCents: 1000 });
+    const r = recalcOrder(pagado, CAT, [{ productId: "cf", qty: 1 }], SIN, 0, {
+      fulfillment: "pickup",
+      deliveryFeeCents: 1000,
+    });
+    const out = paymentOutcome({ ...pagado, totalCents: r.itemsCents + 1000 }, r.totalCents);
+    expect(out).toEqual({ kind: "refund", cents: 1000 });
+  });
+});

@@ -6,6 +6,7 @@ import { lineTotalCents, MAX_QTY, snapQtyAdmin, wholesaleById } from "@/lib/cata
 import { fmtCents } from "@/lib/format";
 import { nextOrderNum } from "@/lib/orderNum";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
+import { envioCents, envioBlocker, envioSeEscribe } from "@/lib/envio";
 import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -13,15 +14,6 @@ export const runtime = "nodejs";
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MANUAL_METHODS: PaymentMethod[] = ["cash", "zelle", "card", "other"];
 const MAX_ITEMS = 40;
-/**
- * Tope del envío que se puede escribir a mano: $500.
- *
- * No es una regla del negocio, es una red contra el dedo gordo. Un envío a un
- * mayorista de Nueva York no llega a eso ni cruzando la ciudad, y sin tope un
- * "5000" tecleado de más se convierte en una factura de cincuenta mil dólares
- * mandada de verdad a un cliente de verdad.
- */
-const MAX_ENVIO_A_MANO_CENTS = 50_000;
 
 function cleanStr(v: unknown): string {
   return typeof v === "string" ? v.trim() : "";
@@ -132,17 +124,12 @@ export async function POST(req: Request) {
   const rawFee = Number(cfg.deliveryFeeCents);
   const configuredFee = Number.isFinite(rawFee) && rawFee >= 0 ? Math.floor(rawFee) : DEFAULT_DELIVERY_FEE_CENTS;
 
-  let deliveryFeeCents = fulfillment === "delivery" ? configuredFee : 0;
-  if (wholesale && fulfillment === "delivery" && body.deliveryFeeCents !== undefined) {
-    const aMano = Math.floor(Number(body.deliveryFeeCents));
-    if (!Number.isFinite(aMano) || aMano < 0 || aMano > MAX_ENVIO_A_MANO_CENTS) {
-      return NextResponse.json(
-        { error: `El envío tiene que ser un importe entre $0 y ${fmtCents(MAX_ENVIO_A_MANO_CENTS)}.` },
-        { status: 400 }
-      );
-    }
-    deliveryFeeCents = aMano; // 0 es válido: hay mayoristas a los que no se les cobra el viaje.
+  const paraEnvio = { fulfillment: fulfillment as "pickup" | "delivery", wholesale };
+  if (envioSeEscribe(paraEnvio) && body.deliveryFeeCents !== undefined) {
+    const malo = envioBlocker(body.deliveryFeeCents);
+    if (malo) return NextResponse.json({ error: malo }, { status: 400 });
   }
+  const deliveryFeeCents = envioCents(paraEnvio, configuredFee, body.deliveryFeeCents);
   totalCents += deliveryFeeCents;
 
   const paymentMethod: PaymentMethod = MANUAL_METHODS.includes(body.paymentMethod as PaymentMethod)

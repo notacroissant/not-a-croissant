@@ -36,11 +36,26 @@ export interface EditDiscount {
 
 export const NO_DISCOUNT: EditDiscount = { mode: "fixed", value: 0, reason: "" };
 
+/**
+ * Pasar un pedido de retiro a domicilio, o al revés.
+ *
+ * No es un dato más del pedido: cambia el TOTAL, porque aparece o desaparece
+ * el envío. Por eso entra por aquí, por el mismo sitio donde se recalcula todo
+ * lo demás, y no por una ruta suya que escribiría el pedido sin volver a hacer
+ * la cuenta ni pasar por la regla del dinero.
+ */
+export interface CambioDeEntrega {
+  fulfillment: "pickup" | "delivery";
+  /** Lo que se cobra por llevarlo. Se ignora si pasa a retiro. */
+  deliveryFeeCents: number;
+}
+
 export interface RecalcResult {
   items: OrderItem[];
   itemsCents: number;
   discountCents: number;
   discountReason: string;
+  fulfillment: "pickup" | "delivery";
   deliveryFeeCents: number;
   cardFeeCents: number;
   totalCents: number;
@@ -89,11 +104,12 @@ export function discountCentsFor(d: EditDiscount, itemsCents: number): number {
  * ya traía recargo — a un pedido que nunca lo tuvo no se le añade uno ahora.
  */
 export function recalcOrder(
-  order: Pick<Order, "paymentStatus" | "deliveryFeeCents" | "cardFeeCents" | "items">,
+  order: Pick<Order, "paymentStatus" | "deliveryFeeCents" | "cardFeeCents" | "items" | "fulfillment">,
   catalogById: Record<string, Product>,
   lines: EditLine[],
   discount: EditDiscount = NO_DISCOUNT,
-  cardFeePct = 0
+  cardFeePct = 0,
+  entrega?: CambioDeEntrega
 ): RecalcResult {
   const items: OrderItem[] = [];
   let itemsCents = 0;
@@ -126,7 +142,20 @@ export function recalcOrder(
   }
 
   const discountCents = discountCentsFor(discount, itemsCents);
-  const deliveryFeeCents = Math.max(0, Math.floor(Number(order.deliveryFeeCents) || 0));
+  // Sin cambio de entrega, el envío es el que ya tenía: editar productos no
+  // recalcula lo que cuesta llevarlo. Con cambio, manda el nuevo — y un retiro
+  // no paga envío, así que pasar a retiro lo borra.
+  const fulfillment = entrega?.fulfillment ?? (order.fulfillment === "delivery" ? "delivery" : "pickup");
+  const deliveryFeeCents = !entrega
+    ? // Sin cambio de entrega el envío se copia TAL CUAL, sin mirar siquiera si
+      // el pedido es a domicilio. Derivarlo del tipo de entrega borraba el
+      // envío de cualquier pedido cuyo documento no lo dijera — que los hay, de
+      // antes de que el campo existiera — y ese borrado es dinero que se pierde
+      // sin que nadie lo pida. Lo encontró una prueba que ya estaba escrita.
+      Math.max(0, Math.floor(Number(order.deliveryFeeCents) || 0))
+    : entrega.fulfillment === "delivery"
+      ? Math.max(0, Math.floor(Number(entrega.deliveryFeeCents) || 0))
+      : 0;
   const base = Math.max(0, itemsCents + deliveryFeeCents - discountCents);
 
   const previoTarjeta = Math.max(0, Math.floor(Number(order.cardFeeCents) || 0));
@@ -149,6 +178,7 @@ export function recalcOrder(
     itemsCents,
     discountCents,
     discountReason: typeof discount?.reason === "string" ? discount.reason.trim().slice(0, MAX_REASON_LEN) : "",
+    fulfillment,
     deliveryFeeCents,
     cardFeeCents,
     totalCents: base + cardFeeCents,

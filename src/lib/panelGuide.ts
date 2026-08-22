@@ -127,7 +127,8 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       diagram: "pedido",
       can: [
         "Avanzas cada pedido con el botón grande: Empezar a hornear → Marcar como listo → Salió a reparto o Marcar retirado → Marcar entregado.",
-        "Tocas un pedido y se abre para editarlo: cambias productos, cantidades y descuento.",
+        "Tocas un pedido y se abre para editarlo: cambias productos, cantidades, descuento y si es retiro o a domicilio.",
+        "Pasar un pedido a domicilio le suma el envío; pasarlo a retiro se lo quita y borra la dirección. Si ya estaba pagado, la diferencia queda anotada o se le devuelve.",
         "Un pedido puede ir a precios mayoristas: se marca al cargarlo y el pedido queda etiquetado como tal.",
         "A un mayorista el envío se lo pones tú, porque depende de dónde esté. Al resto se les cobra la tarifa de la casa.",
         "Le mandas la factura al cliente desde “Gestionar”. La manda Stripe, y cuando la pagan el pedido se marca pagado solo.",
