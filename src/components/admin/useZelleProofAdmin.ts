@@ -66,7 +66,27 @@ export function useZelleProofAdmin() {
     await guardar(orderId, null, token);
   }
 
-  return { adjuntar, quitar };
+  /**
+   * Volver a leer el comprobante que ya está guardado.
+   *
+   * Devuelve el motivo por el que no se pudo leer, o null. La lectura corre una
+   * sola vez, al adjuntar: un comprobante guardado mientras Cloud Vision estaba
+   * sin activar se quedaba sin leer para siempre.
+   */
+  async function revisar(orderId: string): Promise<string | null> {
+    const token = await getToken();
+    if (!token) throw new Error("Sesión expirada, inicia sesión de nuevo.");
+    const res = await fetch("/api/admin/orders/zelle-proof", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ orderId, revisar: true }),
+    });
+    const d = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) throw new Error(d.error || "No se pudo revisar el comprobante.");
+    return d.error ?? null;
+  }
+
+  return { adjuntar, quitar, revisar };
 }
 
 async function guardar(orderId: string, url: string | null, token: string): Promise<void> {

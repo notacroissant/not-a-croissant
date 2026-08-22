@@ -290,6 +290,15 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
           warn: "Marcar pagado un Zelle SIN comprobante se puede hacer, pero queda señalado con un aviso en el Registro. Si lo haces, que sea porque viste el dinero en tu cuenta.",
         },
         {
+          goal: "El comprobante no dice si se revisó",
+          steps: [
+            "Debajo del comprobante verás “Este comprobante no se ha leído”.",
+            "Toca “Revisar el comprobante”: lo lee y te dice si el monto cuadra con el pedido.",
+            "Si sigue sin leerse, es que la lectura automática no está activada todavía. No pasa nada: el comprobante está guardado igual y lo compruebas tú.",
+          ],
+          warn: "La lectura corre sola al adjuntar la captura. Este botón es para las que se guardaron antes de que existiera, o mientras la lectura estaba apagada.",
+        },
+        {
           goal: "Alguien pagó de más y quiere dejar propina",
           steps: [
             "Debajo del comprobante verás “Pagó $X de más”.",

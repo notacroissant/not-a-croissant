@@ -26,10 +26,11 @@ export default function ComprobanteZelle({
   /** En el pop-up de editar, sin la miniatura grande: ahí el espacio es del pedido. */
   compacto?: boolean;
 }) {
-  const { adjuntar, quitar } = useZelleProofAdmin();
+  const { adjuntar, quitar, revisar } = useZelleProofAdmin();
   const { getToken } = useAuth();
   const [busy, setBusy] = useState(false);
   const [propinando, setPropinando] = useState(false);
+  const [revisando, setRevisando] = useState(false);
   const [error, setError] = useState("");
 
   // Se mira el método GUARDADO y no el que se esté eligiendo: el servidor
@@ -82,6 +83,19 @@ export default function ComprobanteZelle({
     }
   }
 
+  async function revisarlo() {
+    setError("");
+    setRevisando(true);
+    try {
+      const motivo = await revisar(order.id);
+      if (motivo) setError(motivo);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setRevisando(false);
+    }
+  }
+
   async function quitarlo() {
     if (!confirm(`¿Quitar el comprobante del pedido ${order.orderNum}?`)) return;
     setError("");
@@ -103,8 +117,10 @@ export default function ComprobanteZelle({
    * distintas: si el pedido cambió de total después de la lectura, la etiqueta
    * guardada se habría quedado vieja y el aviso mentiría.
    *
-   * "sin-revisar" no se enseña: no aporta nada y llenaría de ruido los pedidos
-   * de siempre.
+   * Y "sin revisar" SÍ se enseña, aunque al principio decidí callarlo. Callado,
+   * un comprobante sin leer se veía exactamente igual que uno leído y correcto:
+   * la misma pantalla en blanco para "todo bien" y para "no se miró nada". Eso
+   * es lo que hay que decir en voz alta, no lo que hay que ahorrarse.
    */
   const veredicto: VeredictoComprobante | null = !order.zelleProofUrl
     ? null
@@ -112,7 +128,7 @@ export default function ComprobanteZelle({
       ? { estado: "ilegible" }
       : typeof order.zelleProofAmountCents === "number"
         ? cotejar(order.zelleProofAmountCents, order.totalCents)
-        : null;
+        : { estado: "sin-revisar" };
   // Sólo pagar de MENOS es una alarma. De más no hay nada que arreglar.
   const alarma = veredicto?.estado === "no-coincide";
   const deMas = veredicto?.estado === "de-mas";
@@ -141,6 +157,31 @@ export default function ComprobanteZelle({
           <IconLabel name={alarma ? "alert" : veredicto.estado === "coincide" ? "check" : deMas ? "sparkle" : "search"} size={13}>
             {fraseDeVeredicto(veredicto, fmtCents)}
           </IconLabel>
+          {/* Sólo cuando no hay lectura: si ya se leyó un monto, volver a leer
+              la misma imagen daría lo mismo y el botón sería un adorno. */}
+          {(veredicto.estado === "sin-revisar" || veredicto.estado === "ilegible") && (
+            <button
+              type="button"
+              onClick={() => void revisarlo()}
+              disabled={revisando}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                minHeight: 40,
+                marginTop: 2,
+                background: "none",
+                border: 0,
+                padding: "0 4px 0 0",
+                fontSize: 12.5,
+                fontWeight: 700,
+                color: "var(--terracotta)",
+                cursor: revisando ? "wait" : "pointer",
+                opacity: revisando ? 0.5 : 1,
+              }}
+            >
+              <IconLabel name="search" size={13}>{revisando ? "Leyendo…" : "Revisar el comprobante"}</IconLabel>
+            </button>
+          )}
         </div>
       )}
       {/* Lo que sobró, a un toque de quedar contado. Sin este botón el aviso de
