@@ -36,6 +36,7 @@ import QtyStepper from "@/components/ui/QtyStepper";
 import Sheet from "@/components/ui/Sheet";
 import { isAccountId, MANUAL_USER_ID } from "@/lib/userDelete";
 import { contactKeyOf, customerKeyOf, isManualKey } from "@/lib/customerKey";
+import { porCobrar } from "@/lib/porCobrar";
 import { fichasRapidas, buscarFichas, direccionCorta, type FichaRapida } from "@/lib/clienteConocido";
 import type { TeamMember } from "@/app/api/admin/team/route";
 import type { AuditRow } from "@/app/api/admin/audit/route";
@@ -1595,9 +1596,10 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
     { label: "Total", since: 0 },
   ];
 
-  const pendingCents = orders
-    .filter((o) => o.paymentStatus === "pending")
-    .reduce((a, o) => a + o.totalCents, 0);
+  // El dinero que te deben, abierto por montones. Ver porCobrar.ts: la cifra
+  // de antes sumaba pedidos CANCELADOS y te mandaba a la pestaña Pagos, donde
+  // sólo están los Zelle — así que no cuadraba con nada que pudieras mirar.
+  const deuda = useMemo(() => porCobrar(orders), [orders]);
 
   // Analytics over the selected window: best-sellers, AOV, payment mix.
   const analytics = useMemo(() => {
@@ -1642,9 +1644,25 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
         ))}
       </div>
 
-      {pendingCents > 0 && (
+      {deuda.totalCents > 0 && (
         <div className="card" style={{ padding: "12px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 13 }}>
-          <Icon name="clock" size={13} style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }} /><b>{fmtCents(pendingCents)}</b> en pagos pendientes de confirmar (mira la pestaña Pagos).
+          <div>
+            <Icon name="clock" size={13} style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }} />
+            <b>{fmtCents(deuda.totalCents)}</b> sin cobrar todavía.
+          </div>
+          {/* Abierto por montones, y no una cifra sola, porque una cifra sola
+              no se puede comprobar: hay que poder ver de dónde sale cada peso
+              y qué hay que hacer con él. */}
+          <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 5 }}>
+            {deuda.montones.map((m) => (
+              <div key={m.etiqueta} style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12.5 }}>
+                <span style={{ color: "rgb(var(--ink-rgb) / .75)", minWidth: 0 }}>
+                  {m.etiqueta} <span style={{ color: "var(--text-faint)" }}>· {m.pedidos} {m.pedidos === 1 ? "pedido" : "pedidos"}{m.accion ? ` · ${m.accion}` : ""}</span>
+                </span>
+                <span style={{ fontWeight: 700, flex: "none" }}>{fmtCents(m.cents)}</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

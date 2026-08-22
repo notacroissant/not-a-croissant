@@ -17,7 +17,8 @@ import {
   type EditDiscount,
   type EditLine,
 } from "@/lib/orderEdit";
-import type { Order } from "@/lib/types";
+import { envioCents, envioBlocker, envioSeEscribe } from "@/lib/envio";
+import type { DeliveryAddress, Order } from "@/lib/types";
 
 export const runtime = "nodejs";
 
@@ -40,6 +41,15 @@ interface Body {
   orderId?: string;
   items?: EditLine[];
   discount?: Partial<EditDiscount>;
+  /** Pasar de retiro a domicilio o al revés. Ausente = se deja como está. */
+  fulfillment?: "pickup" | "delivery";
+  address?: Partial<DeliveryAddress> | null;
+  /** El envío escrito a mano, sólo en un mayorista a domicilio. */
+  deliveryFeeCents?: unknown;
+}
+
+function limpio(v: unknown): string {
+  return typeof v === "string" ? v.trim() : "";
 }
 
 export async function POST(req: Request) {
@@ -74,8 +84,67 @@ export async function POST(req: Request) {
   };
 
   const cfg = ((await adminDb().doc("config/store").get()).data() ?? {}) as Record<string, unknown>;
+
+  // ── Cambiar de retiro a domicilio, o al revés ───────────────────────
+  //
+  // Entra por la edición y no por una ruta propia porque cambia el TOTAL: al
+  // pasar a domicilio aparece un envío que antes no existía, y al pasar a
+  // retiro desaparece. Y en cuanto cambia el total, manda la regla del dinero
+  // que ya está escrita aquí — si sube, queda a deber; si baja, se devuelve.
+  const entregaPedida = body.fulfillment === "delivery" || body.fulfillment === "pickup" ? body.fulfillment : null;
+  const entregaFinal = entregaPedida ?? (order.fulfillment === "delivery" ? "delivery" : "pickup");
+  const cambiaEntrega = entregaPedida !== null && entregaPedida !== order.fulfillment;
+
+  // A domicilio hace falta una dirección: la del pedido si ya la tenía, o la
+  // que venga escrita. Sin ella el repartidor no tiene a dónde ir.
+  let direccion: DeliveryAddress | null = order.address ?? null;
+  if (entregaFinal === "delivery") {
+    const line1 = limpio(body.address?.line1) || limpio(direccion?.line1);
+    const city = limpio(body.address?.city) || limpio(direccion?.city);
+    const zip = limpio(body.address?.zip) || limpio(direccion?.zip);
+    if (!line1 || !city || !zip) {
+      return NextResponse.json(
+        { error: "Para llevarlo a domicilio hacen falta calle, ciudad y código postal." },
+        { status: 400 }
+      );
+    }
+    direccion = {
+      line1,
+      city,
+      zip,
+      line2: (limpio(body.address?.line2) || limpio(direccion?.line2)) || null,
+      instructions: (limpio(body.address?.instructions) || limpio(direccion?.instructions)) || null,
+      lat: direccion?.lat ?? null,
+      lng: direccion?.lng ?? null,
+    };
+  }
+
+  // Un pedido de retiro no pasa por "En camino": ese paso no existe en su
+  // recorrido, y dejarlo ahí pinta al cliente una barra de progreso imposible
+  // y al repartidor un reparto que nadie va a hacer.
+  if (cambiaEntrega && entregaFinal === "pickup" && order.status === 3) {
+    return NextResponse.json(
+      { error: "Este pedido ya salió a reparto. Cámbialo de estado antes de pasarlo a retiro." },
+      { status: 409 }
+    );
+  }
+
+  const paraEnvio = { fulfillment: entregaFinal, wholesale: order.wholesale };
+  if (envioSeEscribe(paraEnvio) && body.deliveryFeeCents !== undefined) {
+    const malo = envioBlocker(body.deliveryFeeCents);
+    if (malo) return NextResponse.json({ error: malo }, { status: 400 });
+  }
+  // Sin cambio de entrega el envío no se toca: editar productos no recalcula lo
+  // que cuesta llevarlo, y recalcularlo movería dinero que nadie pidió mover.
+  const entrega = cambiaEntrega
+    ? {
+        fulfillment: entregaFinal,
+        deliveryFeeCents: envioCents(paraEnvio, Number(cfg.deliveryFeeCents) || 0, body.deliveryFeeCents),
+      }
+    : undefined;
+
   const catalogById = catalogFor(order, await getCatalogById());
-  const next = recalcOrder(order, catalogById, rawItems, discount, Number(cfg.cardFeePct) || 0);
+  const next = recalcOrder(order, catalogById, rawItems, discount, Number(cfg.cardFeePct) || 0, entrega);
 
   // Un pedido sin nada dentro no es una edición, es una cancelación — y ésa
   // avisa al cliente de otra manera y devuelve el dinero entero.
@@ -93,6 +162,7 @@ export async function POST(req: Request) {
   const totalAntes = order.totalCents;
   const sinCambios =
     cambios.length === 0 &&
+    !cambiaEntrega &&
     next.totalCents === totalAntes &&
     next.discountCents === (order.discountCents ?? 0);
   if (sinCambios) return NextResponse.json({ ok: true, unchanged: true });
@@ -177,6 +247,13 @@ export async function POST(req: Request) {
     balanceDueCents: outcome.kind === "due" ? outcome.cents : 0,
     editedAt: Date.now(),
   };
+  if (cambiaEntrega) {
+    patch.fulfillment = next.fulfillment;
+    patch.deliveryFeeCents = next.deliveryFeeCents;
+    // Al pasar a retiro la dirección se BORRA, no se guarda por si acaso: un
+    // pedido de retiro con dirección puesta acaba en la hoja de reparto.
+    patch.address = next.fulfillment === "delivery" ? direccion : null;
+  }
   if (order.paymentStatus === "paid") patch.chargedCents = charged;
   if (outcome.kind === "refund") {
     const acumulado = Math.max(0, Math.floor(Number(order.refundedCents) || 0)) + outcome.cents;
@@ -207,6 +284,12 @@ export async function POST(req: Request) {
     void sendEmail({ to: order.customerEmail, ...mail });
   }
 
+  const resumenEntrega = cambiaEntrega
+    ? entregaFinal === "delivery"
+      ? `, pasando a domicilio (envío ${fmtCents(next.deliveryFeeCents)})`
+      : ", pasando a retiro (sin envío)"
+    : "";
+
   const resumenDinero =
     outcome.kind === "refund"
       ? `, devolviendo ${fmtCents(outcome.cents)}`
@@ -219,13 +302,15 @@ export async function POST(req: Request) {
     action: "order.edit",
     actor: actorFrom(decoded),
     summary:
-      `Editó el pedido ${order.orderNum}: ${fmtCents(totalAntes)} → ${fmtCents(next.totalCents)}${resumenDinero}` +
+      `Editó el pedido ${order.orderNum}: ${fmtCents(totalAntes)} → ${fmtCents(next.totalCents)}${resumenDinero}${resumenEntrega}` +
       (next.discountReason ? ` (descuento: ${next.discountReason})` : ""),
     meta: {
       orderId,
       orderNum: order.orderNum,
       totalAntes,
       totalDespues: next.totalCents,
+      fulfillment: next.fulfillment,
+      deliveryFeeCents: next.deliveryFeeCents,
       discountCents: next.discountCents,
       discountReason: next.discountReason || null,
       outcome: outcome.kind,

@@ -10,6 +10,7 @@ import { useCart } from "@/context/CartContext";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import { customerSteps, smallestStep, snapQtyAdmin, wholesaleView } from "@/lib/catalog";
 import { fmtCents, fmtQty } from "@/lib/format";
+import { envioSeEscribe } from "@/lib/envio";
 import {
   netPaidCents,
   paymentOutcome,
@@ -90,6 +91,38 @@ export default function EditarPedido({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  // ── Retiro o domicilio ───────────────────────────────────────────────
+  //
+  // Cambiarlo cambia el TOTAL, porque aparece o desaparece el envío, así que
+  // vive aquí dentro y no en un botón suelto: el resumen del dinero de abajo
+  // tiene que enseñar lo que va a pasar ANTES de guardar.
+  const entregaOriginal: "pickup" | "delivery" = order.fulfillment === "delivery" ? "delivery" : "pickup";
+  const [entrega, setEntrega] = useState<"pickup" | "delivery">(entregaOriginal);
+  const [dir, setDir] = useState({
+    line1: order.address?.line1 ?? "",
+    line2: order.address?.line2 ?? "",
+    city: order.address?.city ?? "New York",
+    zip: order.address?.zip ?? "",
+    instructions: order.address?.instructions ?? "",
+  });
+  // A un mayorista el envío se le escribe: depende de dónde esté.
+  const envioAMano = envioSeEscribe({ fulfillment: entrega, wholesale: order.wholesale });
+  const [envio, setEnvio] = useState(
+    order.deliveryFeeCents ? String(order.deliveryFeeCents / 100) : ""
+  );
+  const envioEscritoCents = Math.max(0, Math.round((Number(envio.replace(",", ".")) || 0) * 100));
+  const cambiaEntrega = entrega !== entregaOriginal;
+  const cambioDeEntrega = cambiaEntrega
+    ? {
+        fulfillment: entrega,
+        deliveryFeeCents: envioAMano ? envioEscritoCents : store.deliveryFeeCents,
+      }
+    : undefined;
+  const faltaDireccion = entrega === "delivery" && (!dir.line1.trim() || !dir.city.trim() || !dir.zip.trim());
+  // Un pedido de retiro no pasa por "En camino": ese paso no existe en su
+  // recorrido. El servidor lo rechaza igual; aquí se dice antes de intentarlo.
+  const yaSalio = cambiaEntrega && entrega === "pickup" && order.status === 3;
+
   const numero = Number(valor.replace(",", "."));
   const discount: EditDiscount = {
     mode: modo,
@@ -104,12 +137,13 @@ export default function EditarPedido({
   );
 
   // La misma función que corre en el servidor.
-  const next = recalcOrder(order, catalogById, lines, discount, store.cardFeePct);
+  const next = recalcOrder(order, catalogById, lines, discount, store.cardFeePct, cambioDeEntrega);
   const outcome = paymentOutcome(order, next.totalCents);
 
   const cambio = next.totalCents !== order.totalCents;
   const hayCambios =
     cambio ||
+    cambiaEntrega ||
     Object.keys(next.stockDelta).length > 0 ||
     next.discountCents !== (order.discountCents ?? 0) ||
     (next.discountReason || "") !== (order.discountReason ?? "");
@@ -122,13 +156,32 @@ export default function EditarPedido({
       setError("Un pedido no puede quedarse sin productos. Si ya no va, ciérralo y usa Cancelar.");
       return;
     }
+    if (faltaDireccion) {
+      setError("Para llevarlo a domicilio hacen falta calle, ciudad y código postal.");
+      return;
+    }
+    if (yaSalio) {
+      setError("Este pedido ya salió a reparto. Cámbialo de estado antes de pasarlo a retiro.");
+      return;
+    }
     if (faltaMotivo) {
       setError("Escribe el motivo del descuento — dentro de tres meses, un −$5 sin motivo no se puede auditar.");
       return;
     }
     setBusy(true);
     try {
-      const err = await onSave({ orderId: order.id, items: lines, discount });
+      const err = await onSave({
+        orderId: order.id,
+        items: lines,
+        discount,
+        ...(cambiaEntrega
+          ? {
+              fulfillment: entrega,
+              address: entrega === "delivery" ? dir : null,
+              ...(envioAMano ? { deliveryFeeCents: envioEscritoCents } : {}),
+            }
+          : {}),
+      });
       if (err) setError(err);
       else onClose();
     } finally {
@@ -211,6 +264,73 @@ export default function EditarPedido({
           son de una decisión —"esto ya salió", "esto lo pagó en efectivo"— y
           no de las que se piensan junto al resto. */}
       <EstadoYPago order={order} onPayment={onPayment} onStatus={onStatus} />
+
+      {/* Retiro o domicilio. Va antes del descuento porque mueve el total por
+          su cuenta: el envío aparece o desaparece, y eso hay que verlo en el
+          resumen del dinero antes de guardar. */}
+      <SectionLabel>Entrega</SectionLabel>
+      <div style={{ display: "flex", gap: 8 }}>
+        {(["pickup", "delivery"] as const).map((f) => (
+          <button
+            key={f}
+            type="button"
+            onClick={() => setEntrega(f)}
+            className="btn"
+            style={{
+              flex: 1,
+              padding: 11,
+              fontSize: 12.5,
+              fontWeight: 700,
+              background: entrega === f ? "var(--ink)" : "#fff",
+              color: entrega === f ? "var(--cream)" : "rgb(var(--ink-rgb) / .7)",
+              border: "1px solid var(--line-strong)",
+            }}
+            aria-pressed={entrega === f}
+          >
+            <IconLabel name={f === "pickup" ? "pin" : "truck"} size={14}>
+              {f === "pickup" ? "Retiro" : "Domicilio"}
+            </IconLabel>
+          </button>
+        ))}
+      </div>
+
+      {entrega === "delivery" && (
+        <>
+          <input className="field" value={dir.line1} onChange={(e) => setDir((a) => ({ ...a, line1: e.target.value }))} placeholder="Calle y número *" />
+          <input className="field" value={dir.line2} onChange={(e) => setDir((a) => ({ ...a, line2: e.target.value }))} placeholder="Depto / piso (opcional)" />
+          <div style={{ display: "flex", gap: 8 }}>
+            <input className="field" value={dir.city} onChange={(e) => setDir((a) => ({ ...a, city: e.target.value }))} placeholder="Ciudad *" style={{ flex: 2 }} />
+            <input className="field" value={dir.zip} onChange={(e) => setDir((a) => ({ ...a, zip: e.target.value }))} placeholder="ZIP *" style={{ flex: 1 }} />
+          </div>
+          <input className="field" value={dir.instructions} onChange={(e) => setDir((a) => ({ ...a, instructions: e.target.value }))} placeholder="Indicaciones (opcional)" />
+          {envioAMano && cambiaEntrega && (
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-faint)", flex: "none" }}>Envío $</span>
+              <input
+                className="field"
+                type="text"
+                inputMode="decimal"
+                value={envio}
+                onChange={(e) => setEnvio(e.target.value)}
+                placeholder="0.00"
+                style={{ flex: 1 }}
+                aria-label="Costo del envío para este mayorista"
+              />
+              <HelpTip align="right" text="El envío de un mayorista depende de dónde esté, así que lo pones tú. Déjalo en 0 si no le cobras el viaje." />
+            </div>
+          )}
+        </>
+      )}
+
+      {cambiaEntrega && (
+        <div style={{ fontSize: 12.5, lineHeight: 1.45, color: "var(--terracotta)", fontWeight: 600 }}>
+          <IconLabel name="alert" size={13}>
+            {entrega === "delivery"
+              ? `Pasa a domicilio: se le suma el envío de ${fmtCents(next.deliveryFeeCents)}.`
+              : "Pasa a retiro: se le quita el envío y se borra la dirección."}
+          </IconLabel>
+        </div>
+      )}
 
       <SectionLabel>Descuento</SectionLabel>
       <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
