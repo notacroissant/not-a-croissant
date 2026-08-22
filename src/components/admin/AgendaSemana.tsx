@@ -87,7 +87,7 @@ export default function AgendaSemana({
 
       {maxDozensPerDay === 0 && (
         <div style={{ fontSize: 12, color: "var(--text-faint)", lineHeight: 1.45 }}>
-          Sin tope de docenas por día. Ponlo en Ajustes del negocio y aquí verás cuánto queda libre en cada uno.
+          Sin tope de docenas por día. Ponlo en Ajustes › Negocio y aquí verás cuánto queda libre en cada uno.
         </div>
       )}
 

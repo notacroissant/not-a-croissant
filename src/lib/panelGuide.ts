@@ -76,17 +76,18 @@ export const ROLE_TAGLINE: Record<GuideRole, string> = {
 export const TOUR: Record<GuideRole, TourStep[]> = {
   admin: [
     { title: "Este es tu obrador", body: "Te enseño lo básico en unos toques. Puedes saltártelo y volver a verlo cuando quieras desde Ayuda." },
-    { anchor: "hoy", title: "Hoy", body: "Tu resumen del día: qué hornear, qué cobrar y qué coordinar. Es por donde arrancas la mañana." },
-    { anchor: "pedidos", title: "Pedidos", body: "Todos los pedidos. Avanzas el estado con el botón grande, confirmas fechas y cargas los de Instagram o boca a boca con “+ Pedido manual”." },
-    { anchor: "ventas", title: "Ventas", body: "El dinero: verificas los pagos por Zelle, ves los ingresos, cargas los gastos y creas cupones." },
-    { anchor: "mas", title: "Más", body: "Todo lo demás: el catálogo y los precios, los textos de la página, las fichas de clientes, tu equipo, y el registro de quién hizo qué." },
+    { anchor: "hoy", title: "Hoy", body: "Tu resumen del día: qué hornear, qué cobrar y qué coordinar, y la semana entera para cerrar los días que no puedas. Es por donde arrancas la mañana." },
+    { anchor: "pedidos", title: "Pedidos", body: "Todos los pedidos y las fichas de tus clientes. Avanzas el estado con el botón grande, confirmas fechas y cargas los de Instagram o boca a boca con “+ Pedido manual”." },
+    { anchor: "cuentas", title: "Cuentas", body: "El dinero: verificas los pagos por Zelle, ves los ingresos y cargas los gastos." },
+    { anchor: "tienda", title: "Tienda", body: "Lo que ve el cliente: tus productos y sus precios, los textos y las fotos de la página, y los cupones y anuncios." },
+    { anchor: "ajustes", title: "Ajustes", body: "Lo que se toca una vez: los datos del negocio, quién puede entrar al panel, y el registro de quién hizo qué." },
     { title: "Eso es todo", body: "Cuando dudes de algo, en Ayuda tienes esta guía completa. A hornear 🥐" },
   ],
   editor: [
     { title: "Bienvenido al equipo", body: "Esto es lo que puedes hacer. Son tres cosas, así que es rápido." },
-    { anchor: "catalogo", title: "Catálogo", body: "Cuidas cómo se ve la tienda: fotos, nombres, stock y disponibilidad de cada producto. Los precios los pone el dueño." },
-    { anchor: "textos", title: "Textos", body: "Cambias lo que dice la página —la portada, las preguntas frecuentes, la tienda— en español y en inglés. Guardas y se ve al instante." },
-    { anchor: "anuncio", title: "Anuncio", body: "Escribes a los suscriptores cuando hay una novedad que contar." },
+    { anchor: "productos", title: "Productos", body: "Cuidas cómo se ve la tienda: fotos, nombres, stock y disponibilidad de cada producto. Los precios los pone el dueño." },
+    { anchor: "pagina", title: "Página", body: "Cambias lo que dice y lo que se ve en la página —la portada, las preguntas frecuentes, la tienda, las fotos— en español y en inglés. Guardas y se ve al instante." },
+    { anchor: "promos", title: "Promos", body: "Escribes a los suscriptores cuando hay una novedad que contar." },
     { title: "Y nada más", body: "Los pedidos, los clientes y el dinero no los ves: eso queda con el dueño. Tienes esta guía en Ayuda cuando la necesites." },
   ],
   driver: [
@@ -103,10 +104,12 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
     {
       id: "hoy",
       heading: "Hoy",
-      lead: "El tablero con el que se arranca la mañana: qué hornear, qué cobrar y qué coordinar.",
+      lead: "El tablero con el que se arranca la mañana: qué hornear, qué cobrar, qué coordinar y cómo va la semana.",
       can: [
         "Ves de un vistazo qué hay que hornear hoy.",
         "Los cuadros de arriba te llevan directo a lo que necesita acción: Zelle por verificar, pedidos por coordinar.",
+        "Abres y cierras la tienda con un interruptor.",
+        "En «Los próximos días» ves cuántas docenas llevas comprometidas cada día y cierras los que no puedas hornear.",
         "Abajo tienes la lista de horneada del día y los pedidos de hoy.",
       ],
       howTo: [
@@ -116,6 +119,33 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
             "Abre Hoy y mira los cuadros de arriba: si alguno tiene número, hay algo esperándote.",
             "Toca el cuadro y te lleva a la lista exacta (los Zelle sin verificar, o los pedidos sin fecha confirmada).",
             "Resuelto eso, baja a la lista de horneada: eso es lo que entra al obrador hoy.",
+          ],
+        },
+        {
+          goal: "Cerrar un día que no horneas",
+          steps: [
+            "En Hoy, busca «Los próximos días».",
+            "Toca el día: queda tachado y en gris.",
+            "Desde ese momento la web deja de tomar pedidos para ese día.",
+            "Para volver a abrirlo, tócalo otra vez.",
+          ],
+          warn: "Cerrar un día NO cancela los pedidos que ya tuviera: a ésos hay que llamarlos. Y para cerrar varios días seguidos (vacaciones), ciérralos uno a uno o apaga la tienda entera con el interruptor de arriba.",
+        },
+        {
+          goal: "Saber cuánto tienes comprometido cada día",
+          steps: [
+            "Pon el tope de docenas por día en Ajustes › Negocio.",
+            "En «Los próximos días» verás en cada uno cuántas docenas llevas de ese tope.",
+            "Un día en granate está lleno: la web ya no toma más pedidos para ese día.",
+            "«Queda poco» avisa cuando faltan tres docenas o menos.",
+          ],
+        },
+        {
+          goal: "Cerrar la tienda unos días",
+          steps: [
+            "En Hoy, arriba, tienes el interruptor de Tienda abierta / cerrada.",
+            "Antes de cerrarla, escribe el mensaje que quieres que vea la gente en Ajustes › Negocio.",
+            "Con la tienda cerrada nadie puede hacer un pedido nuevo. Los que ya están siguen su curso normal.",
           ],
         },
       ],
@@ -189,7 +219,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Cobrarle a un mayorista (un café, un negocio)",
           steps: [
-            "Una sola vez, en Catálogo: a cada producto ponle su “Precio mayorista”. Es una segunda lista, no un descuento — no sale en la tienda.",
+            "Una sola vez, en Tienda › Productos: a cada producto ponle su “Precio mayorista”. Es una segunda lista, no un descuento — no sale en la tienda.",
             "Carga el pedido con “+ Pedido manual” y toca “Poner mayorista” arriba de los productos: los precios cambian a la lista mayorista delante de ti.",
             "La próxima vez que elijas a ese mismo cliente de la lista de sugerencias, el pedido arranca mayorista solo. La marca se pone una vez.",
             "Para cobrarlo, abre “Gestionar” y toca “Enviar factura”. La manda Stripe.",
@@ -206,7 +236,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
             "En la tarjeta del pedido te queda el estado (“Factura enviada, sin pagar”) y un enlace para verla.",
             "Cuando el cliente la paga, el pedido se marca pagado solo. No hay que entrar a Stripe a mirar.",
           ],
-          warn: "El plazo de pago se pone una vez en Catálogo → Ajustes del negocio. Confirma la fecha del pedido ANTES de mandar la factura: si no, el pie dice “a coordinar”. Tocar el botón dos veces no manda dos facturas: te devuelve la que ya está.",
+          warn: "El plazo de pago se pone una vez en Ajustes › Negocio. Confirma la fecha del pedido ANTES de mandar la factura: si no, el pie dice “a coordinar”. Tocar el botón dos veces no manda dos facturas: te devuelve la que ya está.",
         },
         {
           goal: "Cambiar un pedido que ya existe (agregar, quitar o descontar)",
@@ -227,6 +257,17 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
           ],
           warn: "Las dos cosas quedan con tu nombre en el Registro. Es a propósito.",
         },
+      ],
+    },
+    {
+      id: "clientes",
+      heading: "Clientes",
+      lead: "La ficha de cada persona que te compró, con su historia.",
+      can: [
+        "Ves cuánto compró, cuándo fue la última vez y su historial completo.",
+        "Le pones badges. “Nuevo” y “Frecuente” se ponen solos; el resto los eliges tú.",
+        "Dejas notas internas que el cliente no ve.",
+        "Le escribes por WhatsApp desde su ficha.",
       ],
     },
     {
@@ -291,59 +332,23 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       ],
     },
     {
-      id: "cupones",
-      heading: "Cupones",
-      lead: "Códigos de descuento para el checkout, con sus límites.",
-      can: [
-        "Creas un cupón de % de descuento, de monto fijo en $ o de envío gratis.",
-        "Le pones mínimo de compra, límite de usos y fecha de vencimiento.",
-        "Lo pausas, lo reactivas o lo borras cuando quieras.",
-      ],
-      howTo: [
-        {
-          goal: "Crear un código de descuento",
-          steps: [
-            "Entra en Cupones y crea uno nuevo.",
-            "Elige el tipo: porcentaje, monto fijo o envío gratis.",
-            "Ponle un límite de usos y un vencimiento. Un cupón sin límite es un cupón que va a seguir vivo el año que viene.",
-          ],
-        },
-      ],
-    },
-    {
-      id: "catalogo",
-      heading: "Catálogo",
-      lead: "Los productos, sus precios y los ajustes del negocio. Todo se aplica al instante en la tienda.",
+      id: "productos",
+      heading: "Productos",
+      lead: "Lo que vendes y a cuánto. Cada cambio se aplica al instante en la tienda y en el cobro.",
       can: [
         "Cambias el precio, la foto, el nombre, el stock y la disponibilidad de cada producto.",
         "Cada producto lleva además un precio mayorista: la segunda lista, la que pagan los cafés y negocios. No sale en la tienda.",
-        "Subes las fotos de la página: portada, historia y galería.",
-        "En “Ajustes del negocio”: los datos de Zelle, los puntos de retiro, el costo de envío, el recargo por tarjeta, el tope de docenas por día y el mensaje de tienda cerrada.",
+        "Le pones un mínimo: la cantidad más chica que puede pedir un cliente.",
+      ],
+      cant: [
+        "Los ajustes del negocio (Zelle, envío, tope de docenas) ya no están aquí: están en Ajustes › Negocio.",
+        "Cerrar la tienda o un día suelto tampoco: eso se decide sobre la marcha y está en Hoy.",
       ],
       howTo: [
         {
-          goal: "Cerrar un día que no horneas",
-          steps: [
-            "Ve a Catálogo y busca «Los próximos días».",
-            "Toca el día: queda tachado y en gris.",
-            "Desde ese momento la web deja de tomar pedidos para ese día.",
-            "Para volver a abrirlo, tócalo otra vez.",
-          ],
-          warn: "Cerrar un día NO cancela los pedidos que ya tuviera: a ésos hay que llamarlos. Y para cerrar varios días seguidos (vacaciones), ciérralos uno a uno o apaga la tienda entera con el interruptor de arriba.",
-        },
-        {
-          goal: "Saber cuánto tienes comprometido cada día",
-          steps: [
-            "Pon el tope de docenas por día en Ajustes del negocio.",
-            "En «Los próximos días» verás en cada uno cuántas docenas llevas de ese tope.",
-            "Un día en granate está lleno: la web ya no toma más pedidos para ese día.",
-            "«Queda poco» avisa cuando faltan tres docenas o menos.",
-          ],
-        },
-        {
           goal: "Poner la lista de precios mayorista",
           steps: [
-            "Entra en Catálogo y abre el producto.",
+            "Entra en Productos y abre el producto.",
             "Baja hasta “Precio mayorista” y escribe lo que le cobras a un negocio. Debajo te enseña cómo le queda.",
             "Repítelo en cada producto que vendas al por mayor. El que dejes vacío se le cobrará al precio de siempre.",
             "Ese precio no aparece en la tienda: sólo se usa cuando marcas un pedido manual como mayorista.",
@@ -353,17 +358,9 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Cambiar un precio",
           steps: [
-            "Entra en Catálogo y abre el producto.",
+            "Entra en Productos y abre el producto.",
             "Escribe el precio nuevo y guarda.",
             "Ya está en la tienda y en el cobro. Los pedidos que ya existen mantienen el precio con el que se hicieron.",
-          ],
-        },
-        {
-          goal: "Cerrar la tienda unos días",
-          steps: [
-            "En Catálogo, arriba, tienes el interruptor de Tienda abierta / cerrada.",
-            "Antes de cerrarla, escribe el mensaje que quieres que vea la gente en “Ajustes del negocio”.",
-            "Con la tienda cerrada nadie puede hacer un pedido nuevo. Los que ya están siguen su curso normal.",
           ],
         },
         {
@@ -377,11 +374,12 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       ],
     },
     {
-      id: "textos",
-      heading: "Textos de la página",
-      lead: "Cambiar lo que dice la página, en español y en inglés, sin esperar a nadie.",
+      id: "pagina",
+      heading: "Página",
+      lead: "Los textos y las fotos de la página, en español y en inglés, sin esperar a nadie.",
       can: [
         "Editas la portada, las preguntas frecuentes, la tienda, el formulario de pre-order y el newsletter.",
+        "Subes las fotos grandes: portada, historia, proceso y galería.",
         "Guardas y se ve al instante.",
         "En gris tienes siempre el texto original, para comparar.",
         "El buscador encuentra un texto por lo que dice, en cualquiera de los dos idiomas.",
@@ -391,11 +389,19 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Cambiar una frase de la página",
           steps: [
-            "Entra en Textos y busca la frase escribiendo un trozo de ella.",
+            "Entra en Página y busca la frase escribiendo un trozo de ella.",
             "Escribe la versión nueva en Español, y en English si también la quieres cambiar ahí.",
             "Toca “Guardar”. Con “Ver la página ↗” lo compruebas en el momento.",
           ],
           warn: "Si el texto tiene algo entre llaves —{n}, {name}— eso lo rellena la página con el dato real. Tiene que seguir estando, o no te deja guardar.",
+        },
+        {
+          goal: "Cambiar la foto de la portada",
+          steps: [
+            "Entra en Página y abre “Fotos de la página”.",
+            "Elige la foto nueva desde el teléfono. Se sube y se aplica sola.",
+            "Baja a la galería si quieres cambiar también las de abajo.",
+          ],
         },
         {
           goal: "Volver atrás un texto",
@@ -408,14 +414,64 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       ],
     },
     {
-      id: "clientes",
-      heading: "Clientes",
-      lead: "La ficha de cada persona que te compró, con su historia.",
+      id: "promos",
+      heading: "Promos",
+      lead: "Las dos formas de empujar una venta: un cupón de descuento y un email a tus suscriptores.",
       can: [
-        "Ves cuánto compró, cuándo fue la última vez y su historial completo.",
-        "Le pones badges. “Nuevo” y “Frecuente” se ponen solos; el resto los eliges tú.",
-        "Dejas notas internas que el cliente no ve.",
-        "Le escribes por WhatsApp desde su ficha.",
+        "Creas un cupón de % de descuento, de monto fijo en $ o de envío gratis.",
+        "Le pones mínimo de compra, límite de usos y fecha de vencimiento.",
+        "Lo pausas, lo reactivas o lo borras cuando quieras.",
+        "Escribes un asunto y un mensaje y sale a todos los suscriptores.",
+      ],
+      howTo: [
+        {
+          goal: "Crear un código de descuento",
+          steps: [
+            "Entra en Promos y crea un cupón nuevo.",
+            "Elige el tipo: porcentaje, monto fijo o envío gratis.",
+            "Ponle un límite de usos y un vencimiento. Un cupón sin límite es un cupón que va a seguir vivo el año que viene.",
+          ],
+        },
+        {
+          goal: "Avisar de una horneada nueva",
+          steps: [
+            "En Promos, baja hasta el anuncio y escribe el asunto y el mensaje.",
+            "Confirma. Sale a toda la lista de suscriptores.",
+          ],
+          warn: "Esto no se puede deshacer: un email enviado está enviado. Léelo dos veces antes de confirmar.",
+        },
+      ],
+    },
+    {
+      id: "negocio",
+      heading: "Negocio",
+      lead: "Los ajustes que se tocan una vez y se olvidan: cobros, entrega, producción y el mensaje de cerrado.",
+      can: [
+        "Pones a qué Zelle te pagan y a nombre de quién: es lo que ve el cliente al pagar.",
+        "Escribes tus puntos de retiro, uno por línea.",
+        "Fijas el costo de envío y el recargo por tarjeta.",
+        "Pones el tope de docenas por día, que es lo que llena los días en la agenda de Hoy.",
+        "Eliges cuántos días tiene un cliente para pagar una factura de Stripe.",
+        "Escribes el mensaje que se ve cuando cierras la tienda.",
+      ],
+      howTo: [
+        {
+          goal: "Cambiar el costo de envío",
+          steps: [
+            "Entra en Ajustes › Negocio y busca «Entrega».",
+            "Escribe el costo nuevo. Un 0 significa envío gratis.",
+            "Se aplica a los pedidos nuevos; los que ya existen mantienen el que se les cobró.",
+          ],
+          warn: "A un cliente mayorista el envío se lo escribes tú en cada pedido, porque depende de dónde esté. Esta tarifa es para el resto.",
+        },
+        {
+          goal: "Poner el tope de docenas que puedo hornear",
+          steps: [
+            "En «Producción», escribe cuántas docenas aceptas por día. Un 0 es sin límite.",
+            "Ve a Hoy: en «Los próximos días» cada día enseña cuánto llevas de ese tope.",
+            "Cuando un día se llena, la web deja de tomar pedidos para esa fecha sola.",
+          ],
+        },
       ],
     },
     {
@@ -449,25 +505,6 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       ],
     },
     {
-      id: "anuncio",
-      heading: "Anuncio",
-      lead: "Un email a toda la lista de suscriptores, de una vez.",
-      can: [
-        "Escribes un asunto y un mensaje y sale a todos los suscriptores.",
-        "Te pide confirmación antes de mandarlo.",
-      ],
-      howTo: [
-        {
-          goal: "Avisar de una horneada nueva",
-          steps: [
-            "Entra en Anuncio, escribe el asunto y el mensaje.",
-            "Confirma. Sale a toda la lista.",
-          ],
-          warn: "Esto no se puede deshacer: un email enviado está enviado. Léelo dos veces antes de confirmar.",
-        },
-      ],
-    },
-    {
       id: "registro",
       heading: "Registro de actividad",
       lead: "Qué se hizo en el panel, quién lo hizo y cuándo. No se puede editar ni borrar.",
@@ -482,20 +519,19 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
 
   editor: [
     {
-      id: "catalogo",
-      heading: "Catálogo",
+      id: "productos",
+      heading: "Productos",
       lead: "Cómo se ve la tienda: las fotos, los nombres y qué está disponible.",
       can: [
         "Cambias las fotos, los nombres y la descripción de los productos.",
         "Ajustas el stock y si un producto se muestra o se oculta.",
-        "Subes las fotos de la página: portada, historia y galería.",
       ],
       cant: ["Cambiar precios: eso queda con el dueño."],
       howTo: [
         {
           goal: "Cambiar la foto de un producto",
           steps: [
-            "Entra en Catálogo y abre el producto.",
+            "Entra en Productos y abre el producto.",
             "Sube la foto nueva. Se aplica al instante en la tienda.",
           ],
           warn: "Usa una foto apaisada y bien iluminada: se ve en pantallas muy distintas, y una foto oscura hace que el producto parezca otro.",
@@ -503,11 +539,12 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       ],
     },
     {
-      id: "textos",
-      heading: "Textos de la página",
-      lead: "Las palabras de la página, en español y en inglés.",
+      id: "pagina",
+      heading: "Página",
+      lead: "Las palabras y las fotos de la página, en español y en inglés.",
       can: [
         "Editas la portada, las preguntas frecuentes, la tienda, el pre-order y el newsletter.",
+        "Subes las fotos grandes: portada, historia, proceso y galería.",
         "Guardas y se ve al instante. En gris tienes siempre el original.",
         "El buscador encuentra una frase por lo que dice, en cualquiera de los dos idiomas.",
       ],
@@ -532,15 +569,16 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       ],
     },
     {
-      id: "anuncio",
-      heading: "Anuncio",
+      id: "promos",
+      heading: "Promos",
       lead: "Escribir a los suscriptores del newsletter cuando hay una novedad.",
       can: ["Mandas un email a toda la lista, con confirmación antes de enviar."],
+      cant: ["Los cupones de descuento: mueven el precio de una venta, y eso queda con el dueño."],
       howTo: [
         {
           goal: "Mandar un anuncio",
           steps: [
-            "Entra en Anuncio y escribe el asunto y el mensaje.",
+            "Entra en Promos y escribe el asunto y el mensaje.",
             "Toca enviar y confirma: sale a toda la lista de suscriptores de una vez.",
           ],
           warn: "No se puede deshacer. Léelo dos veces.",
@@ -609,7 +647,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   { term: "Mínimo", def: "La cantidad más chica que un CLIENTE puede pedir de un producto. No te aplica a ti en el pedido manual." },
   { term: "Tope de docenas", def: "Cuántas docenas aceptas por día. Cuando se llena, la tienda deja de tomar pedidos para esa fecha." },
   { term: "Badge", def: "La etiqueta de un cliente en su ficha. “Nuevo” y “Frecuente” se ponen solos; el resto los pones tú." },
-  { term: "Mayorista", def: "Un cliente que compra para revender (un café, un negocio) y paga la segunda lista de precios, la que pones en cada producto dentro de Catálogo. Se marca en el pedido, no en la tienda: los mayoristas no compran por la web." },
+  { term: "Mayorista", def: "Un cliente que compra para revender (un café, un negocio) y paga la segunda lista de precios, la que pones en cada producto dentro de Tienda › Productos. Se marca en el pedido, no en la tienda: los mayoristas no compran por la web." },
   { term: "Factura (Stripe)", def: "La que le mandas a un cliente desde “Gestionar” en su pedido. La crea y la manda Stripe con tus ajustes; la web sólo se la pide y luego se entera de si la pagaron." },
   { term: "Propina", def: "Lo que un cliente pagó de más y tú decidiste quedarte. Se anota desde su comprobante, va aparte del total del pedido y se ve en Ventas dentro de lo cobrado y en su propia línea." },
   { term: "Diferencia por cobrar", def: "Lo que falta de un pedido que creció después de haberse pagado. La app NUNCA la cobra sola: la anota, la enseña en la tarjeta del pedido, y la cobras tú por fuera." },

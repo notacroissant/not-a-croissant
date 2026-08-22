@@ -8,7 +8,7 @@ import HelpTip from "@/components/ui/HelpTip";
 import Icon, { IconLabel } from "@/components/ui/Icon";
 
 /**
- * "Fotos de la página" (admin → Catálogo): upload the landing-page images —
+ * "Fotos de la página" (admin → Tienda › Página): upload the landing-page images —
  * hero, story, process and a gallery — straight from the phone. Saved to
  * config/store via the same admin config API the rest of the settings use.
  */

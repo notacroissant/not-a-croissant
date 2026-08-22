@@ -17,7 +17,15 @@ import PushToggle from "@/components/portal/PushToggle";
 import SectionLabel from "@/components/ui/SectionLabel";
 import HelpTip from "@/components/ui/HelpTip";
 import Icon, { IconLabel, type IconName } from "@/components/ui/Icon";
-import AdminBar from "@/components/admin/AdminBar";
+import AdminBar, { AdminPills } from "@/components/admin/AdminBar";
+import {
+  ALIAS_DE_SECCION,
+  EDITOR_SECTIONS,
+  GROUP_OF,
+  navFor,
+  SECTION_INFO,
+  type Section,
+} from "@/lib/panelNav";
 import PanelTour from "@/components/admin/PanelTour";
 import SiteMediaConfig from "@/components/admin/SiteMediaConfig";
 import TextosTab, { type TextActions } from "@/components/admin/TextosTab";
@@ -38,9 +46,10 @@ import { isAccountId, MANUAL_USER_ID } from "@/lib/userDelete";
 import { contactKeyOf, customerKeyOf, isManualKey } from "@/lib/customerKey";
 import { porCobrar } from "@/lib/porCobrar";
 import { ingresoDe, totalIngresos, totalPropinas } from "@/lib/ingresos";
-import { normalizarBloqueadas } from "@/lib/agenda";
-import AgendaSemana from "@/components/admin/AgendaSemana";
 import ComprobanteZelle from "@/components/admin/ComprobanteZelle";
+import LaSemana from "@/components/admin/LaSemana";
+import { useConfigTienda } from "@/components/admin/useConfigTienda";
+import type { BizConfig } from "@/lib/bizConfig";
 // El formulario de pedido manual lo usa directo: ahí el pedido todavía no
 // existe cuando se elige el archivo, así que sube después de crearlo.
 import { useZelleProofAdmin } from "@/components/admin/useZelleProofAdmin";
@@ -60,131 +69,6 @@ const PAY_LABEL: Record<string, string> = {
 };
 
 const DAY = 24 * 60 * 60 * 1000;
-
-type Section = "hoy" | "pedidos" | "pagos" | "ventas" | "gastos" | "catalogo" | "textos" | "cupones" | "clientes" | "equipo" | "anuncio" | "registro";
-/**
- * The nav, as a bottom bar.
- *
- * The panel is run one-handed from a phone in a bakery, so the four things
- * touched every day sit where the thumb already is, and everything else lives
- * behind "Más" — reached in two taps instead of costing a row of screen all
- * day. Order matters: it's the order of a shift (what's due today → the queue →
- * the money).
- */
-const NAV: { key: string; label: string; icon: IconName; sections: { key: Section; label: string }[] }[] = [
-  { key: "hoy", label: "Hoy", icon: "clock", sections: [{ key: "hoy", label: "Hoy" }] },
-  { key: "pedidos", label: "Pedidos", icon: "box", sections: [{ key: "pedidos", label: "Pedidos" }] },
-  {
-    key: "ventas",
-    label: "Ventas",
-    icon: "card",
-    sections: [
-      { key: "pagos", label: "Pagos" },
-      { key: "ventas", label: "Ventas" },
-      { key: "gastos", label: "Gastos" },
-      { key: "cupones", label: "Cupones" },
-    ],
-  },
-  {
-    key: "mas",
-    label: "Más",
-    icon: "dots",
-    sections: [
-      { key: "catalogo", label: "Catálogo" },
-      { key: "textos", label: "Textos" },
-      { key: "clientes", label: "Clientes" },
-      { key: "equipo", label: "Equipo" },
-      { key: "anuncio", label: "Anuncio" },
-      { key: "registro", label: "Registro" },
-    ],
-  },
-];
-
-/** Which bar item owns a section. */
-const GROUP_OF: Record<Section, string> = Object.fromEntries(
-  NAV.flatMap((g) => g.sections.map((s) => [s.key, g.key]))
-) as Record<Section, string>;
-
-/** What an editor may open: content and catalog, nothing about orders or money. */
-const EDITOR_SECTIONS = new Set<Section>(["catalogo", "textos", "anuncio"]);
-
-/**
- * The bar an actual role gets. An editor only has three sections, so they become
- * the bar itself — burying three items under "Más" would be absurd.
- */
-function navFor(editor: boolean) {
-  if (!editor) return NAV;
-  return [
-    { key: "catalogo", label: "Catálogo", icon: "store" as IconName, sections: [{ key: "catalogo" as Section, label: "Catálogo" }] },
-    { key: "textos", label: "Textos", icon: "edit" as IconName, sections: [{ key: "textos" as Section, label: "Textos" }] },
-    { key: "anuncio", label: "Anuncio", icon: "bell" as IconName, sections: [{ key: "anuncio" as Section, label: "Anuncio" }] },
-  ];
-}
-
-// Orientation shown at the top of each section: a one-line "what this is" plus a
-// "?" with a fuller explanation. Keeps the panel self-explanatory for the team.
-const SECTION_INFO: Record<Section, { title: string; desc: string; help: string }> = {
-  hoy: {
-    title: "Hoy",
-    desc: "Tu resumen del día: qué hornear, qué cobrar y qué coordinar.",
-    help: "Es el tablero para arrancar el día. Los cuadros de arriba te llevan a lo que necesita acción (Zelle por verificar, pedidos por coordinar). Abajo tienes la lista de horneada del día y los pedidos de hoy.",
-  },
-  pedidos: {
-    title: "Pedidos",
-    desc: "Todos los pedidos: avanza el estado, confirma fechas y carga los manuales.",
-    help: "Cada pedido se avanza con el botón grande (Empezar a hornear → Listo → Entregado). Con “Gestionar” confirmas la fecha, dejas una nota interna, reembolsas o cancelas. Con “+ Pedido manual” cargas los pedidos de Instagram o boca a boca.",
-  },
-  pagos: {
-    title: "Pagos",
-    desc: "Verifica los pagos por Zelle mirando el comprobante.",
-    help: "Zelle es una transferencia manual, así que la confirmas tú: aquí ves el comprobante que subió el cliente y, si el dinero llegó, tocas “Marcar como pagado”. Los pagos con tarjeta se confirman solos.",
-  },
-  ventas: {
-    title: "Ventas",
-    desc: "Cuánto vendiste, qué se vende más y el detalle por período.",
-    help: "Los cuadros muestran los ingresos por período (hoy, 7 y 30 días, total). La analítica te da el ticket promedio, los más vendidos y el desglose por método de pago. En “Depósitos” ves cuánto dinero te está por depositar Stripe en el banco y cuándo. Puedes descargar todo en CSV para tu contabilidad.",
-  },
-  gastos: {
-    title: "Gastos",
-    desc: "Carga los gastos para ver tu ganancia neta real.",
-    help: "Ingresos menos gastos = ganancia neta. Registra cada gasto con su categoría (y una foto de la factura si quieres). El cuadro “Este mes” te muestra la ganancia neta al instante. También exportas en CSV.",
-  },
-  cupones: {
-    title: "Cupones",
-    desc: "Crea códigos de descuento para el checkout.",
-    help: "Un cupón puede ser % de descuento, monto fijo en $ o envío gratis. Puedes ponerle un mínimo de compra, un límite de usos y una fecha de vencimiento. Después lo pausas, reactivas o borras cuando quieras.",
-  },
-  catalogo: {
-    title: "Catálogo",
-    desc: "Edita productos y precios, y los ajustes del negocio.",
-    help: "Cambia el precio, la foto o la disponibilidad de cada producto (se aplica al instante en la tienda). En “Ajustes del negocio” configuras Zelle, los puntos de retiro, el costo de envío, el tope de docenas por día y el mensaje que se ve con la tienda cerrada.",
-  },
-  textos: {
-    title: "Textos de la página",
-    desc: "Cambia lo que dice la página, en español y en inglés.",
-    help: "Aquí editas las palabras de la portada, las preguntas frecuentes, la tienda, el formulario de pre-order y el bloque del newsletter — en los dos idiomas. Guardas y se ve al instante, sin esperar a nada. En gris ves el texto original: si dejas un campo igual que el original, o lo vacías, el cambio se borra y vuelve el de siempre. Los textos del checkout y de los pagos NO están aquí: van atados al cobro y se cambian por código a propósito, para que una palabra suelta no confunda una compra de verdad.",
-  },
-  clientes: {
-    title: "Clientes",
-    desc: "Fichas de tus clientes con badges, notas y contacto.",
-    help: "Cada ficha muestra cuánto compró, sus badges y su historial. Los badges “Nuevo” y “Frecuente” se asignan solos; el resto los pones tú con un toque. Puedes dejar notas internas, corregir sus datos a mano y escribirle por WhatsApp.",
-  },
-  equipo: {
-    title: "Equipo",
-    desc: "Quién puede entrar al panel y quién reparte.",
-    help: "Hay tres roles. Admin: ve y cambia todo (pedidos, pagos, precios, cupones, clientes) — dáselo solo a alguien de máxima confianza. Repartidor: ve los pedidos que tiene que entregar y las direcciones, pero no los pagos ni los precios. Cliente: es una persona común que compra, no ve nada del panel. Para sumar a alguien buscala por email (tiene que haber entrado a la app al menos una vez). Todo cambio de rol queda registrado con tu nombre en el Registro de actividad.",
-  },
-  anuncio: {
-    title: "Anuncio",
-    desc: "Manda un email a todos los suscriptores de una vez.",
-    help: "Escribes un asunto y un mensaje y se envía por email a toda la lista de suscriptores (por ejemplo, para avisar una horneada nueva). Te pide confirmación antes de mandarlo.",
-  },
-  registro: {
-    title: "Registro de actividad",
-    desc: "Qué se hizo en el panel, quién lo hizo y cuándo.",
-    help: "Cada acción importante del panel (marcar un pago, cancelar o reembolsar un pedido, cambiar un precio, borrar un cupón, cambiar un rol) deja una línea aquí con el nombre de quien la hizo. Las marcadas con un triángulo de aviso son las que conviene mirar dos veces, como marcar pagado un pedido sin comprobante. El registro no se puede editar ni borrar: ni tú ni nadie, es a prueba de arrepentimientos.",
-  },
-};
 
 /** Dropdown under the global search box: matching orders + customers. */
 function GlobalSearchResults({ orders, query: rawQ, onPickOrder, onPickCustomer }: {
@@ -301,13 +185,13 @@ export default function AdminPage() {
   // reject the listener anyway, so it must not even be opened for them.
   useEffect(() => {
     if (isEditor) {
-      setSection((s) => (EDITOR_SECTIONS.has(s) ? s : "catalogo"));
+      setSection((s) => (EDITOR_SECTIONS.has(s) ? s : "productos"));
       setReady(true);
     }
   }, [isEditor]);
 
   /**
-   * Enlace directo desde la Ayuda: /app/admin?s=catalogo abre esa sección.
+   * Enlace directo desde la Ayuda: /app/admin?s=productos abre esa sección.
    *
    * Se lee de `window` y no con `useSearchParams` para no tener que envolver la
    * pantalla entera en <Suspense>. Y va en un efecto, no en el estado inicial,
@@ -315,11 +199,13 @@ export default function AdminPage() {
    * pintado distinto al del HTML.
    *
    * Depende de `isEditor` para correr DESPUÉS del efecto de arriba, que manda a
-   * un editor a Catálogo. Así un enlace a una sección que su rol no abre no lo
+   * un editor a Productos. Así un enlace a una sección que su rol no abre no lo
    * deja en una pantalla vacía: se queda donde le corresponde.
    */
   useEffect(() => {
-    const pedida = new URLSearchParams(window.location.search).get("s") as Section | null;
+    const cruda = new URLSearchParams(window.location.search).get("s") ?? "";
+    // Los nombres viejos siguen valiendo: hay enlaces guardados por ahí.
+    const pedida = (ALIAS_DE_SECCION[cruda] ?? cruda) as Section;
     if (!pedida || !(pedida in GROUP_OF)) return;
     if (isEditor && !EDITOR_SECTIONS.has(pedida)) return;
     setSection(pedida);
@@ -759,9 +645,6 @@ export default function AdminPage() {
   const sectionBadge = (s: Section) => (s === "pedidos" ? toCoordinateCount : s === "pagos" ? zellePendingCount : 0);
   // The bar an editor sees is a different shape, so every lookup goes through it.
   const nav = navFor(isEditor);
-  // "Más" opens a list of the sections you touch now and then. A list can show
-  // each one's one-line description; five pills squeezed into a phone can't.
-  const [moreOpen, setMoreOpen] = useState(false);
   const groupBadge = (key: string) =>
     nav.find((g) => g.key === key)?.sections.reduce((n, s) => n + sectionBadge(s.key), 0) ?? 0;
   const activeGroup = isEditor ? section : GROUP_OF[section];
@@ -817,41 +700,8 @@ export default function AdminPage() {
       </div>
       )}
 
-      {/* Sub-sections of the active bar item (hidden when there's only one) */}
-      {groupMeta.sections.length > 1 && (
-        <div style={{ display: "flex", gap: 4, margin: "0 20px 12px", background: "var(--cream-alt)", borderRadius: 999, padding: 4, flex: "none" }}>
-          {groupMeta.sections.map((s) => {
-            const b = sectionBadge(s.key);
-            const on = section === s.key;
-            return (
-              <button
-                key={s.key}
-                onClick={() => setSection(s.key)}
-                className="btn"
-                style={{
-                  flex: 1,
-                  padding: "9px 8px",
-                  fontSize: 12.5,
-                  fontWeight: 700,
-                  borderRadius: 999,
-                  background: on ? "#fff" : "transparent",
-                  color: on ? "var(--terracotta)" : "var(--text-faint)",
-                  boxShadow: on ? "var(--card-shadow)" : "none",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 6,
-                }}
-              >
-                {s.label}
-                {b ? (
-                  <span style={{ background: "var(--terracotta)", color: "#fff", borderRadius: 999, fontSize: 10, fontWeight: 700, minWidth: 15, height: 15, padding: "0 5px", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{b}</span>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {/* Las secciones del grupo abierto. */}
+      <AdminPills sections={groupMeta.sections} section={section} badgeOf={sectionBadge} onPick={setSection} />
 
       <div style={{ padding: "12px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
         {error && (
@@ -865,7 +715,7 @@ export default function AdminPage() {
           <>
             <TabIntro section={section} />
             {section === "hoy" ? (
-              <HoyTab orders={orders} go={setSection} />
+              <HoyTab orders={orders} go={setSection} onSaveConfig={productActions.saveConfig} />
             ) : section === "pedidos" ? (
               <>
                 <NuevoPedidoForm onCreate={createManualOrder} autoOpen={manualOpenNonce} orders={orders} />
@@ -877,14 +727,14 @@ export default function AdminPage() {
               <VentasTab orders={orders} loadPayouts={listPayouts} />
             ) : section === "gastos" ? (
               <GastosTab orders={orders} actions={expenseActions} />
-            ) : section === "cupones" ? (
-              <CuponesTab actions={couponActions} />
-            ) : section === "catalogo" ? (
-              <CatalogoTab actions={productActions} canPrice={isAdmin} orders={orders} />
-            ) : section === "textos" ? (
-              <TextosTab actions={textActions} />
-            ) : section === "anuncio" ? (
-              <AnuncioTab onSend={sendBroadcast} />
+            ) : section === "productos" ? (
+              <ProductosTab actions={productActions} canPrice={isAdmin} />
+            ) : section === "pagina" ? (
+              <PaginaTab textActions={textActions} onSaveConfig={productActions.saveConfig} />
+            ) : section === "promos" ? (
+              <PromosTab couponActions={couponActions} onSend={sendBroadcast} canPrice={isAdmin} />
+            ) : section === "negocio" ? (
+              <NegocioTab onSave={productActions.saveConfig} />
             ) : section === "equipo" ? (
               <EquipoTab actions={teamActions} meUid={user?.uid ?? ""} />
             ) : section === "registro" ? (
@@ -932,21 +782,7 @@ export default function AdminPage() {
         </button>
       )}
 
-      <AdminBar
-        nav={nav}
-        section={section}
-        activeGroup={activeGroup}
-        moreOpen={moreOpen}
-        badgeOf={groupBadge}
-        titleOf={(k) => SECTION_INFO[k].title}
-        descOf={(k) => SECTION_INFO[k].desc}
-        onPick={(sec) => {
-          setMoreOpen(false);
-          setSection(sec);
-        }}
-        onToggleMore={() => setMoreOpen((v) => !v)}
-        onCloseMore={() => setMoreOpen(false)}
-      />
+      <AdminBar nav={nav} activeGroup={activeGroup} badgeOf={groupBadge} onPick={setSection} />
     </>
   );
 }
@@ -1019,7 +855,11 @@ function BakeList({ orders }: { orders: Order[] }) {
 }
 
 // ── Hoy (dashboard) ──────────────────────────────────────────────────
-function HoyTab({ orders, go }: { orders: Order[]; go: (s: Section) => void }) {
+function HoyTab({ orders, go, onSaveConfig }: {
+  orders: Order[];
+  go: (s: Section) => void;
+  onSaveConfig: (patch: Record<string, unknown>) => Promise<boolean>;
+}) {
   const today = toDateInput(new Date());
   const live = orders.filter((o) => !o.cancelledAt);
   const todayOrders = live.filter((o) => o.status < 4 && effectiveDate(o) === today);
@@ -1046,6 +886,9 @@ function HoyTab({ orders, go }: { orders: Order[]; go: (s: Section) => void }) {
         <span style={{ fontSize: 12.5, color: "var(--text-faint)" }}>Ingresos de hoy</span>
         <span className="display" style={{ fontSize: 20, color: "var(--terracotta)" }}>{fmtCents(todayRevenue)}</span>
       </div>
+
+      {/* La tienda y la semana: lo que se decide sobre la marcha. */}
+      <LaSemana orders={orders} onSave={onSaveConfig} />
 
       <BakeList orders={orders} />
 
@@ -1129,7 +972,7 @@ function ListaDePrecios({ wholesale, onChange, sinMayorista }: { wholesale: bool
           <span style={{ fontWeight: 700, color: wholesale ? "var(--terracotta)" : "var(--ink)" }}>
             {wholesale ? "Precios mayoristas" : "Precios de siempre"}
           </span>
-          <HelpTip align="left" text="Los mayoristas (un café, un negocio) pagan la lista mayorista que pones en cada producto, dentro de Catálogo. Al elegir un cliente que ya te compró al por mayor, esto se enciende solo." />
+          <HelpTip align="left" text="Los mayoristas (un café, un negocio) pagan la lista mayorista que pones en cada producto, dentro de Tienda › Productos. Al elegir un cliente que ya te compró al por mayor, esto se enciende solo." />
         </div>
         <button
           type="button"
@@ -1152,7 +995,7 @@ function ListaDePrecios({ wholesale, onChange, sinMayorista }: { wholesale: bool
       {wholesale && sinMayorista.length > 0 && (
         <div style={{ marginTop: 7, fontSize: 11.5, lineHeight: 1.45, color: "var(--terracotta)", fontWeight: 600 }}>
           <IconLabel name="alert" size={12}>
-            Sin precio mayorista, van al precio de siempre: {sinMayorista.map((p) => p.nameEs).join(", ")}. Se pone en Catálogo.
+            Sin precio mayorista, van al precio de siempre: {sinMayorista.map((p) => p.nameEs).join(", ")}. Se pone en Tienda › Productos.
           </IconLabel>
         </div>
       )}
@@ -3027,23 +2870,11 @@ function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () =>
   );
 }
 
-// ── Catálogo (edit price / availability) ─────────────────────────────
+// ── Productos (edit price / availability) ────────────────────────────
 interface ProductActions {
   save: (patch: Record<string, unknown>) => Promise<boolean>;
   remove: (id: string) => Promise<boolean>;
   saveConfig: (patch: Record<string, unknown>) => Promise<boolean>;
-}
-
-interface BizConfig {
-  zelleRecipient: string;
-  zelleName: string;
-  pickupPoints: string[];
-  maxDozensPerDay: number;
-  deliveryFeeCents: number;
-  cardFeePct: number;
-  /** Días que tiene un cliente para pagar una factura de Stripe. */
-  invoiceDaysUntilDue: number;
-  closedMessage: string;
 }
 
 function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch: Record<string, unknown>) => Promise<boolean> }) {
@@ -3196,11 +3027,17 @@ function CfgField({ label, children }: { label: React.ReactNode; children: React
   );
 }
 
-function CatalogoTab({ actions, canPrice, orders = [] }: { actions: ProductActions; canPrice: boolean; orders?: Order[] }) {
+/**
+ * Productos: precios, fotos, stock y disponibilidad.
+ *
+ * Antes esta sección se llamaba Catálogo y además de los productos guardaba el
+ * interruptor de la tienda, la agenda de la semana, los ajustes del negocio y
+ * las fotos de la portada — cinco cosas bajo un nombre que promete una. Cada
+ * una se fue a donde se busca: la tienda y la semana a Hoy, los ajustes a
+ * Ajustes › Negocio, y las fotos con los textos en Tienda › Página.
+ */
+function ProductosTab({ actions, canPrice }: { actions: ProductActions; canPrice: boolean }) {
   const [docs, setDocs] = useState<Record<string, Record<string, unknown>>>({});
-  const [preordersOpen, setPreordersOpen] = useState(true);
-  const [blockedDates, setBlockedDates] = useState<string[]>([]);
-  const [cfg, setCfg] = useState<BizConfig>({ zelleRecipient: "", zelleName: "", pickupPoints: [], maxDozensPerDay: 0, deliveryFeeCents: DEFAULT_DELIVERY_FEE_CENTS, cardFeePct: 0, invoiceDaysUntilDue: DEFAULT_INVOICE_DAYS, closedMessage: "" });
 
   useEffect(() => {
     const unsub = onSnapshot(
@@ -3215,76 +3052,10 @@ function CatalogoTab({ actions, canPrice, orders = [] }: { actions: ProductActio
     return unsub;
   }, []);
 
-  useEffect(() => {
-    const unsub = onSnapshot(
-      doc(db, "config", "store"),
-      (snap) => {
-        const d = (snap.exists() ? snap.data() : {}) as Record<string, unknown>;
-        setPreordersOpen(d.preordersOpen !== false);
-        setBlockedDates(normalizarBloqueadas(d.blockedDates));
-        setCfg({
-          zelleRecipient: typeof d.zelleRecipient === "string" ? d.zelleRecipient : "",
-          zelleName: typeof d.zelleName === "string" ? d.zelleName : "",
-          pickupPoints: Array.isArray(d.pickupPoints) ? (d.pickupPoints as unknown[]).filter((x): x is string => typeof x === "string") : [],
-          maxDozensPerDay: Number(d.maxDozensPerDay) || 0,
-          deliveryFeeCents: typeof d.deliveryFeeCents === "number" ? d.deliveryFeeCents : DEFAULT_DELIVERY_FEE_CENTS,
-          cardFeePct: typeof d.cardFeePct === "number" && d.cardFeePct > 0 ? d.cardFeePct : 0,
-          invoiceDaysUntilDue: invoiceDaysFrom(d.invoiceDaysUntilDue),
-          closedMessage: typeof d.closedMessage === "string" ? d.closedMessage : "",
-        });
-      },
-      () => setPreordersOpen(true)
-    );
-    return unsub;
-  }, []);
-
   const products = buildCatalog(docs);
 
   return (
     <>
-      {/* Opening/closing the store and the business settings move money and
-          capacity around, so they stay with the owner; an editor sees the
-          catalog and the site photos. */}
-      {canPrice && (
-      <div className="card" style={{ padding: "14px 16px", flex: "none", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div>
-          <div style={{ fontWeight: 700, fontSize: 14 }}>Tienda</div>
-          <div style={{ fontSize: 11.5, color: "var(--text-faint)" }}>
-            {preordersOpen ? "Abierta · reciben pedidos" : "Cerrada · no reciben pedidos"}
-          </div>
-        </div>
-        <button
-          onClick={() => actions.saveConfig({ preordersOpen: !preordersOpen })}
-          className="btn"
-          style={{ background: preordersOpen ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .12)", color: preordersOpen ? "#fff" : "var(--text-faint)", padding: "8px 16px", fontSize: 12.5, fontWeight: 700 }}
-        >
-          {preordersOpen ? "Abierta" : "Cerrada"}
-        </button>
-      </div>
-      )}
-
-      {canPrice && (
-        <div className="card" style={{ padding: "14px 16px", flex: "none" }}>
-          <AgendaSemana
-            orders={orders}
-            blockedDates={blockedDates}
-            maxDozensPerDay={cfg.maxDozensPerDay}
-            onBlockedChange={async (fechas) =>
-              (await actions.saveConfig({ blockedDates: fechas })) ? null : "No se pudo guardar. Prueba de nuevo."
-            }
-          />
-        </div>
-      )}
-
-      {canPrice && <BusinessConfig config={cfg} onSave={actions.saveConfig} />}
-      <SiteMediaConfig onSave={actions.saveConfig} />
-
-      <div style={{ flex: "none" }}>
-        <SectionLabel>Productos</SectionLabel>
-        <div style={{ fontSize: 12, color: "var(--text-faint)", marginTop: 4 }}>
-          Cambia precio, imagen o disponibilidad. Se aplica al instante en la tienda y en el cobro.
-        </div>
-      </div>
       {/* Las fichas de producto también en dos columnas en un monitor: son
           largas —nombre, precios, mayorista, stock, mínimo— y una debajo de
           otra a 1200px de ancho es medio metro de scroll por cambiar un precio. */}
@@ -3295,6 +3066,48 @@ function CatalogoTab({ actions, canPrice, orders = [] }: { actions: ProductActio
       </div>
 
       {canPrice && <AddProductForm onSave={actions.save} />}
+    </>
+  );
+}
+
+/** Ajustes › Negocio: lo que se toca una vez y se olvida. */
+function NegocioTab({ onSave }: { onSave: (patch: Record<string, unknown>) => Promise<boolean> }) {
+  const { cfg } = useConfigTienda();
+  return <BusinessConfig config={cfg} onSave={onSave} />;
+}
+
+/**
+ * Tienda › Página: lo que ve quien entra y todavía no compró.
+ *
+ * Los textos y las fotos, juntos. Estaban en dos secciones distintas —los
+ * textos en la suya, las fotos enterradas dentro de Catálogo— editando las dos
+ * la misma portada.
+ */
+function PaginaTab({ textActions, onSaveConfig }: { textActions: TextActions; onSaveConfig: (patch: Record<string, unknown>) => Promise<boolean> }) {
+  return (
+    <>
+      <SiteMediaConfig onSave={onSaveConfig} />
+      <TextosTab actions={textActions} />
+    </>
+  );
+}
+
+/**
+ * Tienda › Promos: cupones y anuncios.
+ *
+ * Juntos porque se piensan juntos: lo normal es crear el cupón y anunciarlo en
+ * el mismo rato. Los cupones son sólo del dueño —mueven el precio de una venta—
+ * mientras que el anuncio lo puede escribir quien cuida la página.
+ */
+function PromosTab({ couponActions, onSend, canPrice }: {
+  couponActions: CouponActions;
+  onSend: (subject: string, message: string) => Promise<{ sent: number; total: number } | null>;
+  canPrice: boolean;
+}) {
+  return (
+    <>
+      {canPrice && <CuponesTab actions={couponActions} />}
+      <AnuncioTab onSend={onSend} />
     </>
   );
 }

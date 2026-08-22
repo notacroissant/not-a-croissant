@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { GROUP_OF } from "../panelNav";
 import { TOUR, HELP, GLOSSARY, ROLE_TITLE, ROLE_TAGLINE, type GuideRole } from "../panelGuide";
 
 const ROLES: GuideRole[] = ["admin", "editor", "driver"];
@@ -34,9 +35,9 @@ describe("panelGuide", () => {
   });
 
   it("los anclas del tour de admin coinciden con las pestañas de la barra", () => {
-    // hoy/pedidos/ventas/mas son los g.key del NAV (ver AdminBar data-tour).
+    // Son los g.key del NAV (ver AdminBar data-tour).
     const anclas = TOUR.admin.map((s) => s.anchor).filter(Boolean);
-    expect(anclas).toEqual(["hoy", "pedidos", "ventas", "mas"]);
+    expect(anclas).toEqual(["hoy", "pedidos", "cuentas", "tienda", "ajustes"]);
   });
 
   // El editor tiene barra propia (navFor en app/admin/page.tsx): sus tres
@@ -44,13 +45,13 @@ describe("panelGuide", () => {
   // recorrido apunta a la nada y el paso se ve vacio.
   it("los anclas del tour de editor coinciden con su barra de tres", () => {
     const anclas = TOUR.editor.map((s) => s.anchor).filter(Boolean);
-    expect(anclas).toEqual(["catalogo", "textos", "anuncio"]);
+    expect(anclas).toEqual(["productos", "pagina", "promos"]);
   });
 
-  it("la ayuda del editor y del admin explican los textos de la pagina", () => {
+  it("la ayuda del editor y del admin explican la pagina", () => {
     // Por id y no por titulo: el titulo es prosa y puede cambiar de redaccion.
     for (const r of ["admin", "editor"] as const) {
-      expect(HELP[r].map((s) => s.id), `ayuda de ${r}`).toContain("textos");
+      expect(HELP[r].map((s) => s.id), `ayuda de ${r}`).toContain("pagina");
     }
   });
 
@@ -73,11 +74,9 @@ describe("panelGuide", () => {
   // Un id que se pueda enlazar TIENE que ser una seccion real del panel, o el
   // boton "Ir ahi" deja a la persona en una pantalla que no pidio.
   it("lo enlazable coincide con las secciones del panel", () => {
-    // La union `Section` de src/app/app/admin/page.tsx.
-    const SECCIONES_DEL_PANEL = new Set([
-      "hoy", "pedidos", "pagos", "ventas", "gastos",
-      "catalogo", "textos", "cupones", "clientes", "equipo", "anuncio", "registro",
-    ]);
+    // Leidas del panel de verdad, no copiadas a mano: una lista copiada se
+    // queda vieja justo cuando hace falta que avise.
+    const SECCIONES_DEL_PANEL = new Set(Object.keys(GROUP_OF));
     for (const r of ROLES)
       for (const s of HELP[r]) {
         if (s.linkable === false) continue;

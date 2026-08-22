@@ -5,15 +5,17 @@ import Icon, { type IconName } from "@/components/ui/Icon";
 /**
  * The admin panel's bottom bar.
  *
- * The panel is run one-handed from a phone in a bakery, so the handful of
- * things touched every day sit where the thumb already is instead of costing a
- * row of screen at the top all day. It's the same shape as the customer tab bar
- * on purpose — one thing to learn, not two — and the customer bar is hidden on
- * this route so there's only ever one.
+ * The panel is run one-handed from a phone in a bakery, so the sections live
+ * where the thumb already is instead of costing a row of screen at the top all
+ * day. It's the same shape as the customer tab bar on purpose — one thing to
+ * learn, not two — and the customer bar is hidden on this route so there's only
+ * ever one.
  *
- * Everything used now and then lives behind "Más", which opens a LIST rather
- * than more pills: at this width five pills are unreadable, and a list has room
- * for the one-line description each section already has.
+ * Cada botón es un GRUPO, y sus secciones salen en la fila de pastillas de
+ * arriba. Antes había un botón "Más" que abría una lista con seis cosas
+ * dentro: "Más" no dice qué hay detrás, y ahí acabaron mezclados los clientes
+ * —que se abren cuando alguien llama— con el registro de actividad, que se
+ * mira una vez al año. Ahora cada grupo se llama por lo que guarda.
  */
 
 export interface AdminNavGroup<S extends string> {
@@ -23,96 +25,103 @@ export interface AdminNavGroup<S extends string> {
   sections: { key: S; label: string }[];
 }
 
-/** The group that holds the overflow list. */
-export const MORE_KEY = "mas";
-
 export default function AdminBar<S extends string>({
   nav,
-  section,
   activeGroup,
-  moreOpen,
   badgeOf,
-  titleOf,
-  descOf,
   onPick,
-  onToggleMore,
-  onCloseMore,
 }: {
   nav: AdminNavGroup<S>[];
-  section: S;
   activeGroup: string;
-  moreOpen: boolean;
   /** How many things in this group need you (orders to coordinate, Zelle to check). */
   badgeOf: (groupKey: string) => number;
-  titleOf: (section: S) => string;
-  descOf: (section: S) => string;
   onPick: (section: S) => void;
-  onToggleMore: () => void;
-  onCloseMore: () => void;
 }) {
-  const more = nav.find((g) => g.key === MORE_KEY)?.sections ?? [];
-
   return (
-    <>
-      {moreOpen && more.length > 0 && (
-        <div className="admin-more" onClick={onCloseMore} role="presentation">
-          <div
-            className="nac-sheet"
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-label="Más secciones"
+    <nav className="admin-bar" aria-label="Secciones del panel">
+      {nav.map((g) => {
+        const on = activeGroup === g.key;
+        const badge = badgeOf(g.key);
+        return (
+          <button
+            key={g.key}
+            // Ancla del recorrido de bienvenida (ver PanelTour).
+            data-tour={g.key}
+            onClick={() => onPick(g.sections[0].key)}
+            className={`admin-bar-item${on ? " is-on" : ""}`}
+            aria-current={on ? "page" : undefined}
           >
-            <div className="admin-more-grip" />
-            {more.map((sec) => {
-              const on = section === sec.key;
-              return (
-                <button
-                  key={sec.key}
-                  onClick={() => onPick(sec.key)}
-                  className={`admin-more-item${on ? " is-on" : ""}`}
-                  aria-current={on ? "page" : undefined}
-                >
-                  <span className="admin-more-title">{titleOf(sec.key)}</span>
-                  <span className="admin-more-desc">{descOf(sec.key)}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+            <span className="admin-bar-glyph">
+              <Icon name={g.icon} size={21} />
+              {badge > 0 && (
+                <span className="admin-bar-dot" aria-label={`${badge} pendientes`}>
+                  {badge > 9 ? "9+" : badge}
+                </span>
+              )}
+            </span>
+            {g.label}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
 
-      <nav className="admin-bar" aria-label="Secciones del panel">
-        {nav.map((g) => {
-          const isMore = g.key === MORE_KEY;
-          // "Más" reads as active both while its sheet is open and while you're
-          // inside one of the sections it holds — otherwise nothing on the bar
-          // would be lit and you'd have no idea where you are.
-          const on = isMore ? moreOpen || activeGroup === MORE_KEY : activeGroup === g.key && !moreOpen;
-          const badge = badgeOf(g.key);
-          return (
-            <button
-              key={g.key}
-              // Ancla del recorrido de bienvenida (ver PanelTour). La barra de un
-              // editor sólo tiene Catálogo y Anuncio, que también llevan su key.
-              data-tour={g.key}
-              onClick={() => (isMore ? onToggleMore() : onPick(g.sections[0].key))}
-              className={`admin-bar-item${on ? " is-on" : ""}`}
-              aria-current={on ? "page" : undefined}
-              aria-expanded={isMore ? moreOpen : undefined}
-            >
-              <span className="admin-bar-glyph">
-                <Icon name={g.icon} size={21} />
-                {badge > 0 && (
-                  <span className="admin-bar-dot" aria-label={`${badge} pendientes`}>
-                    {badge > 9 ? "9+" : badge}
-                  </span>
-                )}
-              </span>
-              {g.label}
-            </button>
-          );
-        })}
-      </nav>
-    </>
+/**
+ * Las secciones del grupo abierto, como fila de pastillas.
+ *
+ * Vive junto a la barra porque es la otra mitad de lo mismo: el grupo se elige
+ * abajo y la sección aquí. Con una sola sección no se pinta nada — una fila de
+ * una pastilla no es una elección, es ruido.
+ */
+export function AdminPills<S extends string>({
+  sections,
+  section,
+  badgeOf,
+  onPick,
+}: {
+  sections: { key: S; label: string }[];
+  section: S;
+  badgeOf: (section: S) => number;
+  onPick: (section: S) => void;
+}) {
+  if (sections.length < 2) return null;
+  return (
+    <div style={{ display: "flex", gap: 4, margin: "0 20px 12px", background: "var(--cream-alt)", borderRadius: 999, padding: 4, flex: "none" }}>
+      {sections.map((s) => {
+        const b = badgeOf(s.key);
+        const on = section === s.key;
+        return (
+          <button
+            key={s.key}
+            onClick={() => onPick(s.key)}
+            className="btn"
+            aria-current={on ? "page" : undefined}
+            style={{
+              flex: 1,
+              // 40px de alto: es lo que hace falta para acertarle con el pulgar
+              // sin mirar, que es como se usa esto.
+              minHeight: 40,
+              padding: "9px 8px",
+              fontSize: 12.5,
+              fontWeight: 700,
+              borderRadius: 999,
+              background: on ? "#fff" : "transparent",
+              color: on ? "var(--terracotta)" : "var(--text-faint)",
+              boxShadow: on ? "var(--card-shadow)" : "none",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 6,
+            }}
+          >
+            {s.label}
+            {b ? (
+              <span style={{ background: "var(--terracotta)", color: "#fff", borderRadius: 999, fontSize: 10, fontWeight: 700, minWidth: 15, height: 15, padding: "0 5px", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{b}</span>
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
   );
 }
