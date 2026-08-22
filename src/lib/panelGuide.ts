@@ -248,6 +248,15 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
           ],
           warn: "Marcar pagado un Zelle SIN comprobante se puede hacer, pero queda señalado con un aviso en el Registro. Si lo haces, que sea porque viste el dinero en tu cuenta.",
         },
+        {
+          goal: "Alguien pagó de más y quiere dejar propina",
+          steps: [
+            "Debajo del comprobante verás “Pagó $X de más”.",
+            "Si es propina, toca “Anotar $X como propina”. Se suma a tus ingresos y aparece aparte en Ventas.",
+            "Si no lo era —se equivocó, o juntó dos pedidos en una transferencia— no toques nada y devuélveselo tú.",
+          ],
+          warn: "La propina va aparte del total: el pedido sigue costando lo que cuesta, así que editarlo o reembolsarlo no la toca. Y anotarla NO marca el pedido como pagado; eso lo sigues decidiendo tú.",
+        },
       ],
     },
     {
@@ -602,6 +611,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   { term: "Badge", def: "La etiqueta de un cliente en su ficha. “Nuevo” y “Frecuente” se ponen solos; el resto los pones tú." },
   { term: "Mayorista", def: "Un cliente que compra para revender (un café, un negocio) y paga la segunda lista de precios, la que pones en cada producto dentro de Catálogo. Se marca en el pedido, no en la tienda: los mayoristas no compran por la web." },
   { term: "Factura (Stripe)", def: "La que le mandas a un cliente desde “Gestionar” en su pedido. La crea y la manda Stripe con tus ajustes; la web sólo se la pide y luego se entera de si la pagaron." },
+  { term: "Propina", def: "Lo que un cliente pagó de más y tú decidiste quedarte. Se anota desde su comprobante, va aparte del total del pedido y se ve en Ventas dentro de lo cobrado y en su propia línea." },
   { term: "Diferencia por cobrar", def: "Lo que falta de un pedido que creció después de haberse pagado. La app NUNCA la cobra sola: la anota, la enseña en la tarjeta del pedido, y la cobras tú por fuera." },
   { term: "Registro", def: "El historial de quién hizo qué en el panel. No se edita ni se borra." },
   { term: "Señalado", def: "Una acción del Registro que conviene mirar dos veces. No significa que esté mal: significa que importa." },

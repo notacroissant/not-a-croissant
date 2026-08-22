@@ -86,14 +86,24 @@ describe("cotejar", () => {
     expect(cotejar(6000, 6000)).toEqual({ estado: "coincide", leidoCents: 6000 });
   });
 
-  it("no coincide por un centavo", () => {
-    // Sin margen a propósito: un Zelle se manda por el importe exacto, y "casi"
-    // es justo el caso que hay que mirar.
-    expect(cotejar(5999, 6000)).toMatchObject({ estado: "no-coincide", leidoCents: 5999, esperadoCents: 6000 });
+  it("pagar de MENOS es lo que hay que mirar, y dice cuánto falta", () => {
+    // Sin margen a propósito: un Zelle se manda por el importe exacto.
+    expect(cotejar(5999, 6000)).toMatchObject({
+      estado: "no-coincide", leidoCents: 5999, esperadoCents: 6000, faltanCents: 1,
+    });
   });
 
-  it("pagar de más tampoco coincide", () => {
-    expect(cotejar(7000, 6000)).toMatchObject({ estado: "no-coincide" });
+  it("pagar de MÁS no es un problema: es una propina", () => {
+    // La primera versión de esto gritaba igual por cinco de menos que por cinco
+    // de más. Una alarma que salta cuando todo va bien se deja de mirar, y
+    // entonces no sirve para el día que sí hay un problema.
+    expect(cotejar(6500, 6000)).toMatchObject({
+      estado: "de-mas", leidoCents: 6500, esperadoCents: 6000, sobranCents: 500,
+    });
+  });
+
+  it("de más y de menos son estados DISTINTOS, no el mismo con otro número", () => {
+    expect(cotejar(6500, 6000).estado).not.toBe(cotejar(5500, 6000).estado);
   });
 
   it("sin monto leído queda ilegible, no «no coincide»", () => {
@@ -107,14 +117,19 @@ describe("cotejar", () => {
   });
 
   it("un total roto no da NaN", () => {
-    expect(cotejar(6000, undefined as unknown as number)).toMatchObject({ estado: "no-coincide", esperadoCents: 0 });
+    // Con el total en cero, cualquier cobro es "de más": la cuenta sigue
+    // siendo correcta aunque el pedido esté roto.
+    expect(cotejar(6000, undefined as unknown as number)).toMatchObject({
+      estado: "de-mas", esperadoCents: 0, sobranCents: 6000,
+    });
   });
 });
 
 describe("revisarComprobante", () => {
   it("de la captura al veredicto, de una vez", () => {
     expect(revisarComprobante(ZELLE_TIPICO, 6000)).toEqual({ estado: "coincide", leidoCents: 6000 });
-    expect(revisarComprobante(ZELLE_TIPICO, 4500)).toMatchObject({ estado: "no-coincide", leidoCents: 6000 });
+    expect(revisarComprobante(ZELLE_TIPICO, 4500)).toMatchObject({ estado: "de-mas", leidoCents: 6000 });
+    expect(revisarComprobante(ZELLE_TIPICO, 9000)).toMatchObject({ estado: "no-coincide", leidoCents: 6000 });
   });
 
   it("una captura que no es un comprobante queda ilegible", () => {
@@ -123,10 +138,17 @@ describe("revisarComprobante", () => {
 });
 
 describe("fraseDeVeredicto", () => {
-  it("dice los dos números cuando no cuadran, no sólo que no cuadran", () => {
-    const f = fraseDeVeredicto({ estado: "no-coincide", leidoCents: 4500, esperadoCents: 6000 }, fmtCents);
+  it("dice los dos números cuando falta dinero, y cuánto falta", () => {
+    const f = fraseDeVeredicto({ estado: "no-coincide", leidoCents: 4500, esperadoCents: 6000, faltanCents: 1500 }, fmtCents);
     expect(f).toContain("$45.00");
     expect(f).toContain("$60.00");
+    expect(f).toContain("$15.00");
+  });
+
+  it("cuando pagó de más NO manda mirar nada: dice cuánto sobra", () => {
+    const f = fraseDeVeredicto({ estado: "de-mas", leidoCents: 6500, esperadoCents: 6000, sobranCents: 500 }, fmtCents);
+    expect(f).toContain("$5.00");
+    expect(f).not.toMatch(/míralo|cuidado|falta/i);
   });
 
   it("nunca AFIRMA que el pedido esté pagado", () => {
@@ -135,7 +157,8 @@ describe("fraseDeVeredicto", () => {
     const afirma = /(est[áa]|queda|qued[óo]|ya) pagado|marcado como pagado|pago confirmado/i;
     for (const v of [
       { estado: "coincide", leidoCents: 6000 },
-      { estado: "no-coincide", leidoCents: 1, esperadoCents: 2 },
+      { estado: "de-mas", leidoCents: 3, esperadoCents: 2, sobranCents: 1 },
+      { estado: "no-coincide", leidoCents: 1, esperadoCents: 2, faltanCents: 1 },
       { estado: "ilegible" },
       { estado: "sin-revisar" },
     ] as const) {
@@ -152,7 +175,8 @@ describe("fraseDeVeredicto", () => {
   it("tiene una frase para cada estado", () => {
     for (const v of [
       { estado: "coincide", leidoCents: 6000 },
-      { estado: "no-coincide", leidoCents: 1, esperadoCents: 2 },
+      { estado: "de-mas", leidoCents: 3, esperadoCents: 2, sobranCents: 1 },
+      { estado: "no-coincide", leidoCents: 1, esperadoCents: 2, faltanCents: 1 },
       { estado: "ilegible" },
       { estado: "sin-revisar" },
     ] as const) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { aplicarCambio, bloqueoDeCambio, cobradoPorStripe, ESTADOS_A_MANO, METODOS_A_MANO } from "../orderPayment";
+import { aplicarCambio, bloqueoDeCambio, cobradoPorStripe, ESTADOS_A_MANO, MAX_PROPINA_CENTS, METODOS_A_MANO, propinaBlocker, topeDePropina } from "../orderPayment";
 import type { Order } from "../types";
 
 function pedido(over: Partial<Order> = {}): Order {
@@ -122,5 +122,66 @@ describe("qué se mira dos veces", () => {
     expect(aplicarCambio(pedido(), { paymentStatus: "paid" }).flagged).toBe(true);
     expect(aplicarCambio(pedido({ paymentStatus: "paid" }), { paymentStatus: "pending" }).flagged).toBe(false);
     expect(aplicarCambio(pedido(), { paymentMethod: "cash" }).flagged).toBe(false);
+  });
+});
+
+describe("la propina", () => {
+  // Nace de un caso de verdad: un cliente mandó por Zelle más de lo que costaba
+  // el pedido porque quiso dejar propina. Ese dinero entró, así que tiene que
+  // aparecer en algún sitio — y no dentro del total, o la primera edición del
+  // pedido lo borraría sin que nadie se enterara.
+  it("se anota lo que pagó de más", () => {
+    const r = aplicarCambio(pedido({ totalCents: 6000 }), { tipCents: 500 });
+    expect(r.patch.tipCents).toBe(500);
+    expect(r.resumen).toContain("propina");
+  });
+
+  it("no toca el total del pedido", () => {
+    // El pedido sigue costando lo que cuesta: reembolsarlo o facturarlo no
+    // pueden depender de si alguien dejó propina.
+    const r = aplicarCambio(pedido({ totalCents: 6000 }), { tipCents: 500 });
+    expect("totalCents" in r.patch).toBe(false);
+  });
+
+  it("se puede quitar", () => {
+    const r = aplicarCambio(pedido({ tipCents: 500 }), { tipCents: 0 });
+    expect(r.patch.tipCents).toBe(null);
+    expect(r.resumen).toContain("se quita la propina");
+  });
+
+  it("volver a anotar la misma no escribe nada", () => {
+    const r = aplicarCambio(pedido({ tipCents: 500 }), { tipCents: 500 });
+    expect(Object.keys(r.patch)).toHaveLength(0);
+  });
+
+  it("anotar una propina NO marca el pedido como pagado", () => {
+    // Es la línea que no se puede cruzar: nada de este archivo declara cobrado
+    // un dinero que la aplicación no cobró.
+    const r = aplicarCambio(pedido({ paymentStatus: "pending" }), { tipCents: 500 });
+    expect("paymentStatus" in r.patch).toBe(false);
+    expect(r.flagged).toBe(false);
+  });
+
+  it("una propina más grande que el pedido se rechaza", () => {
+    // No es una regla del negocio: es una red. Un cero de más aquí ensucia las
+    // cuentas de un mes entero.
+    expect(propinaBlocker({ totalCents: 6000 }, 500)).toBeNull();
+    expect(propinaBlocker({ totalCents: 6000 }, 6000)).toBeNull();
+    expect(propinaBlocker({ totalCents: 6000 }, 6001)).toContain("más grande que el pedido");
+  });
+
+  it("y nunca pasa del tope, por grande que sea el pedido", () => {
+    expect(topeDePropina({ totalCents: 500_000 })).toBe(MAX_PROPINA_CENTS);
+    expect(propinaBlocker({ totalCents: 500_000 }, MAX_PROPINA_CENTS + 1)).not.toBeNull();
+  });
+
+  it("una propina negativa o que no es un número se rechaza", () => {
+    expect(propinaBlocker({ totalCents: 6000 }, -100)).not.toBeNull();
+    expect(propinaBlocker({ totalCents: 6000 }, "mucho")).not.toBeNull();
+    expect(propinaBlocker({ totalCents: 6000 }, 0)).toBeNull();
+  });
+
+  it("un pedido cancelado no admite propina", () => {
+    expect(bloqueoDeCambio(pedido({ cancelledAt: 1 }), { tipCents: 500 })).not.toBeNull();
   });
 });

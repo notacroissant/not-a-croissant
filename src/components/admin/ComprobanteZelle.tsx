@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { IconLabel } from "@/components/ui/Icon";
 import { useZelleProofAdmin } from "./useZelleProofAdmin";
-import { fraseDeVeredicto, type VeredictoComprobante } from "@/lib/comprobante";
+import { useAuth } from "@/context/AuthContext";
+import { cotejar, fraseDeVeredicto, type VeredictoComprobante } from "@/lib/comprobante";
+import { propinaDe } from "@/lib/ingresos";
 import { fmtCents } from "@/lib/format";
 import type { Order } from "@/lib/types";
 
@@ -25,7 +27,9 @@ export default function ComprobanteZelle({
   compacto?: boolean;
 }) {
   const { adjuntar, quitar } = useZelleProofAdmin();
+  const { getToken } = useAuth();
   const [busy, setBusy] = useState(false);
+  const [propinando, setPropinando] = useState(false);
   const [error, setError] = useState("");
 
   // Se mira el método GUARDADO y no el que se esté eligiendo: el servidor
@@ -46,6 +50,38 @@ export default function ComprobanteZelle({
     }
   }
 
+  /**
+   * Anotar lo que pagó de más como propina.
+   *
+   * Con un botón y no sola, y esta es la parte que importa: pagar de más no
+   * siempre es propina. Puede ser un dedo gordo, o alguien que juntó dos
+   * pedidos en una sola transferencia, o un pago que no era para esto.
+   * Apuntarlo automáticamente convertiría el error de un cliente en un ingreso
+   * tuyo sin que nadie lo mirara. Quien tiene la conversación con el cliente
+   * decide; la aplicación sólo se lo pone a un toque.
+   */
+  async function anotarPropina(cents: number) {
+    setError("");
+    setPropinando(true);
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Sesión expirada, inicia sesión de nuevo.");
+      const res = await fetch("/api/admin/orders/payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ orderId: order.id, tipCents: cents }),
+      });
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(d.error || "No se pudo anotar la propina.");
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPropinando(false);
+    }
+  }
+
   async function quitarlo() {
     if (!confirm(`¿Quitar el comprobante del pedido ${order.orderNum}?`)) return;
     setError("");
@@ -59,18 +95,31 @@ export default function ComprobanteZelle({
     }
   }
 
-  // Lo que dijo la lectura de la captura. "sin-revisar" no se enseña: no
-  // aporta nada y llenaría de ruido los pedidos de siempre.
+  /**
+   * Lo que dijo la lectura de la captura.
+   *
+   * El veredicto se vuelve a CALCULAR a partir del monto leído y del total de
+   * ahora, en vez de leer la etiqueta que se guardó. Así no pueden decir cosas
+   * distintas: si el pedido cambió de total después de la lectura, la etiqueta
+   * guardada se habría quedado vieja y el aviso mentiría.
+   *
+   * "sin-revisar" no se enseña: no aporta nada y llenaría de ruido los pedidos
+   * de siempre.
+   */
   const veredicto: VeredictoComprobante | null = !order.zelleProofUrl
     ? null
-    : order.zelleProofCheck === "coincide" && typeof order.zelleProofAmountCents === "number"
-      ? { estado: "coincide", leidoCents: order.zelleProofAmountCents }
-      : order.zelleProofCheck === "no-coincide" && typeof order.zelleProofAmountCents === "number"
-        ? { estado: "no-coincide", leidoCents: order.zelleProofAmountCents, esperadoCents: order.totalCents }
-        : order.zelleProofCheck === "ilegible"
-          ? { estado: "ilegible" }
-          : null;
+    : order.zelleProofCheck === "ilegible"
+      ? { estado: "ilegible" }
+      : typeof order.zelleProofAmountCents === "number"
+        ? cotejar(order.zelleProofAmountCents, order.totalCents)
+        : null;
+  // Sólo pagar de MENOS es una alarma. De más no hay nada que arreglar.
   const alarma = veredicto?.estado === "no-coincide";
+  const deMas = veredicto?.estado === "de-mas";
+  // Lo que sobra de este pago y lo que ya se anotó como propina. Si son
+  // iguales, ese dinero ya está contado y no hay nada que ofrecer.
+  const sobran = veredicto?.estado === "de-mas" ? veredicto.sobranCents : 0;
+  const propina = propinaDe(order);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
@@ -89,11 +138,55 @@ export default function ComprobanteZelle({
             padding: alarma ? "8px 10px" : 0,
           }}
         >
-          <IconLabel name={alarma ? "alert" : veredicto.estado === "coincide" ? "check" : "search"} size={13}>
+          <IconLabel name={alarma ? "alert" : veredicto.estado === "coincide" ? "check" : deMas ? "sparkle" : "search"} size={13}>
             {fraseDeVeredicto(veredicto, fmtCents)}
           </IconLabel>
         </div>
       )}
+      {/* Lo que sobró, a un toque de quedar contado. Sin este botón el aviso de
+          "pagó de más" sería sólo una curiosidad: el dinero seguiría sin
+          aparecer en ninguna cuenta. */}
+      {sobran > 0 && propina !== sobran && (
+        <button
+          type="button"
+          onClick={() => void anotarPropina(sobran)}
+          disabled={propinando}
+          style={{
+            alignSelf: "flex-start",
+            minHeight: 40,
+            padding: "0 14px",
+            borderRadius: 999,
+            border: "1.5px solid var(--terracotta)",
+            background: "transparent",
+            color: "var(--terracotta)",
+            fontSize: 12.5,
+            fontWeight: 700,
+            cursor: propinando ? "wait" : "pointer",
+            opacity: propinando ? 0.5 : 1,
+          }}
+        >
+          <IconLabel name="sparkle" size={13}>
+            {propinando ? "Anotando…" : `Anotar ${fmtCents(sobran)} como propina`}
+          </IconLabel>
+        </button>
+      )}
+
+      {/* Anotada y con vuelta atrás: si al final no era propina, se quita sin
+          tener que tocar el pedido. */}
+      {propina > 0 && (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, fontWeight: 700, color: "var(--terracotta)" }}>
+          <IconLabel name="sparkle" size={13}>Propina anotada: {fmtCents(propina)}</IconLabel>
+          <button
+            type="button"
+            onClick={() => void anotarPropina(0)}
+            disabled={propinando}
+            style={{ display: "inline-flex", alignItems: "center", minHeight: 40, background: "none", border: 0, padding: "0 4px", fontSize: 12, fontWeight: 400, color: "var(--text-faint)", cursor: "pointer" }}
+          >
+            No era propina
+          </button>
+        </div>
+      )}
+
       {order.zelleProofUrl && !compacto && (
         <a href={order.zelleProofUrl} target="_blank" rel="noreferrer" style={{ display: "block" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -131,7 +224,7 @@ export default function ComprobanteZelle({
         {/* En el pop-up no hay miniatura, así que el enlace es la única forma
             de comprobar QUÉ hay adjunto antes de cambiarlo o quitarlo. */}
         {order.zelleProofUrl && compacto && (
-          <a href={order.zelleProofUrl} target="_blank" rel="noreferrer" style={{ fontSize: 12, fontWeight: 700, color: "var(--terracotta)", textDecoration: "none", padding: "10px 0" }}>
+          <a href={order.zelleProofUrl} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", minHeight: 40, fontSize: 12, fontWeight: 700, color: "var(--terracotta)", textDecoration: "none" }}>
             Ver el que hay →
           </a>
         )}
@@ -140,7 +233,7 @@ export default function ComprobanteZelle({
           <button
             type="button"
             onClick={() => void quitarlo()}
-            style={{ background: "none", border: 0, padding: "10px 0", fontSize: 12, color: "var(--text-faint)", cursor: "pointer" }}
+            style={{ display: "inline-flex", alignItems: "center", minHeight: 40, background: "none", border: 0, padding: "0 4px", fontSize: 12, color: "var(--text-faint)", cursor: "pointer" }}
           >
             Quitar
           </button>

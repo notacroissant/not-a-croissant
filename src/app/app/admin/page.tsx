@@ -37,6 +37,7 @@ import Sheet from "@/components/ui/Sheet";
 import { isAccountId, MANUAL_USER_ID } from "@/lib/userDelete";
 import { contactKeyOf, customerKeyOf, isManualKey } from "@/lib/customerKey";
 import { porCobrar } from "@/lib/porCobrar";
+import { ingresoDe, totalIngresos, totalPropinas } from "@/lib/ingresos";
 import { normalizarBloqueadas } from "@/lib/agenda";
 import AgendaSemana from "@/components/admin/AgendaSemana";
 import ComprobanteZelle from "@/components/admin/ComprobanteZelle";
@@ -1666,8 +1667,10 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
 
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
-  const sum = (sinceMs: number) =>
-    paid.filter((o) => o.createdAt >= sinceMs).reduce((a, o) => a + o.totalCents, 0);
+  // Lo que ENTRÓ, no lo que costó: con la propina incluida. Ver ingresos.ts —
+  // sumando sólo el total, un cliente que deja propina hace que las ventas
+  // digan de menos y el banco no cuadre nunca con el panel.
+  const sum = (sinceMs: number) => totalIngresos(paid.filter((o) => o.createdAt >= sinceMs));
   const count = (sinceMs: number) => paid.filter((o) => o.createdAt >= sinceMs).length;
 
   const periods = [
@@ -1686,8 +1689,12 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
   const analytics = useMemo(() => {
     const since = win === 0 ? 0 : now - win * DAY;
     const scoped = paid.filter((o) => !o.cancelledAt && o.createdAt >= since);
-    const revenue = scoped.reduce((a, o) => a + o.totalCents, 0);
-    const aov = scoped.length ? Math.round(revenue / scoped.length) : 0;
+    const revenue = totalIngresos(scoped);
+    const propinas = totalPropinas(scoped);
+    // El ticket promedio se calcula SIN las propinas: es lo que gasta un
+    // cliente en pan, y con las propinas dentro subiría sin que nadie hubiera
+    // comprado más. Los ingresos sí las llevan — ese dinero entró.
+    const aov = scoped.length ? Math.round((revenue - propinas) / scoped.length) : 0;
 
     const byProduct: Record<string, { name: string; emoji: string; units: number; cents: number }> = {};
     let itemsRevenue = 0;
@@ -1703,13 +1710,16 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
     const products = Object.values(byProduct).sort((a, b) => b.cents - a.cents);
 
     const byPay: Record<string, number> = {};
-    for (const o of scoped) byPay[o.paymentMethod] = (byPay[o.paymentMethod] ?? 0) + o.totalCents;
+    // Con la propina dentro: el desglose por método tiene que sumar lo mismo
+    // que "Cobrado en el período". Si uno lleva propinas y el otro no, la
+    // resta que no cuadra parece un pedido perdido.
+    for (const o of scoped) byPay[o.paymentMethod] = (byPay[o.paymentMethod] ?? 0) + ingresoDe(o);
     const payments = Object.entries(byPay).sort((a, b) => b[1] - a[1]);
 
     // What Stripe keeps on the card sales of this window (Zelle/cash pay none).
     const fees = totalStripeFeeCents(scoped);
 
-    return { revenue, aov, orders: scoped.length, products, itemsRevenue, payments, fees };
+    return { revenue, propinas, aov, orders: scoped.length, products, itemsRevenue, payments, fees };
   }, [paid, win, now]);
 
   return (
@@ -1782,6 +1792,18 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
             <span style={{ color: "rgb(var(--ink-rgb) / .7)" }}>Cobrado en el período</span>
             <span style={{ fontWeight: 700 }}>{fmtCents(analytics.revenue)}</span>
           </div>
+          {/* La propina está DENTRO de lo cobrado —es dinero que entró— pero se
+              enseña aparte, porque no es venta: un mes bueno de propinas no es
+              un mes bueno de pan, y mezclarlos esconde cuál de los dos fue. */}
+          {analytics.propinas > 0 && (
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "var(--text-faint)" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                De eso, propinas
+                <HelpTip text="Lo que algún cliente pagó de más y anotaste como propina desde su comprobante. Cuenta como ingreso, pero no como venta: el ticket promedio no la incluye." />
+              </span>
+              <span style={{ fontWeight: 700 }}>{fmtCents(analytics.propinas)}</span>
+            </div>
+          )}
           <div style={{ display: "flex", justifyContent: "space-between" }}>
             <span style={{ color: "rgb(var(--ink-rgb) / .7)", display: "inline-flex", alignItems: "center", gap: 6 }}>
               Comisión de tarjeta
