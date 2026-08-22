@@ -133,7 +133,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         "A un mayorista el envío se lo pones tú, porque depende de dónde esté. Al resto se les cobra la tarifa de la casa.",
         "Le mandas la factura al cliente desde “Gestionar”. La manda Stripe, y cuando la pagan el pedido se marca pagado solo.",
         "Con “Gestionar” confirmas la fecha final, dejas una nota interna, reembolsas o cancelas.",
-        "Con “+ Pedido manual” cargas los que llegan por fuera de la app.",
+        "Con “+ Pedido manual” cargas los que llegan por fuera de la app. Si te pagaron por Zelle, ahí mismo le adjuntas la captura.",
         "A un cliente que ya pidió antes no hace falta volver a escribirlo: escribe dos letras de su nombre, su teléfono o su email y elígelo de la lista. Trae su contacto, su dirección y su lista de precios.",
         "Cada vez que avanzas un pedido, el cliente recibe el aviso solo. No hace falta escribirle.",
       ],
@@ -146,6 +146,15 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
             "Ya está: el estado cambia y al cliente le llega el aviso.",
           ],
           warn: "El botón avanza, no retrocede. Si te pasas de estado, se arregla desde “Gestionar”.",
+        },
+        {
+          goal: "Guardar el comprobante de un Zelle",
+          steps: [
+            "Si lo cargas tú: en “+ Pedido manual”, elige Zelle como método y toca “Adjuntar comprobante del Zelle”.",
+            "Si la captura te llega después: ve a Pagos, busca el pedido y toca “Adjuntar comprobante”.",
+            "Si adjuntaste la que no era, tócalo otra vez para cambiarla, o “Quitar”.",
+          ],
+          warn: "Sin comprobante guardado, la prueba de que te pagaron vive en un chat de WhatsApp. Adjuntarlo y quitarlo queda registrado a tu nombre.",
         },
         {
           goal: "Cargar un pedido de alguien que ya pidió antes",

@@ -1,0 +1,82 @@
+"use client";
+
+import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
+import { storage } from "@/lib/firebase/client";
+import { useAuth } from "@/context/AuthContext";
+import { compressImage, DOC_OPTS } from "@/lib/imageCompress";
+
+/**
+ * Adjuntar el comprobante de un Zelle desde el panel.
+ *
+ * El del cliente (useZelleUpload) no vale aquí: manda el URL a una ruta que
+ * exige que el pedido sea SUYO, y un pedido cargado a mano no es de nadie.
+ *
+ * El archivo va a `zelle-proofs/{uid del obrador}/{pedido}/`, bajo la cuenta de
+ * quien lo sube y no bajo la del cliente. No es capricho: las reglas de Storage
+ * dejan escribir sólo dentro de la carpeta de uno mismo, así que cualquier otra
+ * ruta exigiría publicar reglas nuevas — y una tienda que ya está cobrando no
+ * debería quedarse esperando un despliegue de reglas para poder guardar un
+ * comprobante. La imagen se ve igual desde cualquier lado porque el enlace de
+ * descarga lleva su propia llave.
+ */
+export function useZelleProofAdmin() {
+  const { user, getToken } = useAuth();
+
+  /** Sube la imagen y la deja anotada en el pedido. */
+  async function adjuntar(orderId: string, file: File): Promise<void> {
+    if (!file.type.startsWith("image/")) throw new Error("Sube una imagen (foto o captura).");
+    const token = await getToken();
+    if (!token || !user) throw new Error("Sesión expirada, inicia sesión de nuevo.");
+
+    // Una captura de pantalla de un teléfono pasa de los 5 MB que dejan las
+    // reglas con facilidad. DOC_OPTS achica sin que se pierdan el importe ni la
+    // fecha, que es lo único que hay que poder leer.
+    const small = await compressImage(file, DOC_OPTS);
+    if (small.size > 5 * 1024 * 1024) {
+      throw new Error("No pudimos achicar esta imagen lo suficiente. Prueba con otra foto.");
+    }
+
+    const ext = (small.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+    let url: string;
+    try {
+      const snap = await uploadBytes(
+        storageRef(storage, `zelle-proofs/${user.uid}/${orderId}/comprobante.${ext}`),
+        small,
+        { contentType: small.type }
+      );
+      url = await getDownloadURL(snap.ref);
+    } catch (e) {
+      const code = (e as { code?: string })?.code || "";
+      throw new Error(
+        code === "storage/unauthorized"
+          ? "No se pudo subir: revisa las reglas de Storage."
+          : code
+            ? `No se pudo subir el comprobante (${code}).`
+            : "No se pudo subir el comprobante. Intenta de nuevo."
+      );
+    }
+
+    await guardar(orderId, url, token);
+  }
+
+  /** Quita el comprobante de un pedido. */
+  async function quitar(orderId: string): Promise<void> {
+    const token = await getToken();
+    if (!token) throw new Error("Sesión expirada, inicia sesión de nuevo.");
+    await guardar(orderId, null, token);
+  }
+
+  return { adjuntar, quitar };
+}
+
+async function guardar(orderId: string, url: string | null, token: string): Promise<void> {
+  const res = await fetch("/api/admin/orders/zelle-proof", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ orderId, url }),
+  });
+  if (!res.ok) {
+    const d = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(d.error || "No se pudo guardar el comprobante.");
+  }
+}

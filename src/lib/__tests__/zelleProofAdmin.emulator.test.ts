@@ -1,0 +1,165 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+/**
+ * Adjuntar el comprobante de un Zelle desde el panel, contra Firestore de verdad.
+ *
+ * Lo que importa aquí es que sólo entre lo que es un comprobante. El campo se
+ * enseña como prueba de un cobro: si aceptara un enlace cualquiera, el día que
+ * haga falta enseñarlo podría llevar a una imagen que ya no existe, o a otra
+ * distinta de la que se guardó.
+ *
+ * Para correrlo hace falta el emulador (ver orderEdit.emulator.test.ts).
+ */
+const HAY_EMULADOR = !!process.env.FIRESTORE_EMULATOR_HOST;
+
+// Base de datos propia: ver manualOrder.emulator.test.ts.
+if (HAY_EMULADOR) process.env.FIREBASE_ADMIN_PROJECT_ID = "demo-nac-comprobante";
+
+vi.mock("@/lib/firebase/admin", async () => {
+  const real = await vi.importActual<typeof import("@/lib/firebase/admin")>("@/lib/firebase/admin");
+  return { ...real, verifyAdmin: async () => ({ uid: "admin1", email: "obrador@example.com" }) };
+});
+
+import type { Order } from "../types";
+
+let db: FirebaseFirestore.Firestore;
+let POST: (req: Request) => Promise<Response>;
+
+const ORDER_ID = "pedido-comprobante";
+const BUENA = "https://firebasestorage.googleapis.com/v0/b/nac.appspot.com/o/zelle-proofs%2Fu1%2Fx%2Fc.jpg?alt=media&token=abc";
+
+async function sembrar(over: Partial<Order> = {}) {
+  await db.doc(`orders/${ORDER_ID}`).set({
+    orderNum: "#0042", userId: "manual", customerName: "Ana", customerEmail: "",
+    items: [], status: 0, fulfillment: "pickup", address: null, customerPhone: null,
+    totalCents: 3000, dozens: 1, paymentMethod: "zelle", paymentStatus: "pending",
+    zelleProofUrl: null, zelleMarkedSentAt: null, cancelledAt: null, createdAt: Date.now(),
+    ...over,
+  });
+}
+
+const adjuntar = (body: Record<string, unknown>) =>
+  POST(
+    new Request("http://x/api/admin/orders/zelle-proof", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer t" },
+      body: JSON.stringify({ orderId: ORDER_ID, ...body }),
+    })
+  );
+
+const pedido = async () => (await db.doc(`orders/${ORDER_ID}`).get()).data() as Order;
+
+beforeAll(async () => {
+  if (!HAY_EMULADOR) return;
+  const { adminDb } = await import("../firebase/admin");
+  db = adminDb();
+  ({ POST } = await import("@/app/api/admin/orders/zelle-proof/route"));
+});
+
+beforeEach(async () => {
+  if (!HAY_EMULADOR) return;
+  await db.doc(`orders/${ORDER_ID}`).delete().catch(() => {});
+});
+
+describe.skipIf(!HAY_EMULADOR)("adjuntar el comprobante de un Zelle", () => {
+  it("lo guarda en el pedido, con la marca de cuándo", async () => {
+    await sembrar();
+    const res = await adjuntar({ url: BUENA });
+    expect(res.status).toBe(200);
+    const o = await pedido();
+    expect(o.zelleProofUrl).toBe(BUENA);
+    expect(typeof o.zelleMarkedSentAt).toBe("number");
+  });
+
+  it("funciona en un pedido MANUAL, que es para lo que se hizo", async () => {
+    // La ruta del cliente exige que el pedido sea suyo, y un pedido cargado a
+    // mano no es de nadie: ahí es donde no había forma de guardar la captura.
+    await sembrar({ userId: "manual", source: "manual" });
+    expect((await adjuntar({ url: BUENA })).status).toBe(200);
+  });
+
+  it("se puede cambiar por otro", async () => {
+    await sembrar({ zelleProofUrl: BUENA });
+    const otra = BUENA.replace("c.jpg", "d.jpg");
+    await adjuntar({ url: otra });
+    expect((await pedido()).zelleProofUrl).toBe(otra);
+  });
+
+  it("se puede quitar, y se borra también la marca de mandado", async () => {
+    // Adjuntar la captura equivocada y no poder deshacerlo deja el pedido
+    // diciendo que te pagó otra persona. Y un "mandado" sin nada que lo
+    // respalde es peor que nada.
+    await sembrar({ zelleProofUrl: BUENA, zelleMarkedSentAt: 123 });
+    const res = await adjuntar({ url: null });
+    expect(res.status).toBe(200);
+    const o = await pedido();
+    expect(o.zelleProofUrl).toBeNull();
+    expect(o.zelleMarkedSentAt).toBeNull();
+  });
+
+  it("rechaza un enlace que no es de nuestro Storage", async () => {
+    await sembrar();
+    const res = await adjuntar({ url: "https://ejemplo.com/comprobante.jpg" });
+    expect(res.status).toBe(400);
+    expect((await pedido()).zelleProofUrl).toBeNull();
+  });
+
+  it("rechaza un host que sólo se PARECE al nuestro", async () => {
+    // "firebasestorage.googleapis.com.malo.com" contiene el nombre bueno.
+    await sembrar();
+    const res = await adjuntar({ url: "https://firebasestorage.googleapis.com.malo.com/x.jpg" });
+    expect(res.status).toBe(400);
+  });
+
+  it("rechaza algo que ni siquiera es un enlace", async () => {
+    await sembrar();
+    expect((await adjuntar({ url: "comprobante.jpg" })).status).toBe(400);
+    expect((await adjuntar({ url: 42 })).status).toBe(400);
+  });
+
+  it("rechaza un javascript: disfrazado", async () => {
+    await sembrar();
+    expect((await adjuntar({ url: "javascript:alert(1)" })).status).toBe(400);
+  });
+
+  it("no toca un pedido que no es de Zelle", async () => {
+    // El comprobante de un Zelle en un pedido pagado con tarjeta no prueba nada.
+    await sembrar({ paymentMethod: "card" });
+    const res = await adjuntar({ url: BUENA });
+    expect(res.status).toBe(400);
+    expect((await pedido()).zelleProofUrl).toBeNull();
+  });
+
+  it("un pedido que no existe da 404 y no crea nada", async () => {
+    const res = await POST(
+      new Request("http://x/api/admin/orders/zelle-proof", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer t" },
+        body: JSON.stringify({ orderId: "no-existe", url: BUENA }),
+      })
+    );
+    expect(res.status).toBe(404);
+    expect((await db.doc("orders/no-existe").get()).exists).toBe(false);
+  });
+
+  it("sin orderId no hace nada", async () => {
+    const res = await POST(
+      new Request("http://x/api/admin/orders/zelle-proof", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer t" },
+        body: JSON.stringify({ url: BUENA }),
+      })
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("queda en el registro, marcado, porque es la prueba de un cobro", async () => {
+    await sembrar();
+    await adjuntar({ url: BUENA });
+    const log = await db.collection("auditLog").where("action", "==", "order.zelle-proof").get();
+    expect(log.size).toBeGreaterThan(0);
+    expect(log.docs[0].data().flagged).toBe(true);
+  });
+});

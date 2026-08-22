@@ -39,6 +39,7 @@ import { contactKeyOf, customerKeyOf, isManualKey } from "@/lib/customerKey";
 import { porCobrar } from "@/lib/porCobrar";
 import { normalizarBloqueadas } from "@/lib/agenda";
 import AgendaSemana from "@/components/admin/AgendaSemana";
+import { useZelleProofAdmin } from "@/components/admin/useZelleProofAdmin";
 import { fichasRapidas, buscarFichas, direccionCorta, type FichaRapida } from "@/lib/clienteConocido";
 import type { TeamMember } from "@/app/api/admin/team/route";
 import type { AuditRow } from "@/app/api/admin/audit/route";
@@ -427,15 +428,24 @@ export default function AdminPage() {
   }
   const expenseActions = { list: listExpenses, add: addExpense, remove: deleteExpense };
 
-  async function createManualOrder(payload: Record<string, unknown>): Promise<boolean> {
+  /**
+   * Crea el pedido manual y devuelve su id, o null si no salió.
+   *
+   * El id hace falta: el comprobante de Zelle se sube a una carpeta que lleva
+   * el número del pedido, así que no hay dónde ponerlo hasta que el pedido
+   * existe. Antes esto devolvía sólo sí/no.
+   */
+  async function createManualOrder(payload: Record<string, unknown>): Promise<string | null> {
     const token = await getToken();
-    if (!token) return false;
+    if (!token) return null;
     const res = await fetch("/api/admin/manual-order", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify(payload),
     });
-    return res.ok;
+    if (!res.ok) return null;
+    const d = (await res.json().catch(() => ({}))) as { orderId?: string };
+    return d.orderId ?? null;
   }
 
   async function sendBroadcast(subject: string, message: string): Promise<{ sent: number; total: number } | null> {
@@ -1146,7 +1156,7 @@ function ListaDePrecios({ wholesale, onChange, sinMayorista }: { wholesale: bool
   );
 }
 
-function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (payload: Record<string, unknown>) => Promise<boolean>; autoOpen?: number; orders?: Order[] }) {
+function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (payload: Record<string, unknown>) => Promise<string | null>; autoOpen?: number; orders?: Order[] }) {
   const { catalog } = useCart();
   const store = useStoreConfig();
   // A precio mayorista, el catálogo entero se cuenta con la otra lista. No hay
@@ -1221,6 +1231,11 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
   // El envío de un mayorista se escribe: depende de dónde esté. En dólares,
   // como se teclea; a centavos sólo al mandarlo.
   const [envio, setEnvio] = useState("");
+  // El comprobante de Zelle, en espera. No se puede subir todavía: va a una
+  // carpeta con el número del pedido, y el pedido aún no existe. Se sube en
+  // cuanto se crea, justo abajo en submit().
+  const [comprobante, setComprobante] = useState<File | null>(null);
+  const { adjuntar } = useZelleProofAdmin();
   const [date, setDate] = useState(today);
   const [paid, setPaid] = useState(false);
   const [method, setMethod] = useState("cash");
@@ -1243,7 +1258,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
   function reset() {
     setName(""); setPhone(""); setEmail(""); setQty({}); setFulfillment("pickup");
     setAddr({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
-    setDate(today); setPaid(false); setMethod("cash"); setNotes(""); setWholesale(false); setAutorrellenado(""); setEnvio("");
+    setDate(today); setPaid(false); setMethod("cash"); setNotes(""); setWholesale(false); setAutorrellenado(""); setEnvio(""); setComprobante(null);
   }
 
   async function submit() {
@@ -1255,7 +1270,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
     }
     setBusy(true);
     try {
-      const ok = await onCreate({
+      const nuevoId = await onCreate({
         customerName: name.trim(),
         customerPhone: phone.trim() || null,
         customerEmail: email.trim() || null,
@@ -1269,8 +1284,25 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
         ...(envioAMano ? { deliveryFeeCents: envioCents } : {}),
         notes: notes.trim() || null,
       });
-      if (ok) { setMsg("✓ Pedido creado"); reset(); setTimeout(() => { setMsg(""); setOpen(false); }, 1200); }
-      else setMsg("No se pudo crear. Prueba de nuevo.");
+      if (!nuevoId) {
+        setMsg("No se pudo crear. Prueba de nuevo.");
+        return;
+      }
+      // El comprobante, ya con el pedido creado. Si falla la subida el pedido
+      // NO se deshace: ya está cargado y es lo que importa. Se avisa para que
+      // se pueda reintentar desde la tarjeta del pedido.
+      if (comprobante && method === "zelle") {
+        try {
+          await adjuntar(nuevoId, comprobante);
+        } catch (e) {
+          setMsg(`Pedido creado, pero el comprobante no subió: ${(e as Error).message}`);
+          reset();
+          return;
+        }
+      }
+      setMsg("✓ Pedido creado");
+      reset();
+      setTimeout(() => { setMsg(""); setOpen(false); }, 1200);
     } finally {
       setBusy(false);
     }
@@ -1444,6 +1476,50 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
         </select>
         <HelpTip align="right" text="Marca “✓ Cobrado” solo si ya te pagaron. Si no, déjalo en “A cobrar” y lo cobras después. El método (efectivo/Zelle/tarjeta/otro) es cómo te pagaron o van a pagar." />
       </div>
+
+      {/* El comprobante del Zelle, aquí y no después: quien carga un pedido de
+          Instagram tiene la captura delante en ese momento. Si se deja para
+          luego, la prueba de que te pagaron se queda en un chat. */}
+      {method === "zelle" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <label
+            className="btn"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+              minHeight: 44,
+              padding: "11px 14px",
+              fontSize: 13,
+              fontWeight: 700,
+              background: "#fff",
+              border: "1px solid var(--line-strong)",
+              color: comprobante ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .7)",
+              cursor: "pointer",
+            }}
+          >
+            <input
+              type="file"
+              accept="image/*"
+              style={{ display: "none" }}
+              onChange={(e) => setComprobante(e.target.files?.[0] ?? null)}
+            />
+            <IconLabel name={comprobante ? "check" : "paperclip"} size={15}>
+              {comprobante ? comprobante.name.slice(0, 28) : "Adjuntar comprobante del Zelle"}
+            </IconLabel>
+          </label>
+          {comprobante && (
+            <button
+              type="button"
+              onClick={() => setComprobante(null)}
+              style={{ background: "none", border: 0, padding: "6px 0", fontSize: 12, color: "var(--text-faint)", textAlign: "left", cursor: "pointer" }}
+            >
+              Quitar el comprobante
+            </button>
+          )}
+        </div>
+      )}
 
       <input className="field" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Nota (ej. pedido por IG @...)" />
 
@@ -2861,6 +2937,38 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta, accountActions, onD
 
 function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
+  // Adjuntar el comprobante desde aquí, y no sólo al cargar el pedido: la
+  // captura llega casi siempre DESPUÉS —el cliente la manda por WhatsApp un
+  // rato más tarde— y hasta ahora no había dónde ponerla.
+  const { adjuntar, quitar } = useZelleProofAdmin();
+  const [subiendo, setSubiendo] = useState(false);
+  const [errorProof, setErrorProof] = useState("");
+
+  async function conArchivo(f: File | null) {
+    if (!f) return;
+    setErrorProof("");
+    setSubiendo(true);
+    try {
+      await adjuntar(o.id, f);
+    } catch (e) {
+      setErrorProof((e as Error).message);
+    } finally {
+      setSubiendo(false);
+    }
+  }
+
+  async function quitarProof() {
+    if (!confirm(`¿Quitar el comprobante del pedido ${o.orderNum}?`)) return;
+    setErrorProof("");
+    setSubiendo(true);
+    try {
+      await quitar(o.id);
+    } catch (e) {
+      setErrorProof((e as Error).message);
+    } finally {
+      setSubiendo(false);
+    }
+  }
   // No receipt = there is nothing to check the transfer against. Stop and make
   // it a deliberate decision; with a receipt on screen we don't get in the way.
   const noProof = !o.zelleProofUrl;
@@ -2903,6 +3011,45 @@ function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () =>
       ) : (
         <div style={{ fontSize: 12, color: "var(--terracotta)", lineHeight: 1.45, background: "rgb(var(--accent-rgb) / .08)", border: "1px solid rgb(var(--accent-rgb) / .28)", borderRadius: 10, padding: "9px 11px" }}>
           <b><IconLabel name="alert" size={13}>Sin comprobante.</IconLabel></b> El cliente todavía no subió la captura de la transferencia. Antes de marcarlo pagado, mira tú misma en tu cuenta de Zelle que el dinero haya llegado.
+        </div>
+      )}
+
+      {/* Subir o cambiar la captura desde el panel. Si te la mandaron por
+          WhatsApp, aquí es donde deja de vivir en un chat. */}
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 8, flexWrap: "wrap" }}>
+        <label
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            minHeight: 40,
+            padding: "0 13px",
+            borderRadius: 999,
+            border: "1px solid rgb(var(--ink-rgb) / .25)",
+            fontSize: 12.5,
+            fontWeight: 700,
+            color: "rgb(var(--ink-rgb) / .75)",
+            cursor: subiendo ? "wait" : "pointer",
+            opacity: subiendo ? 0.5 : 1,
+          }}
+        >
+          <input type="file" accept="image/*" style={{ display: "none" }} disabled={subiendo} onChange={(e) => conArchivo(e.target.files?.[0] ?? null)} />
+          <IconLabel name="paperclip" size={14}>
+            {subiendo ? "Subiendo…" : o.zelleProofUrl ? "Cambiar comprobante" : "Adjuntar comprobante"}
+          </IconLabel>
+        </label>
+        {o.zelleProofUrl && !subiendo && (
+          <button
+            type="button"
+            onClick={quitarProof}
+            style={{ background: "none", border: 0, padding: "10px 0", fontSize: 12, color: "var(--text-faint)", cursor: "pointer" }}
+          >
+            Quitar
+          </button>
+        )}
+      </div>
+      {errorProof && (
+        <div style={{ fontSize: 12, color: "var(--terracotta)", fontWeight: 600, marginTop: 6 }}>
+          <IconLabel name="alert" size={12}>{errorProof}</IconLabel>
         </div>
       )}
       <button
