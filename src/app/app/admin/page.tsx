@@ -7,7 +7,7 @@ import { collection, doc, limit, onSnapshot, orderBy, query } from "firebase/fir
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
-import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, hasWholesalePrice, lineTotalCents, missingWholesale, priceLabel, smallestStep, snapQtyAdmin, statusActionIcon, statusActionLabel, wholesaleById, wholesaleView } from "@/lib/catalog";
+import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, hasWholesalePrice, lineTotalCents, missingWholesale, priceLabel, reglaDeVenta, smallestStep, snapQtyAdmin, statusActionIcon, statusActionLabel, wholesaleById, wholesaleView } from "@/lib/catalog";
 import { priceWarnings } from "@/lib/priceWarnings";
 import { describeItems, fmtCents, fmtCentsShort, fmtQty, fmtQtyUnit, formatAddress, formatOrderDate, mapsUrl, parseQty, toDateInput } from "@/lib/format";
 import { uploadImage, uploadReceipt } from "@/lib/uploadImage";
@@ -3559,7 +3559,10 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
         <input
           className="field"
           inputMode="decimal"
-          placeholder={product.unit === "dozen" ? "½" : "—"}
+          // Vacío tiene que PARECER vacío: con un "½" gris dentro, el campo sin
+          // poner se leía igual que el campo puesto — y son dos reglas de venta
+          // distintas. La frase de debajo dice cuál rige.
+          placeholder="—"
           value={minStr}
           onChange={(e) => setMinStr(e.target.value)}
           style={{ maxWidth: 64 }}
@@ -3572,6 +3575,13 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
             Borrar
           </button>
         )}
+      </div>
+
+      {/* Lo que la tienda hace HOY con este producto, en una frase. El número
+          de al lado decide una política de venta, y un número no se explica
+          solo: "vacío" y "½" se leían igual y significan cosas distintas. */}
+      <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 6, lineHeight: 1.45 }}>
+        <IconLabel name="store" size={12}>{reglaDeVenta({ ...typed, minQty: minVal })}</IconLabel>
       </div>
     </div>
   );
