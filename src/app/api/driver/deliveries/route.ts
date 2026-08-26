@@ -55,9 +55,8 @@ export async function GET(req: Request) {
       // precios no va ninguno.
       items: (o.items ?? []).map((i) => ({ productId: i.productId, name: i.name, emoji: i.emoji, qty: i.qty, unit: i.unit })),
       status: o.status,
-      // Si hay que cobrar al entregar, sí; cuánto se pagó y cómo, no.
-      cobrarAlEntregar: o.paymentStatus !== "paid",
-      totalCents: o.paymentStatus !== "paid" ? o.totalCents : null,
+      // Del dinero no va nada: ni el total, ni el método, ni si está pagado.
+      // La pantalla de reparto no lo enseña, y lo que no se enseña no se manda.
       createdAt: o.createdAt,
       confirmedDate: o.confirmedDate ?? null,
       pickupDate: o.pickupDate ?? null,

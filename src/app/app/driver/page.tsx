@@ -36,8 +36,6 @@ interface Entrega {
   address: DeliveryAddress | null;
   items: Pick<OrderItem, "productId" | "name" | "emoji" | "qty" | "unit">[];
   status: OrderStatus;
-  cobrarAlEntregar: boolean;
-  totalCents: number | null;
   createdAt: number;
 }
 
@@ -273,15 +271,19 @@ function DeliveryCard({ order: o, onAdvance }: { order: Entrega; onAdvance: () =
           </a>
         )}
         {o.customerPhone && (
-          <a href={telHref(o.customerPhone) ?? "#"} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "var(--ink)", padding: "10px", fontSize: 13 }}>
+          <a href={telHref(o.customerPhone) ?? "#"} className="btn" style={{ flex: 1, minHeight: 40, background: "#fff", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "var(--ink)", padding: "10px", fontSize: 13 }}>
             <IconLabel name="phone" size={13}>{t("driver.call")}</IconLabel>
           </a>
         )}
       </div>
 
-      <button data-tour="avanzar" onClick={go} className="btn btn-terracotta" disabled={busy} style={{ width: "100%", padding: 12, fontSize: 13.5 }}>
-        {busy ? "…" : ACTION_KEY[o.status] ? t(ACTION_KEY[o.status]!) : ""}
-      </button>
+      {/* Un pedido ENTREGADO no tiene siguiente paso, así que tampoco botón:
+          pintaba una barra granate vacía, que además se podía tocar. */}
+      {ACTION_KEY[o.status] && (
+        <button data-tour="avanzar" onClick={go} className="btn btn-terracotta" disabled={busy} style={{ width: "100%", minHeight: 44, padding: 12, fontSize: 13.5 }}>
+          {busy ? "…" : t(ACTION_KEY[o.status]!)}
+        </button>
+      )}
     </div>
   );
 }
