@@ -32,10 +32,23 @@ service firebase.storage {
     // reachable through the tokenized URL recorded on the order.
     match /zelle-proofs/{uid}/{orderId}/{fileName} {
       allow read: if request.auth != null && request.auth.uid == uid;
+      // Un nombre fijo, y no el que quiera quien sube: con nombre libre, cada
+      // usuario registrado podía dejar ficheros sin cuento dentro de su carpeta
+      // y sacar de cada uno un enlace público permanente del bucket de la
+      // panadería. Con el nombre fijado, subir otra vez PISA el anterior.
       allow write: if request.auth != null
         && request.auth.uid == uid
+        && fileName.matches('^comprobante\\.[a-z0-9]{2,8}$')
         && request.resource.size < 5 * 1024 * 1024
         && isImage();
+    }
+
+    // El respaldo nocturno de la base de datos. Lo escribe la cuenta de
+    // servicio, que se salta estas reglas; para todo lo demás no existe.
+    // Explícito y no por el catch-all de abajo: es el fichero con más datos
+    // personales de todo el proyecto y merece decirlo en voz alta.
+    match /backups/{fileName} {
+      allow read, write: if false;
     }
 
     // Product photos: publicly readable (the shop shows them). Writes are staff

@@ -65,7 +65,10 @@ jobs:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/service-account.json
           PROJECT: ${{ secrets.FIREBASE_PROJECT_ID }}
         run: |
-          npx --yes firebase-tools@13 deploy \
+          # Versión EXACTA, no la última 13.x: este paso corre con la llave de
+          # la cuenta de servicio en el entorno, y `@13` significa instalar lo
+          # que se haya publicado hoy con acceso a esa llave.
+          npx --yes firebase-tools@13.35.1 deploy \
             --only firestore:rules,firestore:indexes,storage \
             --project "$PROJECT" \
             --non-interactive

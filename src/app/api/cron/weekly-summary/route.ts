@@ -152,7 +152,7 @@ export async function GET(req: Request) {
             stripePaymentIntentId: null,
             zelleProofUrl: null,
             zelleMarkedSentAt: null,
-            adminNote: "Suscripción semanal 🔁",
+            adminNote: null,
             cancelledAt: null,
             notes: null,
             createdAt: now,

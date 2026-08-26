@@ -39,6 +39,42 @@ export interface PedidoDelDia {
   confirmedDate?: Fecha | null;
   dozens?: number;
   cancelledAt?: number | null;
+  /** Para saber si el pedido está EN FIRME. Ver `ocupaHorno`. */
+  paymentStatus?: string | null;
+  zelleProofUrl?: string | null;
+  createdAt?: number | null;
+}
+
+/**
+ * Cuánto aguanta un pedido sin pagar ocupando sitio en el horno.
+ *
+ * Dos horas: lo que tarda una persona en volver y pagar, y no más. El cupo del
+ * día se reservaba con sólo mandar el pedido —sin pagar, sin verificar nada— y
+ * el pedido no caducaba nunca si llevaba un comprobante adjunto. Con eso,
+ * cualquiera podía leer en /api/agenda cuántas docenas quedaban en cada uno de
+ * los 31 días y mandar exactamente esa cantidad cada día: la tienda quedaba
+ * llena y cerrada al público un mes entero, gratis.
+ */
+export const GRACIA_SIN_PAGAR_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * ¿Este pedido ocupa horno de verdad?
+ *
+ * Ocupan: los pagados, los que el obrador ya confirmó a mano, y los que dicen
+ * haber pagado por Zelle y esperan verificación (ahí hay una persona esperando
+ * su pan, y el obrador lo ve en Pagos). Los demás sólo mientras están recién
+ * hechos, para que a nadie se le llene el día mientras paga.
+ */
+export function ocupaHorno(o: PedidoDelDia, ahora: number = Date.now()): boolean {
+  if (o.cancelledAt) return false;
+  if (o.paymentStatus === "paid") return true;
+  if (o.confirmedDate) return true;
+  if (o.zelleProofUrl) return true;
+  // Sin fecha de creación no se puede saber si caducó: se cuenta, que es el
+  // lado seguro para el obrador (mejor un día que parece lleno de más que uno
+  // sobrevendido).
+  if (typeof o.createdAt !== "number") return true;
+  return o.createdAt > ahora - GRACIA_SIN_PAGAR_MS;
 }
 
 /**
@@ -54,11 +90,33 @@ export function diaDe(o: PedidoDelDia): Fecha | null {
   return esFecha(d) ? d : null;
 }
 
-/** Las docenas ya comprometidas para un día. Los cancelados no ocupan horno. */
-export function docenasDelDia(fecha: Fecha, orders: PedidoDelDia[]): number {
+/**
+ * Cuántas docenas SIN PAGAR puede tener abiertas una misma persona.
+ *
+ * El otro lado del mismo agujero: aunque el cupo del día caduque a las dos
+ * horas, alguien podía mandar pedidos en bucle y volver a llenarlo. Doce
+ * docenas es más de lo que encarga un cliente de verdad sin pagar, y corta en
+ * seco el bucle: para reservar más hay que pagar lo que ya se pidió.
+ */
+export const MAX_DOCENAS_SIN_PAGAR = 12;
+
+/** Las docenas que esta persona tiene pedidas y sin pagar ahora mismo. */
+export function docenasSinPagar(orders: PedidoDelDia[]): number {
   let total = 0;
   for (const o of orders) {
     if (o.cancelledAt) continue;
+    if (o.paymentStatus === "paid") continue;
+    const d = Number(o.dozens);
+    if (Number.isFinite(d) && d > 0) total += d;
+  }
+  return Math.round(total * 100) / 100;
+}
+
+/** Las docenas ya comprometidas para un día. Ver `ocupaHorno`: no todo pedido cuenta. */
+export function docenasDelDia(fecha: Fecha, orders: PedidoDelDia[], ahora: number = Date.now()): number {
+  let total = 0;
+  for (const o of orders) {
+    if (!ocupaHorno(o, ahora)) continue;
     if (diaDe(o) !== fecha) continue;
     const d = Number(o.dozens);
     if (Number.isFinite(d) && d > 0) total += d;

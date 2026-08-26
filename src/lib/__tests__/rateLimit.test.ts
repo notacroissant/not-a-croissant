@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 // rateLimit.ts trae el Admin SDK; clientIp() no lo toca, pero el import sí.
 vi.mock("@/lib/firebase/admin", () => ({ adminDb: () => ({}) }));
 
-import { clientIp } from "../rateLimit";
+import { clientIp, bloqueDeIp } from "../rateLimit";
 
 const req = (headers: Record<string, string>) => new Request("https://x.test/", { headers });
 
@@ -27,5 +27,24 @@ describe("clientIp", () => {
 
   it("da una clave estable cuando no hay ninguna cabecera", () => {
     expect(clientIp(req({}))).toBe("unknown");
+  });
+});
+
+describe("la IP que se usa como clave", () => {
+  it("una IPv4 es una máquina: se usa tal cual", () => {
+    expect(bloqueDeIp("203.0.113.7")).toBe("203.0.113.7");
+  });
+
+  it("una IPv6 se agrupa por /64", () => {
+    // A un servidor le dan un /64 entero —18 trillones de direcciones— y
+    // `curl --interface` usa una distinta en cada petición: limitando por IP
+    // exacta, ninguna llegaba nunca al tope.
+    const a = bloqueDeIp("2001:db8:1234:5678:aaaa:bbbb:cccc:dddd");
+    const b = bloqueDeIp("2001:db8:1234:5678:1111:2222:3333:4444");
+    expect(a).toBe(b);
+  });
+
+  it("dos bloques distintos siguen siendo distintos", () => {
+    expect(bloqueDeIp("2001:db8:1234:5678::1")).not.toBe(bloqueDeIp("2001:db8:1234:9999::1"));
   });
 });

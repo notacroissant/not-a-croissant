@@ -5,6 +5,8 @@ import { sendEmail, refundEmail } from "@/lib/email";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { fmtCents } from "@/lib/format";
 import { chargedCentsOf } from "@/lib/orderEdit";
+import { cobradoPorStripe } from "@/lib/orderPayment";
+import { paymentIntentDeFactura } from "@/lib/stripeInvoice";
 import type { Order } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -47,47 +49,83 @@ export async function POST(req: Request) {
     );
   }
 
-  // Cuánto se devolvió ya y cuánto queda. El techo es lo que de verdad se le
-  // COBRÓ al cliente, no la factura: editar un pedido reescribe totalCents, y
-  // usar la factura después de una edición a la baja recortaba el reembolso
-  // posible justo en la diferencia que la edición ya había devuelto.
-  const alreadyRefunded = Math.max(0, Math.floor(Number(order.refundedCents) || 0));
   const charged = chargedCentsOf(order);
-  const remaining = Math.max(0, charged - alreadyRefunded);
-  if (remaining <= 0) {
-    return NextResponse.json({ ok: true, alreadyRefunded: true });
+
+  /**
+   * Por dónde salió el dinero, y por dónde tiene que volver.
+   *
+   * Un pedido mayorista cobrado por FACTURA no tiene `stripePaymentIntentId`:
+   * el cargo cuelga del pago de la factura. Antes eso caía en el mismo saco que
+   * un Zelle —"offline, se devuelve a mano"— así que la ruta marcaba el pedido
+   * «reembolsado» sin llamar a Stripe y le mandaba al cliente un correo
+   * diciéndole que el dinero volvía a su tarjeta. El dinero seguía en Stripe.
+   */
+  const porStripe = cobradoPorStripe(order);
+  let piId = order.stripePaymentIntentId ?? null;
+  if (porStripe && !piId) piId = await paymentIntentDeFactura(order.stripeInvoiceId);
+
+  if (porStripe && !piId) {
+    // Se cobró por Stripe pero no se puede llegar al cargo. Negarse es lo
+    // correcto: marcar «reembolsado» aquí sería anotar —y prometerle al
+    // cliente— una devolución que no ha ocurrido.
+    return NextResponse.json(
+      {
+        error: `El pedido ${order.orderNum} se cobró por Stripe y no se pudo llegar al cargo para devolverlo. Hazlo desde el panel de Stripe y luego márcalo aquí.`,
+      },
+      { status: 409 }
+    );
   }
 
-  // Optional partial amount; default to the full remaining. Clamp to [1, remaining].
-  const parsed = Math.floor(Number(rawAmount));
-  const amountCents = Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, remaining) : remaining;
-  const isPartial = amountCents < remaining;
+  /**
+   * El importe se RESERVA antes de mover el dinero, dentro de una transacción.
+   *
+   * El tope se calculaba antes de la transacción, así que dos reembolsos a la
+   * vez veían los dos el total entero disponible: en un pedido de Zelle —donde
+   * Stripe no está para frenarlo— quedaban anotados (y prometidos al cliente)
+   * el doble de lo cobrado. Es el mismo patrón que ya usa la reserva del cupón.
+   */
+  const reserva = await adminDb().runTransaction(async (tx) => {
+    const cur = await tx.get(ref);
+    if (!cur.exists) return null;
+    const prev = Math.max(0, Math.floor(Number(cur.data()?.refundedCents) || 0));
+    const restante = Math.max(0, charged - prev);
+    if (restante <= 0) return null;
+    const pedido = Math.floor(Number(rawAmount));
+    const importe = Number.isFinite(pedido) && pedido > 0 ? Math.min(pedido, restante) : restante;
+    const total = prev + importe;
+    tx.update(ref, {
+      refundedCents: total,
+      ...(total >= charged ? { paymentStatus: "refunded" } : {}),
+    });
+    return { importe, total, restante };
+  });
 
-  const isOnline = order.paymentMethod === "card" || order.paymentMethod === "apple" || order.paymentMethod === "google";
-  if (isOnline && order.stripePaymentIntentId) {
+  if (!reserva) return NextResponse.json({ ok: true, alreadyRefunded: true });
+
+  const amountCents = reserva.importe;
+  const isPartial = amountCents < reserva.restante;
+  const isOnline = porStripe;
+
+  if (isOnline && piId) {
     try {
-      await stripe.refunds.create({ payment_intent: order.stripePaymentIntentId, amount: amountCents });
+      await stripe.refunds.create({ payment_intent: piId, amount: amountCents });
     } catch (e) {
+      // Stripe dijo que no: se deshace la reserva. Dejarla puesta anotaría un
+      // reembolso que nunca salió y bloquearía el que sí se pueda hacer.
       console.error("[refund] Stripe refund failed", e);
+      await adminDb().runTransaction(async (tx) => {
+        const cur = await tx.get(ref);
+        const prev = Math.max(0, Math.floor(Number(cur.data()?.refundedCents) || 0));
+        tx.update(ref, {
+          refundedCents: Math.max(0, prev - amountCents),
+          ...(cur.data()?.paymentStatus === "refunded" ? { paymentStatus: "paid" } : {}),
+        });
+      });
       return NextResponse.json({ error: "No se pudo reembolsar en Stripe" }, { status: 502 });
     }
   }
 
-  // El acumulado se suma leyendo el valor de AHORA, dentro de una transacción.
-  // Leerlo antes y escribirlo después hacía que dos reembolsos parciales a la
-  // vez pisaran el total: Stripe cobraba los dos, pero en los libros quedaba
-  // anotado uno solo.
-  const refundedCents = await adminDb().runTransaction(async (tx) => {
-    const cur = await tx.get(ref);
-    const prev = Math.max(0, Math.floor(Number(cur.data()?.refundedCents) || 0));
-    const total = prev + amountCents;
-    tx.update(ref, {
-      refundedCents: total,
-      // Only flip the payment status once the whole order is covered.
-      ...(total >= charged ? { paymentStatus: "refunded" } : {}),
-    });
-    return total;
-  });
+  const refundedCents = reserva.total;
   const fullyRefunded = refundedCents >= charged;
 
   if (order.customerEmail) {

@@ -164,7 +164,8 @@ function TabIntro({ section }: { section: Section }) {
 export default function AdminPage() {
   const { user, profile, loading, isAdmin, isEditor, isStaff, getToken } = useAuth();
   const router = useRouter();
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [ordersRaw, setOrders] = useState<Order[]>([]);
+  const [notas, setNotas] = useState<Record<string, string>>({});
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   // Editors land on the only domain they have: the catalog.
@@ -211,6 +212,37 @@ export default function AdminPage() {
     if (isEditor && !EDITOR_SECTIONS.has(pedida)) return;
     setSection(pedida);
   }, [isEditor]);
+
+  /**
+   * Las notas internas, que ya no viven en el pedido.
+   *
+   * Estaban en el propio documento del pedido, y el cliente lo lee entero desde
+   * su navegador: la nota que el obrador escribía sobre él le llegaba. Ahora
+   * están en `orderNotes`, que sólo lee el equipo, y aquí se vuelven a pegar al
+   * pedido para que el resto del panel no note el cambio.
+   */
+  useEffect(() => {
+    if (!user || !isAdmin) return;
+    const unsub = onSnapshot(
+      collection(db, "orderNotes"),
+      (snap) => {
+        const next: Record<string, string> = {};
+        snap.forEach((d) => {
+          const n = d.data()?.note;
+          if (typeof n === "string" && n.trim()) next[d.id] = n;
+        });
+        setNotas(next);
+      },
+      () => setNotas({})
+    );
+    return unsub;
+  }, [user, isAdmin]);
+
+  const orders = useMemo(
+    // La nota privada manda sobre la que quedara en el documento viejo.
+    () => ordersRaw.map((o) => (notas[o.id] ? { ...o, adminNote: notas[o.id] } : o)),
+    [ordersRaw, notas]
+  );
 
   useEffect(() => {
     if (!user || !isAdmin) return;

@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { stripe } from "@/lib/stripe";
+import { cobradoPorStripe } from "@/lib/orderPayment";
+import { devolverStock } from "@/lib/stock";
+import { paymentIntentDeFactura } from "@/lib/stripeInvoice";
 import { sendEmail, orderCancelledEmail } from "@/lib/email";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { fmtCents } from "@/lib/format";
@@ -34,16 +37,29 @@ export async function POST(req: Request) {
   if (!snap.exists) return NextResponse.json({ error: "Pedido no encontrado" }, { status: 404 });
   const order = { id: snap.id, ...(snap.data() as Omit<Order, "id">) };
 
-  const isOnline = order.paymentMethod === "card" || order.paymentMethod === "apple" || order.paymentMethod === "google";
+  const isOnline = cobradoPorStripe(order);
   const wasPaid = order.paymentStatus === "paid";
 
   // Refund a paid order as part of the cancellation. If the Stripe refund fails,
   // abort the whole thing so we never leave a cancelled-but-not-refunded order.
   let refunded = false;
   if (wasPaid) {
-    if (isOnline && order.stripePaymentIntentId) {
+    if (isOnline) {
+      // Una factura pagada no tiene PaymentIntent propio: el cargo cuelga del
+      // pago de la factura. Sin esto, cancelar un pedido mayorista lo marcaba
+      // «reembolsado» y le prometía al cliente por correo un dinero que nunca
+      // salía de Stripe.
+      const piId = order.stripePaymentIntentId ?? (await paymentIntentDeFactura(order.stripeInvoiceId));
+      if (!piId) {
+        return NextResponse.json(
+          {
+            error: `El pedido ${order.orderNum} se cobró por Stripe y no se pudo llegar al cargo para devolverlo. Reembólsalo desde el panel de Stripe y vuelve a cancelarlo.`,
+          },
+          { status: 409 }
+        );
+      }
       try {
-        await stripe.refunds.create({ payment_intent: order.stripePaymentIntentId });
+        await stripe.refunds.create({ payment_intent: piId });
       } catch (e) {
         console.error("[cancel] Stripe refund failed", e);
         return NextResponse.json(
@@ -52,8 +68,12 @@ export async function POST(req: Request) {
         );
       }
     }
-    refunded = true; // card (refunded above) or Zelle (manual money-back)
+    refunded = true; // Stripe (reembolsado arriba) o Zelle/efectivo (a mano)
   }
+
+  // Lo que este pedido tenía apartado vuelve a la mesa. Sin esto el stock
+  // llevaba desviándose a la baja desde el primer pedido cancelado.
+  await devolverStock(order.items);
 
   await ref.update({
     cancelledAt: Date.now(),

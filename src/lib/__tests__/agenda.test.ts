@@ -1,18 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  agenda,
-  bloqueoDeFecha,
-  diaDe,
-  diaDisponible,
-  docenasDelDia,
-  esFecha,
-  estadoDelDia,
-  masDias,
-  normalizarBloqueadas,
-  UMBRAL_QUEDA_POCO,
-  type ConfigAgenda,
-  type PedidoDelDia,
-} from "../agenda";
+import { agenda, bloqueoDeFecha, diaDe, diaDisponible, docenasDelDia, esFecha, estadoDelDia, masDias, normalizarBloqueadas, UMBRAL_QUEDA_POCO, type ConfigAgenda, type PedidoDelDia, ocupaHorno, docenasSinPagar, MAX_DOCENAS_SIN_PAGAR } from "../agenda";
 
 const SIN_TOPE: ConfigAgenda = { blockedDates: [], maxDozensPerDay: 0 };
 const CON_TOPE = (n: number, cerrados: string[] = []): ConfigAgenda => ({
@@ -215,5 +202,76 @@ describe("esFecha", () => {
     expect(esFecha("22/08/2026")).toBe(false);
     expect(esFecha("")).toBe(false);
     expect(esFecha(20260822)).toBe(false);
+  });
+});
+
+describe("qué pedido ocupa horno de verdad", () => {
+  // El agujero: el cupo del día se reservaba con sólo MANDAR el pedido, sin
+  // pagar y sin verificar nada. Con /api/agenda diciendo cuántas docenas
+  // quedaban en cada día, cualquiera llenaba el calendario entero gratis.
+  const AHORA = 1_800_000_000_000;
+  const hace = (ms: number) => AHORA - ms;
+
+  it("un pedido pagado ocupa, por viejo que sea", () => {
+    expect(ocupaHorno({ paymentStatus: "paid", createdAt: hace(30 * 24 * 3600_000) }, AHORA)).toBe(true);
+  });
+
+  it("un pedido con fecha confirmada por el obrador ocupa", () => {
+    // Lo confirmó una persona: hay pan que hornear ese día aunque no se haya
+    // cobrado todavía (las entregas se pagan después de confirmar).
+    expect(ocupaHorno({ confirmedDate: "2026-09-01", createdAt: hace(10 * 24 * 3600_000) }, AHORA)).toBe(true);
+  });
+
+  it("un Zelle esperando verificación ocupa: hay alguien esperando su pan", () => {
+    expect(ocupaHorno({ zelleProofUrl: "https://x/y.jpg", createdAt: hace(5 * 24 * 3600_000) }, AHORA)).toBe(true);
+  });
+
+  it("un pedido recién hecho ocupa mientras la persona paga", () => {
+    expect(ocupaHorno({ createdAt: hace(10 * 60_000) }, AHORA)).toBe(true);
+  });
+
+  it("un pedido sin pagar y sin confirmar CADUCA", () => {
+    // Es la línea que cierra el agujero.
+    expect(ocupaHorno({ createdAt: hace(3 * 3600_000) }, AHORA)).toBe(false);
+  });
+
+  it("un cancelado no ocupa nunca", () => {
+    expect(ocupaHorno({ paymentStatus: "paid", cancelledAt: 1, createdAt: AHORA }, AHORA)).toBe(false);
+  });
+
+  it("sin fecha de creación se cuenta: mejor pasarse que sobrevender", () => {
+    // Los pedidos viejos de antes de este cambio no tienen por qué quedar
+    // fuera del cupo de golpe.
+    expect(ocupaHorno({ dozens: 2 }, AHORA)).toBe(true);
+  });
+
+  it("las docenas del día sólo suman lo que ocupa", () => {
+    const dia = "2026-09-01";
+    const pedidos = [
+      { pickupDate: dia, dozens: 3, paymentStatus: "paid", createdAt: hace(9999999) },
+      { pickupDate: dia, dozens: 5, createdAt: hace(3 * 3600_000) }, // caducado
+      { pickupDate: dia, dozens: 2, createdAt: hace(10 * 60_000) }, // recién hecho
+    ];
+    expect(docenasDelDia(dia, pedidos, AHORA)).toBe(5);
+  });
+});
+
+describe("lo que una persona puede tener sin pagar", () => {
+  it("suma sus pedidos vivos sin pagar", () => {
+    expect(docenasSinPagar([
+      { dozens: 4 },
+      { dozens: 2, paymentStatus: "pending" },
+      { dozens: 6, paymentStatus: "paid" },
+      { dozens: 3, cancelledAt: 1 },
+    ])).toBe(6);
+  });
+
+  it("el tope corta el bucle de pedir y dejar caducar", () => {
+    expect(MAX_DOCENAS_SIN_PAGAR).toBeGreaterThan(0);
+    expect(docenasSinPagar([{ dozens: MAX_DOCENAS_SIN_PAGAR }])).toBe(MAX_DOCENAS_SIN_PAGAR);
+  });
+
+  it("sin pedidos abiertos, cero", () => {
+    expect(docenasSinPagar([])).toBe(0);
   });
 });

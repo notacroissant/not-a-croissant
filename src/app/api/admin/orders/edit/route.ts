@@ -217,6 +217,7 @@ export async function POST(req: Request) {
 
   // ── 2. El dinero ────────────────────────────────────────────────────
   const outcome = paymentOutcome(order, next.totalCents);
+  let intentAnulado = false;
   const esOnline =
     order.paymentMethod === "card" || order.paymentMethod === "apple" || order.paymentMethod === "google";
 
@@ -233,6 +234,45 @@ export async function POST(req: Request) {
     }
   }
 
+  /**
+   * El cobro pendiente de un pedido que todavía no se ha pagado.
+   *
+   * Si el pedido tiene un PaymentIntent SIN pagar y el total cambia, ese cobro
+   * viejo se queda vivo por el importe antiguo. Ése era el agujero: dejar sin
+   * pagar un pedido de $30, pedir veinte docenas más por teléfono, y confirmar
+   * después el secreto guardado — el pedido de $630 quedaba cobrado con $30.
+   *
+   * Se intenta ACTUALIZAR el importe (el cliente sigue con su enlace de pago) y,
+   * si Stripe no deja —porque ya está en proceso—, se CANCELA y el pedido se
+   * queda sin cobro pendiente, que es lo honesto: mejor pedirle que pague de
+   * nuevo que cobrarle de menos.
+   */
+  if (
+    order.paymentStatus !== "paid" &&
+    order.stripePaymentIntentId &&
+    next.totalCents !== order.totalCents
+  ) {
+    try {
+      await stripe.paymentIntents.update(order.stripePaymentIntentId, { amount: next.totalCents });
+    } catch (err) {
+      console.warn("[order.edit] no se pudo actualizar el cobro pendiente:", (err as Error).message);
+      try {
+        await stripe.paymentIntents.cancel(order.stripePaymentIntentId);
+        intentAnulado = true;
+      } catch (err2) {
+        console.error("[order.edit] tampoco se pudo anular el cobro pendiente", err2);
+        revertirStock();
+        return NextResponse.json(
+          {
+            error:
+              "El pedido tiene un cobro con tarjeta pendiente por el importe anterior y Stripe no dejó cambiarlo. El pedido NO se cambió: anúlalo en Stripe y vuelve a intentarlo.",
+          },
+          { status: 502 }
+        );
+      }
+    }
+  }
+
   // ── 3. El pedido ────────────────────────────────────────────────────
   // `chargedCents` se anota una sola vez, aquí: a partir de esta edición la
   // factura y lo cobrado dejan de ser la misma cifra, y todo lo que cuente
@@ -246,6 +286,9 @@ export async function POST(req: Request) {
     discountCents: next.discountCents,
     discountReason: next.discountReason || null,
     balanceDueCents: outcome.kind === "due" ? outcome.cents : 0,
+    // Si hubo que anular el cobro pendiente, el pedido se queda sin él: el
+    // campo tiene que decirlo o la pantalla de pago intentaría uno muerto.
+    ...(intentAnulado ? { stripePaymentIntentId: null } : {}),
     editedAt: Date.now(),
   };
   if (cambiaEntrega) {

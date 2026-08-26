@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
+import { guardarNotaInterna } from "@/lib/notaInterna";
 import { auditLog, actorFrom } from "@/lib/audit";
 
 export const runtime = "nodejs";
@@ -21,7 +22,7 @@ export async function POST(req: Request) {
   if (!orderId) return NextResponse.json({ error: "Falta orderId" }, { status: 400 });
 
   const ref = adminDb().doc(`orders/${orderId}`);
-  await ref.update({ adminNote: note.trim() || null });
+  await guardarNotaInterna(orderId, note);
 
   // Order number just for the audit line — best-effort, never blocks the save.
   const orderNum = await ref

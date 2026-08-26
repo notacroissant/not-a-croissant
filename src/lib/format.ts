@@ -45,7 +45,18 @@ export function fmtQtyUnit(unit: "dozen" | "unit", qty: number, locale: Locale =
 }
 
 /** Build the short human description used across orders, e.g. "1 doz clásicas fresh · 2× dulce de leche". */
-export function describeItems(items: OrderItem[], locale: Locale = "es"): string {
+/**
+ * Las líneas de un pedido, en una frase.
+ *
+ * Pide sólo los campos que usa —y no un `OrderItem` entero— para que también
+ * pueda describir una lista RECORTADA: la que el servidor le manda al
+ * repartidor no lleva precios, y no tiene por qué llevarlos para decir "2 doz
+ * clásicas".
+ */
+export function describeItems(
+  items: Pick<OrderItem, "productId" | "name" | "emoji" | "qty" | "unit">[],
+  locale: Locale = "es"
+): string {
   const en = locale === "en";
   const dozen = en ? " dz " : " doz ";
   return items

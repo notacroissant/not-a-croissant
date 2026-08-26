@@ -43,8 +43,18 @@ export function adminDb(): Firestore {
 }
 
 /** Default Storage bucket (used by the daily backup). */
-export function adminBucket() {
+/**
+ * El bucket del servidor. Con `preferido`, ese; si no, el de siempre.
+ *
+ * El parámetro existe para el respaldo nocturno: es la base de datos entera en
+ * un fichero, y el bucket por defecto es el MISMO que sirve las fotos de la
+ * tienda al navegador de cualquiera. Poder mandarlo a un bucket aparte
+ * —FIREBASE_BACKUP_BUCKET— lo saca del alcance de las reglas de cliente sin
+ * tocar nada más.
+ */
+export function adminBucket(preferido?: string) {
   const name =
+    (preferido || "").trim() ||
     process.env.FIREBASE_STORAGE_BUCKET ||
     process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ||
     `${process.env.FIREBASE_ADMIN_PROJECT_ID}.appspot.com`;

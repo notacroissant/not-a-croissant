@@ -25,6 +25,11 @@ function describeProductSave(name: string, update: Record<string, unknown>, crea
   if (typeof update.minQty === "number") bits.push(`mínimo ${update.minQty}`);
   else if (update.minQty === null) bits.push("sin mínimo");
   if (typeof update.active === "boolean") bits.push(update.active ? "visible" : "oculto");
+  // La unidad también es el precio: con el mismo importe, pasar de "unidad" a
+  // "docena" multiplica lo que paga el cliente. Tiene que leerse en el Registro
+  // igual que se lee un cambio de precio.
+  if (update.unit === "dozen" || update.unit === "unit") bits.push(`se vende por ${update.unit === "dozen" ? "docena" : "unidad"}`);
+  if (typeof update.dozenFactor === "number") bits.push(`piezas por docena ${update.dozenFactor}`);
 
   if (created) return `Creó el producto ${name}${bits.length ? ` (${bits.join(", ")})` : ""}`;
   // The two most common one-off edits get a phrase that reads like a sentence.
@@ -44,7 +49,7 @@ function productMeta(id: string, name: string, update: Record<string, unknown>):
     name,
     changed: Object.keys(update).filter((k) => k !== "updatedAt"),
   };
-  for (const k of ["priceCents", "dozenPriceCents", "halfDozenPriceCents", "wholesalePriceCents", "wholesaleDozenPriceCents", "stock", "minQty", "active"] as const) {
+  for (const k of ["priceCents", "dozenPriceCents", "halfDozenPriceCents", "wholesalePriceCents", "wholesaleDozenPriceCents", "stock", "minQty", "active", "unit", "dozenFactor"] as const) {
     if (k in update) meta[k] = update[k];
   }
   return meta;
@@ -101,8 +106,13 @@ export async function POST(req: Request) {
   if (typeof body.nameEs === "string") update.nameEs = body.nameEs.trim();
   if (typeof body.nameEn === "string") update.nameEn = body.nameEn.trim();
   if (typeof body.imageUrl === "string") update.imageUrl = body.imageUrl.trim() || null;
-  if (body.unit === "dozen" || body.unit === "unit") update.unit = body.unit;
-  if (typeof body.dozenFactor === "number") update.dozenFactor = body.dozenFactor;
+  // `unit` y `dozenFactor` TAMBIÉN son el precio, aunque no lo parezcan: con el
+  // mismo `priceCents`, cambiar la unidad de "unidad" a "docena" hace que lo que
+  // valía $8 la pieza pase a cobrarse por docena entera. Se escapaban del mismo
+  // portón que `priceCents` y `sub`, así que un editor —que existe justamente
+  // para no tocar precios— podía repreciar la tienda sin escribir una cifra.
+  if ((body.unit === "dozen" || body.unit === "unit") && canPrice) update.unit = body.unit;
+  if (typeof body.dozenFactor === "number" && canPrice) update.dozenFactor = body.dozenFactor;
   if (typeof body.sortOrder === "number") update.sortOrder = body.sortOrder;
   // Minimum a customer may order, in the product's own unit. Halves are
   // meaningful here: "½" on a dozen product is how the owner says a lone half

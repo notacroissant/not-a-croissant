@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { esImagenDeCasa } from "@/lib/imageHost";
+import { invoiceDaysFrom } from "@/lib/invoice";
 import { adminDb, verifyStaff } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
 
@@ -42,6 +44,7 @@ export async function POST(req: Request) {
     blockedDates?: unknown;
     deliveryFeeCents?: unknown;
     cardFeePct?: unknown;
+    invoiceDaysUntilDue?: unknown;
     heroUrl?: unknown;
     storyUrl?: unknown;
     processUrl?: unknown;
@@ -74,16 +77,37 @@ export async function POST(req: Request) {
     const n = Math.floor(Number(body.deliveryFeeCents));
     update.deliveryFeeCents = Number.isFinite(n) && n >= 0 ? n : 0; // 0 = envío gratis
   }
+  // El plazo de pago de las facturas. Lo tenía el panel, lo mandaba, y esta
+  // ruta no lo aceptaba: se descartaba en silencio y las facturas salían
+  // siempre con el plazo por defecto. No es un agujero, es el panel mintiendo.
+  if (body.invoiceDaysUntilDue !== undefined && isAdmin) {
+    update.invoiceDaysUntilDue = invoiceDaysFrom(body.invoiceDaysUntilDue);
+  }
   if (body.cardFeePct !== undefined && isAdmin) {
     const n = Number(body.cardFeePct);
     update.cardFeePct = Number.isFinite(n) && n > 0 ? Math.min(10, n) : 0; // 0 = sin recargo
   }
   // Landing-page media (uploaded from the admin).
+  //
+  // Sólo enlaces de NUESTRO Storage. Se guardaba cualquier cadena, así que
+  // quien edita la página podía apuntar la portada a un servidor ajeno: cada
+  // visitante pediría esa imagen —dejando su IP en un sitio de otro— y el dueño
+  // de ese servidor decide qué se ve en la portada, y cuándo cambiarlo.
   for (const k of ["heroUrl", "storyUrl", "processUrl"] as const) {
-    if (typeof body[k] === "string") update[k] = String(body[k]).trim().slice(0, 500);
+    if (typeof body[k] === "string") {
+      const url = String(body[k]).trim().slice(0, 500);
+      if (url && !esImagenDeCasa(url)) {
+        return NextResponse.json({ error: "Esa foto no está subida a la tienda. Súbela desde aquí." }, { status: 400 });
+      }
+      update[k] = url;
+    }
   }
   if (Array.isArray(body.gallery)) {
-    update.gallery = body.gallery.map((u) => String(u).trim()).filter(Boolean).slice(0, 8);
+    const fotos = body.gallery.map((u) => String(u).trim()).filter(Boolean).slice(0, 8);
+    if (fotos.some((u) => !esImagenDeCasa(u))) {
+      return NextResponse.json({ error: "Alguna foto de la galería no está subida a la tienda." }, { status: 400 });
+    }
+    update.gallery = fotos;
   }
 
   // Snapshot the money-related settings BEFORE writing, so the audit entry can

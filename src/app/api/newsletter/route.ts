@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { sendEmail, newsletterWelcomeEmail } from "@/lib/email";
+import { unsubscribeUrl } from "@/lib/unsubscribe";
 import { normalizeLocale } from "@/lib/i18n";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 
@@ -35,7 +36,11 @@ export async function POST(req: Request) {
   if (!existing.exists) {
     const locale = normalizeLocale(req.headers.get("accept-language")) ?? "es";
     const mail = newsletterWelcomeEmail(locale);
-    void sendEmail({ to: email, ...mail });
+    // Con enlace de baja, como el resto de los correos de lista. Cualquiera
+    // puede escribir aquí el correo de otro —esto es un formulario público— así
+    // que el primer correo que reciba tiene que traer la salida puesta; si no,
+    // el que llega por error se queda en la lista para siempre.
+    void sendEmail({ to: email, ...mail, unsubscribeUrl: unsubscribeUrl(email) });
   }
 
   return NextResponse.json({ ok: true });

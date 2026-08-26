@@ -36,7 +36,7 @@ export function useZelleProofAdmin() {
       throw new Error("No pudimos achicar esta imagen lo suficiente. Prueba con otra foto.");
     }
 
-    const ext = (small.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+    const ext = (small.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "jpg";
     let url: string;
     try {
       const snap = await uploadBytes(
