@@ -1,12 +1,4 @@
-/** Brand glyphs for auth / wallet buttons. */
-
-export function AppleGlyph({ size = 17 }: { size?: number }) {
-  return (
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true" style={{ marginTop: -2 }}>
-      <path d="M16.365 1.43c0 1.14-.42 2.2-1.12 2.99-.76.87-2.01 1.54-3.03 1.46-.13-1.1.42-2.26 1.08-2.99.75-.82 2.08-1.44 3.07-1.46zM20.5 17.02c-.55 1.27-.82 1.84-1.53 2.96-.99 1.57-2.39 3.53-4.12 3.54-1.54.02-1.94-.99-4.03-.98-2.09.01-2.53 1-4.07.98-1.73-.02-3.05-1.78-4.04-3.35C1.06 15.6.9 10.6 2.87 7.99c1.03-1.4 2.66-2.29 4.19-2.29 1.56 0 2.54 1.01 3.83 1.01 1.25 0 2.01-1.01 3.81-1.01 1.36 0 2.8.74 3.83 2.02-3.36 1.84-2.82 6.64.17 8.3z" />
-    </svg>
-  );
-}
+/** Brand glyphs for the auth buttons. */
 
 export function GoogleGlyph({ size = 17 }: { size?: number }) {
   return (

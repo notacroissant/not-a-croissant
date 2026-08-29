@@ -51,23 +51,55 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setHydrated(true);
   }, []);
 
-  // Subscribe to the products collection (public read): admin edits + new
-  // products. Falls back silently to the code catalog if empty/unreachable.
+  /**
+   * Los productos, en vivo desde Firestore — con una red por debajo.
+   *
+   * Si la lectura falla o no devuelve nada, ANTES se caía al catálogo escrito
+   * en el código: los precios de hace meses, enseñados como si fueran los de
+   * hoy. Con la tienda abierta sin sesión eso deja de ser hipotético — basta
+   * con que las reglas publicadas no dejen leer `products` sin cuenta— y un
+   * precio viejo en una tienda abierta es una venta al precio que no es.
+   *
+   * Así que cuando la lectura no trae nada, se le piden al servidor
+   * (/api/catalog), que lee con la cuenta de administración y no pasa por las
+   * reglas.
+   */
+  const [delServidor, setDelServidor] = useState<Product[] | null>(null);
+
   useEffect(() => {
+    let vivo = true;
+    async function red() {
+      try {
+        const res = await fetch("/api/catalog");
+        if (!res.ok) return;
+        const data = (await res.json()) as { productos?: Product[] };
+        if (vivo && Array.isArray(data.productos) && data.productos.length) setDelServidor(data.productos);
+      } catch {
+        // Sin red no hay nada que hacer: queda el catálogo del código.
+      }
+    }
     const unsub = onSnapshot(
       collection(db, "products"),
       (snap) => {
         const next: Record<string, Record<string, unknown>> = {};
         snap.forEach((d) => (next[d.id] = d.data()));
         setProductDocs(next);
+        // Vacío también es sospechoso: la tienda nunca está sin productos.
+        if (snap.empty) void red();
       },
-      () => setProductDocs({})
+      () => void red()
     );
-    return unsub;
+    return () => {
+      vivo = false;
+      unsub();
+    };
   }, []);
 
   // Effective catalog = code catalog + live admin edits + new products.
-  const catalog = useMemo<Product[]>(() => buildCatalog(productDocs), [productDocs]);
+  const catalog = useMemo<Product[]>(
+    () => (Object.keys(productDocs).length ? buildCatalog(productDocs) : delServidor ?? buildCatalog(productDocs)),
+    [productDocs, delServidor]
+  );
 
   // Persist on change.
   useEffect(() => {

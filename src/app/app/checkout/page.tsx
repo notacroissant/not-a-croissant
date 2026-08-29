@@ -20,7 +20,6 @@ import { mapsEnabled } from "@/lib/maps";
 import Icon, { IconLabel } from "@/components/ui/Icon";
 import SectionLabel from "@/components/ui/SectionLabel";
 import AnimatedCents from "@/components/ui/Animated";
-import { AppleGlyph } from "@/components/ui/BrandGlyphs";
 
 /** Map a stored delivery address to the editable checkout field state. */
 function addrFromDelivery(a: DeliveryAddress): AddrState {
@@ -41,7 +40,15 @@ const StripePayment = dynamic(() => import("@/components/portal/StripePayment"),
   loading: () => <div className="skeleton" style={{ height: 180, borderRadius: 14 }} />,
 });
 
-type Payment = "apple" | "card" | "zelle";
+/**
+ * Los dos pagos que se ofrecen: tarjeta (Stripe) y Zelle.
+ *
+ * Había un botón de Apple Pay / Google Pay arriba del todo, y se quitó porque
+ * el obrador no los usa. El tipo del pedido (`PaymentMethod`) sigue conociendo
+ * "apple" y "google": hay pedidos viejos guardados con ese método, y el panel,
+ * los reembolsos y las comisiones tienen que seguir sabiendo leerlos.
+ */
+type Payment = "card" | "zelle";
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -59,7 +66,7 @@ export default function CheckoutPage() {
 
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
   const [pickupDate, setPickupDate] = useState<string>(() => minPickupDate());
-  const [payment, setPayment] = useState<Payment>("apple");
+  const [payment, setPayment] = useState<Payment>("card");
   const [notes] = useState<string>("");
 
   // Delivery details
@@ -151,7 +158,7 @@ export default function CheckoutPage() {
   );
 
   const canSubmit = dateOk && addressOk && phoneOk && !storeClosed && ruleOk && !avisoFecha;
-  const isOnline = payment === "apple" || payment === "card";
+  const isOnline = payment === "card";
   const deliveryFee = fulfillment === "delivery" ? store.deliveryFeeCents : 0;
   const discountCents = coupon
     ? discountFor({ type: coupon.type, value: coupon.value } as import("@/lib/types").Coupon, totalCents, deliveryFee)
@@ -475,13 +482,6 @@ export default function CheckoutPage() {
             {fulfillment === "pickup" ? (
               <>
                 <SectionLabel style={{ flex: "none" }}>{t("checkout.payment")}</SectionLabel>
-                <button
-                  onClick={() => setPayment("apple")}
-                  className="btn"
-                  style={{ background: "#000", color: "#fff", padding: 14, fontSize: 15, fontWeight: 600, border: `2px solid ${payment === "apple" ? "var(--terracotta)" : "transparent"}`, flex: "none", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
-                >
-                  <AppleGlyph /> Pay / Google Pay
-                </button>
                 <PaymentRow active={payment === "card"} onClick={() => setPayment("card")} icon={<Icon name="card" size={19} />} label={t("checkout.card")} hint="Stripe" />
                 <PaymentRow active={payment === "zelle"} onClick={() => setPayment("zelle")} icon={<Icon name="bank" size={19} />} label="Zelle" hint={t("checkout.zelleHint")} />
                 {payment === "zelle" && (

@@ -291,7 +291,10 @@ export default function ShopPage() {
             }}
           >
             <button
-              onClick={() => router.push("/app/checkout")}
+              // Sin sesión, derecho al login con la vuelta puesta: entrar por
+              // /app/checkout enseñaría medio segundo una pantalla vacía antes
+              // de rebotar. Al volver, el carrito sigue donde estaba.
+              onClick={() => router.push(user ? "/app/checkout" : "/login?next=%2Fapp%2Fcheckout")}
               className="btn btn-primary nac-press"
               disabled={!canCheckout}
               style={{ width: "100%", padding: "16px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 15, opacity: canCheckout ? 1 : 0.5 }}
