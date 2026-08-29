@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
-import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
+import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import { stripe } from "@/lib/stripe";
 import { cardFeeFor } from "@/lib/fees";
 import type { Order } from "@/lib/types";
@@ -16,6 +16,10 @@ export async function POST(req: Request) {
   const decoded = await verifyBearer(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
 
+  // También por IP: crear cuentas en Firebase es gratis, así que un límite
+  // que sólo mira la cuenta se salta sacando cuentas nuevas.
+  const rlIp = await rateLimit(`pay-ip:${clientIp(req)}`, 40, 60 * 60 * 1000);
+  if (!rlIp.ok) return tooManyRequests(rlIp.retryAfterSec);
   const rl = await rateLimit(`pay:${decoded.uid}`, 30, 60 * 60 * 1000);
   if (!rl.ok) return tooManyRequests(rl.retryAfterSec);
 

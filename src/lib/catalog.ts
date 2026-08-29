@@ -150,6 +150,40 @@ export function minQtyOf(p: Product): number {
 }
 
 /**
+ * La regla de venta de un producto, dicha en una frase.
+ *
+ * Existe por un fallo de verdad: el campo "Mínimo" de la ficha llevaba un
+ * marcador de posición gris con un "½" dentro. Vacío se lee EXACTAMENTE igual
+ * que puesto, así que el obrador leía "mínimo media docena", y la tienda
+ * mientras tanto le decía al cliente que media docena sola no se podía. Los dos
+ * tenían razón: el campo estaba vacío, y vacío significa otra cosa.
+ *
+ * Un número no puede explicarse solo cuando decide una política. Esta frase sí.
+ */
+export function reglaDeVenta(p: Product): string {
+  const min = typeof p.minQty === "number" && p.minQty > 0 ? p.minQty : null;
+  if (p.unit !== "dozen") {
+    return min ? `Mínimo ${fmtQtyCorta(min)} por pedido.` : "Sin mínimo: se puede pedir de a uno.";
+  }
+  if (!allowsHalfDozen(p)) {
+    return min && min > 1
+      ? `Sólo docenas enteras, mínimo ${fmtQtyCorta(min)}. Para vender media, ponle precio a la ½ docena.`
+      : "Sólo docenas enteras. Para vender media, ponle precio a la ½ docena.";
+  }
+  if (min && min >= 1) return `Mínimo ${fmtQtyCorta(min)}: la tienda no ofrece la ½.`;
+  if (min && min <= 0.5) return "La media docena se vende sola.";
+  return "Se puede elegir ½, pero el pedido tiene que sumar una docena entre productos. Escribe ½ en Mínimo para que la media se venda sola.";
+}
+
+/** "½", "1½", "3" — cantidades como las escribe una persona. */
+function fmtQtyCorta(q: number): string {
+  const entero = Math.floor(q);
+  const mitad = q - entero >= 0.5;
+  if (entero === 0) return "½";
+  return `${entero}${mitad ? "½" : ""}`;
+}
+
+/**
  * Whether a lone half dozen of this product is a complete sale. True only when
  * the owner explicitly set the minimum to half a dozen — saying "the smallest I
  * sell is half" is the same as saying "half on its own is fine". Everything else

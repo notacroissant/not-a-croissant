@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
-import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
+import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import { stripe } from "@/lib/stripe";
+import { cobroCubreElPedido, faltaPorCobrar } from "@/lib/payments";
+import { notifyError } from "@/lib/notifyError";
 import { sendEmail, paymentConfirmedEmail } from "@/lib/email";
 import type { Order } from "@/lib/types";
 
@@ -18,6 +20,10 @@ export async function POST(req: Request) {
   const decoded = await verifyBearer(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
 
+  // También por IP: crear cuentas en Firebase es gratis, así que un límite
+  // que sólo mira la cuenta se salta sacando cuentas nuevas.
+  const rlIp = await rateLimit(`confirm-payment-ip:${clientIp(req)}`, 80, 60 * 60 * 1000);
+  if (!rlIp.ok) return tooManyRequests(rlIp.retryAfterSec);
   const rl = await rateLimit(`confirm-payment:${decoded.uid}`, 60, 60 * 60 * 1000);
   if (!rl.ok) return tooManyRequests(rl.retryAfterSec);
 
@@ -41,15 +47,30 @@ export async function POST(req: Request) {
   if (!order.stripePaymentIntentId) return NextResponse.json({ ok: true, paid: false });
 
   let succeeded = false;
+  let recibido = 0;
   try {
     const intent = await stripe.paymentIntents.retrieve(order.stripePaymentIntentId);
     succeeded = intent.status === "succeeded";
+    recibido = Number(intent.amount_received ?? intent.amount ?? 0);
   } catch (e) {
     console.error("[confirm-payment] retrieve failed", e);
     return NextResponse.json({ error: "No se pudo verificar el pago" }, { status: 502 });
   }
 
   if (!succeeded) return NextResponse.json({ ok: true, paid: false });
+
+  // La misma comprobación que el webhook, y por el mismo motivo: esta ruta la
+  // llama el navegador del cliente, así que es el otro camino por el que un
+  // cobro viejo y pequeño podría dar por pagado un pedido que creció después.
+  if (!cobroCubreElPedido(recibido, order.totalCents)) {
+    const falta = faltaPorCobrar(recibido, order.totalCents);
+    await ref.update({ balanceDueCents: falta });
+    void notifyError(
+      "Cobro insuficiente",
+      new Error(`El pedido ${order.orderNum} recibió ${(recibido / 100).toFixed(2)} y cuesta ${(order.totalCents / 100).toFixed(2)}. NO se marcó pagado; faltan ${(falta / 100).toFixed(2)}.`)
+    );
+    return NextResponse.json({ ok: true, paid: false, faltanCents: falta });
+  }
 
   // Flip to paid only if still pending — so we (and not the webhook) send at most one email.
   const flipped = await adminDb().runTransaction(async (tx) => {

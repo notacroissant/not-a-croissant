@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { telHref } from "@/lib/phone";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { collection, doc, onSnapshot, query, setDoc, where } from "firebase/firestore";
+import { doc, setDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import PanelTour from "@/components/admin/PanelTour";
@@ -12,7 +12,7 @@ import { useI18n } from "@/context/I18nContext";
 import { describeItems, formatAddress, mapsUrl } from "@/lib/format";
 import { liveTrackingEnabled } from "@/lib/maps";
 import type { MessageKey } from "@/lib/i18n";
-import type { Order, OrderStatus } from "@/lib/types";
+import type { DeliveryAddress, OrderItem, OrderStatus } from "@/lib/types";
 import { IconLabel } from "@/components/ui/Icon";
 
 // A driver only ever sees these three states, so the panel carries its own
@@ -27,11 +27,23 @@ const ACTION_KEY: Partial<Record<OrderStatus, MessageKey>> = {
   3: "driver.action3",
 };
 
+/** Lo que el servidor le manda al repartidor: ver /api/driver/deliveries. */
+interface Entrega {
+  id: string;
+  orderNum: string;
+  customerName: string;
+  customerPhone: string | null;
+  address: DeliveryAddress | null;
+  items: Pick<OrderItem, "productId" | "name" | "emoji" | "qty" | "unit">[];
+  status: OrderStatus;
+  createdAt: number;
+}
+
 export default function DriverPage() {
   const { user, profile, loading, isDriver, getToken } = useAuth();
   const { t } = useI18n();
   const router = useRouter();
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [orders, setOrders] = useState<Entrega[]>([]);
   const [ready, setReady] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [gpsError, setGpsError] = useState("");
@@ -45,25 +57,47 @@ export default function DriverPage() {
     if (!loading && profile && !isDriver) router.replace("/app");
   }, [loading, profile, isDriver, router]);
 
+  /**
+   * Las entregas vienen del servidor, no de Firestore.
+   *
+   * Antes esto era un listener directo sobre `orders`, y las reglas se lo
+   * permitían: le daba al repartidor el documento ENTERO de todas las entregas
+   * de la historia —dirección, teléfono y email de cada cliente, las notas
+   * internas del obrador y el enlace al comprobante bancario— cuando para
+   * repartir hace falta a quién, dónde y qué lleva. Las reglas no saben
+   * esconder campos, así que la lista la recorta el servidor.
+   *
+   * Se pierde el tiempo real y se gana con una recarga cada medio minuto y otra
+   * al volver a la pantalla, que para un puñado de entregas es de sobra.
+   */
+  const cargar = useCallback(async () => {
+    const token = await getToken();
+    if (!token) return;
+    try {
+      const res = await fetch("/api/driver/deliveries", { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) throw new Error(String(res.status));
+      const data = (await res.json()) as { entregas: Entrega[] };
+      setOrders(data.entregas ?? []);
+    } catch (err) {
+      console.error("[driver] no se pudieron cargar las entregas", err);
+    } finally {
+      setReady(true);
+    }
+  }, [getToken]);
+
   useEffect(() => {
     if (!user || !isDriver) return;
-    const q = query(collection(db, "orders"), where("fulfillment", "==", "delivery"));
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const list = snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<Order, "id">) }))
-          .sort((a, b) => b.createdAt - a.createdAt);
-        setOrders(list);
-        setReady(true);
-      },
-      (err) => {
-        console.error("[driver] listener failed", err);
-        setReady(true);
-      }
-    );
-    return unsub;
-  }, [user, isDriver]);
+    void cargar();
+    const cada = setInterval(() => void cargar(), 30_000);
+    const alVolver = () => {
+      if (document.visibilityState === "visible") void cargar();
+    };
+    document.addEventListener("visibilitychange", alVolver);
+    return () => {
+      clearInterval(cada);
+      document.removeEventListener("visibilitychange", alVolver);
+    };
+  }, [user, isDriver, cargar]);
 
   const queue = orders.filter((o) => o.status === 2 || o.status === 3);
   const enRoute = orders.filter((o) => o.status === 3);
@@ -119,7 +153,7 @@ export default function DriverPage() {
     return <div style={{ flex: 1, display: "grid", placeItems: "center" }}><div className="spinner" /></div>;
   }
 
-  async function advance(o: Order) {
+  async function advance(o: Entrega) {
     const token = await getToken();
     if (!token) return;
     await fetch("/api/orders/advance", {
@@ -199,7 +233,7 @@ export default function DriverPage() {
   );
 }
 
-function DeliveryCard({ order: o, onAdvance }: { order: Order; onAdvance: () => void }) {
+function DeliveryCard({ order: o, onAdvance }: { order: Entrega; onAdvance: () => void }) {
   const { t, locale } = useI18n();
   const [busy, setBusy] = useState(false);
   const enRoute = o.status === 3;
@@ -237,15 +271,19 @@ function DeliveryCard({ order: o, onAdvance }: { order: Order; onAdvance: () => 
           </a>
         )}
         {o.customerPhone && (
-          <a href={telHref(o.customerPhone) ?? "#"} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "var(--ink)", padding: "10px", fontSize: 13 }}>
+          <a href={telHref(o.customerPhone) ?? "#"} className="btn" style={{ flex: 1, minHeight: 40, background: "#fff", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "var(--ink)", padding: "10px", fontSize: 13 }}>
             <IconLabel name="phone" size={13}>{t("driver.call")}</IconLabel>
           </a>
         )}
       </div>
 
-      <button data-tour="avanzar" onClick={go} className="btn btn-terracotta" disabled={busy} style={{ width: "100%", padding: 12, fontSize: 13.5 }}>
-        {busy ? "…" : ACTION_KEY[o.status] ? t(ACTION_KEY[o.status]!) : ""}
-      </button>
+      {/* Un pedido ENTREGADO no tiene siguiente paso, así que tampoco botón:
+          pintaba una barra granate vacía, que además se podía tocar. */}
+      {ACTION_KEY[o.status] && (
+        <button data-tour="avanzar" onClick={go} className="btn btn-terracotta" disabled={busy} style={{ width: "100%", minHeight: 44, padding: 12, fontSize: 13.5 }}>
+          {busy ? "…" : t(ACTION_KEY[o.status]!)}
+        </button>
+      )}
     </div>
   );
 }

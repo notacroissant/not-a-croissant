@@ -11,11 +11,18 @@ import { notifyError } from "@/lib/notifyError";
 import { sendEmail, orderConfirmationEmail, newOrderAdminEmail } from "@/lib/email";
 import { sendAdminPush } from "@/lib/push";
 import { DEFAULT_DELIVERY_FEE_CENTS, cardFeeFor } from "@/lib/fees";
-import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
+import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import { nextOrderNum } from "@/lib/orderNum";
 import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
 import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
-import { bloqueoDeFecha, normalizarBloqueadas, type ConfigAgenda, type PedidoDelDia } from "@/lib/agenda";
+import {
+  bloqueoDeFecha,
+  docenasSinPagar,
+  MAX_DOCENAS_SIN_PAGAR,
+  normalizarBloqueadas,
+  type ConfigAgenda,
+  type PedidoDelDia,
+} from "@/lib/agenda";
 
 export const runtime = "nodejs";
 
@@ -76,6 +83,20 @@ export async function POST(req: Request) {
   }
 
   // Anti-abuse: cap order creation per user (max 20 per hour).
+  /**
+   * Dos límites, y no uno: por cuenta y por IP.
+   *
+   * El límite por uid no limitaba nada. Crear cuentas en Firebase es libre,
+   * gratis y sin verificar el correo (la clave pública va en el bundle), así
+   * que bastaba con sacar cuentas nuevas: cada una traía sus 20 pedidos por
+   * hora, y cada pedido dispara un correo al cliente, otro a cada admin y un
+   * push. Con el correo de una víctima en el alta, eso es mil correos por hora
+   * saliendo de nuestro dominio — que es como se quema la reputación de un
+   * remitente.
+   */
+  const rlIp = await rateLimit(`orders-ip:${clientIp(req)}`, 30, 60 * 60 * 1000);
+  if (!rlIp.ok) return tooManyRequests(rlIp.retryAfterSec);
+
   const rl = await rateLimit(`orders:${decoded.uid}`, 20, 60 * 60 * 1000);
   if (!rl.ok) return tooManyRequests(rl.retryAfterSec);
 
@@ -292,6 +313,31 @@ export async function POST(req: Request) {
   //
   // La regla vive en agenda.ts, compartida con la web del cliente, para que el
   // calendario no ofrezca un día que esta ruta va a rechazar.
+  /**
+   * Cuánto puede tener abierto esta persona sin pagar.
+   *
+   * El cupo del día ya caduca solo (ver `ocupaHorno`), pero sin este tope se
+   * podía volver a llenarlo en bucle: pedir, esperar a que caduque, pedir otra
+   * vez. Doce docenas es más de lo que encarga un cliente de verdad sin pagar.
+   */
+  {
+    const abiertos = await adminDb()
+      .collection("orders")
+      .where("userId", "==", decoded.uid)
+      .where("status", "==", 0)
+      .get();
+    const yaAbiertas = docenasSinPagar(abiertos.docs.map((d) => d.data() as PedidoDelDia));
+    if (yaAbiertas + dozens > MAX_DOCENAS_SIN_PAGAR) {
+      releaseCoupon();
+      return NextResponse.json(
+        {
+          error: `Tienes ${yaAbiertas} docenas pedidas y sin pagar. Paga o cancela alguna antes de encargar más.`,
+        },
+        { status: 409 }
+      );
+    }
+  }
+
   if (pickupDate) {
     const cfgAgenda = {
       blockedDates: normalizarBloqueadas(cfg.blockedDates),
@@ -422,9 +468,22 @@ export async function POST(req: Request) {
 
   // (El uso del cupón ya quedó reservado más arriba, en transacción.)
 
-  // Best-effort confirmation email (no-op if Resend isn't configured).
-  const mail = orderConfirmationEmail(orderNum, totalCents, paymentMethod === "zelle", customerLocale);
-  void sendEmail({ to: orderData.customerEmail, ...mail });
+  /**
+   * El correo de confirmación, sólo a una dirección verificada.
+   *
+   * Firebase deja registrarse con el correo de cualquiera sin comprobar que sea
+   * suyo. Sin esta línea, alguien se daba de alta con la dirección de una
+   * víctima y cada pedido le mandaba un correo desde NUESTRO dominio: acoso
+   * gratis, y la reputación de nuestro remitente quemada por el camino. El
+   * pedido se crea igual —el cliente lo ve en la aplicación—; lo que no sale es
+   * el correo.
+   */
+  if (decoded.email_verified) {
+    const mail = orderConfirmationEmail(orderNum, totalCents, paymentMethod === "zelle", customerLocale);
+    void sendEmail({ to: orderData.customerEmail, ...mail });
+  } else {
+    console.info("[orders] sin correo de confirmación: la dirección no está verificada", orderNum);
+  }
 
   // Notify the obrador of the new order (best-effort, no-op without Resend).
   const isReservation = fulfillment === "delivery";

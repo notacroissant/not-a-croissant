@@ -12,9 +12,19 @@ import type { Expense, Order } from "./types";
  * declaración de alguien. Aquí se puede probar fila por fila.
  */
 
-/** Comillas y comas, como las quiere un CSV. */
+/**
+ * Una celda, sin comillas rotas y sin fórmulas.
+ *
+ * Lo de las comillas es lo de siempre. Lo otro es un agujero de verdad: Excel y
+ * Google Sheets EJECUTAN cualquier celda que empiece por `=`, `+`, `-`, `@` o
+ * un tabulador. Como el nombre y la nota los escribe el cliente, alguien podía
+ * llamarse `=IMPORTXML(...)` y esperar a que la dueña abriera el CSV de su
+ * contabilidad. Un apóstrofo delante lo convierte en texto, que es lo que
+ * siempre debió ser.
+ */
 function esc(v: string | number): string {
-  const s = String(v ?? "");
+  let s = String(v ?? "");
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -30,6 +40,11 @@ const dolares = (cents: number) => (cents / 100).toFixed(2);
  * Van tres columnas de dinero y no una, porque son tres cosas distintas: lo que
  * costó el pedido, lo que dejó de propina y lo que entró en total. Con una sola
  * columna habría que elegir cuál mentir.
+ *
+ * Y «Cobrado» sólo lleva cifra si el pedido está PAGADO. Se exportan todos los
+ * pedidos —pendientes, cancelados y reembolsados incluidos—, así que una
+ * columna que dijera «cobrado» en un pedido sin pagar es exactamente el tipo de
+ * número que se suma sin mirar y acaba en una declaración.
  */
 export function ordersToCsv(orders: Order[]): string {
   return tabla(
@@ -42,7 +57,7 @@ export function ordersToCsv(orders: Order[]): string {
       describeItems(o.items),
       dolares(o.totalCents),
       dolares(propinaDe(o)),
-      dolares(ingresoDe(o)),
+      o.paymentStatus === "paid" ? dolares(ingresoDe(o)) : "0.00",
       o.paymentMethod,
       o.paymentStatus,
       o.fulfillment,

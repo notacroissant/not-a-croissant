@@ -31,9 +31,15 @@ service cloud.firestore {
       // The profile is created on first sign-in: role must start as 'customer'
       // and `email` must be the one on the verified token (no impersonating a
       // pinned ADMIN_EMAILS address).
+      // Y sólo los campos del perfil: la regla fijaba `role` y `email`, pero
+      // dejaba sembrar cualquier otro. Con `referralCode` puesto a mano, el
+      // cliente elegía el nombre del cupón que la aplicación acuña después.
       allow create: if request.auth.uid == uid
         && request.resource.data.role == 'customer'
-        && request.resource.data.email == (request.auth.token.email == null ? '' : request.auth.token.email);
+        && request.resource.data.email == (request.auth.token.email == null ? '' : request.auth.token.email)
+        && request.resource.data.keys().hasOnly(
+             ['role', 'email', 'name', 'phone', 'address', 'defaultPickup',
+              'notifyBatches', 'locale', 'createdAt']);
       // Clients may only touch their own PROFILE fields. Everything else —
       // role, email, and the role provenance stamps — is server-owned:
       // `email` in particular must not be client-writable, because it identifies
@@ -71,11 +77,25 @@ service cloud.firestore {
     // Orders are CREATED and their status ADVANCED server-side only
     // (Admin SDK via /api/orders*), so totals and transitions can't be forged.
     match /orders/{id} {
+      // El repartidor YA NO lee aquí. Leía el documento entero de todas las
+      // entregas de la historia —dirección, teléfono y email de cada cliente,
+      // notas internas y el enlace al comprobante del banco— porque las reglas
+      // no saben esconder campos: o se lee el documento o no. Ahora recibe una
+      // lista recortada por el servidor (/api/driver/deliveries).
       allow read: if isSignedIn()
-        && (resource.data.userId == request.auth.uid
-            || isAdmin()
-            || (isDriver() && resource.data.fulfillment == 'delivery'));
+        && (resource.data.userId == request.auth.uid || isAdmin());
       allow create, update, delete: if false;
+    }
+
+    // ── Notas internas del obrador, una por pedido ──
+    // Fuera del documento del pedido a propósito: el cliente lee SU pedido
+    // entero desde el navegador, así que cualquier nota escrita ahí le llegaba
+    // a la persona de la que hablaba.
+    match /orderNotes/{orderId} {
+      // Sólo el dueño: quien edita la página no ve pedidos, así que tampoco
+      // tiene por qué ver lo que se anota sobre ellos.
+      allow read: if isAdmin();
+      allow write: if false; // sólo el servidor (Admin SDK)
     }
 
     // ── Newsletter subscribers & pre-orders ── written server-side only.

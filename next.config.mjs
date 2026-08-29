@@ -1,5 +1,7 @@
 // Firebase project used for the auth handler proxy (below).
 const FIREBASE_PROJECT_ID = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "not-acroissant";
+// El bucket de la tienda: acota qué imágenes puede optimizar next/image.
+const STORAGE_BUCKET = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || `${FIREBASE_PROJECT_ID}.appspot.com`;
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -10,7 +12,15 @@ const nextConfig = {
       // getDownloadURL(), which is always on this host. Without it, no product
       // photo can go through next/image — and the shop serves a 1600px file
       // into a 180px tile on a phone.
-      { protocol: "https", hostname: "firebasestorage.googleapis.com" },
+      // Con `pathname` y no sólo el host: `firebasestorage.googleapis.com`
+      // sirve los buckets de TODOS los proyectos de Firebase, así que sin la
+      // ruta /_next/image se convertía en un proxy de imágenes abierto sobre
+      // cualquiera de ellos — ancho de banda nuestro, contenido de otro.
+      {
+        protocol: "https",
+        hostname: "firebasestorage.googleapis.com",
+        pathname: `/v0/b/${STORAGE_BUCKET}/**`,
+      },
     ],
   },
   // Serve Firebase Auth's OAuth handler from THIS domain (first-party) so

@@ -72,3 +72,37 @@ describe("los gastos en CSV", () => {
     expect(filas(expensesToCsv([g]))[1]).toHaveLength(5);
   });
 });
+
+describe("lo que no puede pasar al abrir el CSV", () => {
+  it("un nombre que empieza por = se neutraliza", () => {
+    // Excel y Sheets EJECUTAN esa celda. El nombre lo escribe el cliente.
+    const csv = ordersToCsv([pedido({ customerName: "=IMPORTXML(\"http://x\",\"//a\")" })]);
+    expect(csv).toContain("'=IMPORTXML");
+    expect(csv).not.toMatch(/,=IMPORT/);
+  });
+
+  it("también + - @ y el tabulador, que son los otros cuatro arranques", () => {
+    for (const malo of ["+1+1", "-2+3", "@SUM(A1)", "\tcmd"]) {
+      const csv = ordersToCsv([pedido({ customerName: malo })]);
+      expect(csv.split("\n")[1]).toContain("'" + malo.replace(/"/g, '""'));
+    }
+  });
+
+  it("un nombre normal se queda como está", () => {
+    expect(ordersToCsv([pedido({ customerName: "Ana" })]).split("\n")[1]).toContain("Ana");
+    expect(ordersToCsv([pedido({ customerName: "Ana" })])).not.toContain("'Ana");
+  });
+
+  it("«Cobrado» es 0 en un pedido que no está pagado", () => {
+    // Se exportan TODOS los pedidos: pendientes, cancelados y reembolsados.
+    const [cab, fila] = filas(ordersToCsv([pedido({ paymentStatus: "pending", tipCents: 500 })]));
+    expect(fila[cab.indexOf("Cobrado USD")]).toBe("0.00");
+    // El total del pedido sigue estando, que es lo que se pidió.
+    expect(fila[cab.indexOf("Total USD")]).toBe("60.00");
+  });
+
+  it("un pedido reembolsado tampoco cuenta como cobrado", () => {
+    const [cab, fila] = filas(ordersToCsv([pedido({ paymentStatus: "refunded" })]));
+    expect(fila[cab.indexOf("Cobrado USD")]).toBe("0.00");
+  });
+});

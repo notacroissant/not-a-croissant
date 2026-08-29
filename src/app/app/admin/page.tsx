@@ -7,7 +7,7 @@ import { collection, doc, limit, onSnapshot, orderBy, query } from "firebase/fir
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
-import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, hasWholesalePrice, lineTotalCents, missingWholesale, priceLabel, smallestStep, snapQtyAdmin, statusActionIcon, statusActionLabel, wholesaleById, wholesaleView } from "@/lib/catalog";
+import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, hasWholesalePrice, lineTotalCents, missingWholesale, priceLabel, reglaDeVenta, smallestStep, snapQtyAdmin, statusActionIcon, statusActionLabel, wholesaleById, wholesaleView } from "@/lib/catalog";
 import { priceWarnings } from "@/lib/priceWarnings";
 import { describeItems, fmtCents, fmtCentsShort, fmtQty, fmtQtyUnit, formatAddress, formatOrderDate, mapsUrl, parseQty, toDateInput } from "@/lib/format";
 import { uploadImage, uploadReceipt } from "@/lib/uploadImage";
@@ -164,7 +164,8 @@ function TabIntro({ section }: { section: Section }) {
 export default function AdminPage() {
   const { user, profile, loading, isAdmin, isEditor, isStaff, getToken } = useAuth();
   const router = useRouter();
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [ordersRaw, setOrders] = useState<Order[]>([]);
+  const [notas, setNotas] = useState<Record<string, string>>({});
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   // Editors land on the only domain they have: the catalog.
@@ -211,6 +212,37 @@ export default function AdminPage() {
     if (isEditor && !EDITOR_SECTIONS.has(pedida)) return;
     setSection(pedida);
   }, [isEditor]);
+
+  /**
+   * Las notas internas, que ya no viven en el pedido.
+   *
+   * Estaban en el propio documento del pedido, y el cliente lo lee entero desde
+   * su navegador: la nota que el obrador escribía sobre él le llegaba. Ahora
+   * están en `orderNotes`, que sólo lee el equipo, y aquí se vuelven a pegar al
+   * pedido para que el resto del panel no note el cambio.
+   */
+  useEffect(() => {
+    if (!user || !isAdmin) return;
+    const unsub = onSnapshot(
+      collection(db, "orderNotes"),
+      (snap) => {
+        const next: Record<string, string> = {};
+        snap.forEach((d) => {
+          const n = d.data()?.note;
+          if (typeof n === "string" && n.trim()) next[d.id] = n;
+        });
+        setNotas(next);
+      },
+      () => setNotas({})
+    );
+    return unsub;
+  }, [user, isAdmin]);
+
+  const orders = useMemo(
+    // La nota privada manda sobre la que quedara en el documento viejo.
+    () => ordersRaw.map((o) => (notas[o.id] ? { ...o, adminNote: notas[o.id] } : o)),
+    [ordersRaw, notas]
+  );
 
   useEffect(() => {
     if (!user || !isAdmin) return;
@@ -3527,7 +3559,10 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
         <input
           className="field"
           inputMode="decimal"
-          placeholder={product.unit === "dozen" ? "½" : "—"}
+          // Vacío tiene que PARECER vacío: con un "½" gris dentro, el campo sin
+          // poner se leía igual que el campo puesto — y son dos reglas de venta
+          // distintas. La frase de debajo dice cuál rige.
+          placeholder="—"
           value={minStr}
           onChange={(e) => setMinStr(e.target.value)}
           style={{ maxWidth: 64 }}
@@ -3540,6 +3575,13 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
             Borrar
           </button>
         )}
+      </div>
+
+      {/* Lo que la tienda hace HOY con este producto, en una frase. El número
+          de al lado decide una política de venta, y un número no se explica
+          solo: "vacío" y "½" se leían igual y significan cosas distintas. */}
+      <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 6, lineHeight: 1.45 }}>
+        <IconLabel name="store" size={12}>{reglaDeVenta({ ...typed, minQty: minVal })}</IconLabel>
       </div>
     </div>
   );

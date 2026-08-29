@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
+import { esImagenDeCasa } from "@/lib/imageHost";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
-import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
+import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import { sendEmail, zelleProofReceivedEmail } from "@/lib/email";
 import { sendAdminPush } from "@/lib/push";
 import type { Order } from "@/lib/types";
@@ -16,6 +17,10 @@ export async function POST(req: Request) {
   const decoded = await verifyBearer(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
 
+  // También por IP: crear cuentas en Firebase es gratis, así que un límite
+  // que sólo mira la cuenta se salta sacando cuentas nuevas.
+  const rlIp = await rateLimit(`zelle-proof-ip:${clientIp(req)}`, 40, 60 * 60 * 1000);
+  if (!rlIp.ok) return tooManyRequests(rlIp.retryAfterSec);
   const rl = await rateLimit(`zelle-proof:${decoded.uid}`, 30, 60 * 60 * 1000);
   if (!rl.ok) return tooManyRequests(rl.retryAfterSec);
 
@@ -30,14 +35,10 @@ export async function POST(req: Request) {
   orderId = String(orderId ?? "").trim();
   url = String(url ?? "").trim();
   if (!orderId) return NextResponse.json({ error: "Falta orderId" }, { status: 400 });
-  // Only accept a Firebase Storage URL (not an arbitrary link).
-  let host = "";
-  try {
-    host = new URL(url).host;
-  } catch {
-    return NextResponse.json({ error: "Comprobante inválido" }, { status: 400 });
-  }
-  if (!/(^|\.)firebasestorage\.googleapis\.com$|(^|\.)storage\.googleapis\.com$|(^|\.)firebasestorage\.app$/.test(host)) {
+  // Sólo un enlace a NUESTRO bucket. Mirar únicamente el host dejaba pasar
+  // cualquier bucket de Firebase del mundo: el nombre del bucket va en la ruta,
+  // y es lo que de verdad dice de quién es el fichero.
+  if (!esImagenDeCasa(url)) {
     return NextResponse.json({ error: "Comprobante inválido" }, { status: 400 });
   }
 
@@ -51,6 +52,17 @@ export async function POST(req: Request) {
   }
   if (order.paymentMethod !== "zelle") {
     return NextResponse.json({ error: "Este pedido no es de Zelle" }, { status: 400 });
+  }
+  // Un pedido ya verificado no admite otro comprobante. La ruta miraba de quién
+  // era el pedido y que fuera de Zelle, pero no en qué estado estaba: después de
+  // que el obrador lo diera por pagado MIRANDO la captura, el cliente podía
+  // cambiarla por otra —o por una imagen en blanco— y borrar la prueba de lo
+  // que pagó.
+  if (order.paymentStatus === "paid" || order.paymentStatus === "refunded") {
+    return NextResponse.json(
+      { error: "Este pedido ya está verificado. Si hay algo que corregir, escríbenos." },
+      { status: 409 }
+    );
   }
 
   await ref.update({ zelleProofUrl: url, zelleMarkedSentAt: Date.now() });

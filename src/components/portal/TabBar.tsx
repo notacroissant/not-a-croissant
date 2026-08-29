@@ -4,17 +4,37 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Icon, { type IconName } from "@/components/ui/Icon";
 import { useI18n } from "@/context/I18nContext";
+import { useAuth } from "@/context/AuthContext";
 import type { MessageKey } from "@/lib/i18n";
 
-const TABS: { href: string; labelKey: MessageKey; icon: IconName; exact: boolean }[] = [
+type Tab = { href: string; labelKey: MessageKey; icon: IconName; exact: boolean };
+
+const TABS: Tab[] = [
   { href: "/app", labelKey: "nav.store", icon: "store", exact: true },
   { href: "/app/orders", labelKey: "nav.orders", icon: "box", exact: false },
   { href: "/app/account", labelKey: "nav.account", icon: "user", exact: false },
 ];
 
+/**
+ * Sin sesión: la tienda y una puerta.
+ *
+ * Ahora la tienda se puede mirar sin cuenta, así que quien no ha entrado
+ * también ve esta barra. "Pedidos" y "Cuenta" no le llevarían a ninguna parte
+ * —las dos rebotan al login— y una pestaña que rebota es una pestaña rota. En
+ * su lugar, una que dice lo que va a pasar.
+ */
+const TABS_SIN_SESION: Tab[] = [
+  { href: "/app", labelKey: "nav.store", icon: "store", exact: true },
+  { href: "/login?next=%2Fapp", labelKey: "login.signIn", icon: "user", exact: false },
+];
+
 export default function TabBar() {
   const pathname = usePathname();
   const { t } = useI18n();
+  const { user, loading } = useAuth();
+  // Mientras se sabe quién es, la barra de siempre: cambiarla y volverla a
+  // cambiar un segundo después es peor que esperar.
+  const tabs = loading || user ? TABS : TABS_SIN_SESION;
   const active = "var(--terracotta)";
   const inactive = "rgb(var(--ink-rgb) / .42)";
 
@@ -32,7 +52,7 @@ export default function TabBar() {
         flex: "none",
       }}
     >
-      {TABS.map((tab) => {
+      {tabs.map((tab) => {
         const isActive = tab.exact ? pathname === tab.href : pathname.startsWith(tab.href);
         return (
           <Link

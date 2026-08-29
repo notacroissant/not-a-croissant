@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
-import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
+import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
+
+/** Cuántas veces vale un código de referido, y cuánto dura. */
+const REFERIDO_USOS = 10;
+const REFERIDO_DIAS = 90;
 
 /**
  * Personal referral code = a regular 10%-off coupon owned by the customer
@@ -13,6 +17,10 @@ export async function GET(req: Request) {
   const decoded = await verifyBearer(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 401 });
 
+  // También por IP: crear cuentas en Firebase es gratis, así que un límite
+  // que sólo mira la cuenta se salta sacando cuentas nuevas.
+  const rlIp = await rateLimit(`referral-ip:${clientIp(req)}`, 60, 60 * 60 * 1000);
+  if (!rlIp.ok) return tooManyRequests(rlIp.retryAfterSec);
   const rl = await rateLimit(`referral:${decoded.uid}`, 60, 60 * 60 * 1000);
   if (!rl.ok) return tooManyRequests(rl.retryAfterSec);
 
@@ -36,6 +44,15 @@ export async function GET(req: Request) {
     await userRef.set({ referralCode: code }, { merge: true });
   }
 
+  /**
+   * El cupón de referido: acotado, y no perpetuo.
+   *
+   * Se acuñaba con `usageLimit: 0` (usos ilimitados) y `expiresAt: null` (sin
+   * caducidad). Cualquiera pedía el suyo en dos minutos y se quedaba con un 10%
+   * para siempre, canjeable desde una segunda cuenta tantas veces como
+   * quisiera. Un descuento que no caduca es un descuento que sigue vivo el año
+   * que viene, cuando ya nadie se acuerda de por qué existe.
+   */
   const couponRef = db.doc(`coupons/${code}`);
   const coupon = await couponRef.get();
   if (!coupon.exists) {
@@ -45,8 +62,8 @@ export async function GET(req: Request) {
       value: 10,
       active: true,
       minCents: 0,
-      expiresAt: null,
-      usageLimit: 0,
+      expiresAt: Date.now() + REFERIDO_DIAS * 24 * 60 * 60 * 1000,
+      usageLimit: REFERIDO_USOS,
       usedCount: 0,
       referrerUid: decoded.uid,
       createdAt: Date.now(),

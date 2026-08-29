@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import TabBar from "@/components/portal/TabBar";
@@ -9,24 +9,58 @@ import TabBar from "@/components/portal/TabBar";
 // because it carries its own bottom bar — two of them would be one too many.
 const NO_TABS = ["/app/checkout", "/app/confirm", "/app/pay", "/app/admin"];
 
+/**
+ * Las pantallas que se pueden ver SIN cuenta. Hoy, la tienda.
+ *
+ * Antes todo /app pedía cuenta, así que tocar "Ordenar online" en la portada
+ * llevaba derecho a una pantalla de login: a alguien que sólo quería ver qué
+ * venden y a cuánto se le pedía el correo antes de enseñarle nada. Se mira
+ * primero y se entra al pagar, que es cuando hace falta saber quién eres —
+ * para mandarte el pedido y avisarte cuando esté.
+ *
+ * El resto sigue cerrado: los pedidos, la cuenta, el pago y el panel.
+ */
+const PUBLICAS = ["/app"];
+
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
 
+  const esPublica = PUBLICAS.includes(pathname.replace(/\/+$/, "") || "/app");
+
+  /**
+   * La tienda no espera para siempre a saber si hay sesión.
+   *
+   * Comprobar la sesión necesita a Firebase, y Firebase necesita red. Si tarda
+   * —o no contesta— la pantalla se quedaba con la ruedita girando, y en una
+   * pantalla que ahora es PÚBLICA eso es la tienda entera escondida detrás de
+   * una comprobación que al visitante no le importa: viene a ver el pan. A los
+   * dos segundos y medio se pinta igual; si luego resulta que había sesión, lo
+   * único que cambia es la barra de abajo.
+   */
+  const [seCansoDeEsperar, setSeCansoDeEsperar] = useState(false);
   useEffect(() => {
-    if (!loading && !user) {
+    if (!esPublica || !loading) return;
+    const t = setTimeout(() => setSeCansoDeEsperar(true), 2500);
+    return () => clearTimeout(t);
+  }, [esPublica, loading]);
+
+  useEffect(() => {
+    if (!loading && !user && !esPublica) {
       const next = encodeURIComponent(pathname);
       router.replace(`/login?next=${next}`);
     }
-  }, [loading, user, router, pathname]);
+  }, [loading, user, router, pathname, esPublica]);
 
   const showTabs = !NO_TABS.some((p) => pathname.startsWith(p));
+  // La tienda se pinta aunque no haya sesión; lo demás espera a saber quién es.
+  const puedePintar = esPublica ? !loading || seCansoDeEsperar : !loading && !!user;
 
   return (
     <div className="portal-shell">
       <div className="portal-frame">
-        {loading || !user ? (
+        {!puedePintar ? (
           <div style={{ flex: 1, display: "grid", placeItems: "center" }}>
             <div className="spinner" />
           </div>

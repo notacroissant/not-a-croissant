@@ -377,8 +377,18 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
           steps: [
             "Abre el producto y busca el campo “Mínimo”.",
             "Es la cantidad más chica que un CLIENTE puede pedir. Sirve para lo que no rinde hacer de a uno.",
+            "Debajo del campo, en gris, te dice lo que la tienda hace HOY con ese producto. Léelo antes de guardar: cambia al escribir.",
             "Desde “Pedido manual” tú sigues cargando lo que quieras: el mínimo no te aplica.",
           ],
+        },
+        {
+          goal: "Que se pueda pedir media docena sola",
+          steps: [
+            "Abre el producto en Tienda › Productos y comprueba que tenga precio de ½ docena. Sin ese precio, la tienda ni ofrece la media.",
+            "En “Mínimo (doc)” escribe ½ y guarda.",
+            "La frase gris de debajo tiene que decir “La media docena se vende sola”.",
+          ],
+          warn: "Con el Mínimo VACÍO la tienda deja elegir ½, pero exige que el pedido sume una docena entre productos — así que media docena sola se le rechaza al cliente. Vacío y ½ no son lo mismo.",
         },
       ],
     },

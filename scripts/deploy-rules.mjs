@@ -1,5 +1,10 @@
-// Publish firestore.rules via the Firebase Rules REST API, authenticating with the
-// service account (JWT bearer flow). Run: node scripts/deploy-rules.mjs
+// Publish firestore.rules AND storage.rules via the Firebase Rules REST API,
+// authenticating with the service account (JWT bearer flow).
+// Run: node scripts/deploy-rules.mjs
+//
+// Las dos, y no sólo la de Firestore: este script es el plan B de la publicación
+// automática, y publicando la mitad dejaba a Storage con las reglas por defecto
+// — justo donde vive el respaldo nocturno con la base de datos entera.
 // Needs GOOGLE_APPLICATION_CREDENTIALS pointing at the service-account JSON.
 import { readFileSync } from "node:fs";
 import { createSign } from "node:crypto";
@@ -12,6 +17,12 @@ if (!keyPath) {
 const sa = JSON.parse(readFileSync(keyPath, "utf8"));
 const project = sa.project_id;
 const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
+const storageRules = readFileSync(new URL("../storage.rules", import.meta.url), "utf8");
+// El bucket al que apunta la publicación de Storage.
+const bucket =
+  process.env.FIREBASE_STORAGE_BUCKET ||
+  process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ||
+  `${project}.appspot.com`;
 
 function b64url(input) {
   return Buffer.from(input).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -47,22 +58,16 @@ async function getAccessToken() {
   return data.access_token;
 }
 
-async function main() {
-  const token = await getAccessToken();
-  const auth = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
-
-  // 1. Create a ruleset.
+/** Sube un ruleset y apunta a él la release indicada. */
+async function publicar(auth, nombreFichero, contenido, releaseName, etiqueta) {
   const rsRes = await fetch(`https://firebaserules.googleapis.com/v1/projects/${project}/rulesets`, {
     method: "POST",
     headers: auth,
-    body: JSON.stringify({ source: { files: [{ name: "firestore.rules", content: rules }] } }),
+    body: JSON.stringify({ source: { files: [{ name: nombreFichero, content: contenido }] } }),
   });
   const rs = await rsRes.json();
   if (!rsRes.ok) throw new Error("Ruleset error: " + JSON.stringify(rs));
-  console.log("✓ Ruleset created:", rs.name);
 
-  // 2. Point the cloud.firestore release at it (patch existing, create if missing).
-  const releaseName = `projects/${project}/releases/cloud.firestore`;
   let relRes = await fetch(`https://firebaserules.googleapis.com/v1/${releaseName}`, {
     method: "PATCH",
     headers: auth,
@@ -77,7 +82,21 @@ async function main() {
   }
   const rel = await relRes.json();
   if (!relRes.ok) throw new Error("Release error: " + JSON.stringify(rel));
-  console.log("✓ Firestore rules published to", project);
+  console.log(`✓ ${etiqueta} publicadas en ${project}`);
+}
+
+async function main() {
+  const token = await getAccessToken();
+  const auth = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+
+  await publicar(auth, "firestore.rules", rules, `projects/${project}/releases/cloud.firestore`, "Reglas de Firestore");
+  await publicar(
+    auth,
+    "storage.rules",
+    storageRules,
+    `projects/${project}/releases/firebase.storage/${bucket}`,
+    "Reglas de Storage"
+  );
 }
 
 main().catch((e) => {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
+import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import { agenda, esFecha, masDias, normalizarBloqueadas, type PedidoDelDia } from "@/lib/agenda";
 
 export const runtime = "nodejs";
@@ -20,6 +21,11 @@ const DIAS = 31;
  * está ocupado, que es exactamente lo que le estamos diciendo, y nada más.
  */
 export async function GET(req: Request) {
+  // Pública no quiere decir gratis: cada llamada son dos consultas a Firestore
+  // sobre un rango de 31 días, y la caché se salta con cualquier parámetro.
+  const rl = await rateLimit(`agenda-ip:${clientIp(req)}`, 120, 60 * 60 * 1000);
+  if (!rl.ok) return tooManyRequests(rl.retryAfterSec);
+
   const url = new URL(req.url);
   const desdeParam = url.searchParams.get("desde");
   const desde = esFecha(desdeParam) ? desdeParam : new Date().toISOString().slice(0, 10);
@@ -46,6 +52,12 @@ export async function GET(req: Request) {
         confirmedDate: o.confirmedDate ?? null,
         dozens: Number(o.dozens) || 0,
         cancelledAt: o.cancelledAt ?? null,
+        // Hace falta para saber si el pedido ocupa horno de verdad (ver
+        // `ocupaHorno`): un pedido sin pagar y sin confirmar deja de contar a
+        // las dos horas, o cualquiera cerraría el calendario entero gratis.
+        paymentStatus: typeof o.paymentStatus === "string" ? o.paymentStatus : null,
+        zelleProofUrl: o.zelleProofUrl ? "sí" : null,
+        createdAt: typeof o.createdAt === "number" ? o.createdAt : null,
       });
     });
   }

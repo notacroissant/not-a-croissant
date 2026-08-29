@@ -1,7 +1,11 @@
+import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { adminBucket, adminDb } from "@/lib/firebase/admin";
 import { sendEmail, paymentReminderEmail } from "@/lib/email";
 import type { Locale } from "@/lib/i18n";
+import type { OrderItem } from "@/lib/types";
+import { devolverStock } from "@/lib/stock";
+import { guardarNotaInterna } from "@/lib/notaInterna";
 
 export const runtime = "nodejs";
 
@@ -31,8 +35,10 @@ const BACKUP_COLLECTIONS = [
  *     (paymentReminderAt), never to orders with a Zelle proof pending review.
  *  2. CANCEL — abandoned unpaid pickups older than 48h (conservative: never
  *     paid/cancelled/advanced orders, deliveries, or proof-uploaded orders).
- *  3. BACKUP — dump key collections to Storage as backups/backup-YYYY-MM-DD.json
- *     (best-effort; pruned after 30 days).
+ *  3. BACKUP — dump key collections to Storage as
+ *     backups/backup-YYYY-MM-DD-<aleatorio>.json (best-effort; pruned after 30
+ *     days). Va a FIREBASE_BACKUP_BUCKET si está puesto; si no, al bucket de
+ *     siempre, donde una regla explícita lo tapa.
  *
  * Secured with CRON_SECRET (fail-closed).
  */
@@ -91,15 +97,18 @@ export async function GET(req: Request) {
     );
   });
 
+  // Lo que esos pedidos tenían apartado vuelve a la mesa. El cron cancelaba sin
+  // devolver nada, así que cada abandono se comía stock para siempre.
+  for (const d of stale) await devolverStock(d.data()?.items as OrderItem[] | undefined);
+
   // Firestore batches cap at 500 writes; chunk to be safe.
   let cancelled = 0;
   for (let i = 0; i < stale.length; i += 400) {
     const batch = db.batch();
     for (const d of stale.slice(i, i + 400)) {
-      batch.update(d.ref, {
-        cancelledAt: Date.now(),
-        adminNote: "Cancelado automáticamente por falta de pago",
-      });
+      batch.update(d.ref, { cancelledAt: Date.now() });
+      // La nota va aparte, donde el cliente no la lee (ver notaInterna.ts).
+      void guardarNotaInterna(d.id, "Cancelado automáticamente por falta de pago");
       cancelled++;
     }
     await batch.commit();
@@ -113,16 +122,29 @@ export async function GET(req: Request) {
       const cSnap = await db.collection(name).get();
       dump[name] = cSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
     }
-    const bucket = adminBucket();
+    const bucket = adminBucket(process.env.FIREBASE_BACKUP_BUCKET);
     const day = new Date().toISOString().slice(0, 10);
-    await bucket.file(`backups/backup-${day}.json`).save(JSON.stringify({ createdAt: now, data: dump }), {
+    /**
+     * El nombre lleva un sufijo al azar, y no sólo la fecha.
+     *
+     * Este fichero es la base entera —pedidos con nombre, teléfono, dirección y
+     * total de cada cliente, la lista de suscriptores, las notas internas— y
+     * hasta ahora se llamaba `backups/backup-2026-08-25.json`: una ruta que se
+     * escribe a mano sabiendo únicamente qué día es. Lo único que lo tapaba era
+     * la regla comodín del bucket, así que con las reglas sin publicar bastaba
+     * con pedirlo. Ahora hay una regla explícita para `backups/` (ver
+     * storage.rules), el nombre no se adivina, y con FIREBASE_BACKUP_BUCKET
+     * puesto ni siquiera vive en el bucket que sirve las fotos de la tienda.
+     */
+    const sufijo = randomBytes(12).toString("hex");
+    await bucket.file(`backups/backup-${day}-${sufijo}.json`).save(JSON.stringify({ createdAt: now, data: dump }), {
       contentType: "application/json",
     });
     // Prune old backups by filename date.
     const [files] = await bucket.getFiles({ prefix: "backups/backup-" });
     const keepAfter = now - BACKUP_KEEP_DAYS * 24 * 60 * 60 * 1000;
     for (const f of files) {
-      const m = f.name.match(/backup-(\d{4}-\d{2}-\d{2})\.json$/);
+      const m = f.name.match(/backup-(\d{4}-\d{2}-\d{2})/);
       if (m && new Date(m[1] + "T00:00:00Z").getTime() < keepAfter) {
         await f.delete().catch(() => {});
       }

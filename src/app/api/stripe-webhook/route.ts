@@ -3,7 +3,8 @@ import type Stripe from "stripe";
 import { stripe } from "@/lib/stripe";
 import { adminDb } from "@/lib/firebase/admin";
 import { notifyError } from "@/lib/notifyError";
-import { webhookMayApply } from "@/lib/payments";
+import { cobroCubreElPedido, faltaPorCobrar, webhookMayApply } from "@/lib/payments";
+import { paymentIntentDeFactura } from "@/lib/stripeInvoice";
 import type { PaymentStatus } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -121,8 +122,33 @@ async function updateOrderPayment(pi: Stripe.PaymentIntent, status: "paid" | "fa
       return;
     }
 
-    const patch: Record<string, unknown> = { paymentStatus: status, stripePaymentIntentId: pi.id };
+    const patch: Record<string, unknown> = { stripePaymentIntentId: pi.id };
     if (fee !== null) patch.stripeFeeCents = fee;
+
+    // Cuánto entró DE VERDAD, contra lo que cuesta el pedido AHORA.
+    //
+    // Sin esta comparación bastaba con dejar un pedido barato sin pagar, pedir
+    // por teléfono que le agregaran veinte docenas, y confirmar después el cobro
+    // viejo: el pedido crecía a $630 y el webhook lo daba por pagado con $30,
+    // porque sólo miraba el id.
+    const total = Number(snap.data()?.totalCents) || 0;
+    const recibido = Number(pi.amount_received ?? pi.amount ?? 0);
+    if (status === "paid" && !cobroCubreElPedido(recibido, total)) {
+      const falta = faltaPorCobrar(recibido, total);
+      // NO se marca pagado: se anota lo que falta y se avisa. Un pedido que dice
+      // "pagado" con dinero de menos es peor que uno que sigue pendiente.
+      patch.balanceDueCents = falta;
+      tx.update(ref, patch);
+      const num = String(snap.data()?.orderNum ?? ref.id);
+      console.warn(`[webhook] cobro insuficiente en ${num}: entraron ${recibido} de ${total}`);
+      void notifyError(
+        "Cobro insuficiente",
+        new Error(`El pedido ${num} recibió ${(recibido / 100).toFixed(2)} y cuesta ${(total / 100).toFixed(2)}. NO se marcó pagado; faltan ${(falta / 100).toFixed(2)}.`)
+      );
+      return;
+    }
+
+    patch.paymentStatus = status;
     tx.update(ref, patch);
   });
 }
@@ -189,12 +215,7 @@ async function updateOrderInvoice(inv: Stripe.Invoice, pago: "paid" | "failed" |
 async function invoiceFeeOf(inv: Stripe.Invoice): Promise<number | null> {
   try {
     if (!inv.id) return null;
-    // En esta versión de la API el cargo no cuelga de la factura: se llega por
-    // el pago, y de ahí al PaymentIntent.
-    const pagos = await stripe.invoicePayments.list({ invoice: inv.id, limit: 1 });
-    const pago = pagos.data[0]?.payment;
-    const piId =
-      typeof pago?.payment_intent === "string" ? pago.payment_intent : pago?.payment_intent?.id;
+    const piId = await paymentIntentDeFactura(inv.id);
     if (!piId) return null;
     const pi = await stripe.paymentIntents.retrieve(piId);
     return await stripeFeeOf(pi);
