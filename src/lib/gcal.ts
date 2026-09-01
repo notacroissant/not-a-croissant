@@ -232,11 +232,30 @@ export async function probarCalendario(hoy: string): Promise<ResultadoPrueba> {
     if (cre?.ok) return { estado: "ok" };
     // Aquí el 404 ya NO es "el evento no existía": es el calendario. Se informa
     // del código de la creación, que es el que dice algo.
-    if (cre) return { estado: "http", code: cre.status };
+    if (cre) return { estado: "http", code: cre.status, motivo: await motivoDe(cre) };
     return { estado: "no-llega" };
   }
-  if (upd) return { estado: "http", code: upd.status };
+  if (upd) return { estado: "http", code: upd.status, motivo: await motivoDe(upd) };
   return { estado: "no-llega" };
+}
+
+/**
+ * El "reason" que Google mete en el cuerpo del error.
+ *
+ * El código solo no alcanza: un 403 puede ser la API apagada o un permiso que
+ * falta en el calendario, y tienen arreglos distintos en sitios distintos. El
+ * motivo es lo único que los separa, y va dentro del cuerpo que hasta ahora se
+ * tiraba a la basura.
+ */
+async function motivoDe(res: Response): Promise<string | undefined> {
+  try {
+    const d = (await res.json()) as {
+      error?: { status?: string; errors?: { reason?: string }[] };
+    };
+    return d.error?.errors?.[0]?.reason || d.error?.status || undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Quitar el evento de prueba. Que no esté cuenta como quitado. */
