@@ -1,6 +1,5 @@
 import "server-only";
-import { getApps } from "firebase-admin/app";
-import { adminDb } from "./firebase/admin";
+import { JWT } from "google-auth-library";
 import { eventoDeEntrega, idDeEvento, type EventoEntrega } from "./calendario";
 import type { ResultadoPrueba } from "./gcalPrueba";
 import type { Order } from "./types";
@@ -37,14 +36,45 @@ export function calendarioActivo(): boolean {
   return calendarioId().length > 0;
 }
 
+/** El permiso que hace falta para escribir en un calendario. */
+const SCOPE = "https://www.googleapis.com/auth/calendar";
+
+/** Los tokens de Google duran una hora; se guarda con un minuto de margen. */
+let tokenGuardado: { valor: string; hasta: number } | null = null;
+
+/**
+ * Un token CON permiso de Calendar.
+ *
+ * Antes se reutilizaba el token de firebase-admin, y ese era el fallo: la
+ * biblioteca pide siempre los mismos cinco permisos —cloud-platform,
+ * firebase.database, firebase.messaging, identitytoolkit y userinfo.email— y
+ * ninguno sirve para Calendar. Calendar no es una API de Google Cloud sino de
+ * Workspace, así que `cloud-platform`, que suena a que lo abarca todo, no la
+ * abarca.
+ *
+ * El resultado era que el calendario NO PODÍA funcionar por muchos permisos que
+ * se le dieran a la cuenta en el calendario: Google rechazaba el token antes de
+ * mirar quién era. Y como todo esto está escrito para no tumbar un pedido,
+ * fallaba en silencio.
+ *
+ * Se firma un token propio con la misma clave de la cuenta de servicio, pidiendo
+ * el permiso que hace falta y sólo ese.
+ */
 async function token(): Promise<string | null> {
+  if (tokenGuardado && tokenGuardado.hasta > Date.now()) return tokenGuardado.valor;
+  const email = process.env.FIREBASE_ADMIN_CLIENT_EMAIL;
+  // La misma clave y el mismo arreglo de los "\n" que en firebase/admin.ts:
+  // en Vercel se pega en una línea y llega con las barras escritas.
+  const key = process.env.FIREBASE_ADMIN_PRIVATE_KEY?.replace(/\\n/g, "\n");
+  if (!email || !key) return null;
   try {
-    adminDb();
-    const cred = getApps()[0]?.options?.credential;
-    if (!cred?.getAccessToken) return null;
-    const { access_token } = await cred.getAccessToken();
-    return access_token || null;
-  } catch {
+    const jwt = new JWT({ email, key, scopes: [SCOPE] });
+    const { access_token, expiry_date } = await jwt.authorize();
+    if (!access_token) return null;
+    tokenGuardado = { valor: access_token, hasta: (expiry_date ?? Date.now() + 3_600_000) - 60_000 };
+    return access_token;
+  } catch (e) {
+    console.warn("[gcal] no se pudo firmar el token de Calendar:", (e as Error).message);
     return null;
   }
 }

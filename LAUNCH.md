@@ -266,6 +266,27 @@ una vez:
 
    El nombre que le pusiste al calendario NO sirve: hay que copiar el ID.
 
+### Si tu correo es de Google Workspace
+
+Con un dominio propio (`@notacroissant.com`), Google trata a la cuenta de servicio como
+**alguien de fuera de la organización**, y el Admin decide hasta dónde puede llegar
+alguien de fuera. El síntoma es claro: en la pantalla de compartir el calendario, las
+tres opciones de **«Realizar cambios…»** salen **en gris** y no se pueden elegir.
+
+Se abre en **admin.google.com → Aplicaciones → Google Workspace → Calendar →
+Configuración de uso compartido**, y hay que mirar **DOS** ajustes, no uno:
+
+- *Opciones de uso compartido externo para calendarios **principales***
+- *Opciones de uso compartido externo para calendarios **secundarios***
+
+Un calendario aparte —que es el que conviene usar— es **secundario**. Cambiar sólo el
+de arriba no desbloquea nada, y es el error fácil porque es el primero que aparece. En
+los dos hace falta *«Compartir toda la información y permitir que los usuarios externos
+cambien los calendarios»*.
+
+Google dice que tarda «unos minutos»; en la práctica puede tardar bastante más. El botón
+de probar (abajo) sirve para saber cuándo ya está.
+
 **Para saber si quedó bien**, no hace falta hacer un pedido de prueba: en el panel,
 **Ajustes → Negocio → Calendario de entregas → «Probar el calendario»**. Escribe un
 evento de verdad en el día de hoy y te dice en castellano qué pasó — y si falló, si
