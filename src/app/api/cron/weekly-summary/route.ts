@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
 import { destinatariosDeAvisos } from "@/lib/correosServer";
+import { totalIngresos } from "@/lib/ingresos";
 import { sendAdminPush } from "@/lib/push";
 import { sendEmail, weeklySummaryEmail, subscriptionOrderEmail } from "@/lib/email";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
@@ -36,7 +37,13 @@ export async function GET(req: Request) {
 
   const paid = orders.filter((o) => o.paymentStatus === "paid" && !o.cancelledAt);
   const paidCount = paid.length;
-  const revenueCents = paid.reduce((a, o) => a + (o.totalCents || 0), 0);
+  // La MISMA cuenta que Ventas, no una copia. Aquí se sumaba `totalCents` a
+  // secas, y con eso el correo se equivocaba dos veces en direcciones opuestas:
+  // de menos porque no contaba las propinas, y de más porque no restaba los
+  // reembolsos parciales. Una regla de dinero escrita en dos sitios acaba
+  // diciendo dos cosas, y la que llega por correo un lunes por la mañana es la
+  // que se cree.
+  const revenueCents = totalIngresos(paid);
   const pendingCents = orders
     .filter((o) => o.paymentStatus === "pending" && !o.cancelledAt)
     .reduce((a, o) => a + (o.totalCents || 0), 0);

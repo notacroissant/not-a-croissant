@@ -1,6 +1,7 @@
 import { describeItems } from "./format";
 import { STATUS_LABELS } from "./catalog";
-import { ingresoDe, propinaDe } from "./ingresos";
+import { ingresoDe, propinaDe, reembolsadoDe } from "./ingresos";
+import { orderStripeFeeCents } from "./fees";
 import type { Expense, Order } from "./types";
 
 /**
@@ -37,9 +38,15 @@ const dolares = (cents: number) => (cents / 100).toFixed(2);
 /**
  * Los pedidos.
  *
- * Van tres columnas de dinero y no una, porque son tres cosas distintas: lo que
- * costó el pedido, lo que dejó de propina y lo que entró en total. Con una sola
- * columna habría que elegir cuál mentir.
+ * Van CINCO columnas de dinero y no una, porque son cinco cosas distintas: lo
+ * que costó el pedido, lo que dejó de propina, lo que se le devolvió, lo que
+ * entró de verdad y lo que se quedó Stripe. Con una sola columna habría que
+ * elegir cuál mentir.
+ *
+ * Las dos últimas se añadieron después y por el mismo motivo: sin ellas, quien
+ * lea esto ve una venta de $30 que en el banco fueron $28.83, y no tiene de
+ * dónde sacar la diferencia. La comisión de Stripe es un gasto deducible y ya
+ * estaba guardada en cada pedido — sólo que no salía por aquí.
  *
  * Y «Cobrado» sólo lleva cifra si el pedido está PAGADO. Se exportan todos los
  * pedidos —pendientes, cancelados y reembolsados incluidos—, así que una
@@ -48,7 +55,22 @@ const dolares = (cents: number) => (cents / 100).toFixed(2);
  */
 export function ordersToCsv(orders: Order[]): string {
   return tabla(
-    ["Pedido", "Fecha", "Cliente", "Email", "Items", "Total USD", "Propina USD", "Cobrado USD", "Pago", "Estado pago", "Entrega", "Estado"],
+    [
+      "Pedido",
+      "Fecha",
+      "Cliente",
+      "Email",
+      "Items",
+      "Total USD",
+      "Propina USD",
+      "Reembolsado USD",
+      "Cobrado USD",
+      "Comisión Stripe USD",
+      "Pago",
+      "Estado pago",
+      "Entrega",
+      "Estado",
+    ],
     orders.map((o) => [
       o.orderNum,
       new Date(o.createdAt).toISOString(),
@@ -57,7 +79,11 @@ export function ordersToCsv(orders: Order[]): string {
       describeItems(o.items),
       dolares(o.totalCents),
       dolares(propinaDe(o)),
+      dolares(reembolsadoDe(o)),
+      // «Cobrado» ya viene con el reembolso restado (ver ingresos.ts): es el
+      // dinero que se quedó de verdad, no el que llegó a pasar por la cuenta.
       o.paymentStatus === "paid" ? dolares(ingresoDe(o)) : "0.00",
+      dolares(orderStripeFeeCents(o)),
       o.paymentMethod,
       o.paymentStatus,
       o.fulfillment,
