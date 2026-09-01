@@ -16,6 +16,7 @@ import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import { nextOrderNum } from "@/lib/orderNum";
 import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
 import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
+import { comprobarDireccion, textoDeDireccion } from "@/lib/direccionServer";
 import {
   bloqueoDeFecha,
   docenasSinPagar,
@@ -158,6 +159,45 @@ export async function POST(req: Request) {
       lat: validCoords ? lat : null,
       lng: validCoords ? lng : null,
     };
+
+    /**
+     * Y AHORA SE LE PREGUNTA A GOOGLE, DESDE AQUÍ.
+     *
+     * Todo lo de arriba comprueba la FORMA de lo que llegó: que haya calle, que
+     * las coordenadas sean números de este planeta. Nada de eso comprueba que la
+     * dirección exista. Las coordenadas venían del navegador del cliente, que es
+     * justo de lo que hay que desconfiar, y una calle inventada con un par de
+     * números plausibles pasaba entera.
+     *
+     * Lo que Google devuelve PISA lo que venía escrito: la calle, la ciudad, el
+     * código postal y las coordenadas quedan como él los escribe. Así dos
+     * clientes de la misma casa dejan de tener dos direcciones distintas por una
+     * abreviatura, y lo que ve el repartidor es lo mismo que ve el mapa.
+     *
+     * Se conservan el piso y las instrucciones: eso lo escribió una persona para
+     * otra persona y Google no sabe nada de ello.
+     */
+    const google = await comprobarDireccion(textoDeDireccion({ line1, city, zip }));
+    if (google) {
+      if (google.precision !== "exacta") {
+        return NextResponse.json(
+          {
+            error:
+              google.problema ||
+              "No pudimos confirmar esa dirección. Revísala y elige una de las sugerencias.",
+          },
+          { status: 400 }
+        );
+      }
+      address = {
+        ...address,
+        line1: google.line1 || address.line1,
+        city: google.city || address.city,
+        zip: google.zip || address.zip,
+        lat: google.lat,
+        lng: google.lng,
+      };
+    }
   }
 
   // Recompute the cart server-side from the trusted catalog — never trust client prices.

@@ -31,6 +31,7 @@ import SiteMediaConfig from "@/components/admin/SiteMediaConfig";
 import TextosTab, { type TextActions } from "@/components/admin/TextosTab";
 import CorreosTab, { type CorreosActions } from "@/components/admin/CorreosTab";
 import PruebaCalendario, { type VeredictoUI } from "@/components/admin/PruebaCalendario";
+import DireccionAdmin from "@/components/admin/DireccionAdmin";
 import EquipoTab, { type TeamRole } from "@/components/admin/EquipoTab";
 import RegistroTab from "@/components/admin/RegistroTab";
 import { useStoreConfig } from "@/components/useStoreConfig";
@@ -1349,13 +1350,11 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
 
       {fulfillment === "delivery" && (
         <>
-          <input className="field" value={addr.line1} onChange={(e) => setAddr((a) => ({ ...a, line1: e.target.value }))} placeholder="Calle y número *" />
-          <input className="field" value={addr.line2} onChange={(e) => setAddr((a) => ({ ...a, line2: e.target.value }))} placeholder="Depto / piso (opcional)" />
-          <div style={{ display: "flex", gap: 8 }}>
-            <input className="field" value={addr.city} onChange={(e) => setAddr((a) => ({ ...a, city: e.target.value }))} placeholder="Ciudad *" style={{ flex: 2 }} />
-            <input className="field" value={addr.zip} onChange={(e) => setAddr((a) => ({ ...a, zip: e.target.value }))} placeholder="ZIP *" style={{ flex: 1 }} />
-          </div>
-          <input className="field" value={addr.instructions} onChange={(e) => setAddr((a) => ({ ...a, instructions: e.target.value }))} placeholder="Indicaciones (opcional)" />
+          {/* Los mismos campos de antes, más el autocompletado de Google y el
+              veredicto antes de guardar. Es el sitio donde se cargan los
+              pedidos que dictó alguien por teléfono, y era el único donde la
+              dirección no pasaba por ningún lado. */}
+          <DireccionAdmin addr={addr} setAddr={setAddr} />
 
           {/* A un mayorista el envío se le pone a mano: la tarifa plana de la
               casa es para el cliente del barrio, y un mayorista puede estar a

@@ -94,6 +94,35 @@ push a `main` que las toque. Necesita dos secretos en GitHub:
       (`notacroissant.com` y el de Vercel).
 - [ ] Verificá los métodos de login que uses (Email, Google, Apple) estén habilitados.
 
+## 2c. Que la dirección de un delivery sea la de verdad
+
+Cuando alguien pide a domicilio, la dirección se comprueba **contra Google desde el
+servidor** antes de guardar el pedido. Lo que se guarda es lo que contesta Google —la
+calle, la ciudad, el código postal y las coordenadas—, no lo que venía escrito en la
+petición.
+
+Y se exige que sea **exacta**, no sólo encontrada: Google casi siempre devuelve algo, y
+una calle sin número resuelve al centro de la cuadra. Si no llega a un portal concreto,
+el pedido se rechaza con el motivo (falta el número, falta el código postal, la
+encontró sólo parecida…) para que el cliente lo arregle antes de pagar.
+
+- [ ] En **Google Cloud → APIs y servicios → Credenciales → Crear clave de API**, crea
+      una clave **nueva**, distinta de la del mapa.
+- [ ] Restríngela **por API** a *Geocoding API* (no por dominio: esta se usa desde el
+      servidor, donde no hay dominio que valga).
+- [ ] Habilita la **Geocoding API** en ese proyecto si no lo está.
+- [ ] En Vercel, añade `GOOGLE_MAPS_SERVER_KEY` con esa clave.
+
+> Sin la clave, la comprobación queda **apagada** y todo sigue funcionando como antes:
+> se guarda la dirección tal como la escriba el cliente. Es a propósito — una tienda no
+> puede dejar de vender porque se acabe una cuota de Google.
+
+En los **pedidos manuales** la dirección también se normaliza, pero ahí **no se rechaza
+nada**: tú cargas pedidos con datos que Google no tiene (un edificio sin número, un
+local por su nombre), y ahí sabes más que el mapa. Lo que sí ganan es coordenadas —
+hasta ahora los pedidos manuales se guardaban sin ellas y el repartidor no tenía punto
+en el mapa para ninguno.
+
 ## 3. Zelle
 
 - [ ] En el panel de admin → **Config del negocio**, cargá el **destinatario de Zelle** (email o
