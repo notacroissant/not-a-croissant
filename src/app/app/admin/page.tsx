@@ -30,6 +30,7 @@ import PanelTour from "@/components/admin/PanelTour";
 import SiteMediaConfig from "@/components/admin/SiteMediaConfig";
 import TextosTab, { type TextActions } from "@/components/admin/TextosTab";
 import CorreosTab, { type CorreosActions } from "@/components/admin/CorreosTab";
+import PruebaCalendario, { type VeredictoUI } from "@/components/admin/PruebaCalendario";
 import EquipoTab, { type TeamRole } from "@/components/admin/EquipoTab";
 import RegistroTab from "@/components/admin/RegistroTab";
 import { useStoreConfig } from "@/components/useStoreConfig";
@@ -3112,7 +3113,38 @@ function ProductosTab({ actions, canPrice }: { actions: ProductActions; canPrice
 /** Ajustes › Negocio: lo que se toca una vez y se olvida. */
 function NegocioTab({ onSave }: { onSave: (patch: Record<string, unknown>) => Promise<boolean> }) {
   const { cfg } = useConfigTienda();
-  return <BusinessConfig config={cfg} onSave={onSave} />;
+  const { getToken } = useAuth();
+
+  async function probar(fecha: string): Promise<VeredictoUI | null> {
+    const token = await getToken();
+    if (!token) return null;
+    const res = await fetch("/api/admin/calendar/test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ fecha }),
+    });
+    if (!res.ok) return null;
+    return (await res.json().catch(() => null)) as VeredictoUI | null;
+  }
+
+  async function quitar(): Promise<string | null> {
+    const token = await getToken();
+    if (!token) return "No pudimos verificar tu sesión. Recarga la página.";
+    const res = await fetch("/api/admin/calendar/test", { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    if (res.ok && data.ok) return null;
+    return data.error || "No se pudo quitar el evento de prueba.";
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
+      <BusinessConfig config={cfg} onSave={onSave} />
+      {/* La prueba del calendario vive con los ajustes del negocio y no con los
+          productos: es de la misma familia que Zelle o el costo de envío —algo
+          que se enchufa una vez y luego no se toca. */}
+      <PruebaCalendario probar={probar} quitar={quitar} />
+    </div>
+  );
 }
 
 /**

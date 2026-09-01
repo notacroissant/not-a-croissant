@@ -266,6 +266,17 @@ una vez:
 
    El nombre que le pusiste al calendario NO sirve: hay que copiar el ID.
 
+**Para saber si quedó bien**, no hace falta hacer un pedido de prueba: en el panel,
+**Ajustes → Negocio → Calendario de entregas → «Probar el calendario»**. Escribe un
+evento de verdad en el día de hoy y te dice en castellano qué pasó — y si falló, si
+fue el identificador, el permiso o Google. El evento se queda puesto a propósito
+(para poder verlo con los propios ojos) y se quita con el botón de al lado.
+
+Ojo con el fallo que más despista: cuando el calendario **no está compartido** con la
+cuenta de servicio, Google responde **404 — no encontrado**, exactamente igual que si
+el identificador estuviera mal. No distingue entre "no existe" y "no lo puedes ver",
+así que ante un 404 hay que comprobar las dos cosas.
+
 Si no lo configuras, no se rompe nada: sin `GOOGLE_CALENDAR_ID` la función está
 apagada y los pedidos funcionan igual. Si algo falla, en el registro del
 servidor aparece un `[gcal]` con el motivo — y el pedido se crea igual: un

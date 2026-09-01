@@ -2,6 +2,7 @@ import "server-only";
 import { getApps } from "firebase-admin/app";
 import { adminDb } from "./firebase/admin";
 import { eventoDeEntrega, idDeEvento, type EventoEntrega } from "./calendario";
+import type { ResultadoPrueba } from "./gcalPrueba";
 import type { Order } from "./types";
 
 /**
@@ -163,4 +164,53 @@ export function sincronizarEntregaEnSegundoPlano(order: Order): void {
   } catch (e) {
     console.warn("[gcal] no se pudo lanzar la sincronización:", (e as Error).message);
   }
+}
+
+/** El evento de prueba: siempre el mismo id, para poder quitarlo después. */
+const ID_PRUEBA = idDeEvento("prueba");
+
+/**
+ * Escribir de verdad en el calendario, para saber si está bien puesto.
+ *
+ * Escribe un evento y no se conforma con un 200: eso es lo que se estaba
+ * probando. Preguntar sólo "¿existe el calendario?" habría dado que sí en el
+ * caso más frecuente de todos —el calendario compartido en modo lectura—, que
+ * es justo el que hace que las entregas no aparezcan nunca.
+ *
+ * El evento se QUEDA. Crearlo y borrarlo en la misma llamada daría un "funciona"
+ * que hay que creerse; dejándolo, se abre el calendario y se ve. Se quita con
+ * `borrarPrueba`, que es el botón de al lado.
+ */
+export async function probarCalendario(hoy: string): Promise<ResultadoPrueba> {
+  if (!calendarioActivo()) return { estado: "sin-configurar" };
+  if (!(await token())) return { estado: "sin-credencial" };
+
+  const evento = {
+    id: ID_PRUEBA,
+    summary: "Prueba — Not a Croissant",
+    location: "",
+    description: "Evento de prueba para comprobar la conexión con el calendario. Se puede borrar.",
+    date: hoy,
+  } satisfies EventoEntrega;
+
+  // Igual que al guardar una entrega: primero actualizar, y crear si no estaba.
+  // Así probar dos veces seguidas no deja dos eventos.
+  const upd = await llamar(`/events/${encodeURIComponent(ID_PRUEBA)}`, { method: "PUT", body: JSON.stringify(cuerpo(evento)) });
+  if (upd?.ok) return { estado: "ok" };
+  if (upd && (upd.status === 404 || upd.status === 410)) {
+    const cre = await llamar("/events", { method: "POST", body: JSON.stringify(cuerpo(evento)) });
+    if (cre?.ok) return { estado: "ok" };
+    // Aquí el 404 ya NO es "el evento no existía": es el calendario. Se informa
+    // del código de la creación, que es el que dice algo.
+    if (cre) return { estado: "http", code: cre.status };
+    return { estado: "no-llega" };
+  }
+  if (upd) return { estado: "http", code: upd.status };
+  return { estado: "no-llega" };
+}
+
+/** Quitar el evento de prueba. Que no esté cuenta como quitado. */
+export async function borrarPrueba(): Promise<boolean> {
+  if (!calendarioActivo()) return true;
+  return borrar(ID_PRUEBA);
 }
