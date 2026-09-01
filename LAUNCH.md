@@ -55,13 +55,16 @@ push a `main` que las toque. Necesita dos secretos en GitHub:
       caller does not have permission`, que no es un error de los archivos de reglas sino de la
       cuenta. Se arregla una vez en **Google Cloud Console → IAM y administración → IAM**: buscá
       `firebase-adminsdk-…@…gserviceaccount.com`, tocá el lápiz de editar, y con **Agregar otro rol**
-      cargá estos tres:
+      cargá estos cuatro:
   - **Administrador de reglas de Firebase** (`roles/firebaserules.admin`) — publicar las reglas.
   - **Administrador de índices de Cloud Datastore** (`roles/datastore.indexAdmin`) — publicar los
     índices de Firestore.
   - **Consumidor de Uso de Servicios** (`roles/serviceusage.serviceUsageConsumer`) — antes de subir
     las reglas de Storage, `firebase-tools` pregunta si esa API está encendida, y hasta para
     preguntar hace falta permiso.
+  - **Administrador de Firebase Storage** (`roles/firebasestorage.admin`) — encontrar el bucket de
+    Storage y publicarle las reglas. Sin este el despliegue muere en
+    `Permission 'firebasestorage.defaultBucket.get' denied`.
 
   > Son tres roles concretos y no **Firebase Admin**, que los cubriría todos de una: esta llave vive
   > en GitHub, y una llave guardada fuera del proyecto tiene que poder hacer exactamente su trabajo y

@@ -96,7 +96,7 @@ jobs:
             --only storage \
             --project "$PROJECT" \
             --non-interactive; then
-            echo "::error::Las reglas de Firestore SÍ se publicaron; las de Storage no. Si el error de arriba dice 403 sobre firebasestorage.googleapis.com, a la cuenta de servicio le falta el rol Consumidor de Uso de Servicios (roles/serviceusage.serviceUsageConsumer) en Google Cloud → IAM. Si además el bucket de Storage nunca se creó, hay que abrir Firebase → Storage y empezarlo una vez. Ver LAUNCH.md §2a."
+            echo "::error::Las reglas de Firestore SÍ se publicaron; las de Storage no. Un 403 aquí es un rol que le falta a la cuenta de servicio en Google Cloud → IAM: sobre serviceusage.googleapis.com pide Consumidor de Uso de Servicios (roles/serviceusage.serviceUsageConsumer); sobre firebasestorage.defaultBucket.get pide Administrador de Firebase Storage (roles/firebasestorage.admin). Ver LAUNCH.md §2a."
             exit 1
           fi
 
