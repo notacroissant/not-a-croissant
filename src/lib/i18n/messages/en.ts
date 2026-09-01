@@ -424,6 +424,17 @@ export const en: Messages = {
   "newsletter.done": "Thanks! We'll let you know first. 🥐",
   "newsletter.submit": "Notify me",
 
+  // The add-to-home-screen prompt. Deliberately NOT editable from the panel:
+  // these are instructions tied to what each phone actually does, and one
+  // changed word sends somebody looking for a button that isn't there.
+  "install.title": "Keep it on your phone",
+  "install.why": "It opens like an app — no hunting for the page every time.",
+  "install.android": "Install",
+  "install.iosSafari": "Tap this button at the bottom of Safari and choose “Add to Home Screen”.",
+  "install.iosOtro": "On iPhone this only works in Safari. Open notacroissant.com in Safari and try again.",
+  "install.enApp": "Open it in your browser first: tap the three dots at the top and choose “Open in browser”.",
+  "install.close": "Not now",
+
   // ── FAQ ──────────────────────────────────────────────────────────
   "faq.q1": "What is a medialuna?",
   "faq.a1": "A medialuna is Argentina's pastry — lighter than a croissant, with a subtle sweetness and a signature glaze. The name means “half moon.” Ours are made from scratch in New York using a 72-hour process. No shortcuts.",
