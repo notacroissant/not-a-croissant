@@ -8,6 +8,7 @@ import { nextOrderNum } from "@/lib/orderNum";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 import { envioCents, envioBlocker, envioSeEscribe } from "@/lib/envio";
 import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
+import { comprobarDireccion, textoDeDireccion } from "@/lib/direccionServer";
 import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -73,6 +74,33 @@ export async function POST(req: Request) {
       lat: null,
       lng: null,
     };
+
+    /**
+     * Se le pregunta a Google, pero AQUÍ NO SE BLOQUEA. Y esa diferencia con el
+     * pedido de la tienda es a propósito.
+     *
+     * Un pedido manual lo carga ella, muchas veces con el cliente al teléfono y
+     * con datos que Google no tiene: un edificio sin número, un local conocido
+     * por su nombre, una entrada por el patio. Rechazárselo sería decirle que se
+     * equivoca cuando lo normal es que sepa más que el mapa. En la tienda sí se
+     * rechaza, porque ahí escribe un desconocido y nadie va a revisarlo después.
+     *
+     * Lo que sí se hace siempre: si Google la reconoce, se guarda su versión y
+     * SUS COORDENADAS. Hasta ahora un pedido manual se guardaba con lat y lng en
+     * null —los de Instagram, que son muchos— y el repartidor se quedaba sin
+     * punto en el mapa para todos ellos.
+     */
+    const google = await comprobarDireccion(textoDeDireccion({ line1, city, zip }));
+    if (google?.precision === "exacta") {
+      address = {
+        ...address,
+        line1: google.line1 || address.line1,
+        city: google.city || address.city,
+        zip: google.zip || address.zip,
+        lat: google.lat,
+        lng: google.lng,
+      };
+    }
   }
 
   // Recompute the cart from the trusted catalog (never trust the client).

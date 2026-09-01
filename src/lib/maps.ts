@@ -42,17 +42,16 @@ export async function ensureMaps(): Promise<typeof google | null> {
   return ready;
 }
 
-/** Geocode a free-form address to coordinates. Returns null if Maps is off or nothing matches. */
-export async function geocodeAddress(query: string): Promise<{ lat: number; lng: number } | null> {
-  const g = await ensureMaps();
-  if (!g || !query.trim()) return null;
-  try {
-    const geocoder = new g.maps.Geocoder();
-    const { results } = await geocoder.geocode({ address: query });
-    const loc = results?.[0]?.geometry?.location;
-    if (loc) return { lat: loc.lat(), lng: loc.lng() };
-  } catch {
-    // Geocoding API may be disabled — caller falls back to autocomplete / the draggable pin.
-  }
-  return null;
-}
+/**
+ * Aquí vivía `geocodeAddress`, y se quitó a propósito.
+ *
+ * Geocodificaba desde el navegador y devolvía las coordenadas del primer
+ * resultado sin mirar nada más. Google casi siempre devuelve algo: una calle
+ * sin número resuelve a su centro, y eso pasaba como dirección confirmada.
+ * Además la confirmación la daba el propio navegador del cliente, que es de
+ * donde no hay que fiarse.
+ *
+ * Ahora lo hace el servidor en /api/direccion, que sí mira la precisión de la
+ * respuesta (ver src/lib/direccion.ts). Si vuelve a hacer falta geocodificar
+ * en el navegador, es por ahí.
+ */

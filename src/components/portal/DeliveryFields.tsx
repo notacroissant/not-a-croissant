@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { ensureMaps, geocodeAddress, mapsEnabled } from "@/lib/maps";
+import { ensureMaps, mapsEnabled } from "@/lib/maps";
 import { useI18n } from "@/context/I18nContext";
+import { useAuth } from "@/context/AuthContext";
 import { IconLabel } from "@/components/ui/Icon";
 
 // The map picker pulls in the Google Maps loader — load it only when Maps is
@@ -52,9 +53,12 @@ export default function DeliveryFields({
 }) {
   const { t } = useI18n();
   const inputRef = useRef<HTMLInputElement>(null);
+  const { getToken } = useAuth();
   const [autocompleteOn, setAutocompleteOn] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
-  const [notFound, setNotFound] = useState(false);
+  const [notFound, setNotFound] = useState("");
+  /** Cómo la escribe Google, para enseñársela y que la reconozca. */
+  const [comoLaEscribeGoogle, setComoLaEscribeGoogle] = useState("");
 
   const confirmed = addr.lat != null && addr.lng != null;
   const hasText = addr.line1.trim() !== "" && addr.city.trim() !== "" && addr.zip.trim() !== "";
@@ -85,7 +89,7 @@ export default function DeliveryFields({
           "";
         const zip = pick(comps, "postal_code")?.long_name ?? "";
         const loc = place.geometry?.location;
-        setNotFound(false);
+        setNotFound("");
         setAddr((a) => ({
           ...a,
           line1: [streetNo, route].filter(Boolean).join(" ") || a.line1,
@@ -104,29 +108,76 @@ export default function DeliveryFields({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // When the address isn't confirmed yet but the fields are filled (e.g. typed by hand),
-  // geocode it with Google after a short debounce so we always get real coordinates.
+  /**
+   * La dirección escrita a mano se comprueba CONTRA EL SERVIDOR, no contra el
+   * navegador.
+   *
+   * Antes se geocodificaba aquí mismo y se cogía el primer resultado: Google
+   * casi siempre devuelve algo, así que "Grand St" sin número pasaba con las
+   * coordenadas del centro de la calle y el pedido salía a reparto apuntando a
+   * media cuadra. Ahora contesta el servidor, que además mira la PRECISIÓN de
+   * lo que devolvió Google, y sólo hay coordenadas cuando la dirección es un
+   * portal de verdad.
+   *
+   * Es la misma comprobación que se vuelve a hacer al crear el pedido. Aquí
+   * está para que el aviso llegue antes de pagar y no con la tarjeta en la mano.
+   */
   useEffect(() => {
     if (!mapsEnabled() || confirmed || !hasText) return;
-    const q = `${addr.line1}, ${addr.city} ${addr.zip}`;
+    let cancelado = false;
     setGeocoding(true);
-    const t = setTimeout(async () => {
-      const res = await geocodeAddress(q);
-      setGeocoding(false);
-      if (res) {
-        setNotFound(false);
-        setAddr((a) => ({ ...a, lat: res.lat, lng: res.lng }));
-      } else {
-        setNotFound(true);
+    // No se llama `t`: ese nombre ya es el del traductor en este componente, y
+    // dentro del efecto lo tapaba — el mensaje de respaldo llamaba al reloj.
+    const espera = setTimeout(async () => {
+      try {
+        const token = await getToken();
+        if (!token) return;
+        const res = await fetch("/api/direccion", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ line1: addr.line1, city: addr.city, zip: addr.zip }),
+        });
+        const d = (await res.json().catch(() => null)) as
+          | { comprobada?: boolean; precision?: string; problema?: string; formateada?: string; lat?: number; lng?: number; line1?: string; city?: string; zip?: string }
+          | null;
+        if (cancelado) return;
+        // Sin comprobación —apagada, sin cuota, sin red— no se castiga a quien
+        // está comprando: se deja seguir con lo que escribió.
+        if (!d || d.comprobada !== true) {
+          setNotFound("");
+          return;
+        }
+        if (d.precision === "exacta" && typeof d.lat === "number" && typeof d.lng === "number") {
+          setNotFound("");
+          setComoLaEscribeGoogle(d.formateada ?? "");
+          setAddr((a) => ({
+            ...a,
+            line1: d.line1 || a.line1,
+            city: d.city || a.city,
+            zip: d.zip || a.zip,
+            lat: d.lat!,
+            lng: d.lng!,
+          }));
+        } else {
+          setComoLaEscribeGoogle("");
+          setNotFound(d.problema || t("delivery.notFound"));
+        }
+      } finally {
+        if (!cancelado) setGeocoding(false);
       }
     }, 700);
-    return () => clearTimeout(t);
+    return () => {
+      cancelado = true;
+      clearTimeout(espera);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addr.line1, addr.city, addr.zip, confirmed, hasText]);
 
   // Editing an address text field un-confirms the location so it re-geocodes.
-  const updText = (k: "line1" | "city" | "zip") => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const updText = (k: "line1" | "city" | "zip") => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setComoLaEscribeGoogle("");
     setAddr((a) => ({ ...a, [k]: e.target.value, lat: null, lng: null }));
+  };
   const upd = (k: "line2" | "instructions") => (e: React.ChangeEvent<HTMLInputElement>) =>
     setAddr((a) => ({ ...a, [k]: e.target.value }));
 
@@ -159,15 +210,19 @@ export default function DeliveryFields({
       {mapsEnabled() && hasText && (
         <>
           {confirmed ? (
-            <div style={{ fontSize: 12, color: "#2e7d32", fontWeight: 600 }}>
+            <div style={{ fontSize: 12, color: "#2e7d32", fontWeight: 600, lineHeight: 1.45 }}>
               {t("delivery.locationConfirmed")}
+              {/* Como la escribe Google, para que la reconozca de un vistazo.
+                  "Confirmada" a secas obliga a fiarse; enseñándola, un número
+                  cambiado se ve antes de pagar y no en la puerta. */}
+              {comoLaEscribeGoogle && (
+                <div style={{ fontWeight: 400, color: "var(--text-faint)", marginTop: 2 }}>{comoLaEscribeGoogle}</div>
+              )}
             </div>
           ) : geocoding ? (
             <div style={{ fontSize: 12, color: "var(--text-faint)" }}><IconLabel name="search" size={12}>{t("delivery.locating")}</IconLabel></div>
           ) : notFound ? (
-            <div style={{ fontSize: 12, color: "var(--terracotta)" }}>
-              {t("delivery.notFound")}
-            </div>
+            <div style={{ fontSize: 12, color: "var(--terracotta)", lineHeight: 1.45 }}>{notFound}</div>
           ) : null}
           {confirmed && addr.lat != null && addr.lng != null && (
             <AddressMapPicker
