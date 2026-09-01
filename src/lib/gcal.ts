@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import { JWT } from "google-auth-library";
 import { eventoDeEntrega, idDeEvento, type EventoEntrega } from "./calendario";
 import type { ResultadoPrueba } from "./gcalPrueba";
@@ -177,10 +178,20 @@ export async function sincronizarEntrega(order: Order): Promise<boolean> {
 }
 
 /**
- * Lo mismo, pero sin esperar.
+ * Lo mismo, pero sin hacer esperar al cliente.
  *
  * Es como se llama desde las rutas: crear un pedido no puede tardar más porque
  * Google esté lento, y menos aún fallar porque Google falle.
+ *
+ * VA DENTRO DE `after()`, Y ESO NO ES UN ADORNO. Antes era un `void promesa`
+ * suelto, que en un servidor de toda la vida habría bastado. Pero esto corre en
+ * funciones serverless: en cuanto se devuelve la respuesta, lo que quede a
+ * medias se congela y puede no terminar nunca. O sea que la escritura en el
+ * calendario salía a competir con el final de la petición, y a veces perdía —
+ * sin error, sin aviso y sin forma de saber a qué pedido le tocó.
+ *
+ * `after()` le dice a la plataforma que el trabajo cuenta: mantiene la función
+ * viva hasta que acaba, sin que el cliente espere por ello.
  */
 export function sincronizarEntregaEnSegundoPlano(order: Order): void {
   // El try/catch envuelve también la LLAMADA, no sólo la promesa. Si algo
@@ -190,9 +201,23 @@ export function sincronizarEntregaEnSegundoPlano(order: Order): void {
   // es exactamente lo que este archivo entero existe para evitar. Lo encontró
   // una prueba que hace explotar la sincronización.
   try {
-    void sincronizarEntrega(order).catch(() => {});
+    after(async () => {
+      try {
+        await sincronizarEntrega(order);
+      } catch (e) {
+        console.warn("[gcal] fallo al sincronizar en segundo plano:", (e as Error).message);
+      }
+    });
   } catch (e) {
-    console.warn("[gcal] no se pudo lanzar la sincronización:", (e as Error).message);
+    // `after()` sólo funciona dentro de una petición. Fuera de una —en un test,
+    // o en un script— lanza, y eso no puede tumbar a quien llamó: se sincroniza
+    // a la antigua y ya.
+    console.warn("[gcal] sin after(), se sincroniza sin él:", (e as Error).message);
+    try {
+      void sincronizarEntrega(order).catch(() => {});
+    } catch {
+      /* ni así: el calendario nunca tumba un pedido */
+    }
   }
 }
 
