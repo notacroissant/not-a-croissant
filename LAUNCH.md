@@ -243,18 +243,28 @@ llenaría el calendario de eventos que no obligan a nada.
 — no existe en ningún sitio de la aplicación. Inventar un "9:00" pondría en el
 calendario una hora que nadie acordó.
 
-Sin llave nueva: escribe con la misma cuenta de servicio que ya usas. Dos pasos,
+Sin llave nueva: escribe con la misma cuenta de servicio que ya usas. Se hace
 una vez:
 
-1. **Comparte tu calendario con la cuenta de servicio.** En Google Calendar →
-   los tres puntos de tu calendario → *Configuración y uso compartido* →
-   *Compartir con determinadas personas* → **Añadir**. Pega el email de la
-   cuenta de servicio (el mismo de `FIREBASE_ADMIN_CLIENT_EMAIL`, algo como
-   `...@....iam.gserviceaccount.com`) y dale **"Hacer cambios en los eventos"**.
+0. **Elige en qué calendario.** No tiene por qué ser el principal, y de hecho
+   conviene que no lo sea: las entregas son del negocio y en un calendario
+   aparte se pueden apagar, compartir con quien reparte o borrar enteras sin
+   tocar nada tuyo. Si todavía no existe, en Google Calendar → *Otros
+   calendarios* → **+** → *Crear un calendario nuevo*.
+1. **Comparte ESE calendario con la cuenta de servicio.** En Google Calendar,
+   en la lista de la izquierda, los tres puntos **del calendario que elegiste**
+   → *Configuración y uso compartido* → *Compartir con determinadas personas* →
+   **Añadir**. Pega el email de la cuenta de servicio (el mismo de
+   `FIREBASE_ADMIN_CLIENT_EMAIL`, algo como `...@....iam.gserviceaccount.com`)
+   y dale **"Hacer cambios en los eventos"**.
 2. **En Vercel**, añade la variable `GOOGLE_CALENDAR_ID` con el ID del
    calendario. Está en esa misma pantalla, más abajo, en *Integrar el
-   calendario* → *ID del calendario*. Si es tu calendario principal, es tu
-   propio email.
+   calendario* → *ID del calendario*. Cómo se ve según cuál sea:
+   - Un calendario **aparte**: una cadena larga que acaba en
+     `@group.calendar.google.com`. Cópiala entera, tal cual.
+   - Tu calendario **principal**: es tu propio email.
+
+   El nombre que le pusiste al calendario NO sirve: hay que copiar el ID.
 
 Si no lo configuras, no se rompe nada: sin `GOOGLE_CALENDAR_ID` la función está
 apagada y los pedidos funcionan igual. Si algo falla, en el registro del
