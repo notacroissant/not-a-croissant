@@ -23,6 +23,7 @@ export type Section =
   | "promos"
   | "negocio"
   | "equipo"
+  | "correos"
   | "registro";
 
 /**
@@ -90,6 +91,7 @@ export const NAV: { key: string; label: string; icon: IconName; sections: { key:
     sections: [
       { key: "negocio", label: "Negocio" },
       { key: "equipo", label: "Equipo" },
+      { key: "correos", label: "Correos" },
       { key: "registro", label: "Registro" },
     ],
   },
@@ -182,6 +184,11 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     title: "Negocio",
     desc: "Cobros, entrega, producción y el mensaje de tienda cerrada.",
     help: "Los ajustes que se tocan una vez y se olvidan: a qué Zelle te pagan, tus puntos de retiro, el costo de envío, el tope de docenas por día, los días que tiene un cliente para pagar una factura y el mensaje que se ve con la tienda cerrada. Para cerrar la tienda o un día suelto no vengas aquí: eso se decide sobre la marcha, y está en Hoy.",
+  },
+  correos: {
+    title: "Correos",
+    desc: "Los correos que manda la aplicación sola: cuáles son, qué dicen y cuáles quieres que salgan.",
+    help: "Cada fila es un correo automático. Dice a quién le llega y qué lo dispara, y con «Ver» se abre exactamente lo que recibe esa persona — no una descripción, el correo. El interruptor lo apaga; debajo de cada uno está escrito qué se pierde al apagarlo, porque varios dejan a un cliente que acaba de pagar sin recibir nada. Abajo del todo, las direcciones que reciben los avisos internos (nuevo pedido, resumen semanal, errores): esa lista NO da acceso al panel, sólo recibe copias.",
   },
   equipo: {
     title: "Equipo",

@@ -4,6 +4,8 @@ import { fmtQty } from "./format";
 import type { Locale } from "./i18n";
 import { ROLE_BLURB_EN, ROLE_BLURB_ES, ROLE_EN, ROLE_ES } from "./invites";
 import type { UserRole } from "./types";
+import type { CorreoId } from "./correos";
+import { correoApagado } from "./correosServer";
 
 /**
  * Centralized transactional email via Resend. All sends are best-effort and
@@ -33,6 +35,13 @@ interface SendArgs {
    * receipt is nonsense.
    */
   unsubscribeUrl?: string;
+  /**
+   * Cuál de los correos del catálogo es este. Lo pone cada plantilla, así que
+   * las rutas no tienen que acordarse de nada: hacen `sendEmail({ to, ...mail })`
+   * y el nombre viaja dentro. Sin él, el correo se manda siempre — es lo que
+   * pasa con el de anuncios, que no es automático y no se apaga desde aquí.
+   */
+  correo?: CorreoId;
 }
 
 /**
@@ -143,10 +152,16 @@ export async function sendEmail({
   locale = "es",
   footerNote,
   unsubscribeUrl,
+  correo,
 }: SendArgs): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.RESEND_FROM;
   if (!key || !from || !to) return false;
+  // El interruptor se mira AQUÍ y en ningún otro sitio. Repartido por las
+  // diecisiete rutas que mandan correo, bastaría con que una nueva se olvidara
+  // de preguntarlo para que un correo apagado siguiera saliendo, y eso no se
+  // nota: nadie revisa que un correo NO llegue.
+  if (correo && (await correoApagado(correo))) return false;
   const html = shell(body, preview, locale, footerNote);
   // Somewhere a person actually reads. A From: nobody can answer is both rude
   // and a spam signal.
@@ -212,6 +227,7 @@ export const escapeHtml = (s: string) =>
 export function orderConfirmationEmail(orderNum: string, totalCents: number, isZelle: boolean, locale: Locale = "es") {
   if (locale === "en") {
     return {
+    correo: "pedido-recibido" as const,
       locale,
       subject: `Order ${orderNum} received — Not a Croissant`,
       preview: `Your order ${orderNum} for ${money(totalCents)} was placed.`,
@@ -226,6 +242,7 @@ export function orderConfirmationEmail(orderNum: string, totalCents: number, isZ
     };
   }
   return {
+    correo: "pedido-recibido" as const,
     locale,
     subject: `Pedido ${orderNum} recibido — Not a Croissant`,
     preview: `Tu pedido ${orderNum} por ${money(totalCents)} fue registrado.`,
@@ -261,7 +278,12 @@ export function statusChangeEmail(orderNum: string, status: 2 | 3 | 4, fulfillme
   } as const;
   const m = maps[locale][status];
   const orderWord = locale === "en" ? "Order" : "Pedido";
+  // Tres correos distintos con la misma forma. Cada uno lleva su nombre porque
+  // se apagan por separado: hay quien quiere avisar de que el pedido está listo
+  // y no volver a escribir cuando ya lo tiene en la mano.
+  const cual = ({ 2: "estado-listo", 3: "estado-en-camino", 4: "estado-entregado" } as const)[status];
   return {
+    correo: cual,
     locale,
     subject: m.subject,
     preview: m.msg,
@@ -272,6 +294,7 @@ export function statusChangeEmail(orderNum: string, status: 2 | 3 | 4, fulfillme
 export function zelleProofReceivedEmail(orderNum: string, locale: Locale = "es") {
   if (locale === "en") {
     return {
+    correo: "comprobante-recibido" as const,
       locale,
       subject: `We received your proof — order ${orderNum}`,
       preview: `We're verifying your Zelle payment for order ${orderNum}.`,
@@ -280,6 +303,7 @@ export function zelleProofReceivedEmail(orderNum: string, locale: Locale = "es")
     };
   }
   return {
+    correo: "comprobante-recibido" as const,
     locale,
     subject: `Recibimos tu comprobante — pedido ${orderNum}`,
     preview: `Estamos verificando tu pago por Zelle del pedido ${orderNum}.`,
@@ -291,6 +315,7 @@ export function zelleProofReceivedEmail(orderNum: string, locale: Locale = "es")
 export function paymentConfirmedEmail(orderNum: string, totalCents: number, locale: Locale = "es") {
   if (locale === "en") {
     return {
+    correo: "pago-confirmado" as const,
       locale,
       subject: `Payment confirmed — order ${orderNum} ✓`,
       preview: `We confirmed your ${money(totalCents)} payment for order ${orderNum}.`,
@@ -299,6 +324,7 @@ export function paymentConfirmedEmail(orderNum: string, totalCents: number, loca
     };
   }
   return {
+    correo: "pago-confirmado" as const,
     locale,
     subject: `Pago confirmado — pedido ${orderNum} ✓`,
     preview: `Confirmamos tu pago de ${money(totalCents)} del pedido ${orderNum}.`,
@@ -333,6 +359,7 @@ export function newOrderAdminEmail(o: {
     : (payLabel[o.paymentMethod] ?? escapeHtml(o.paymentMethod)) +
       (o.isZellePending ? " — <b>pendiente de verificar comprobante</b>" : "");
   return {
+    correo: "nuevo-pedido" as const,
     subject: `🥐 Nuevo pedido ${o.orderNum} · ${money(o.totalCents)}${o.reservation ? " · confirmar fecha" : o.isZellePending ? " · verificar Zelle" : ""}`,
     preview: `${name} — ${items}`,
     body: `<p style="margin:0 0 12px"><b>Nuevo pedido ${o.orderNum}</b></p>
@@ -358,6 +385,7 @@ export function dateConfirmedEmail(
   const payUrl = orderId ? `${siteUrl()}/app/pay?order=${encodeURIComponent(orderId)}` : `${siteUrl()}/app/orders`;
   if (locale === "en") {
     return {
+    correo: "fecha-confirmada" as const,
       locale,
       subject: `Date confirmed for your order ${orderNum} 📅`,
       preview: `We confirmed ${fulfillment === "delivery" ? "delivery" : "pickup"} for ${date}.`,
@@ -368,6 +396,7 @@ export function dateConfirmedEmail(
     };
   }
   return {
+    correo: "fecha-confirmada" as const,
     locale,
     subject: `Fecha confirmada para tu pedido ${orderNum} 📅`,
     preview: `Confirmamos ${fulfillment === "delivery" ? "la entrega" : "el retiro"} para el ${date}.`,
@@ -388,6 +417,7 @@ export function orderCancelledEmail(orderNum: string, refundedCents: number | nu
       : `<p style="margin:0 0 12px">We cancelled your order <b>${orderNum}</b>.</p>
          <p style="margin:0">If you have any questions, reply to this email. Thanks for understanding. 🥐</p>`;
     return {
+    correo: "pedido-cancelado" as const,
       locale,
       subject: `Your order ${orderNum} was cancelled`,
       preview: refundedCents != null ? `We cancelled and refunded order ${orderNum}.` : `We cancelled order ${orderNum}.`,
@@ -400,6 +430,7 @@ export function orderCancelledEmail(orderNum: string, refundedCents: number | nu
     : `<p style="margin:0 0 12px">Cancelamos tu pedido <b>${orderNum}</b>.</p>
        <p style="margin:0">Ante cualquier duda, responde este correo. Gracias por tu comprensión. 🥐</p>`;
   return {
+    correo: "pedido-cancelado" as const,
     locale,
     subject: `Tu pedido ${orderNum} fue cancelado`,
     preview: refundedCents != null ? `Cancelamos y reembolsamos el pedido ${orderNum}.` : `Cancelamos el pedido ${orderNum}.`,
@@ -426,6 +457,7 @@ export function paymentReminderEmail(
         ? `Your order <b>${orderNum}</b> (${money(totalCents)}) is still unpaid. Complete the payment to keep it — unpaid orders are cancelled automatically after 48 hours.`
         : `The date for your order <b>${orderNum}</b> is confirmed and payment (${money(totalCents)}) is now open. Pay to lock in your batch.`;
     return {
+    correo: "recordatorio-pago" as const,
       locale,
       subject: kind === "pickup-expiring" ? `Your order ${orderNum} needs payment ⏳` : `Reminder: pay your order ${orderNum} 🥐`,
       preview: `Order ${orderNum} · ${money(totalCents)} pending payment.`,
@@ -438,6 +470,7 @@ export function paymentReminderEmail(
       ? `Tu pedido <b>${orderNum}</b> (${money(totalCents)}) sigue sin pagar. Completa el pago para mantenerlo — los pedidos sin pagar se cancelan solos a las 48 horas.`
       : `La fecha de tu pedido <b>${orderNum}</b> ya está confirmada y el pago (${money(totalCents)}) está habilitado. Paga para asegurar tu horneada.`;
   return {
+    correo: "recordatorio-pago" as const,
     locale,
     subject: kind === "pickup-expiring" ? `Tu pedido ${orderNum} espera el pago ⏳` : `Recordatorio: paga tu pedido ${orderNum} 🥐`,
     preview: `Pedido ${orderNum} · ${money(totalCents)} pendiente de pago.`,
@@ -451,6 +484,7 @@ export function subscriptionOrderEmail(orderNum: string, totalCents: number, ord
   const payUrl = `${siteUrl()}/app/pay?order=${encodeURIComponent(orderId)}`;
   if (locale === "en") {
     return {
+    correo: "pedido-semanal" as const,
       locale,
       subject: `Your weekly order is reserved 🥐 (${orderNum})`,
       preview: `We reserved your weekly medialunas — ${money(totalCents)}.`,
@@ -460,6 +494,7 @@ export function subscriptionOrderEmail(orderNum: string, totalCents: number, ord
     };
   }
   return {
+    correo: "pedido-semanal" as const,
     locale,
     subject: `Tu pedido semanal está reservado 🥐 (${orderNum})`,
     preview: `Reservamos tus medialunas de la semana — ${money(totalCents)}.`,
@@ -473,6 +508,7 @@ export function subscriptionOrderEmail(orderNum: string, totalCents: number, ord
 export function refundEmail(orderNum: string, amountCents: number, isPartial: boolean, isOnline: boolean, locale: Locale = "es") {
   if (locale === "en") {
     return {
+    correo: "reembolso" as const,
       locale,
       subject: `Refund for your order ${orderNum}`,
       preview: `We processed a refund for order ${orderNum}.`,
@@ -481,6 +517,7 @@ export function refundEmail(orderNum: string, amountCents: number, isPartial: bo
     };
   }
   return {
+    correo: "reembolso" as const,
     locale,
     subject: `Reembolso de tu pedido ${orderNum}`,
     preview: `Procesamos un reembolso del pedido ${orderNum}.`,
@@ -533,6 +570,7 @@ export function orderEditedEmail(
 
   if (en) {
     return {
+    correo: "pedido-actualizado" as const,
       locale,
       subject: `We updated your order ${orderNum}`,
       preview: `Your order ${orderNum} is now ${money(totalCents)}.`,
@@ -543,6 +581,7 @@ export function orderEditedEmail(
     };
   }
   return {
+    correo: "pedido-actualizado" as const,
     locale,
     subject: `Actualizamos tu pedido ${orderNum}`,
     preview: `Tu pedido ${orderNum} queda en ${money(totalCents)}.`,
@@ -606,6 +645,7 @@ export function teamInviteEmail(role: string, url: string, invitedBy: string, lo
 
   if (en) {
     return {
+    correo: "invitacion-equipo" as const,
       locale,
       footerNote: "You got this because someone on the team invited you.",
       subject: by ? `${by} invited you to Not a Croissant 🥐` : `You've been invited to Not a Croissant 🥐`,
@@ -620,6 +660,7 @@ export function teamInviteEmail(role: string, url: string, invitedBy: string, lo
     };
   }
   return {
+    correo: "invitacion-equipo" as const,
     locale,
     footerNote: "Te llegó porque alguien del equipo te invitó.",
     subject: by ? `${by} te invitó a Not a Croissant 🥐` : `Te invitaron a Not a Croissant 🥐`,
@@ -648,6 +689,7 @@ export function weeklySummaryEmail(s: {
   const row = (label: string, value: string) =>
     `<tr><td style="color:#8a6a52;padding:4px 12px 4px 0">${label}</td><td style="text-align:right;font-weight:700">${value}</td></tr>`;
   return {
+    correo: "resumen-semanal" as const,
     subject: `Resumen de la semana 🥐 · ${money(s.revenueCents)} · ${s.paidCount} pedidos`,
     preview: `${s.paidCount} pedidos · ${money(s.revenueCents)} · neto ${money(s.netCents)}`,
     body: `<p style="margin:0 0 12px">Tu semana en Not a Croissant (últimos 7 días):</p>
@@ -667,6 +709,7 @@ export function weeklySummaryEmail(s: {
 export function newsletterWelcomeEmail(locale: Locale = "es") {
   if (locale === "en") {
     return {
+    correo: "bienvenida-lista" as const,
       locale,
       subject: `You're on the list 🥐 — Not a Croissant`,
       preview: "We'll tell you first about every batch and what's new.",
@@ -676,6 +719,7 @@ export function newsletterWelcomeEmail(locale: Locale = "es") {
     };
   }
   return {
+    correo: "bienvenida-lista" as const,
     locale,
     subject: `Estás en la lista 🥐 — Not a Croissant`,
     preview: "Te avisamos primero de cada horneada y las novedades.",

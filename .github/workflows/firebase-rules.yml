@@ -60,7 +60,13 @@ jobs:
         run: |
           printf '%s' "$KEY" > "$RUNNER_TEMP/service-account.json"
 
-      - name: Publicar reglas e índices
+      # Firestore y Storage se publican por SEPARADO, y Firestore primero.
+      # Juntos en una sola orden, cualquier problema con Storage —un permiso que
+      # falta en la cuenta de servicio, el bucket sin crear— tira abajo la orden
+      # entera y deja también las reglas de Firestore sin publicar. Y son las de
+      # Firestore las que protegen los pedidos, los clientes y las cuentas:
+      # perderlas por un permiso de Storage es perder lo importante por lo otro.
+      - name: Publicar reglas e índices de Firestore
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/service-account.json
           PROJECT: ${{ secrets.FIREBASE_PROJECT_ID }}
@@ -68,10 +74,31 @@ jobs:
           # Versión EXACTA, no la última 13.x: este paso corre con la llave de
           # la cuenta de servicio en el entorno, y `@13` significa instalar lo
           # que se haya publicado hoy con acceso a esa llave.
-          npx --yes firebase-tools@13.35.1 deploy \
-            --only firestore:rules,firestore:indexes,storage \
+          if ! npx --yes firebase-tools@13.35.1 deploy \
+            --only firestore:rules,firestore:indexes \
             --project "$PROJECT" \
-            --non-interactive
+            --non-interactive; then
+            echo "::error::Si el error dice 403 «The caller does not have permission», no es el archivo de reglas: a la cuenta de servicio le faltan roles. Google Cloud → IAM → la cuenta firebase-adminsdk-…, agregar Administrador de reglas de Firebase (roles/firebaserules.admin) y Administrador de índices de Cloud Datastore (roles/datastore.indexAdmin). Ver LAUNCH.md §2a."
+            exit 1
+          fi
+
+      # Falla el job si falla, pero DESPUÉS de que Firestore ya esté publicado.
+      # El aviso explica el fallo más probable, que no es un error del archivo de
+      # reglas sino un permiso: firebase-tools comprueba la API de Storage antes
+      # de subir nada, y esa comprobación necesita un rol que la cuenta de
+      # servicio no trae de fábrica.
+      - name: Publicar reglas de Storage
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/service-account.json
+          PROJECT: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: |
+          if ! npx --yes firebase-tools@13.35.1 deploy \
+            --only storage \
+            --project "$PROJECT" \
+            --non-interactive; then
+            echo "::error::Las reglas de Firestore SÍ se publicaron; las de Storage no. Un 403 aquí es un rol que le falta a la cuenta de servicio en Google Cloud → IAM: sobre serviceusage.googleapis.com pide Consumidor de Uso de Servicios (roles/serviceusage.serviceUsageConsumer); sobre firebasestorage.defaultBucket.get pide Administrador de Firebase Storage (roles/firebasestorage.admin). Ver LAUNCH.md §2a."
+            exit 1
+          fi
 
       # La credencial es una llave del proyecto: no debe sobrevivir al job ni
       # aunque el paso anterior falle.

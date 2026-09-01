@@ -50,10 +50,33 @@ push a `main` que las toque. Necesita dos secretos en GitHub:
   - `FIREBASE_SERVICE_ACCOUNT` = **todo el contenido** del `.json` (abrilo con un editor de texto y
     pegá tal cual, con las llaves incluidas).
   - `FIREBASE_PROJECT_ID` = el ID del proyecto (está en la misma pantalla de configuración).
+- [ ] **Los tres roles.** La cuenta de servicio que genera Firebase sirve para leer y escribir datos,
+      pero **no trae permiso para publicar reglas**. Sin esto el workflow falla con un `403 — The
+      caller does not have permission`, que no es un error de los archivos de reglas sino de la
+      cuenta. Se arregla una vez en **Google Cloud Console → IAM y administración → IAM**: buscá
+      `firebase-adminsdk-…@…gserviceaccount.com`, tocá el lápiz de editar, y con **Agregar otro rol**
+      cargá estos cuatro:
+  - **Administrador de reglas de Firebase** (`roles/firebaserules.admin`) — publicar las reglas.
+  - **Administrador de índices de Cloud Datastore** (`roles/datastore.indexAdmin`) — publicar los
+    índices de Firestore.
+  - **Consumidor de Uso de Servicios** (`roles/serviceusage.serviceUsageConsumer`) — antes de subir
+    las reglas de Storage, `firebase-tools` pregunta si esa API está encendida, y hasta para
+    preguntar hace falta permiso.
+  - **Administrador de Firebase Storage** (`roles/firebasestorage.admin`) — encontrar el bucket de
+    Storage y publicarle las reglas. Sin este el despliegue muere en
+    `Permission 'firebasestorage.defaultBucket.get' denied`.
+
+  > Son tres roles concretos y no **Firebase Admin**, que los cubriría todos de una: esta llave vive
+  > en GitHub, y una llave guardada fuera del proyecto tiene que poder hacer exactamente su trabajo y
+  > nada más. Con Firebase Admin, quien la consiguiera se llevaría el proyecto entero.
 - [ ] Listo. Para probarlo sin esperar un cambio: **Actions → Publicar reglas de Firebase → Run
       workflow**. Si falta alguno de los dos secretos, el workflow **falla en rojo** y te dice cuál.
       Antes avisaba y terminaba en verde, y así estuvo semanas figurando como si publicara sin
       publicar nada: un despliegue de seguridad que no ocurrió no puede parecerse a uno que sí.
+- [ ] Firestore y Storage se publican en pasos separados, y Firestore va primero, a propósito: si
+      Storage falla por lo del permiso, las reglas que protegen pedidos, clientes y cuentas ya
+      quedaron publicadas igual. Un rojo en ese job puede significar "faltó Storage", no "no se
+      publicó nada" — el mensaje del error te dice cuál de las dos cosas fue.
 
 > La clave de servicio es una llave del proyecto: no la mandes por WhatsApp ni la subas al repo.
 > Si se te escapa, borrala desde esa misma pantalla de Firebase y generá otra.
@@ -220,18 +243,39 @@ llenaría el calendario de eventos que no obligan a nada.
 — no existe en ningún sitio de la aplicación. Inventar un "9:00" pondría en el
 calendario una hora que nadie acordó.
 
-Sin llave nueva: escribe con la misma cuenta de servicio que ya usas. Dos pasos,
+Sin llave nueva: escribe con la misma cuenta de servicio que ya usas. Se hace
 una vez:
 
-1. **Comparte tu calendario con la cuenta de servicio.** En Google Calendar →
-   los tres puntos de tu calendario → *Configuración y uso compartido* →
-   *Compartir con determinadas personas* → **Añadir**. Pega el email de la
-   cuenta de servicio (el mismo de `FIREBASE_ADMIN_CLIENT_EMAIL`, algo como
-   `...@....iam.gserviceaccount.com`) y dale **"Hacer cambios en los eventos"**.
+0. **Elige en qué calendario.** No tiene por qué ser el principal, y de hecho
+   conviene que no lo sea: las entregas son del negocio y en un calendario
+   aparte se pueden apagar, compartir con quien reparte o borrar enteras sin
+   tocar nada tuyo. Si todavía no existe, en Google Calendar → *Otros
+   calendarios* → **+** → *Crear un calendario nuevo*.
+1. **Comparte ESE calendario con la cuenta de servicio.** En Google Calendar,
+   en la lista de la izquierda, los tres puntos **del calendario que elegiste**
+   → *Configuración y uso compartido* → *Compartir con determinadas personas* →
+   **Añadir**. Pega el email de la cuenta de servicio (el mismo de
+   `FIREBASE_ADMIN_CLIENT_EMAIL`, algo como `...@....iam.gserviceaccount.com`)
+   y dale **"Hacer cambios en los eventos"**.
 2. **En Vercel**, añade la variable `GOOGLE_CALENDAR_ID` con el ID del
    calendario. Está en esa misma pantalla, más abajo, en *Integrar el
-   calendario* → *ID del calendario*. Si es tu calendario principal, es tu
-   propio email.
+   calendario* → *ID del calendario*. Cómo se ve según cuál sea:
+   - Un calendario **aparte**: una cadena larga que acaba en
+     `@group.calendar.google.com`. Cópiala entera, tal cual.
+   - Tu calendario **principal**: es tu propio email.
+
+   El nombre que le pusiste al calendario NO sirve: hay que copiar el ID.
+
+**Para saber si quedó bien**, no hace falta hacer un pedido de prueba: en el panel,
+**Ajustes → Negocio → Calendario de entregas → «Probar el calendario»**. Escribe un
+evento de verdad en el día de hoy y te dice en castellano qué pasó — y si falló, si
+fue el identificador, el permiso o Google. El evento se queda puesto a propósito
+(para poder verlo con los propios ojos) y se quita con el botón de al lado.
+
+Ojo con el fallo que más despista: cuando el calendario **no está compartido** con la
+cuenta de servicio, Google responde **404 — no encontrado**, exactamente igual que si
+el identificador estuviera mal. No distingue entre "no existe" y "no lo puedes ver",
+así que ante un 404 hay que comprobar las dos cosas.
 
 Si no lo configuras, no se rompe nada: sin `GOOGLE_CALENDAR_ID` la función está
 apagada y los pedidos funcionan igual. Si algo falla, en el registro del

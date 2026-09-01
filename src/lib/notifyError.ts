@@ -1,6 +1,6 @@
 import "server-only";
-import { adminEmails } from "./firebase/admin";
 import { sendEmail } from "./email";
+import { destinatariosDeAvisos } from "./correosServer";
 import { rateLimit } from "./rateLimit";
 
 /**
@@ -16,9 +16,10 @@ export async function notifyError(context: string, error: unknown): Promise<void
     const rl = await rateLimit("notify-error", 5, 60 * 60 * 1000);
     if (!rl.ok) return;
     const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    for (const to of adminEmails()) {
+    for (const to of await destinatariosDeAvisos()) {
       void sendEmail({
         to,
+        correo: "aviso-error",
         subject: `⚠️ Error en la página: ${context}`,
         preview: "Algo falló en el servidor y puede necesitar tu atención.",
         body: `<p style="margin:0 0 12px"><b>Algo falló en el servidor.</b></p>

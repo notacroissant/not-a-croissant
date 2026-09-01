@@ -3,7 +3,28 @@ import { describe, expect, it, vi } from "vitest";
 // email.ts is server-only and reads the site URL from the env.
 vi.mock("server-only", () => ({}));
 
-import { escapeHtml, newOrderAdminEmail, announcementEmail, fromHeader, htmlToText, shell, teamInviteEmail } from "../email";
+import {
+  escapeHtml,
+  newOrderAdminEmail,
+  announcementEmail,
+  fromHeader,
+  htmlToText,
+  shell,
+  teamInviteEmail,
+  orderConfirmationEmail,
+  statusChangeEmail,
+  zelleProofReceivedEmail,
+  paymentConfirmedEmail,
+  dateConfirmedEmail,
+  orderCancelledEmail,
+  paymentReminderEmail,
+  subscriptionOrderEmail,
+  refundEmail,
+  orderEditedEmail,
+  weeklySummaryEmail,
+  newsletterWelcomeEmail,
+} from "../email";
+import { CORREOS, esCorreoId, type CorreoId } from "../correos";
 
 /** What a customer could type as their name at sign-up. */
 const EVIL = '<a href="https://phishing.example">Ver pedido</a>';
@@ -189,5 +210,73 @@ describe("htmlToText", () => {
   });
   it("devuelve las entidades a su caracter", () => {
     expect(htmlToText("<p>Pan &amp; queso &quot;rico&quot;</p>")).toBe('Pan & queso "rico"');
+  });
+});
+
+/**
+ * El nombre del correo viaja DENTRO de lo que devuelve cada plantilla, porque
+ * las rutas hacen `sendEmail({ to, ...mail })` y así no tienen que acordarse de
+ * nada. El precio de esa comodidad es que una plantilla nueva sin nombre se
+ * cuela sin ruido: se manda siempre, y el interruptor del panel no la apaga.
+ * Nadie revisa que un correo NO llegue, así que lo revisa esto.
+ */
+describe("cada plantilla dice qué correo es", () => {
+  const llamadas: Record<string, { correo?: string }> = {
+    orderConfirmationEmail: orderConfirmationEmail("NAC-1", 2000, false),
+    "statusChangeEmail(listo)": statusChangeEmail("NAC-1", 2, "pickup"),
+    "statusChangeEmail(en camino)": statusChangeEmail("NAC-1", 3, "delivery"),
+    "statusChangeEmail(entregado)": statusChangeEmail("NAC-1", 4, "delivery"),
+    zelleProofReceivedEmail: zelleProofReceivedEmail("NAC-1"),
+    paymentConfirmedEmail: paymentConfirmedEmail("NAC-1", 2000),
+    newOrderAdminEmail: newOrderAdminEmail({
+      orderNum: "NAC-1",
+      customerName: "Ana",
+      customerEmail: "a@b.com",
+      itemsText: "1 docena",
+      totalCents: 2000,
+      paymentMethod: "zelle",
+      fulfillment: "pickup",
+      pickupDate: null,
+      isZellePending: true,
+    }),
+    dateConfirmedEmail: dateConfirmedEmail("NAC-1", "2026-09-10", "pickup"),
+    orderCancelledEmail: orderCancelledEmail("NAC-1", null, false),
+    paymentReminderEmail: paymentReminderEmail("NAC-1", 2000, "id", "delivery-ready"),
+    subscriptionOrderEmail: subscriptionOrderEmail("NAC-1", 2000, "id"),
+    refundEmail: refundEmail("NAC-1", 500, true, true),
+    orderEditedEmail: orderEditedEmail("NAC-1", [{ name: "Medialuna", qty: 12, lineTotalCents: 2000 }], 2000, {}),
+    teamInviteEmail: teamInviteEmail("admin", "https://x.test/i", "Ana"),
+    weeklySummaryEmail: weeklySummaryEmail({
+      paidCount: 3,
+      revenueCents: 6000,
+      pendingCents: 0,
+      topProduct: "Medialuna",
+      expenseCents: 1000,
+      netCents: 5000,
+    }),
+    newsletterWelcomeEmail: newsletterWelcomeEmail(),
+  };
+
+  for (const [nombre, mail] of Object.entries(llamadas)) {
+    it(`${nombre} lleva un nombre del catálogo`, () => {
+      expect(esCorreoId(mail.correo)).toBe(true);
+    });
+  }
+
+  it("el de anuncios NO lleva nombre: no es automático y no se apaga desde ahí", () => {
+    expect((announcementEmail("Hola", "Texto") as { correo?: string }).correo).toBeUndefined();
+  });
+
+  it("los tres correos de estado son tres nombres distintos", () => {
+    const ids = [2, 3, 4].map((n) => statusChangeEmail("NAC-1", n as 2 | 3 | 4, "delivery").correo);
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  it("todo correo del catálogo tiene quien lo mande", () => {
+    const deLasPlantillas = new Set(Object.values(llamadas).map((m) => m.correo));
+    // El aviso de error no sale de una plantilla: lo arma notifyError.ts.
+    const sinPlantilla: CorreoId[] = ["aviso-error"];
+    const huerfanos = CORREOS.filter((c) => !deLasPlantillas.has(c.id) && !sinPlantilla.includes(c.id));
+    expect(huerfanos.map((c) => c.id)).toEqual([]);
   });
 });
