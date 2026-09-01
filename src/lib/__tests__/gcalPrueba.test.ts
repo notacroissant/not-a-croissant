@@ -57,3 +57,34 @@ describe("el veredicto de la prueba del calendario", () => {
     expect(x.queHacer.length).toBeGreaterThan(20);
   });
 });
+
+/**
+ * Dos fallos con el mismo código y arreglos en sitios distintos. Separarlos es
+ * la diferencia entre encender una API en un minuto y pelearse una hora con los
+ * permisos de compartir, que fue exactamente lo que pasó.
+ */
+describe("un 403 no es siempre lo mismo", () => {
+  it("con el motivo de la API apagada, manda a encenderla", () => {
+    const x = v({ estado: "http", code: 403, motivo: "accessNotConfigured" });
+    expect(x.titulo).toMatch(/API de Calendar/i);
+    expect(x.queHacer).toMatch(/Habilitar|Biblioteca/);
+    expect(x.queHacer).not.toMatch(/Hacer cambios en los eventos/);
+  });
+
+  it("Google también lo llama SERVICE_DISABLED", () => {
+    expect(v({ estado: "http", code: 403, motivo: "SERVICE_DISABLED" }).titulo).toMatch(/API de Calendar/i);
+  });
+
+  it("sin motivo, sigue siendo el del permiso del calendario", () => {
+    expect(v({ estado: "http", code: 403 }).queHacer).toMatch(/Hacer cambios en los eventos/);
+  });
+
+  it("un motivo cualquiera no se confunde con la API apagada", () => {
+    const x = v({ estado: "http", code: 403, motivo: "forbiddenForNonOrganizer" });
+    expect(x.queHacer).toMatch(/Hacer cambios en los eventos/);
+  });
+
+  it("el motivo de la API apagada en un 404 no cambia nada: eso no es la API", () => {
+    expect(v({ estado: "http", code: 404, motivo: "accessNotConfigured" }).queHacer).toMatch(/compartido/i);
+  });
+});

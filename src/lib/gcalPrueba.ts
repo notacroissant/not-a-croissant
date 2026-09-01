@@ -16,7 +16,12 @@ export type ResultadoPrueba =
   | { estado: "sin-configurar" }
   | { estado: "sin-credencial" }
   | { estado: "no-llega" }
-  | { estado: "http"; code: number }
+  /**
+   * `motivo` es lo que Google pone en `error.errors[0].reason`. Sin él, todos
+   * los 403 se leen igual — y no lo son: "la API está apagada" y "no tienes
+   * permiso en el calendario" comparten código y no comparten arreglo.
+   */
+  | { estado: "http"; code: number; motivo?: string }
   | { estado: "ok" };
 
 export interface Veredicto {
@@ -64,11 +69,33 @@ export function veredictoDePrueba(r: ResultadoPrueba): Veredicto {
       };
 
     case "http":
-      return deCodigo(r.code);
+      return deCodigo(r.code, r.motivo);
   }
 }
 
-function deCodigo(code: number): Veredicto {
+/**
+ * La API de Calendar hay que encenderla aparte.
+ *
+ * Un proyecto de Firebase trae encendidas las suyas —Firestore, Storage,
+ * Auth—, pero Calendar es de Google Workspace y no viene con ellas. Apagada,
+ * Google contesta 403: el mismo código que "no tienes permiso en este
+ * calendario". Sin mirar el motivo, las dos se leen igual, y arreglar la que no
+ * es no cambia nada — que es exactamente lo que pasa cuando alguien se pelea
+ * una hora con los permisos de compartir.
+ */
+const API_APAGADA = new Set(["accessNotConfigured", "SERVICE_DISABLED", "forbidden.accessNotConfigured"]);
+
+function deCodigo(code: number, motivo?: string): Veredicto {
+  if (code === 403 && motivo && API_APAGADA.has(motivo)) {
+    return {
+      ok: false,
+      titulo: "La API de Calendar está apagada en tu proyecto.",
+      detalle:
+        "No es el permiso del calendario ni con quién lo compartiste: es que el proyecto no tiene encendida la API de Google Calendar. Un proyecto de Firebase trae encendidas las suyas, pero Calendar es de Workspace y viene aparte. Google contesta con el mismo código que si faltara un permiso, por eso despista tanto.",
+      queHacer:
+        "En console.cloud.google.com, con el proyecto not-acroissant elegido: APIs y servicios → Biblioteca → busca «Google Calendar API» → Habilitar. Tarda un par de minutos en aplicarse y después vuelve a probar aquí.",
+    };
+  }
   // 404 y 403 son los dos que se van a ver de verdad, y son los que más se
   // confunden. Se separan con todas las letras.
   if (code === 404) {
