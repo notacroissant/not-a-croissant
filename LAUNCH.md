@@ -273,16 +273,22 @@ Con un dominio propio (`@notacroissant.com`), Google trata a la cuenta de servic
 alguien de fuera. El síntoma es claro: en la pantalla de compartir el calendario, las
 tres opciones de **«Realizar cambios…»** salen **en gris** y no se pueden elegir.
 
-Se abre en **admin.google.com → Aplicaciones → Google Workspace → Calendar →
-Configuración de uso compartido**, y hay que mirar **DOS** ajustes, no uno:
+Y aquí está la trampa: **los dos ajustes están en páginas distintas**, y el que hace
+falta no es el que se encuentra primero.
 
-- *Opciones de uso compartido externo para calendarios **principales***
-- *Opciones de uso compartido externo para calendarios **secundarios***
+- **Calendarios principales** → *Calendar → **Configuración de uso compartido***. Esta
+  es la que sale al buscar, y su propio subtítulo lo dice: «políticas de uso compartido
+  globales para los calendarios **principales** de los usuarios».
+- **Calendarios secundarios** → *Calendar → **Configuración general*** → «Opciones de
+  uso compartido externo para calendarios secundarios».
 
-Un calendario aparte —que es el que conviene usar— es **secundario**. Cambiar sólo el
-de arriba no desbloquea nada, y es el error fácil porque es el primero que aparece. En
-los dos hace falta *«Compartir toda la información y permitir que los usuarios externos
-cambien los calendarios»*.
+Un calendario aparte —que es el que conviene usar para las entregas— es **secundario**,
+así que el que hay que cambiar es el de *Configuración general*. Ponlo en *«Compartir
+toda la información y permitir que los usuarios externos cambien los calendarios»*.
+
+Si el Admin se resiste, hay una salida: usar un calendario de una cuenta **personal** de
+Gmail en vez de una del dominio. Ahí no hay política de organización que valga y basta
+con compartirlo.
 
 Google dice que tarda «unos minutos»; en la práctica puede tardar bastante más. El botón
 de probar (abajo) sirve para saber cuándo ya está.
