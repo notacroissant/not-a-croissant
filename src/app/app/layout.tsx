@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import TabBar from "@/components/portal/TabBar";
+import InstalarApp from "@/components/portal/InstalarApp";
 
 // Screens where the CUSTOMER tab bar is hidden. The admin panel is on the list
 // because it carries its own bottom bar — two of them would be one too many.
@@ -67,6 +68,10 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
         ) : (
           <>
             <div className="portal-content">{children}</div>
+            {/* Entre el contenido y la barra: así el aviso de instalar nunca
+                tapa el botón de pedir. Aparece solo donde hay barra — en el
+                checkout y en el pago no se interrumpe a quien está pagando. */}
+            {showTabs && <InstalarApp />}
             {showTabs && <TabBar />}
           </>
         )}

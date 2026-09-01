@@ -55,6 +55,21 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="es" className={`${archivo.variable} ${archivoBlack.variable} ${instrumentSerif.variable}`}>
       <body>
+        {/*
+          CHROME AVISA UNA SOLA VEZ, Y NO ESPERA A REACT.
+          El evento `beforeinstallprompt` puede dispararse antes de que la
+          página termine de hidratarse. Si en ese momento no hay nadie
+          escuchando, se pierde para siempre y el aviso de "ponla en tu
+          teléfono" no aparece nunca en Android — sin error y sin forma de
+          notarlo. Este script se ejecuta antes que todo lo demás, lo guarda, y
+          el componente lo recoge cuando arranca (ver InstalarApp.tsx).
+        */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__nacInstall=e;});",
+          }}
+        />
         <AuthProvider>
           <I18nProvider>
             <CartProvider>{children}</CartProvider>

@@ -426,6 +426,17 @@ export const es = {
   "newsletter.done": "¡Gracias! Te avisamos primero. 🥐",
   "newsletter.submit": "Avísame",
 
+  // El aviso para ponerse la web en la pantalla de inicio. NO es editable desde
+  // el panel a propósito: son instrucciones atadas a lo que hace cada teléfono,
+  // y una palabra cambiada aquí manda a alguien a tocar un botón que no existe.
+  "install.title": "Ponla en tu teléfono",
+  "install.why": "Se abre como una aplicación, sin buscar la página cada vez.",
+  "install.android": "Instalar",
+  "install.iosSafari": "Toca este botón, abajo en Safari, y elige «Añadir a pantalla de inicio».",
+  "install.iosOtro": "En iPhone esto sólo se puede desde Safari. Abre notacroissant.com en Safari y vuelve a intentarlo.",
+  "install.enApp": "Primero ábrela en tu navegador: toca los tres puntos de arriba y elige «Abrir en el navegador».",
+  "install.close": "Ahora no",
+
   // ── FAQ ──────────────────────────────────────────────────────────
   "faq.q1": "¿Qué es una medialuna?",
   "faq.a1": "La medialuna es la factura argentina por excelencia — más liviana que un croissant, levemente dulce y con un glaseado característico. El nombre significa “media luna”. Las nuestras se hacen desde cero en Nueva York con un proceso de 72 horas. Sin atajos.",
