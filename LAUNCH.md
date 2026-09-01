@@ -50,10 +50,20 @@ push a `main` que las toque. Necesita dos secretos en GitHub:
   - `FIREBASE_SERVICE_ACCOUNT` = **todo el contenido** del `.json` (abrilo con un editor de texto y
     pegá tal cual, con las llaves incluidas).
   - `FIREBASE_PROJECT_ID` = el ID del proyecto (está en la misma pantalla de configuración).
+- [ ] La cuenta de servicio recién creada publica reglas de Firestore, pero **no** las de Storage:
+      antes de subirlas, `firebase-tools` le pregunta a Google si la API de Storage está encendida, y
+      esa pregunta necesita un permiso que la cuenta no trae de fábrica. El síntoma es un error 403
+      sobre `firebasestorage.googleapis.com`. Se arregla en **Google Cloud Console → IAM y
+      administración → IAM**: buscá la cuenta (`firebase-adminsdk-…@…gserviceaccount.com`), editala y
+      agregale el rol **Consumidor de Uso de Servicios** (`roles/serviceusage.serviceUsageConsumer`).
 - [ ] Listo. Para probarlo sin esperar un cambio: **Actions → Publicar reglas de Firebase → Run
       workflow**. Si falta alguno de los dos secretos, el workflow **falla en rojo** y te dice cuál.
       Antes avisaba y terminaba en verde, y así estuvo semanas figurando como si publicara sin
       publicar nada: un despliegue de seguridad que no ocurrió no puede parecerse a uno que sí.
+- [ ] Firestore y Storage se publican en pasos separados, y Firestore va primero, a propósito: si
+      Storage falla por lo del permiso, las reglas que protegen pedidos, clientes y cuentas ya
+      quedaron publicadas igual. Un rojo en ese job puede significar "faltó Storage", no "no se
+      publicó nada" — el mensaje del error te dice cuál de las dos cosas fue.
 
 > La clave de servicio es una llave del proyecto: no la mandes por WhatsApp ni la subas al repo.
 > Si se te escapa, borrala desde esa misma pantalla de Firebase y generá otra.
