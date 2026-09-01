@@ -74,10 +74,13 @@ jobs:
           # Versión EXACTA, no la última 13.x: este paso corre con la llave de
           # la cuenta de servicio en el entorno, y `@13` significa instalar lo
           # que se haya publicado hoy con acceso a esa llave.
-          npx --yes firebase-tools@13.35.1 deploy \
+          if ! npx --yes firebase-tools@13.35.1 deploy \
             --only firestore:rules,firestore:indexes \
             --project "$PROJECT" \
-            --non-interactive
+            --non-interactive; then
+            echo "::error::Si el error dice 403 «The caller does not have permission», no es el archivo de reglas: a la cuenta de servicio le faltan roles. Google Cloud → IAM → la cuenta firebase-adminsdk-…, agregar Administrador de reglas de Firebase (roles/firebaserules.admin) y Administrador de índices de Cloud Datastore (roles/datastore.indexAdmin). Ver LAUNCH.md §2a."
+            exit 1
+          fi
 
       # Falla el job si falla, pero DESPUÉS de que Firestore ya esté publicado.
       # El aviso explica el fallo más probable, que no es un error del archivo de
@@ -93,7 +96,7 @@ jobs:
             --only storage \
             --project "$PROJECT" \
             --non-interactive; then
-            echo "::error::Las reglas de Firestore SÍ se publicaron; las de Storage no. Si el error de arriba dice 403 sobre firebasestorage.googleapis.com, a la cuenta de servicio le falta el rol Consumidor de Uso de Servicios (roles/serviceusage.serviceUsageConsumer) en Google Cloud → IAM. Ver LAUNCH.md §2a."
+            echo "::error::Las reglas de Firestore SÍ se publicaron; las de Storage no. Si el error de arriba dice 403 sobre firebasestorage.googleapis.com, a la cuenta de servicio le falta el rol Consumidor de Uso de Servicios (roles/serviceusage.serviceUsageConsumer) en Google Cloud → IAM. Si además el bucket de Storage nunca se creó, hay que abrir Firebase → Storage y empezarlo una vez. Ver LAUNCH.md §2a."
             exit 1
           fi
 

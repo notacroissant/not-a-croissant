@@ -50,12 +50,22 @@ push a `main` que las toque. Necesita dos secretos en GitHub:
   - `FIREBASE_SERVICE_ACCOUNT` = **todo el contenido** del `.json` (abrilo con un editor de texto y
     pegá tal cual, con las llaves incluidas).
   - `FIREBASE_PROJECT_ID` = el ID del proyecto (está en la misma pantalla de configuración).
-- [ ] La cuenta de servicio recién creada publica reglas de Firestore, pero **no** las de Storage:
-      antes de subirlas, `firebase-tools` le pregunta a Google si la API de Storage está encendida, y
-      esa pregunta necesita un permiso que la cuenta no trae de fábrica. El síntoma es un error 403
-      sobre `firebasestorage.googleapis.com`. Se arregla en **Google Cloud Console → IAM y
-      administración → IAM**: buscá la cuenta (`firebase-adminsdk-…@…gserviceaccount.com`), editala y
-      agregale el rol **Consumidor de Uso de Servicios** (`roles/serviceusage.serviceUsageConsumer`).
+- [ ] **Los tres roles.** La cuenta de servicio que genera Firebase sirve para leer y escribir datos,
+      pero **no trae permiso para publicar reglas**. Sin esto el workflow falla con un `403 — The
+      caller does not have permission`, que no es un error de los archivos de reglas sino de la
+      cuenta. Se arregla una vez en **Google Cloud Console → IAM y administración → IAM**: buscá
+      `firebase-adminsdk-…@…gserviceaccount.com`, tocá el lápiz de editar, y con **Agregar otro rol**
+      cargá estos tres:
+  - **Administrador de reglas de Firebase** (`roles/firebaserules.admin`) — publicar las reglas.
+  - **Administrador de índices de Cloud Datastore** (`roles/datastore.indexAdmin`) — publicar los
+    índices de Firestore.
+  - **Consumidor de Uso de Servicios** (`roles/serviceusage.serviceUsageConsumer`) — antes de subir
+    las reglas de Storage, `firebase-tools` pregunta si esa API está encendida, y hasta para
+    preguntar hace falta permiso.
+
+  > Son tres roles concretos y no **Firebase Admin**, que los cubriría todos de una: esta llave vive
+  > en GitHub, y una llave guardada fuera del proyecto tiene que poder hacer exactamente su trabajo y
+  > nada más. Con Firebase Admin, quien la consiguiera se llevaría el proyecto entero.
 - [ ] Listo. Para probarlo sin esperar un cambio: **Actions → Publicar reglas de Firebase → Run
       workflow**. Si falta alguno de los dos secretos, el workflow **falla en rojo** y te dice cuál.
       Antes avisaba y terminaba en verde, y así estuvo semanas figurando como si publicara sin
