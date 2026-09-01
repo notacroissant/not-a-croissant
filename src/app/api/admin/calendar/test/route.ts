@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { verifyStaff } from "@/lib/firebase/admin";
-import { borrarPrueba, probarCalendario } from "@/lib/gcal";
+import { borrarPrueba, calendarioId, probarCalendario } from "@/lib/gcal";
 import { veredictoDePrueba } from "@/lib/gcalPrueba";
 
 export const runtime = "nodejs";
@@ -33,7 +33,19 @@ export async function POST(req: Request) {
   // El resultado NUNCA es un error HTTP: que el calendario esté mal puesto no
   // es un fallo de esta ruta, es su respuesta. Un 500 aquí haría que la
   // pantalla dijera "no se pudo probar" en vez de decir qué pasa.
-  return NextResponse.json({ ...veredictoDePrueba(resultado), fecha: hoy });
+  //
+  // Con QUIÉN y DÓNDE. Sin esto, un "no tiene permiso" obliga a creerse que la
+  // cuenta que aparece en el calendario es la misma que está llamando y que el
+  // calendario compartido es el que está configurado. Son dos suposiciones, y
+  // cada una manda media hora al sitio equivocado. Ninguno de los dos datos es
+  // secreto: el email de la cuenta ya está escrito en la lista de "se compartió
+  // con" del propio calendario.
+  return NextResponse.json({
+    ...veredictoDePrueba(resultado),
+    fecha: hoy,
+    cuenta: process.env.FIREBASE_ADMIN_CLIENT_EMAIL || "",
+    calendario: calendarioId(),
+  });
 }
 
 /** Quitar el evento de prueba. */

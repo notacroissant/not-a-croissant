@@ -9,6 +9,9 @@ export interface VeredictoUI {
   detalle: string;
   queHacer: string;
   fecha?: string;
+  /** Con quién y dónde lo intentó, para poder compararlo con Google. */
+  cuenta?: string;
+  calendario?: string;
 }
 
 /**
@@ -119,6 +122,24 @@ export default function PruebaCalendario({
           {v.queHacer && (
             <div style={{ fontSize: 12.5, lineHeight: 1.5, fontWeight: 600 }}>{v.queHacer}</div>
           )}
+          {/* Con quién y dónde. Va SIEMPRE, no sólo cuando falla: cuando
+              funciona sirve para saber en cuál de los calendarios mirar. */}
+          {(v.cuenta || v.calendario) && (
+            <div style={{ fontSize: 11.5, lineHeight: 1.6, color: "var(--text-faint)", borderTop: "1px solid rgb(var(--ink-rgb) / .12)", paddingTop: 7, marginTop: 1 }}>
+              <div style={{ fontWeight: 700, marginBottom: 2 }}>Lo intentó con esto — compáralo con lo que ves en Google:</div>
+              {v.cuenta && (
+                <div style={{ wordBreak: "break-all" }}>
+                  Cuenta: <b style={{ color: "var(--ink)" }}>{v.cuenta}</b>
+                </div>
+              )}
+              {v.calendario && (
+                <div style={{ wordBreak: "break-all" }}>
+                  Calendario: <b style={{ color: "var(--ink)" }}>{v.calendario}</b>
+                </div>
+              )}
+            </div>
+          )}
+
           {v.ok && (
             <button
               type="button"
