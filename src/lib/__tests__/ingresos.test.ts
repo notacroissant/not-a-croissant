@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ingresoDe, propinaDe, totalIngresos, totalPropinas } from "../ingresos";
+import { ingresoDe, propinaDe, totalIngresos, totalPropinas, totalReembolsado } from "../ingresos";
 
 /**
  * El dinero que entró frente al dinero que costó.
@@ -73,5 +73,67 @@ describe("los totales de un montón de pedidos", () => {
   it("sin pedidos, cero y no NaN", () => {
     expect(totalIngresos([])).toBe(0);
     expect(totalPropinas([])).toBe(0);
+  });
+});
+
+/**
+ * El reembolso parcial: el error que estaba en los libros.
+ *
+ * Un pedido devuelto A MEDIAS sigue marcado como pagado —a propósito, porque se
+ * cobró— así que Ventas lo seguía contando entero. Cada devolución parcial
+ * inflaba las ventas, el resumen semanal, la ganancia neta y el CSV del
+ * contable, exactamente por lo devuelto. Y no se ve mirando: el número sale,
+ * sólo que de más.
+ */
+describe("los reembolsos se restan de lo que entró", () => {
+  it("una devolución parcial baja el ingreso por su importe", () => {
+    expect(ingresoDe({ totalCents: 6000, tipCents: 0, refundedCents: 1000 })).toBe(5000);
+  });
+
+  it("la propina sigue sumando, y el reembolso restando, a la vez", () => {
+    expect(ingresoDe({ totalCents: 6000, tipCents: 500, refundedCents: 1000 })).toBe(5500);
+  });
+
+  it("sin reembolso, nada cambia respecto a antes", () => {
+    expect(ingresoDe({ totalCents: 6000, tipCents: 500 })).toBe(6500);
+    expect(ingresoDe({ totalCents: 6000, tipCents: 0, refundedCents: 0 })).toBe(6000);
+  });
+
+  it("devolver todo deja el ingreso en cero, no en negativo", () => {
+    expect(ingresoDe({ totalCents: 6000, tipCents: 0, refundedCents: 6000 })).toBe(0);
+  });
+
+  it("un reembolso mayor que el pedido se corta en cero", () => {
+    // No debería poder pasar —la ruta no deja devolver más de lo cobrado— pero
+    // un ingreso negativo restando de la suma del mes sería un agujero mucho
+    // más difícil de encontrar que un cero.
+    expect(ingresoDe({ totalCents: 6000, tipCents: 0, refundedCents: 99999 })).toBe(0);
+  });
+
+  it("un campo con basura no resta nada", () => {
+    for (const v of [null, undefined, -500, NaN]) {
+      expect(ingresoDe({ totalCents: 6000, tipCents: 0, refundedCents: v as number }), String(v)).toBe(6000);
+    }
+  });
+
+  it("un número escrito como texto sí cuenta, igual que en la propina", () => {
+    // Firestore guarda números, así que esto no debería pasar. Pero si un día
+    // llega un "1000", tratarlo como cero escondería una devolución de diez
+    // dólares — y las dos funciones de este archivo tienen que decidirlo igual.
+    expect(ingresoDe({ totalCents: 6000, tipCents: 0, refundedCents: "1000" as unknown as number })).toBe(5000);
+    expect(propinaDe({ tipCents: "500" as unknown as number })).toBe(500);
+  });
+
+  it("la suma de varios pedidos también lo descuenta", () => {
+    const pedidos = [
+      { totalCents: 6000, tipCents: 0, refundedCents: 1000 },
+      { totalCents: 3000, tipCents: 200 },
+    ];
+    expect(totalIngresos(pedidos)).toBe(5000 + 3200);
+  });
+
+  it("totalReembolsado enseña lo devuelto aparte, sin restarlo dos veces", () => {
+    const pedidos = [{ refundedCents: 1000 }, { refundedCents: 250 }, {}];
+    expect(totalReembolsado(pedidos)).toBe(1250);
   });
 });

@@ -106,3 +106,52 @@ describe("lo que no puede pasar al abrir el CSV", () => {
     expect(fila[cab.indexOf("Cobrado USD")]).toBe("0.00");
   });
 });
+
+/**
+ * Las dos columnas que faltaban.
+ *
+ * Sin ellas, quien lea el CSV ve una venta de $30 que en el banco fueron
+ * $28.83 y no tiene de dónde sacar la diferencia — y ve entero un pedido que
+ * se devolvió a medias.
+ */
+describe("el reembolso y la comisión de Stripe salen en el CSV", () => {
+  const base = {
+    orderNum: "NAC-1",
+    createdAt: 0,
+    customerName: "Ana",
+    customerEmail: "a@b.com",
+    items: [],
+    totalCents: 6000,
+    paymentMethod: "card",
+    paymentStatus: "paid",
+    fulfillment: "pickup",
+    status: 1,
+  } as unknown as Parameters<typeof ordersToCsv>[0][number];
+
+  const fila = (o: Partial<typeof base>) => ordersToCsv([{ ...base, ...o }]).split("\n")[1].split(",");
+  const cab = () => ordersToCsv([]).split("\n")[0].split(",");
+
+  it("hay una columna para cada cosa", () => {
+    for (const c of ["Total USD", "Propina USD", "Reembolsado USD", "Cobrado USD", "Comisión Stripe USD"]) {
+      expect(cab()).toContain(c);
+    }
+  });
+
+  it("«Cobrado» ya viene con el reembolso restado", () => {
+    const f = fila({ refundedCents: 1000, tipCents: 0 } as Partial<typeof base>);
+    expect(f[cab().indexOf("Total USD")]).toBe("60.00");
+    expect(f[cab().indexOf("Reembolsado USD")]).toBe("10.00");
+    expect(f[cab().indexOf("Cobrado USD")]).toBe("50.00");
+  });
+
+  it("la comisión real de Stripe se exporta tal cual", () => {
+    const f = fila({ stripeFeeCents: 204 } as Partial<typeof base>);
+    expect(f[cab().indexOf("Comisión Stripe USD")]).toBe("2.04");
+  });
+
+  it("un pedido sin pagar no declara nada cobrado", () => {
+    const f = fila({ paymentStatus: "pending" } as Partial<typeof base>);
+    expect(f[cab().indexOf("Cobrado USD")]).toBe("0.00");
+    expect(f[cab().indexOf("Comisión Stripe USD")]).toBe("0.00");
+  });
+});
