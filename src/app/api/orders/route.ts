@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
-import { adminDb, adminEmails, verifyBearer } from "@/lib/firebase/admin";
+import { adminDb, verifyBearer } from "@/lib/firebase/admin";
+import { destinatariosDeAvisos } from "@/lib/correosServer";
 import { stripe } from "@/lib/stripe";
 import { normalizeCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
@@ -499,7 +500,7 @@ export async function POST(req: Request) {
     isZellePending: !isReservation && paymentMethod === "zelle",
     reservation: isReservation,
   });
-  for (const to of adminEmails()) void sendEmail({ to, ...adminMail });
+  for (const to of await destinatariosDeAvisos()) void sendEmail({ to, ...adminMail });
 
   // Push to the obrador's phone(s).
   void sendAdminPush(

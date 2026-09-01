@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { adminDb, adminEmails } from "@/lib/firebase/admin";
+import { adminDb } from "@/lib/firebase/admin";
+import { destinatariosDeAvisos } from "@/lib/correosServer";
 import { sendAdminPush } from "@/lib/push";
 import { sendEmail, weeklySummaryEmail, subscriptionOrderEmail } from "@/lib/email";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
@@ -66,7 +67,7 @@ export async function GET(req: Request) {
   const netCents = revenueCents - stripeFeeCents - expenseCents;
 
   const mail = weeklySummaryEmail({ paidCount, revenueCents, pendingCents, topProduct, expenseCents, netCents, stripeFeeCents });
-  for (const to of adminEmails()) void sendEmail({ to, ...mail });
+  for (const to of await destinatariosDeAvisos()) void sendEmail({ to, ...mail });
 
   void sendAdminPush(
     `🥐 Resumen semanal · $${(revenueCents / 100).toFixed(0)}`,

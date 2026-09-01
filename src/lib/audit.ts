@@ -41,6 +41,10 @@ export type AuditAction =
   // Los textos de la página, editados desde el panel. Van marcados: cambian lo
   // que el sitio le dice en público a quien todavía no compró.
   | "texts.save"
+  // Encender o apagar un correo automático, y a quién le llegan los avisos
+  // internos. Va marcada: apagar el correo de un pedido pagado no deja rastro
+  // en ningún otro sitio, y se descubre semanas después.
+  | "emails.config"
   | "texts.reset"
   | "product.save"
   | "product.delete"
