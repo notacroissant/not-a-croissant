@@ -1,0 +1,120 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { initializeApp, getApps } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
+
+const emulator = !!process.env.FIRESTORE_EMULATOR_HOST;
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/firebase/admin", () => ({
+  adminDb: () => {
+    if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("This test requires the Firestore emulator");
+    const app = getApps().find((a) => a.name === "reservation-test")
+      ?? initializeApp({ projectId: "demo-nac-reservation" }, "reservation-test");
+    return getFirestore(app);
+  },
+  verifyBearer: async (header: string | null) => header?.startsWith("Bearer ")
+    ? { uid: header.slice(7), email: "test@example.com", email_verified: false } : null,
+}));
+const external = vi.hoisted(() => ({
+  create: vi.fn(), cancel: vi.fn(async () => ({})),
+}));
+vi.mock("@/lib/stripe", () => ({ stripe: { paymentIntents: { create: external.create, cancel: external.cancel } } }));
+vi.mock("@/lib/email", () => ({
+  sendEmail: vi.fn(async () => true),
+  orderConfirmationEmail: () => ({ subject: "", body: "" }),
+  newOrderAdminEmail: () => ({ subject: "", body: "" }),
+}));
+vi.mock("@/lib/correosServer", () => ({ destinatariosDeAvisos: async () => [] }));
+vi.mock("@/lib/push", () => ({ sendAdminPush: vi.fn(async () => {}) }));
+vi.mock("@/lib/gcal", () => ({ sincronizarEntregaEnSegundoPlano: vi.fn() }));
+vi.mock("@/lib/notifyError", () => ({ notifyError: vi.fn(async () => {}) }));
+vi.mock("@/lib/rateLimit", () => ({
+  rateLimit: async () => ({ ok: true }), clientIp: () => "127.0.0.1", tooManyRequests: vi.fn(),
+}));
+
+let db: FirebaseFirestore.Firestore;
+let POST: (req: Request) => Promise<Response>;
+const DAY = "2099-03-10";
+const request = (uid: string, extra: Record<string, unknown> = {}) => POST(new Request("http://test/api/orders", {
+  method: "POST", headers: { Authorization: `Bearer ${uid}`, "Content-Type": "application/json" },
+  body: JSON.stringify({
+    items: [{ productId: "cf", qty: 1 }], fulfillment: "pickup", pickupDate: DAY, paymentMethod: "zelle", ...extra,
+  }),
+}));
+
+beforeAll(async () => {
+  if (!emulator) return;
+  db = (await import("../firebase/admin")).adminDb();
+  ({ POST } = await import("@/app/api/orders/route"));
+});
+beforeEach(async () => {
+  if (!emulator) return;
+  for (const collection of ["orders", "counters", "products", "coupons", "orderNums"]) {
+    const docs = await db.collection(collection).get();
+    await Promise.all(docs.docs.map((d) => d.ref.delete()));
+  }
+  await db.doc("config/store").set({ preordersOpen: true, maxDozensPerDay: 2, blockedDates: [] });
+  await db.doc("products/cf").set({ active: true, stock: 10, priceCents: 3000 });
+  external.create.mockReset();
+  external.cancel.mockClear();
+});
+
+describe.skipIf(!emulator)("order reservation through the public order API", () => {
+  it("accepts only the remaining daily capacity under simultaneous purchases", async () => {
+    const results = await Promise.all(Array.from({ length: 6 }, (_, i) => request(`u${i}`)));
+    expect(results.filter((r) => r.status === 200)).toHaveLength(2);
+    expect(results.filter((r) => r.status === 409)).toHaveLength(4);
+    expect((await db.collection("orders").get()).size).toBe(2);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(8);
+  }, 60000);
+
+  it("also serializes one user's unpaid limit across different days", async () => {
+    await db.doc("config/store").update({ maxDozensPerDay: 0 });
+    await db.doc("products/cf").update({ stock: 100 });
+    const results = await Promise.all(Array.from({ length: 4 }, (_, i) =>
+      request("same-user", { pickupDate: `2099-03-${10 + i}`, items: [{ productId: "cf", qty: 4 }] })));
+    expect(results.filter((r) => r.status === 200)).toHaveLength(3);
+    expect(results.filter((r) => r.status === 409)).toHaveLength(1);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(88);
+  }, 60000);
+
+  it("does not consume stock when Stripe cannot prepare a payment", async () => {
+    external.create.mockRejectedValueOnce(new Error("Stripe unavailable"));
+    const response = await request("u1", { paymentMethod: "card" });
+    expect(response.status).toBe(502);
+    expect((await db.collection("orders").get()).empty).toBe(true);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(10);
+  });
+
+  it("cancels an unexposed payment intent if the day closes during payment preparation", async () => {
+    external.create.mockImplementationOnce(async () => {
+      await db.doc("config/store").update({ preordersOpen: false });
+      return { id: "pi_test", client_secret: "secret_test" };
+    });
+    const response = await request("u1", { paymentMethod: "card" });
+    expect(response.status).toBe(409);
+    expect(external.cancel).toHaveBeenCalledWith("pi_test");
+    expect((await db.collection("orders").get()).empty).toBe(true);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(10);
+  });
+
+  it("rejects repeated product lines instead of checking each against the same stock", async () => {
+    const response = await request("u1", { items: [{ productId: "cf", qty: 6 }, { productId: "cf", qty: 6 }] });
+    expect(response.status).toBe(400);
+    expect((await db.collection("orders").get()).empty).toBe(true);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(10);
+  });
+
+  it("does not decrement any product when one line is out of stock", async () => {
+    await db.doc("products/cz").set({ active: true, stock: 0 });
+    const response = await request("u1", { items: [{ productId: "cf", qty: 1 }, { productId: "cz", qty: 1 }] });
+    expect(response.status).toBe(409);
+    expect((await db.collection("orders").get()).empty).toBe(true);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(10);
+  });
+
+  it("rejects a request without a date rather than bypassing the daily cap", async () => {
+    const response = await request("u1", { pickupDate: null });
+    expect(response.status).toBe(400);
+    expect((await db.collection("orders").get()).empty).toBe(true);
+  });
+});

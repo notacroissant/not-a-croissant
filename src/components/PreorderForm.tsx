@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
+import { minPickupDate } from "@/lib/format";
 import { usePreordersOpen } from "./usePreordersOpen";
 import { bindText, type SiteTextData } from "@/lib/i18n/siteText";
 import { IconLabel } from "@/components/ui/Icon";
@@ -45,6 +46,8 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
     notes: "",
   });
   // One or more products (the "+ add another product" repeater).
+  const sending = useRef(false);
+  const [errorMessage, setErrorMessage] = useState("");
   const [products, setProducts] = useState<string[]>([""]);
 
   const upd = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
@@ -57,11 +60,14 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (sending.current) return;
+    setErrorMessage("");
     const chosen = products.map((p) => p.trim()).filter(Boolean);
     if (chosen.length === 0) {
       setState("error");
       return;
     }
+    sending.current = true;
     setState("loading");
     try {
       const res = await fetch("/api/preorder", {
@@ -69,9 +75,13 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...form, fulfillment, products: chosen, product: chosen.join(" · ") }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) setErrorMessage(typeof data.error === "string" ? data.error : t("common.genericError"));
       setState(res.ok ? "done" : "error");
     } catch {
       setState("error");
+    } finally {
+      sending.current = false;
     }
   }
 
@@ -93,7 +103,7 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
           {t("preorder.doneBody")}
         </p>
         <Link
-          href="/app"
+          href="/#hero"
           className="btn"
           style={{ background: "var(--terracotta)", color: "var(--cream)", padding: "14px 28px", display: "inline-block" }}
         >
@@ -132,16 +142,16 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <div>
             <div style={labelStyle}>{t("preorder.name")}</div>
-            <input required style={inputStyle} value={form.name} onChange={upd("name")} />
+            <input required aria-label={t("preorder.name")} autoComplete="name" maxLength={120} style={inputStyle} value={form.name} onChange={upd("name")} />
           </div>
           <div>
             <div style={labelStyle}>{t("preorder.email")}</div>
-            <input required type="email" style={inputStyle} value={form.email} onChange={upd("email")} />
+            <input required type="email" aria-label={t("preorder.email")} autoComplete="email" maxLength={200} style={inputStyle} value={form.email} onChange={upd("email")} />
           </div>
         </div>
         <div>
           <div style={labelStyle}>{t("preorder.phone")}</div>
-          <input type="tel" style={inputStyle} value={form.phone} onChange={upd("phone")} />
+          <input type="tel" aria-label={t("preorder.phone")} autoComplete="tel" maxLength={40} style={inputStyle} value={form.phone} onChange={upd("phone")} />
         </div>
         <div>
           <div style={labelStyle}>{t("preorder.products")}</div>
@@ -150,6 +160,7 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
               <div key={i} style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <select
                   required
+                  aria-label={t("preorder.products")}
                   style={{ ...inputStyle, flex: 1 }}
                   value={p}
                   onChange={(e) => setProduct(i, e.target.value)}
@@ -207,7 +218,7 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <div style={{ minWidth: 0 }}>
             <div style={labelStyle}>{t("preorder.date")}</div>
-            <input required type="date" style={{ ...inputStyle, maxWidth: "100%" }} value={form.date} onChange={upd("date")} />
+            <input required type="date" aria-label={t("preorder.date")} min={minPickupDate()} style={{ ...inputStyle, maxWidth: "100%" }} value={form.date} onChange={upd("date")} />
           </div>
           <div style={{ minWidth: 0 }}>
             <div style={labelStyle}>{t("preorder.fulfillment")}</div>
@@ -215,7 +226,9 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
               {(["pickup", "delivery"] as const).map((f) => {
                 const active = fulfillment === f;
                 return (
-                  <span
+                  <button
+                    type="button"
+                    aria-pressed={active}
                     key={f}
                     onClick={() => setFulfillment(f)}
                     style={{
@@ -233,7 +246,7 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
                     }}
                   >
                     <IconLabel name={f === "pickup" ? "pin" : "truck"} size={13}>{f === "pickup" ? t("preorder.pickup") : t("preorder.delivery")}</IconLabel>
-                  </span>
+                  </button>
                 );
               })}
             </div>
@@ -241,7 +254,7 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
         </div>
         <div>
           <div style={labelStyle}>{t("preorder.notes")}</div>
-          <textarea rows={3} style={{ ...inputStyle, resize: "vertical" }} value={form.notes} onChange={upd("notes")} />
+          <textarea aria-label={t("preorder.notes")} maxLength={1000} rows={3} style={{ ...inputStyle, resize: "vertical" }} value={form.notes} onChange={upd("notes")} />
         </div>
         <div style={{ fontSize: 12.5, color: "var(--gold)" }}>
           <IconLabel name="alert" size={12}>{t("preorder.leadTime")}</IconLabel>
@@ -255,7 +268,7 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
           {state === "loading" ? t("preorder.sending") : t("preorder.submit")}
         </button>
         {state === "error" && (
-          <div style={{ fontSize: 13, color: "var(--gold)" }}>{t("common.genericError")}</div>
+          <div role="alert" style={{ fontSize: 13, color: "var(--gold)" }}>{errorMessage || t("common.genericError")}</div>
         )}
       </div>
     </form>
