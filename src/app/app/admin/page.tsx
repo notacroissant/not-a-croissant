@@ -30,6 +30,7 @@ import PanelTour from "@/components/admin/PanelTour";
 import SiteMediaConfig from "@/components/admin/SiteMediaConfig";
 import TextosTab, { type TextActions } from "@/components/admin/TextosTab";
 import CorreosTab, { type CorreosActions } from "@/components/admin/CorreosTab";
+import PreorderInbox from "@/components/admin/PreorderInbox";
 import PruebaCalendario, { type VeredictoUI } from "@/components/admin/PruebaCalendario";
 import DireccionAdmin from "@/components/admin/DireccionAdmin";
 import EquipoTab, { type TeamRole } from "@/components/admin/EquipoTab";
@@ -170,6 +171,7 @@ export default function AdminPage() {
   const [ordersRaw, setOrders] = useState<Order[]>([]);
   const [notas, setNotas] = useState<Record<string, string>>({});
   const [ready, setReady] = useState(false);
+  const [preorderCount, setPreorderCount] = useState(0);
   const [error, setError] = useState("");
   // Editors land on the only domain they have: the catalog.
   const [section, setSection] = useState<Section>("hoy");
@@ -715,7 +717,7 @@ export default function AdminPage() {
   const zellePendingCount = orders.filter((o) => o.paymentMethod === "zelle" && o.paymentStatus === "pending" && !o.cancelledAt).length;
   const toCoordinateCount = orders.filter((o) => o.status < 4 && !o.cancelledAt && !o.confirmedDate).length;
 
-  const sectionBadge = (s: Section) => (s === "pedidos" ? toCoordinateCount : s === "pagos" ? zellePendingCount : 0);
+  const sectionBadge = (s: Section) => (s === "pedidos" ? toCoordinateCount + preorderCount : s === "pagos" ? zellePendingCount : 0);
   // The bar an editor sees is a different shape, so every lookup goes through it.
   const nav = navFor(isEditor);
   const groupBadge = (key: string) =>
@@ -777,6 +779,12 @@ export default function AdminPage() {
       <AdminPills sections={groupMeta.sections} section={section} badgeOf={sectionBadge} onPick={setSection} />
 
       <div style={{ padding: "12px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
+        <PreorderInbox
+          visible={section === "hoy" || section === "pedidos"}
+          expanded={section === "pedidos"}
+          onCountChange={setPreorderCount}
+          onNewOrder={() => { setSection("pedidos"); setManualOpenNonce((n) => n + 1); }}
+        />
         {error && (
           <div className="card" style={{ padding: "12px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 13, color: "var(--terracotta)" }}>
             <IconLabel name="alert" size={13}>{error}</IconLabel>

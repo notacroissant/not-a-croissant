@@ -21,6 +21,7 @@ export type AuditAction =
   | "order.confirm-date"
   | "order.note"
   | "order.manual-create"
+  | "preorder.status"
   // Editar un pedido ya creado: cambia productos, cantidades o descuento, y
   // con eso el total. Va siempre marcada — es dinero.
   | "order.edit"

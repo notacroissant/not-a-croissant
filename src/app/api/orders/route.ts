@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { OrderReservationError, saveReservedOrder } from "@/lib/orderReservation";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { destinatariosDeAvisos } from "@/lib/correosServer";
@@ -109,10 +110,24 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Pedido inválido" }, { status: 400 });
+  }
   const { items, fulfillment, pickupDate, paymentMethod, notes } = body;
 
   if (!Array.isArray(items) || items.length === 0) {
     return NextResponse.json({ error: "El carrito está vacío" }, { status: 400 });
+  }
+  const ids = new Set<string>();
+  for (const item of items) {
+    if (!item || typeof item.productId !== "string" || !/^[a-zA-Z0-9_-]{1,120}$/.test(item.productId)
+      || ids.has(item.productId) || typeof item.qty !== "number" || !Number.isFinite(item.qty) || item.qty <= 0) {
+      return NextResponse.json({ error: "Revisa los productos y cantidades del carrito" }, { status: 400 });
+    }
+    ids.add(item.productId);
+  }
+  if (typeof pickupDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(pickupDate) || !isPickupDateValid(pickupDate)) {
+    return NextResponse.json({ error: "Elige una fecha con al menos 24 horas de anticipación" }, { status: 400 });
   }
   if (items.length > MAX_ITEMS) {
     return NextResponse.json({ error: "Demasiados productos en el pedido" }, { status: 400 });
@@ -330,12 +345,12 @@ export async function POST(req: Request) {
     couponCode = rawCoupon;
   }
   // Si el pedido se cae más adelante (sin stock, Stripe falla), se devuelve el uso.
-  const releaseCoupon = () => {
-    if (couponCode) {
-      void adminDb()
-        .doc(`coupons/${couponCode}`)
-        .update({ usedCount: FieldValue.increment(-1) })
-        .catch(() => {});
+  const releaseCoupon = async () => {
+    if (!couponCode) return;
+    try {
+      await adminDb().doc(`coupons/${couponCode}`).update({ usedCount: FieldValue.increment(-1) });
+    } catch (e) {
+      await notifyError("Devolver cupón de pedido fallido", e);
     }
   };
 
@@ -369,7 +384,7 @@ export async function POST(req: Request) {
       .get();
     const yaAbiertas = docenasSinPagar(abiertos.docs.map((d) => d.data() as PedidoDelDia));
     if (yaAbiertas + dozens > MAX_DOCENAS_SIN_PAGAR) {
-      releaseCoupon();
+      await releaseCoupon();
       return NextResponse.json(
         {
           error: `Tienes ${yaAbiertas} docenas pedidas y sin pagar. Paga o cancela alguna antes de encargar más.`,
@@ -386,48 +401,10 @@ export async function POST(req: Request) {
     };
     const bloqueo = await bloqueoDeFechaConDb(pickupDate, dozens, cfgAgenda);
     if (bloqueo) {
-      releaseCoupon();
+      await releaseCoupon();
       return NextResponse.json({ error: bloqueo }, { status: 409 });
     }
   }
-
-  // Per-product stock: atomically verify and decrement for products that track
-  // it (a `products/{id}` doc with a numeric `stock`). Code products without a
-  // doc or without the field are unlimited. Restored below if Stripe fails.
-  const decremented: { ref: FirebaseFirestore.DocumentReference; qty: number }[] = [];
-  try {
-    await adminDb().runTransaction(async (tx) => {
-      const checks: { ref: FirebaseFirestore.DocumentReference; qty: number }[] = [];
-      for (const it of orderItems) {
-        const ref = adminDb().doc(`products/${it.productId}`);
-        const snap = await tx.get(ref);
-        if (!snap.exists) continue;
-        const s = snap.data()?.stock;
-        if (typeof s !== "number") continue;
-        if (s < it.qty) throw new Error(`STOCK:${it.name}:${s}`);
-        checks.push({ ref, qty: it.qty });
-      }
-      for (const c of checks) {
-        tx.update(c.ref, { stock: FieldValue.increment(-c.qty) });
-        decremented.push(c);
-      }
-    });
-  } catch (e) {
-    releaseCoupon();
-    const m = (e as Error).message?.match(/^STOCK:(.*):(\d+)$/);
-    if (m) {
-      const left = Number(m[2]);
-      return NextResponse.json(
-        { error: left > 0 ? `Solo quedan ${left} de "${m[1]}". Ajusta la cantidad.` : `"${m[1]}" está agotado.` },
-        { status: 409 }
-      );
-    }
-    throw e;
-  }
-  // Best-effort stock restore if a later step aborts the order.
-  const restock = () => {
-    for (const c of decremented) void c.ref.update({ stock: FieldValue.increment(c.qty) }).catch(() => {});
-  };
 
   // Delivery orders RESERVE without charging: the customer pays only after the
   // obrador confirms the date (via /api/orders/pay). Pickup pays upfront as before.
@@ -439,12 +416,17 @@ export async function POST(req: Request) {
   // online charges. Included in totalCents; itemized as cardFeeCents.
   const cardFeeCents = chargeUpfront ? cardFeeFor(totalCents, Number(cfg.cardFeePct) || 0) : 0;
   totalCents += cardFeeCents;
-  const orderNum = await nextOrderNum();
+  let orderNum: string;
+  let customerLocale: "es" | "en";
+  try {
+    orderNum = await nextOrderNum();
+    customerLocale = normalizeLocale((await adminDb().doc(`users/${decoded.uid}`).get()).data()?.locale) ?? "es";
+  } catch (e) {
+    await releaseCoupon();
+    await notifyError("Preparar pedido", e);
+    return NextResponse.json({ error: "No se pudo preparar el pedido. Inténtalo de nuevo." }, { status: 503 });
+  }
   const orderRef = adminDb().collection("orders").doc();
-
-  // The customer's language (for order emails): from their profile, default es.
-  const customerLocale =
-    normalizeLocale((await adminDb().doc(`users/${decoded.uid}`).get()).data()?.locale) ?? "es";
 
   const orderData = {
     orderNum,
@@ -492,8 +474,7 @@ export async function POST(req: Request) {
       orderData.stripePaymentIntentId = intent.id;
       clientSecret = intent.client_secret;
     } catch (e) {
-      restock();
-      releaseCoupon();
+      await releaseCoupon();
       void notifyError("Crear pedido (Stripe PaymentIntent)", e);
       const err = e as { code?: string; type?: string; message?: string };
       const detail = err.message || err.code || err.type || null;
@@ -501,7 +482,25 @@ export async function POST(req: Request) {
     }
   }
 
-  await orderRef.set(orderData);
+  try {
+    await saveReservedOrder(orderRef, orderData);
+  } catch (e) {
+    // A rejected reservation must leave neither stock changes nor a payable
+    // Stripe intent behind. The client secret has not been returned yet.
+    await releaseCoupon();
+    if (orderData.stripePaymentIntentId) {
+      try {
+        await stripe.paymentIntents.cancel(orderData.stripePaymentIntentId);
+      } catch (cancelError) {
+        await notifyError("Cancelar cobro de pedido no guardado", cancelError);
+      }
+    }
+    if (e instanceof OrderReservationError) {
+      return NextResponse.json({ error: e.message }, { status: 409 });
+    }
+    await notifyError("Guardar pedido", e);
+    return NextResponse.json({ error: "No se pudo guardar el pedido. Inténtalo de nuevo." }, { status: 503 });
+  }
 
   // Si el cliente pidió a domicilio, la entrega entra en el calendario. Sin
   // esperarlo: un pedido no puede tardar más porque Google esté lento.

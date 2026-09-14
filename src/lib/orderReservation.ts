@@ -1,0 +1,82 @@
+import "server-only";
+import { FieldValue } from "firebase-admin/firestore";
+import { adminDb } from "@/lib/firebase/admin";
+import { bloqueoDeFecha, docenasSinPagar, MAX_DOCENAS_SIN_PAGAR, normalizarBloqueadas, type PedidoDelDia } from "@/lib/agenda";
+import type { OrderItem } from "@/lib/types";
+
+export class OrderReservationError extends Error {}
+
+/**
+ * Stock, daily capacity and the order become visible in the same transaction.
+ * The day/user counters serialize requests even when no orders exist yet.
+ * Capacity is calculated from current orders, including cancellations and moves.
+ */
+export async function saveReservedOrder(
+  ref: FirebaseFirestore.DocumentReference,
+  data: FirebaseFirestore.DocumentData & {
+    userId: string;
+    pickupDate: string | null;
+    dozens: number;
+    items: OrderItem[];
+  }
+) {
+  const db = adminDb();
+  await db.runTransaction(async (tx) => {
+    const userLock = db.doc(`counters/order-user-${data.userId}`);
+    const dayLock = data.pickupDate ? db.doc(`counters/order-day-${data.pickupDate}`) : null;
+    await tx.get(userLock);
+    if (dayLock) await tx.get(dayLock);
+    const cfg = (await tx.get(db.doc("config/store"))).data() ?? {};
+    if (cfg.preordersOpen === false) {
+      throw new OrderReservationError(
+        typeof cfg.closedMessage === "string" && cfg.closedMessage.trim()
+          ? cfg.closedMessage.trim()
+          : "Estamos cerrados por el momento. Vuelve a intentarlo más adelante."
+      );
+    }
+    const open = await tx.get(db.collection("orders").where("userId", "==", data.userId).where("status", "==", 0));
+    const unpaid = docenasSinPagar(open.docs.map((d) => d.data() as PedidoDelDia));
+    if (unpaid + data.dozens > MAX_DOCENAS_SIN_PAGAR) {
+      throw new OrderReservationError("Tienes pedidos pendientes de pago. Paga o cancela alguno antes de encargar más.");
+    }
+    if (data.pickupDate) {
+      const requested = await tx.get(db.collection("orders").where("pickupDate", "==", data.pickupDate));
+      const confirmed = await tx.get(db.collection("orders").where("confirmedDate", "==", data.pickupDate));
+      const byId = new Map<string, PedidoDelDia>();
+      for (const snap of [requested, confirmed]) {
+        for (const d of snap.docs) byId.set(d.id, d.data() as PedidoDelDia);
+      }
+      const reason = bloqueoDeFecha(data.pickupDate, data.dozens, {
+        blockedDates: normalizarBloqueadas(cfg.blockedDates),
+        maxDozensPerDay: Number(cfg.maxDozensPerDay) || 0,
+      }, [...byId.values()]);
+      if (reason) throw new OrderReservationError(reason);
+    }
+
+    const stockWrites: { ref: FirebaseFirestore.DocumentReference; qty: number }[] = [];
+    const quantities = new Map<string, { qty: number; name: string }>();
+    for (const item of data.items) {
+      const prior = quantities.get(item.productId);
+      quantities.set(item.productId, { qty: (prior?.qty ?? 0) + item.qty, name: item.name });
+    }
+    for (const [id, item] of quantities) {
+      const productRef = db.doc(`products/${id}`);
+      const snap = await tx.get(productRef);
+      const stock = snap.data()?.stock;
+      if (snap.data()?.active === false) throw new OrderReservationError(`"${item.name}" ya no está disponible.`);
+      if (typeof stock !== "number") continue;
+      if (!Number.isFinite(stock) || stock < item.qty) {
+        throw new OrderReservationError(stock > 0
+          ? `Solo quedan ${stock} de "${item.name}". Ajusta la cantidad.`
+          : `"${item.name}" está agotado.`);
+      }
+      stockWrites.push({ ref: productRef, qty: item.qty });
+    }
+    // All reads precede writes. No external calls or outer state mutation:
+    // Firestore may retry this callback.
+    tx.set(userLock, { updatedAt: Date.now() });
+    if (dayLock) tx.set(dayLock, { updatedAt: Date.now() });
+    for (const stock of stockWrites) tx.update(stock.ref, { stock: FieldValue.increment(-stock.qty) });
+    tx.create(ref, data);
+  });
+}
