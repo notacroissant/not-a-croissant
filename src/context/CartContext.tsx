@@ -21,6 +21,10 @@ const EMPTY: CartQty = { cf: 0, cz: 0, dl: 0, jq: 0 };
 
 interface CartContextValue {
   qty: CartQty;
+  preferredDate: string;
+  setPreferredDate: (date: string) => void;
+  fulfillment: "pickup" | "delivery";
+  setFulfillment: (value: "pickup" | "delivery") => void;
   /** Set a line to an exact quantity — the shop picks amounts, it doesn't step them. */
   setQty: (id: string, qty: number) => void;
   setCart: (qty: CartQty) => void;
@@ -36,6 +40,8 @@ interface CartContextValue {
 const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: ReactNode }) {
+  const [preferredDate, setPreferredDate] = useState("");
+  const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
   const [qty, setQtyState] = useState<CartQty>(EMPTY);
   const [hydrated, setHydrated] = useState(false);
   const [productDocs, setProductDocs] = useState<Record<string, Record<string, unknown>>>({});
@@ -45,11 +51,19 @@ export function CartProvider({ children }: { children: ReactNode }) {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) setQtyState({ ...EMPTY, ...JSON.parse(raw) });
+      const plan = JSON.parse(sessionStorage.getItem("nac_order_plan_v1") || "{}");
+      if (typeof plan.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(plan.date)) setPreferredDate(plan.date);
+      if (plan.fulfillment === "delivery") setFulfillment("delivery");
     } catch {
       /* ignore */
     }
     setHydrated(true);
   }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try { sessionStorage.setItem("nac_order_plan_v1", JSON.stringify({ date: preferredDate, fulfillment })); } catch { /* optional persistence */ }
+  }, [preferredDate, fulfillment, hydrated]);
 
   /**
    * Los productos, en vivo desde Firestore — con una red por debajo.
@@ -148,7 +162,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [hydrated, catalog]);
 
   const setCart = (next: CartQty) => setQtyState(sanitize({ ...EMPTY, ...next }));
-  const clear = () => setQtyState(EMPTY);
+  const clear = () => { setQtyState(EMPTY); setPreferredDate(""); setFulfillment("pickup"); };
 
   const { count, totalCents, lines } = useMemo(() => {
     let count = 0;
@@ -177,6 +191,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const value: CartContextValue = {
     qty,
+    preferredDate,
+    setPreferredDate,
+    fulfillment,
+    setFulfillment,
     setQty,
     setCart,
     clear,
@@ -195,3 +213,4 @@ export function useCart(): CartContextValue {
   if (!ctx) throw new Error("useCart must be used within <CartProvider>");
   return ctx;
 }
+

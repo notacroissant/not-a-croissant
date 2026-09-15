@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import OrderInformation from "@/components/OrderInformation";
 import SharedQtyStepper from "@/components/ui/QtyStepper";
 import Link from "next/link";
 import Image from "next/image";
@@ -88,9 +89,9 @@ export default function ShopPage() {
           <Link
             href="/app/checkout"
             onClick={(e) => {
-              if (!hasItems || !canCheckout) e.preventDefault();
+              if (!hasItems || !canCheckout || !store.preordersOpen) e.preventDefault();
             }}
-            aria-label={t("store.checkout")}
+            aria-label={t("ordering.continue")}
             style={{
               position: "relative",
               width: 46,
@@ -135,7 +136,7 @@ export default function ShopPage() {
           que no haya un primer pintado con la maqueta equivocada. */}
       <div className="pane-2col" style={{ padding: "18px 20px 0", flex: 1, overflowY: "auto" }}>
         <div className="pane-main">
-        {!store.preordersOpen && (
+        {!store.loading && !store.error && !store.preordersOpen && (
           <div
             className="card"
             style={{ padding: "14px 16px", background: "var(--amber-bg, #fdf1d6)", border: "1px solid rgba(180,120,20,.3)", fontSize: 13, lineHeight: 1.5, color: "var(--ink)", flex: "none" }}
@@ -170,12 +171,12 @@ export default function ShopPage() {
         )}
         {/* Greeting */}
         <div style={{ flex: "none", marginBottom: 2 }}>
-          <SectionLabel>{t("store.badge")}</SectionLabel>
+          <SectionLabel>{t("ordering.storeBadge")}</SectionLabel>
           <div className="display" style={{ fontSize: 28, lineHeight: 1.02, marginTop: 6 }}>
             {t("store.hello")}{firstName ? `, ${firstName}` : ""}
           </div>
           <div className="serif-italic" style={{ fontSize: 16.5, color: "var(--terracotta)", marginTop: 4 }}>
-            {t("store.tagline")}
+            {t("ordering.storeTagline")}
           </div>
         </div>
 
@@ -211,6 +212,7 @@ export default function ShopPage() {
             botón. En el teléfono siguen debajo de los productos; en un monitor
             se quedan fijos a la derecha, a la vista todo el rato. */}
         <div className="pane-side">
+        <OrderInformation store={store} locale={locale} choose />
         {/* Some products aren't worth making one of. Say it here, with the fix
             one tap away, instead of letting the server refuse at checkout. */}
         <Collapse open={short.length > 0} gap={COLUMN_GAP}>
@@ -296,20 +298,21 @@ export default function ShopPage() {
               // de rebotar. Al volver, el carrito sigue donde estaba.
               onClick={() => router.push(user ? "/app/checkout" : "/login?next=%2Fapp%2Fcheckout")}
               className="btn btn-primary nac-press"
-              disabled={!canCheckout}
+              disabled={!canCheckout || !store.preordersOpen || store.loading || store.error}
               style={{ width: "100%", padding: "16px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 15, opacity: canCheckout ? 1 : 0.5 }}
             >
               <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <span style={{ background: "rgb(var(--cream-rgb) / .18)", borderRadius: 999, padding: "2px 9px", fontSize: 13 }}>
                   <RollingNumber value={count} text={fmtQty(count)} />
                 </span>
-                {t("store.checkout")}
+                {t("ordering.continue")}
               </span>
               <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <AnimatedCents cents={totalCents} />
                 <Icon name="arrowRight" size={18} />
               </span>
             </button>
+            <p className="order-info-note" style={{ textAlign: "center", marginTop: 8 }}>{t("ordering.subtotal")}</p>
           </div>
         )}
         </div>
@@ -540,3 +543,4 @@ function QtyStepper({ product: p, qty, setQty }: { product: Product; qty: number
     />
   );
 }
+

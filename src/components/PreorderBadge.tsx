@@ -1,6 +1,6 @@
 "use client";
 
-import { usePreordersOpen } from "./usePreordersOpen";
+import { useStoreConfig } from "./useStoreConfig";
 import { bindText, type SiteTextData } from "@/lib/i18n/siteText";
 
 /** Hero status pill reflecting whether pre-orders are open (live from config). */
@@ -9,7 +9,8 @@ export default function PreorderBadge({ text }: { text: SiteTextData }) {
   // en el panel. El porqué de que sea dato y no traductor: lib/i18n/siteText.ts.
   const { t } = bindText(text);
 
-  const open = usePreordersOpen();
+  const store = useStoreConfig();
+  const open = !store.loading && !store.error && store.preordersOpen;
   return (
     <div
       style={{
@@ -27,7 +28,8 @@ export default function PreorderBadge({ text }: { text: SiteTextData }) {
       }}
     >
       <span style={{ width: 8, height: 8, borderRadius: "50%", background: open ? "#7FD98A" : "var(--gold)" }} />
-      {open ? t("landing.badge.open") : t("landing.badge.paused")}
+      {t(store.loading || store.error ? "ordering.badgeUnknown" : open ? "ordering.badgeOpen" : "ordering.badgeClosed")}
     </div>
   );
 }
+
