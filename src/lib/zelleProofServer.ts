@@ -6,6 +6,7 @@ import { admitePropinaAutomatica, montoGuardable, revisarComprobante } from "./c
 import { esImagenDeCasa } from "./imageHost";
 import { topeDePropina } from "./orderPayment";
 import { textoDeImagen } from "./vision";
+import { receiptWarnings } from "./zelleReview";
 import type { Order } from "./types";
 
 export class ZelleProofError extends Error {
@@ -64,6 +65,7 @@ export async function attachReceipt(orderId: string, url: string | null, sha256:
       zelleProofUrl: url, zelleProofSha256: url ? sha256 : null, zelleProofRevision: revision,
       zelleMarkedSentAt: url ? Date.now() : null, zelleProofAmountCents: null,
       zelleProofCheck: url ? "sin-revisar" : null, zelleProofTipReview: false,
+      zelleProofWarnings: [],
       // A replacement invalidates only the tip derived from the old receipt.
       ...(order.tipSource === "zelle-receipt" ? { tipCents: null, tipSource: null } : {}),
     });
@@ -100,12 +102,19 @@ export async function processReceipt(read: ReceiptRead, actor: AuditActor) {
       if (!snap.exists) return null;
       const order = { ...snap.data(), id: snap.id } as Order;
       if (order.zelleProofRevision !== read.revision || order.zelleProofUrl !== read.url || order.cancelledAt || order.paymentStatus === "refunded" || order.paymentMethod !== "zelle") return null;
+      // Vision has checked the uploaded bytes against this hash. Only retain a
+      // warning; never expose another customer's order details on this document.
+      const sameImage = read.sha256
+        ? await tx.get(db.collection("orders").where("zelleProofSha256", "==", read.sha256).limit(2)) : null;
+      const duplicate = sameImage?.docs.some(d => d.id !== read.orderId && !!d.data().zelleProofUrl) ?? false;
+      const warnings = receiptWarnings(text, duplicate);
       const verdict = revisarComprobante(text, order.totalCents);
       const surplus = verdict.estado === "de-mas" ? verdict.sobranCents : 0;
       const manual = order.tipSource === "manual" || (order.tipSource !== "zelle-receipt" && (order.tipCents ?? 0) > 0);
-      const eligible = !!read.sha256 && admitePropinaAutomatica(text) && surplus <= topeDePropina(order);
+      const eligible = !!read.sha256 && !duplicate && admitePropinaAutomatica(text) && surplus <= topeDePropina(order);
       const patch: Record<string, unknown> = {
         zelleProofCheck: verdict.estado, zelleProofAmountCents: montoGuardable(verdict),
+        zelleProofWarnings: warnings,
         zelleProofTipReview: surplus > 0 && !eligible && !manual,
       };
       let tipChanged = false;

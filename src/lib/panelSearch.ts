@@ -2,12 +2,14 @@ import { ALIAS_DE_SECCION, EDITOR_SECTIONS, GROUP_OF, NAV, SECTION_INFO, type Se
 
 const words = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const TASKS: { section: Section; label: string; keywords: string; hash?: string }[] = [
-  { section: "hoy", label: "Abrir o cerrar la tienda", keywords: "abrir cerrar tienda abierta cerrada pausar ventas horarios calendario disponibilidad", hash: "disponibilidad" },
+  { section: "disponibilidad", label: "Abrir o cerrar la tienda", keywords: "abrir cerrar tienda abierta cerrada pausar ventas horarios calendario disponibilidad", hash: "disponibilidad" },
   { section: "productos", label: "Cambiar precios y productos", keywords: "cambiar precio precios catalogo foto stock agotado minimo mayorista" },
   { section: "equipo", label: "Invitar o dar acceso al equipo", keywords: "equipo acceso usuario invitar invitacion email correo rol permisos obrador" },
-  { section: "negocio", label: "Configurar días de reparto y excepciones", keywords: "envio entrega retiro direccion capacidad limite produccion zelle negocio reparto franja horario calendario excepcion excepciones fin semana sabado domingo", hash: "reparto" },
+  { section: "disponibilidad", label: "Configurar días de reparto y excepciones", keywords: "envio entrega reparto franja horario calendario excepcion excepciones fin semana sabado domingo", hash: "reparto" },
+  { section: "negocio", label: "Datos de cobro y límites", keywords: "zelle correo titular cuenta capacidad limite produccion costo envio retiro negocio" },
+  { section: "solicitudes", label: "Atender solicitudes de la web", keywords: "formulario prepedido solicitud solicitudes consulta contacto" },
   { section: "pagina", label: "Editar textos y fotos de la web", keywords: "pagina portada texto foto imagen galeria idioma contenido web" },
-  { section: "pagos", label: "Verificar un pago por Zelle", keywords: "pago pagar cobro cobrar zelle comprobante transferencia verificar" },
+  { section: "pagos", label: "Revisar Zelle y facturas pendientes", keywords: "pago pagar cobro cobrar zelle comprobante transferencia verificar factura stripe falso repetido" },
   { section: "pedidos", label: "Gestionar pedidos y facturas", keywords: "pedido nuevo manual factura facturar cancelar reembolso confirmar fecha franja manana mediodia" },
   { section: "correos", label: "Configurar correos automáticos", keywords: "correo email automatico avisos notificaciones destinatarios" },
   { section: "promos", label: "Crear cupones y promociones", keywords: "cupon descuento promocion promo anuncio newsletter suscriptores" },
@@ -29,7 +31,8 @@ export function panelSearch(query: string, editor: boolean) {
 }
 
 /** Invalid or unauthorized bookmarks always resolve to a permitted section. */
-export function resolvePanelSection(value: string | null, editor: boolean): Section {
+export function resolvePanelSection(value: string | null, editor: boolean, hash = ""): Section {
+  if (!editor && ((value === "hoy" && hash === "#disponibilidad") || (value === "negocio" && hash === "#reparto"))) return "disponibilidad";
   const candidate = (value && (ALIAS_DE_SECCION[value] ?? value)) as Section;
   if (!Object.hasOwn(GROUP_OF, candidate) || (editor && !EDITOR_SECTIONS.has(candidate))) return editor ? "productos" : "hoy";
   return candidate;

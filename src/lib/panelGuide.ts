@@ -78,9 +78,9 @@ export const ROLE_TAGLINE: Record<GuideRole, string> = {
 export const TOUR: Record<GuideRole, TourStep[]> = {
   admin: [
     { title: "Este es tu panel", body: "Te enseño lo básico en unos toques. Puedes saltártelo y volver a verlo cuando quieras desde Ayuda." },
-    { anchor: "hoy", title: "Hoy", body: "Tu resumen del día: qué hornear, qué cobrar y qué coordinar, y la semana entera para cerrar los días que no puedas. Es por donde arrancas la mañana." },
+    { anchor: "hoy", title: "Hoy", body: "Tu resumen del día: tareas pendientes, solicitudes web y producción. El calendario y la apertura se gestionan desde Tienda." },
     { anchor: "pedidos", title: "Pedidos", body: "Todos los pedidos y las fichas de tus clientes. Avanzas el estado con el botón grande, confirmas fechas y cargas los de Instagram o boca a boca con “+ Pedido manual”." },
-    { anchor: "cuentas", title: "Finanzas", body: "El dinero: verificas los pagos por Zelle, ves los ingresos y cargas los gastos." },
+    { anchor: "cuentas", title: "Cobros", body: "Pagos pendientes por Zelle y facturas de Stripe, ingresos, depósitos y gastos. Cada uno tiene su sección." },
     { anchor: "tienda", title: "Tienda", body: "Lo que ve el cliente: tus productos y sus precios, los textos y las fotos de la página, y los cupones y anuncios." },
     { anchor: "ajustes", title: "Ajustes", body: "Lo que se toca una vez: los datos del negocio, quién puede entrar al panel, y el registro de quién hizo qué." },
     { title: "Eso es todo", body: "Cuando dudes de algo, en Ayuda tienes esta guía completa. A hornear 🥐" },
@@ -111,12 +111,11 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
     {
       id: "hoy",
       heading: "Hoy",
-      lead: "El tablero con el que se arranca la mañana: qué hornear, qué cobrar, qué coordinar y cómo va la semana.",
+      lead: "El tablero con el que se arranca la mañana: qué hornear, qué cobrar, qué coordinar y qué solicitudes atender.",
       can: [
         "Ves de un vistazo qué hay que hornear hoy.",
         "Los cuadros de arriba te llevan directo a lo que necesita acción: Zelle por verificar, pedidos por coordinar.",
-        "Abres y cierras la tienda con un interruptor.",
-        "En «Los próximos días» ves cuántas docenas llevas comprometidas cada día y cierras los que no puedas hornear.",
+        "Tienes un acceso al calendario y a la apertura de la tienda.",
         "Producción usa los mismos datos que el obrador. Sus accesos abren directamente los pedidos por revisar, listos o en reparto.",
       ],
       howTo: [
@@ -128,10 +127,18 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
             "Consulta Producción de hoy: distingue unidades por empezar y total del día, con horno y congeladas separados. Abre el obrador para trabajar.",
           ],
         },
+      ],
+    },
+    {
+      id: "disponibilidad",
+      heading: "Calendario y reparto",
+      lead: "En Tienda organizas la apertura, los días de producción y las franjas de reparto.",
+      can: ["Abres o cierras la tienda.", "Cierras días de producción y consultas el cupo comprometido.", "Configuras los días habituales de reparto y las fechas excepcionales."],
+      howTo: [
         {
           goal: "Cerrar un día que no horneas",
           steps: [
-            "En Hoy, busca «Los próximos días».",
+            "En Tienda › Calendario y reparto, busca «Los próximos días».",
             "Toca el día: queda tachado y en gris.",
             "Desde ese momento la web deja de tomar pedidos para ese día.",
             "Para volver a abrirlo, tócalo otra vez.",
@@ -150,12 +157,19 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Cerrar la tienda unos días",
           steps: [
-            "En Hoy, busca Disponibilidad de la tienda y el interruptor de Tienda abierta / cerrada.",
+            "En Tienda › Calendario y reparto, usa el interruptor de Tienda abierta / cerrada.",
             "Antes de cerrarla, escribe el mensaje que quieres que vea la gente en Ajustes › Negocio.",
             "Con la tienda cerrada nadie puede hacer un pedido nuevo. Los que ya están siguen su curso normal.",
           ],
         },
       ],
+    },
+    {
+      id: "solicitudes",
+      heading: "Solicitudes web",
+      lead: "Formularios de la portada que necesitan una respuesta antes de convertirse en pedidos.",
+      can: ["Ves quién espera respuesta y sus datos de contacto.", "Marcas una solicitud como contactada o resuelta.", "Cargas el pedido una vez acordados los productos y la entrega."],
+      howTo: [{ goal: "Atender una solicitud de la web", steps: ["Abre Pedidos › Solicitudes web y revisa la consulta.", "Contacta a la persona y acuerda lo necesario.", "Usa Cargar pedido acordado y después marca la solicitud como resuelta."] }],
     },
     {
       id: "pedidos",
@@ -279,7 +293,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
     },
     {
       id: "pagos",
-      heading: "Pagos",
+      heading: "Pagos pendientes",
       lead: "Zelle es una transferencia a mano, así que la confirmas tú. La tarjeta se confirma sola.",
       diagram: "dinero",
       can: [
@@ -290,11 +304,11 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Cobrar un pago por Zelle",
           steps: [
-            "Entra en Pagos. Ahí están los que esperan verificación.",
+            "Entra en Cobros › Pagos pendientes y elige la vista de Zelle. Los recibos con avisos tienen su propio filtro.",
             "Abre el comprobante y compruébalo contra tu cuenta de Zelle de verdad.",
-            "Si el dinero está, toca “Marcar como pagado”. El cliente recibe la confirmación.",
+            "Comprueba remitente, importe y fecha en tu banco, y toca “Confirmar ingreso en el banco”. El cliente recibe la confirmación.",
           ],
-          warn: "Marcar pagado un Zelle SIN comprobante se puede hacer, pero queda señalado con un aviso en el Registro. Si lo haces, que sea porque viste el dinero en tu cuenta.",
+          warn: "Una captura puede ser falsa aunque el importe coincida. Los avisos ayudan a revisar imágenes repetidas y transferencias pendientes; sólo tu banco confirma el ingreso.",
         },
         {
           goal: "El comprobante no dice si se revisó",
@@ -308,9 +322,9 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Alguien pagó de más y quiere dejar propina",
           steps: [
-            "Debajo del comprobante verás “Pagó $X de más”.",
-            "Si es propina, toca “Anotar $X como propina”. Cuenta como venta igual que el pan, y en Ventas la ves también en su propia línea.",
-            "Si no lo era —se equivocó, o juntó dos pedidos en una transferencia— no toques nada y devuélveselo tú.",
+            "La lectura muestra el importe del recibo y el sobrante respecto al pedido.",
+            "Una diferencia clara se anota automáticamente como propina. Los recibos con avisos o importes dudosos requieren revisión.",
+            "Si no era propina, toca “No era propina” y aclara la diferencia con el cliente. Confirma el ingreso en el banco antes de marcar el pedido pagado.",
           ],
           warn: "La propina se guarda aparte del total del pedido —el pedido sigue costando lo que cuesta, así que editarlo o reembolsarlo no la toca— pero en las cuentas suma como una venta más. Y anotarla NO marca el pedido como pagado; eso lo sigues decidiendo tú.",
         },
@@ -318,7 +332,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
     },
     {
       id: "ventas",
-      heading: "Ventas",
+      heading: "Ingresos y depósitos",
       lead: "Cuánto entró, qué se vende y cuándo te lo deposita el banco.",
       can: [
         "Los ingresos por período: hoy, 7 días, 30 días y total.",
@@ -358,7 +372,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       ],
       cant: [
         "Los ajustes del negocio (Zelle, envío, tope de docenas) ya no están aquí: están en Ajustes › Negocio.",
-        "Cerrar la tienda o un día suelto tampoco: eso se decide sobre la marcha y está en Hoy.",
+        "La apertura, los días y el reparto están en Tienda › Calendario y reparto.",
       ],
       howTo: [
         {
@@ -476,9 +490,9 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         "Pones a qué Zelle te pagan y a nombre de quién: es lo que ve el cliente al pagar.",
         "Escribes tus puntos de retiro, uno por línea.",
         "Fijas el costo de envío y el recargo por tarjeta.",
-        "En Días y franjas de reparto eliges los días habituales y habilitas o cierras fechas excepcionales. Guarda el calendario para aplicarlo a la tienda.",
+        "En Tienda › Calendario y reparto eliges los días habituales y habilitas o cierras fechas excepcionales. Guarda el calendario para aplicarlo a la tienda.",
         "Una excepción de un solo pedido se acuerda desde su gestión sin abrir esa fecha a otros clientes.",
-        "Pones el tope de docenas por día, que es lo que llena los días en la agenda de Hoy.",
+        "Pones el tope de docenas por día, que es lo que llena los días en la agenda de Tienda › Calendario y reparto.",
         "Eliges cuántos días tiene un cliente para pagar una factura de Stripe.",
         "Escribes el mensaje que se ve cuando cierras la tienda.",
       ],
@@ -496,7 +510,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
           goal: "Poner el tope de docenas que puedo hornear",
           steps: [
             "En «Producción», escribe cuántas docenas aceptas por día. Un 0 es sin límite.",
-            "Ve a Hoy: en «Los próximos días» cada día enseña cuánto llevas de ese tope.",
+            "Ve a Tienda › Calendario y reparto: en «Los próximos días» cada día enseña cuánto llevas de ese tope.",
             "Cuando un día se llena, la web deja de tomar pedidos para esa fecha sola.",
           ],
         },

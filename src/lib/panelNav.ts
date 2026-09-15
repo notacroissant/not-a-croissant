@@ -14,11 +14,13 @@ import type { IconName } from "@/components/ui/Icon";
 export type Section =
   | "hoy"
   | "pedidos"
+  | "solicitudes"
   | "clientes"
   | "pagos"
   | "ventas"
   | "gastos"
   | "productos"
+  | "disponibilidad"
   | "pagina"
   | "promos"
   | "negocio"
@@ -35,16 +37,17 @@ export const NAV: { key: string; label: string; icon: IconName; sections: { key:
     icon: "box",
     sections: [
       { key: "pedidos", label: "Pedidos" },
+      { key: "solicitudes", label: "Solicitudes web" },
       { key: "clientes", label: "Clientes" },
     ],
   },
   {
     key: "cuentas",
-    label: "Finanzas",
+    label: "Cobros",
     icon: "card",
     sections: [
-      { key: "pagos", label: "Pagos" },
-      { key: "ventas", label: "Ventas" },
+      { key: "pagos", label: "Pagos pendientes" },
+      { key: "ventas", label: "Ingresos y depósitos" },
       { key: "gastos", label: "Gastos" },
     ],
   },
@@ -53,6 +56,7 @@ export const NAV: { key: string; label: string; icon: IconName; sections: { key:
     label: "Tienda",
     icon: "store",
     sections: [
+      { key: "disponibilidad", label: "Calendario y reparto" },
       { key: "productos", label: "Productos" },
       { key: "pagina", label: "Contenido web" },
       { key: "promos", label: "Promos" },
@@ -111,8 +115,18 @@ export function navFor(editor: boolean) {
 export const SECTION_INFO: Record<Section, { title: string; desc: string; help: string }> = {
   hoy: {
     title: "Hoy",
-    desc: "Lo que requiere atención hoy, la producción y la disponibilidad de la tienda.",
-    help: "Empieza por las tareas pendientes: cobros, fechas y entregas. Producción muestra los mismos datos que el obrador, en unidades, con horno y congeladas separados. El total del día conserva lo listo y entregado; Por preparar indica lo que falta empezar. Abre el obrador para avanzar pedidos. Debajo están la apertura de la tienda y la disponibilidad semanal.",
+    desc: "Tus tareas pendientes y la producción de hoy, en un vistazo.",
+    help: "Empieza por las tareas pendientes: cobros, fechas y solicitudes. Producción muestra los mismos datos que el obrador, en unidades, con horno y congeladas separados. Abre el obrador para preparar y entregar. El calendario y la apertura de la tienda están en Tienda › Calendario y reparto.",
+  },
+  solicitudes: {
+    title: "Solicitudes web",
+    desc: "Consultas que necesitan contacto antes de convertirse en un pedido.",
+    help: "Aquí llegan los formularios de la portada. Contacta a la persona, acuerda el pedido y usa Cargar pedido acordado. Marca la solicitud como resuelta cuando esté atendida. Una solicitud no confirma un pago ni entra por sí sola en producción.",
+  },
+  disponibilidad: {
+    title: "Calendario y reparto",
+    desc: "Abre o pausa la tienda, organiza los días y las franjas de entrega.",
+    help: "Aquí se controla la apertura de la tienda, los días sin producción, los días habituales de reparto y las excepciones. Los precios y el stock están en Productos. Los datos de cobro y los límites generales están en Ajustes › Negocio.",
   },
   pedidos: {
     title: "Pedidos",
@@ -125,12 +139,12 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     help: "Cada ficha muestra cuánto compró, sus badges y su historial. Los badges “Nuevo” y “Frecuente” se asignan solos; el resto los pones tú con un toque. Puedes dejar notas internas, corregir sus datos a mano y escribirle por WhatsApp. Está junto a Pedidos porque casi siempre se abre por lo mismo: alguien llamó por su encargo.",
   },
   pagos: {
-    title: "Pagos",
-    desc: "Verifica los pagos por Zelle mirando el comprobante.",
-    help: "Los recibos de clientes y del equipo se leen automáticamente: se compara el importe con el pedido y una diferencia clara se anota como propina. Puedes corregirla con “No era propina”. Cuando compruebes que el dinero llegó, toca “Marcar como pagado”. Los pagos con tarjeta se confirman solos.",
+    title: "Pagos pendientes",
+    desc: "Zelle por confirmar en el banco y facturas de Stripe pendientes de cobro.",
+    help: "La lectura de una captura compara importes y puede detectar señales para revisar, pero no prueba que el dinero haya llegado. Comprueba remitente, importe y fecha en tu banco antes de confirmar un Zelle. Las facturas de Stripe se consultan automáticamente. Usa Ver pedido para gestionar una factura o resolver una diferencia.",
   },
   ventas: {
-    title: "Ventas",
+    title: "Ingresos y depósitos",
     desc: "Cuánto entró, qué se vende más y el detalle por período.",
     help: "Los cuadros muestran los ingresos por período (hoy, 7 y 30 días, total). La analítica te da el ticket promedio, los más vendidos y el desglose por método de pago. En “Depósitos” ves cuánto dinero te está por depositar Stripe en el banco y cuándo. Puedes descargar todo en CSV para tu contabilidad.",
   },
@@ -157,7 +171,7 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
   negocio: {
     title: "Negocio",
     desc: "Cobros, entrega, producción y el mensaje de tienda cerrada.",
-    help: "Los ajustes que se tocan una vez y se olvidan: a qué Zelle te pagan, tus puntos de retiro, el costo de envío, el tope de docenas por día, los días que tiene un cliente para pagar una factura y el mensaje que se ve con la tienda cerrada. Para cerrar la tienda o un día suelto no vengas aquí: eso se decide sobre la marcha, y está en Hoy.",
+    help: "Configura a qué Zelle te pagan, los puntos de retiro, el costo de envío, el tope de docenas por día, el plazo para pagar facturas y el mensaje de tienda cerrada. La apertura de la tienda, los días y las franjas de reparto están en Tienda › Calendario y reparto.",
   },
   correos: {
     title: "Correos automáticos",
@@ -175,4 +189,3 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     help: "Cada acción importante del panel (marcar un pago, cancelar o reembolsar un pedido, cambiar un precio, borrar un cupón, cambiar un rol) deja una línea aquí con el nombre de quien la hizo. Las marcadas con un triángulo de aviso son las que conviene mirar dos veces, como marcar pagado un pedido sin comprobante. El registro no se puede editar ni borrar: ni tú ni nadie, es a prueba de arrepentimientos.",
   },
 };
-

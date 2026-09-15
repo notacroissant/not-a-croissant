@@ -487,7 +487,7 @@ function EstadoYPago({
           ? ([["refunded", "Reembolsado"]] as const)
           : ([["pending", "Sin pagar"], ["paid", "Pagado"], ["failed", "Cobro fallido"]] as const)
         ).map(([v, l]) =>
-          chip(order.paymentStatus === v, reembolsado, () => void fijarPago({ paymentStatus: v }), v, busy.includes(v) ? "…" : l)
+          chip(order.paymentStatus === v, reembolsado, () => void fijarPago({ paymentStatus: v }), v, busy.includes(v) ? "…" : v === "paid" && order.paymentMethod === "zelle" ? "Confirmado en el banco" : l)
         )}
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
@@ -627,3 +627,4 @@ function ResumenDinero({
     </div>
   );
 }
+

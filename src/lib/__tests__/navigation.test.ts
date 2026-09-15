@@ -4,7 +4,7 @@ import { readKitchenLocation } from "../kitchenNavigation";
 
 describe("finding tasks and preserving safe destinations", () => {
   it.each([
-    ["cambiar precios", "productos"], ["cerrar tienda", "hoy"],
+    ["cambiar precios", "productos"], ["cerrar tienda", "disponibilidad"],
     ["INVITACIÓN", "equipo"], ["correo automatico", "correos"],
     ["contenido web", "pagina"], ["reembolso", "pedidos"],
   ])("finds %s without knowing the menu label", (q, section) => {
@@ -21,6 +21,9 @@ describe("finding tasks and preserving safe destinations", () => {
     expect(resolvePanelSection("equipo", true)).toBe("productos");
     expect(resolvePanelSection("constructor", false)).toBe("hoy");
     expect(resolvePanelSection(null, false)).toBe("hoy");
+    expect(resolvePanelSection("hoy", false, "#disponibilidad")).toBe("disponibilidad");
+    expect(resolvePanelSection("negocio", false, "#reparto")).toBe("disponibilidad");
+    expect(resolvePanelSection("negocio", true, "#reparto")).toBe("productos");
   });
   it("opens the exact day and queue from the Today summary", () => {
     expect(readKitchenLocation("?date=2026-09-17&view=orders&filter=ready")).toEqual({ slot: "all", date: "2026-09-17", view: "orders", filter: "ready" });
