@@ -3891,7 +3891,9 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
                   ? "Factura anulada"
                   : o.stripeInvoiceStatus === "uncollectible"
                     ? "Factura incobrable"
-                    : `Factura enviada${o.stripeInvoiceSentAt ? ` el ${formatOrderDate(o.stripeInvoiceSentAt)}` : ""}, sin pagar`}
+                    : o.stripeInvoiceStatus === "draft"
+                      ? "Factura en preparación"
+                      : `Factura pendiente de pago${o.stripeInvoiceSentAt ? ` · enviada el ${formatOrderDate(o.stripeInvoiceSentAt)}` : ""}`}
             </IconLabel>
           </span>
           {o.stripeInvoiceUrl && (

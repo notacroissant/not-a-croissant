@@ -261,12 +261,17 @@ describe.skipIf(!HAY_EMULADOR)("facturar un pedido por Stripe", () => {
     expect(pie).toContain("a coordinar");
   });
 
-  it("si Stripe falla, el pedido no queda diciendo que se facturó", async () => {
-    S.send.mockRejectedValueOnce(new Error("card_declined"));
+  it("si falla el envío, conserva la referencia sin afirmar que se envió o pagó", async () => {
+    S.send.mockRejectedValueOnce(new Error("send_failed"));
     await sembrar();
     const res = await facturar();
     expect(res.status).toBe(502);
-    expect((await pedido()).stripeInvoiceId).toBeUndefined();
+    const o = await pedido();
+    expect(o).toMatchObject({ stripeInvoiceId: "in_1", stripeInvoiceStatus: "draft", paymentStatus: "pending" });
+    expect(o.stripeInvoiceSentAt).toBeUndefined();
+    // The prepared invoice exists in Stripe; losing its ID would create a duplicate on retry.
+    expect((await facturar()).status).toBe(409);
+    expect(S.invoicesCreate).toHaveBeenCalledOnce();
   });
 });
 

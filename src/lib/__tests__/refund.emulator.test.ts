@@ -1,3 +1,5 @@
+import { getApps, initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -19,10 +21,14 @@ const HAY_EMULADOR = !!process.env.FIRESTORE_EMULATOR_HOST;
 
 if (HAY_EMULADOR) process.env.FIREBASE_ADMIN_PROJECT_ID = "demo-nac-refund";
 
-vi.mock("@/lib/firebase/admin", async () => {
-  const real = await vi.importActual<typeof import("@/lib/firebase/admin")>("@/lib/firebase/admin");
-  return { ...real, verifyAdmin: async () => ({ uid: "admin1", email: "obrador@example.com" }) };
-});
+vi.mock("@/lib/firebase/admin", () => ({
+  adminDb: () => {
+    if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("Emulator required");
+    const app = getApps().find(a => a.name === "invoice-refund-test") ?? initializeApp({ projectId: "demo-nac-refund" }, "invoice-refund-test");
+    return getFirestore(app);
+  },
+  verifyAdmin: async () => ({ uid: "admin1", email: "obrador@example.com" }),
+}));
 
 /** Stripe, simulado: lo que se prueba es a quién se le pide qué, no que Stripe sepa devolver. */
 const REFUNDS = vi.fn(async (_a: unknown) => ({ id: "re_1" }));
@@ -146,3 +152,4 @@ describe.skipIf(!HAY_EMULADOR)("reembolsar", () => {
     });
   });
 });
+

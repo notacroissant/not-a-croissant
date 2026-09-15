@@ -12,12 +12,13 @@ vi.mock("@/lib/firebase/admin", () => ({
     const app = getApps().find(a => a.name === "invoice-sync-test") ?? initializeApp({ projectId: "demo-nac-invoice-sync" }, "invoice-sync-test");
     return getFirestore(app);
   },
+  adminBucket: () => ({ file: () => ({ save: async () => {} }), getFiles: async () => [[]] }),
   verifyBearer: async (auth: string) => auth === "Bearer admin" ? { uid: "admin1" } : auth === "Bearer customer" ? { uid: "customer1" } : auth === "Bearer editor" ? { uid: "editor1" } : null,
 }));
 vi.mock("@/lib/rateLimit", () => ({ clientIp: () => "127.0.0.1", rateLimit: async () => ({ ok: true }) }));
 vi.mock("@/lib/notifyError", () => ({ notifyError: vi.fn() }));
 const sendEmail = vi.fn();
-vi.mock("@/lib/email", () => ({ sendEmail: (...a: unknown[]) => sendEmail(...a), paymentConfirmedEmail: vi.fn() }));
+vi.mock("@/lib/email", () => ({ sendEmail: (...a: unknown[]) => sendEmail(...a), paymentConfirmedEmail: vi.fn(), paymentReminderEmail: vi.fn(() => ({ subject: "test", html: "test" })) }));
 const invoices = new Map<string, Stripe.Invoice>();
 const retrieve = vi.fn(async (id: string) => {
   const invoice = invoices.get(id);
@@ -40,6 +41,7 @@ let sync: typeof import("../stripeInvoiceSync").syncStripeInvoice;
 let webhook: (req: Request) => Promise<Response>;
 let refresh: (req: Request) => Promise<Response>;
 let confirm: (req: Request) => Promise<Response>;
+let cleanup: (req: Request) => Promise<Response>;
 let serial = 0;
 function paidInvoice(id: string, orderId: string, over: Partial<Stripe.Invoice> = {}) {
   return { id, status: "paid", currency: "usd", amount_paid: 3000, amount_remaining: 0, hosted_invoice_url: "https://invoice.stripe.com/test", metadata: { orderId }, ...over } as Stripe.Invoice;
@@ -63,6 +65,7 @@ beforeAll(async () => {
   ({ POST: webhook } = await import("@/app/api/stripe-webhook/route"));
   ({ POST: refresh } = await import("@/app/api/orders/sync-invoices/route"));
   ({ POST: confirm } = await import("@/app/api/orders/confirm-payment/route"));
+  ({ GET: cleanup } = await import("@/app/api/cron/cleanup-orders/route"));
   await db.doc("users/admin1").set({ role: "admin" });
   await db.doc("users/customer1").set({ role: "customer" });
   await db.doc("users/editor1").set({ role: "editor" });
@@ -189,6 +192,19 @@ describe.skipIf(!enabled)("Stripe invoice recovery", () => {
     expect((await read(id)).paymentStatus).toBe("pending");
     retrieve.mockRejectedValueOnce(new Error("Stripe unavailable"));
     expect((await event("invoice.paid", { id: invoiceId })).status).toBe(500);
+  });
+
+  it("respects invoice terms instead of reminding or cancelling them after 48 hours", async () => {
+    const older = await seed({ fulfillment: "pickup", createdAt: Date.now() - 72 * 60 * 60_000 });
+    const recent = await seed({ fulfillment: "pickup", createdAt: Date.now() - 36 * 60 * 60_000 });
+    const abandoned = await seed({ fulfillment: "pickup", stripeInvoiceId: null, createdAt: Date.now() - 72 * 60 * 60_000 });
+    process.env.CRON_SECRET = "test_cron_secret";
+    const response = await cleanup(new Request("http://x/api/cron/cleanup-orders", { headers: { Authorization: "Bearer test_cron_secret" } }));
+    expect(response.status).toBe(200);
+    expect((await read(older.id)).cancelledAt).toBeFalsy();
+    expect((await read(recent.id)).paymentReminderAt).toBeFalsy();
+    expect((await read(abandoned.id)).cancelledAt).toBeTruthy();
+    expect(sendEmail).not.toHaveBeenCalled();
   });
 
   it("rejects unsigned events, anonymous requests, foreign orders and invalid batches", async () => {
