@@ -48,10 +48,12 @@ export async function POST(req: Request) {
   if (order.stripeInvoiceId) {
     try {
       const result = await syncStripeInvoice(order.stripeInvoiceId, { orderId });
-      return NextResponse.json({ ok: true, paid: result.paid });
+      if (result.paid || !order.stripePaymentIntentId) return NextResponse.json({ ok: true, paid: result.paid });
+      // A void/unpaid invoice can coexist with a later direct card payment.
+      // Keep the original PaymentIntent recovery path available for that payment.
     } catch (e) {
       console.error("[confirm-payment] invoice lookup failed", (e as Error).message);
-      return NextResponse.json({ error: "No se pudo verificar la factura" }, { status: 502 });
+      if (!order.stripePaymentIntentId) return NextResponse.json({ error: "No se pudo verificar la factura" }, { status: 502 });
     }
   }
   // Nothing to reconcile (Zelle, or a delivery reservation not yet paid).

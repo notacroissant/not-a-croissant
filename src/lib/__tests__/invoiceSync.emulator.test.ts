@@ -27,7 +27,7 @@ const retrieve = vi.fn(async (id: string) => {
 });
 const payments = vi.fn(async (params: Record<string, unknown>) => ({ data: params.invoice ? [{ payment: { payment_intent: "pi_invoice" }, invoice: params.invoice, status: "paid" }] : [{ invoice: "in_paid" }], has_more: false }));
 const charge = vi.fn(async () => ({ balance_transaction: { fee: 117 } }));
-const intent = vi.fn(async () => ({ id: "pi_invoice", status: "succeeded", latest_charge: "ch_invoice" }));
+const intent = vi.fn(async () => ({ id: "pi_invoice", status: "succeeded", latest_charge: "ch_invoice", amount_received: 3000 }));
 vi.mock("@/lib/stripe", () => ({ stripe: {
   invoices: { retrieve: (id: string) => retrieve(id) },
   invoicePayments: { list: (p: Record<string, unknown>) => payments(p) },
@@ -100,6 +100,13 @@ describe.skipIf(!enabled)("Stripe invoice recovery", () => {
     const { id } = await seed();
     expect(await (await confirm(request("customer", { orderId: id }))).json()).toMatchObject({ paid: true });
     expect((await read(id)).paymentStatus).toBe("paid");
+  });
+
+  it("still recovers a direct card payment after an earlier invoice was voided", async () => {
+    const { id, invoiceId } = await seed({ stripeInvoiceStatus: "void", stripePaymentIntentId: "pi_direct" });
+    invoices.set(invoiceId, paidInvoice(invoiceId, id, { status: "void", amount_paid: 0, amount_remaining: 3000 }));
+    expect(await (await confirm(request("customer", { orderId: id }))).json()).toMatchObject({ paid: true });
+    expect(await read(id)).toMatchObject({ paymentStatus: "paid", stripeInvoiceStatus: "void" });
   });
 
   it("does not overwrite paid with an older open invoice snapshot", async () => {
