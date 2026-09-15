@@ -1,11 +1,11 @@
 import "server-only";
 import { adminDb } from "./firebase/admin";
 import { buildCatalog, nextStatus } from "./catalog";
-import { kitchenConfig, preparationFor, productionSignature, toKitchenOrder, validKitchenDate, type KitchenData, type KitchenMeta } from "./kitchen";
+import { canMarkKitchenReady, MAX_READY_BATCH, kitchenConfig, preparationFor, productionSignature, toKitchenOrder, validKitchenDate, type KitchenData, type KitchenMeta } from "./kitchen";
 import type { Order, OrderStatus } from "./types";
 import type { DocumentSnapshot } from "firebase-admin/firestore";
 import { scheduleOrder, ServiceScheduleError } from "./serviceScheduleServer";
-import { type TimeSlot } from "./serviceSchedule";
+import { isTimeSlot, matchesSlot, type SlotFilter, type TimeSlot } from "./serviceSchedule";
 
 const LIMIT = 1000;
 export class KitchenError extends Error {
@@ -14,17 +14,18 @@ export class KitchenError extends Error {
 function stamp(s: DocumentSnapshot): string { return s.updateTime ? `${s.updateTime.seconds}.${s.updateTime.nanoseconds}` : "0"; }
 function version(order: DocumentSnapshot, meta: DocumentSnapshot, note: DocumentSnapshot, config: DocumentSnapshot): string { return [order, meta, note, config].map(stamp).join("|"); }
 
-export async function loadKitchen(date: string, uid: string, role: "admin" | "kitchen"): Promise<KitchenData> {
+export async function loadKitchen(date: string, uid: string, role: "admin" | "kitchen", focusOrderId?: string): Promise<KitchenData> {
   const db = adminDb();
   // Query by service date as well as active state: old bookings and completed
   // orders for this date cannot disappear behind a 'latest 400 orders' limit.
-  const [active, preferred, confirmed, configSnap, products] = await Promise.all([
+  const [active, preferred, confirmed, configSnap, products, focused] = await Promise.all([
     db.collection("orders").where("status", "<", 4).limit(LIMIT + 1).get(),
     db.collection("orders").where("pickupDate", "==", date).limit(LIMIT + 1).get(),
     db.collection("orders").where("confirmedDate", "==", date).limit(LIMIT + 1).get(),
     db.doc("kitchenConfig/settings").get(), db.collection("products").get(),
+    focusOrderId ? db.doc(`orders/${focusOrderId}`).get() : Promise.resolve(null),
   ]);
-  const docs = [...new Map([...active.docs, ...preferred.docs, ...confirmed.docs].map(d => [d.id, d])).values()];
+  const docs = [...new Map([...active.docs, ...preferred.docs, ...confirmed.docs, ...(focused?.exists ? [focused] : [])].map(d => [d.id, d])).values()];
   const config = kitchenConfig(configSnap.data());
   const metas = new Map<string, DocumentSnapshot>(), notes = new Map<string, DocumentSnapshot>();
   for (let i = 0; i < docs.length; i += 100) {
@@ -45,6 +46,35 @@ export async function loadKitchen(date: string, uid: string, role: "admin" | "ki
       return toKitchenOrder(order, (m.data() || {}) as KitchenMeta, config, String(n.data()?.note || ""), version(d, m, n, configSnap), uid, role === "admin", now);
     }).sort((a, b) => a.createdAt - b.createdAt || a.orderNum.localeCompare(b.orderNum)),
   };
+}
+
+export interface KitchenReadyBatch { action: "ready-many"; date: string; slot: SlotFilter; orders: { orderId: string; version: string }[] }
+export async function markKitchenOrdersReady(input: KitchenReadyBatch, uid: string, role: "admin" | "kitchen") {
+  if (!validKitchenDate(input.date) || !(input.slot === "all" || input.slot === "unassigned" || isTimeSlot(input.slot))) throw new KitchenError("Selecciona una fecha y franja válidas.", 400);
+  if (!input.orders.length || input.orders.length > MAX_READY_BATCH || new Set(input.orders.map(o => o.orderId)).size !== input.orders.length) throw new KitchenError(`Selecciona entre 1 y ${MAX_READY_BATCH} pedidos diferentes.`, 400);
+  const db = adminDb();
+  return db.runTransaction(async tx => {
+    const configSnap = await tx.get(db.doc("kitchenConfig/settings"));
+    // Read every selected version before any write. A stale or blocked order
+    // cancels the whole batch; it can never silently prepare only part of it.
+    const docs = await tx.getAll(...input.orders.flatMap(o => [db.doc(`orders/${o.orderId}`), db.doc(`kitchenOrders/${o.orderId}`), db.doc(`orderNotes/${o.orderId}`)]));
+    const now = Date.now();
+    const changes = input.orders.map((inputOrder, i) => {
+      const [snap, metaSnap, noteSnap] = docs.slice(i * 3, i * 3 + 3);
+      if (!snap.exists) throw new KitchenError("Uno de los pedidos ya no existe. Revisa la selección.", 404);
+      const order = { ...snap.data(), id: snap.id } as Order;
+      if (inputOrder.version !== version(snap, metaSnap, noteSnap, configSnap)) throw new KitchenError(`${order.orderNum} cambió. Revisa la selección; no se modificó ningún pedido.`);
+      const view = toKitchenOrder(order, (metaSnap.data() || {}) as KitchenMeta, kitchenConfig(configSnap.data()), String(noteSnap.data()?.note || ""), inputOrder.version, uid, role === "admin", now);
+      if (view.date !== input.date || !matchesSlot(view.timeSlot, input.slot)) throw new KitchenError(`${order.orderNum} no corresponde a esta fecha y franja.`);
+      if (!canMarkKitchenReady(view)) throw new KitchenError(`${order.orderNum} necesita revisión o ya está listo. No se modificó ningún pedido.`);
+      return { order, from: order.status, to: 2 as const, action: "ready" as const, changed: true };
+    });
+    for (const change of changes) {
+      tx.update(db.doc(`orders/${change.order.id}`), { status: change.to, statusEditedAt: now });
+      tx.set(db.doc(`kitchenOrders/${change.order.id}`), { lastAction: { from: change.from, to: change.to, at: now, by: uid, signature: productionSignature(change.order) } }, { merge: true });
+    }
+    return changes;
+  });
 }
 
 export type KitchenAction = "advance" | "ready" | "undo" | "approve" | "schedule" | "confirm";
