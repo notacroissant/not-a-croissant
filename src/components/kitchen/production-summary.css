@@ -6,6 +6,8 @@
 .production-stat > strong > span { font-size: 18px; margin-left: 6px; letter-spacing: 0; }
 .production-stat p { font-size: 13px; margin: 4px 0 12px; }
 .production-progress { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; margin: 12px 0; }
+.production-progress > span { flex: 1 1 43%; }
+.production-review-count { color: #775018; }
 .production-stat footer { border-top: 1px solid #49000030; padding-top: 10px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 13px; }
 .production-stat footer b { font-size: 22px; font-variant-numeric: tabular-nums; }
 .production-stat footer small { font-size: 12px; }

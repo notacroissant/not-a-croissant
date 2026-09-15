@@ -107,6 +107,9 @@ export interface ProductionRow {
   id: string; name: string; kind: Preparation; filled: boolean;
   total: number; pending: number; working: number; ready: number;
 }
+export interface ProductionPlanRow extends ProductionRow {
+  review: number; expected: number; quantitiesComplete: boolean;
+}
 export function productionFor(orders: KitchenOrder[], date: string) {
   const day = orders.filter(o => o.date === date);
   const firm = day.filter(o => !["review", "excluded"].includes(o.stage));
@@ -123,8 +126,21 @@ export function productionFor(orders: KitchenOrder[], date: string) {
     rows.set(key, row);
   }
   const list = [...rows.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name, "es"));
+  // Planning includes requests awaiting confirmation. This never releases them
+  // for preparation or changes the confirmed totals used by the workflow.
+  const planned = new Map<string, ProductionPlanRow>();
+  for (const o of day.filter(o => o.stage !== "excluded")) for (const l of o.lines) {
+    const key = `${l.productId}:${l.kind}`;
+    const row = planned.get(key) ?? { ...(rows.get(key) ?? { id: key, name: l.name, kind: l.kind, filled: l.filled, total: 0, pending: 0, working: 0, ready: 0 }), review: 0, expected: 0, quantitiesComplete: true };
+    if (l.units === null) row.quantitiesComplete = false;
+    else if (o.stage === "review") row.review += l.units;
+    row.expected = row.total + row.review;
+    planned.set(key, row);
+  }
+  const plannedRows = [...planned.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name, "es"));
   const sum = (kind: Preparation, field: "total" | "pending" | "working" | "ready") => list.filter(l => l.kind === kind).reduce((n, l) => n + l[field], 0);
-  return { rows: list, firm, review, quantitiesComplete: !firm.some(o => !o.lines.length || o.lines.some(l => l.units === null || l.kind === "unknown")), bake: sum("bake", "total"), frozen: sum("frozen", "total"), bakePending: sum("bake", "pending"), frozenPending: sum("frozen", "pending"), filled: list.filter(l => l.kind === "bake" && l.filled).reduce((n, l) => n + l.total, 0),
+  return { rows: list, plannedRows, firm, review, forecastQuantitiesComplete: !review.some(o => !o.lines.length || o.lines.some(l => l.units === null || l.kind === "unknown")), quantitiesComplete: !firm.some(o => !o.lines.length || o.lines.some(l => l.units === null || l.kind === "unknown")), bake: sum("bake", "total"), frozen: sum("frozen", "total"), bakePending: sum("bake", "pending"), frozenPending: sum("frozen", "pending"), filled: list.filter(l => l.kind === "bake" && l.filled).reduce((n, l) => n + l.total, 0),
+    plannedFilled: plannedRows.filter(l => l.kind === "bake" && l.filled).reduce((n, l) => n + l.expected, 0),
     forecastBake: review.flatMap(o => o.lines).filter(l => l.kind === "bake").reduce((n, l) => n + (l.units ?? 0), 0),
     forecastFrozen: review.flatMap(o => o.lines).filter(l => l.kind === "frozen").reduce((n, l) => n + (l.units ?? 0), 0) };
 }
