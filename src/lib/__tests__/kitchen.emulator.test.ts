@@ -47,7 +47,7 @@ describe.skipIf(!emulator)("kitchen workflow against Firestore", () => {
     const results = await Promise.allSettled([changeKitchenOrder(input, "admin", "admin"), changeKitchenOrder(input, "admin", "admin")]);
     expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
     expect((await db.doc("orders/one").get()).data()?.status).toBe(1);
-  });
+  }, 20000); // Cold emulator startup plus Firestore's retry backoff under contention.
   it("refuses a stale change after an edit in another screen", async () => {
     const stale = await version();
     await db.doc("orders/one").update({ items: [{ productId: "cz", name: "Congeladas", unit: "dozen", qty: 5 }] });
@@ -90,7 +90,7 @@ describe.skipIf(!emulator)("kitchen workflow against Firestore", () => {
     const inputs = await Promise.all(["one", "two"].map(async id => ({ orderId: id, version: await version(id), action: "schedule" as const, date: target })));
     const result = await Promise.allSettled(inputs.map(input => changeKitchenOrder(input, "admin", "admin")));
     expect(result.filter(r => r.status === "fulfilled")).toHaveLength(1);
-  });
+  }, 20000);
   it("denies customers, editors and drivers, and marks API responses private", async () => {
     for (const role of ["customer", "editor", "driver"]) {
       const response = await api.GET(new Request(`http://test/api/kitchen?date=${DAY}`, { headers: { authorization: `Bearer ${role}` } }));

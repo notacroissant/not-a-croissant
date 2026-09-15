@@ -26,7 +26,7 @@ export default function Hub({ demo = false }: { demo?: boolean }) {
   }, [followToday]);
   const real = useKitchen(date, demo);
   const [sample, setSample] = useState<KitchenData | null>(null);
-  useEffect(() => { if (demo && date) setSample(kitchenDemo(date)); }, [demo, date]);
+  useEffect(() => { if (demo && date) setSample(previous => previous ? { ...previous, date } : kitchenDemo(date)); }, [demo, date]);
   const data = demo ? sample : real.data;
   const device = useKitchenDevice(!demo && real.newOrders.length > 0);
   const [view, setView] = useState<View>("production");
@@ -98,7 +98,7 @@ export default function Hub({ demo = false }: { demo?: boolean }) {
     {!demo && data && real.stale && <div className="kitchen-warning" role="alert">Estos datos pueden estar desactualizados. Los cambios están pausados hasta recuperar la conexión.</div>}
     {device.deviceMessage && <div className="kitchen-warning" role="status">{device.deviceMessage}<button onClick={device.clearMessage}>Entendido</button></div>}
     {data?.complete === false && <div className="kitchen-warning" role="alert">Hay más pedidos de los que puede mostrar esta vista. Los totales están ocultos para evitar una producción incompleta. Revisa el panel.</div>}
-    {!demo && real.newOrders.length > 0 && <div className="kitchen-new" role="status"><strong>{real.newOrders.length} pedido{real.newOrders.length > 1 ? "s" : ""} nuevo{real.newOrders.length > 1 ? "s" : ""}</strong><button onClick={() => showOrders("new")}>Ver nuevos</button><button onClick={() => { real.acknowledge(); if (filter === "new") setFilter("all"); }}>Revisado · silenciar</button></div>}
+    {!demo && real.newOrders.length > 0 && <div className="kitchen-new" role="status"><strong>{real.newOrders.length} pedido{real.newOrders.length > 1 ? "s" : ""} nuevo{real.newOrders.length > 1 ? "s" : ""} o confirmado{real.newOrders.length > 1 ? "s" : ""}</strong><button onClick={() => showOrders("new")}>Ver avisos</button><button onClick={() => { real.acknowledge(); if (filter === "new") setFilter("all"); }}>Revisado · silenciar</button></div>}
     {message && <div className="kitchen-message" role="status">{message}<button onClick={() => setMessage("")} aria-label="Cerrar aviso">×</button></div>}
     {help && <section className="kitchen-help"><h2>Cómo usar el obrador</h2><p>Elige el día de entrega. El resumen cuenta piezas reales: una docena son 12 y media docena son 6. Las rellenas ya están incluidas en el total de horno.</p><p>Los pedidos sin fecha confirmada o sin pago quedan en revisión. Administración puede autorizar su preparación sin marcar el pago como cobrado. Los pedidos de prueba, cancelados y reembolsados se excluyen.</p><p>“Por preparar” es lo que aún no empezaste; “En preparación” incluye hornear, rellenar o empaquetar. Los pedidos listos y entregados siguen en el total del día. Los congelados se apartan y empaquetan: no se suman al horno.</p><p>Activa el sonido con un toque y mantén esta pantalla visible. Los avisos se repiten cada 20 segundos hasta revisarlos. Si se pierde la conexión, el hub conserva la última lectura y pausa los cambios.</p><p>Para instalarlo en la tablet: abre este hub en Chrome y usa su menú → Añadir a la pantalla de inicio o Instalar aplicación. Al abrirlo seguirá pidiendo una cuenta autorizada.</p><Link href="/demo/obrador">Practicar con pedidos ficticios →</Link></section>}
     <section className="kitchen-datebar" aria-label="Día de producción">

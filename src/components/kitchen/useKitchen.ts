@@ -18,7 +18,8 @@ export function useKitchen(date: string, demo = false) {
   const mutation = useRef(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [newOrders, setNewOrders] = useState<string[]>([]);
-  const seen = useRef<Set<string> | null>(null);
+  const seen = useRef<Map<string, KitchenOrder["stage"]> | null>(null);
+  const ownChange = useRef<string | null>(null);
   const acknowledge = () => setNewOrders([]);
   const refresh = useCallback(() => setGeneration(n => n + 1), []);
 
@@ -49,10 +50,11 @@ export function useKitchen(date: string, demo = false) {
         if (!alive) return;
         const next = result as KitchenData;
         if (seen.current) {
-          const fresh = next.orders.filter(o => !seen.current!.has(o.id) && o.stage !== "excluded" && o.status < 4).map(o => o.id);
+          const fresh = next.orders.filter(o => (!seen.current!.has(o.id) || (seen.current!.get(o.id) === "review" && o.stage === "queued" && ownChange.current !== o.id)) && o.stage !== "excluded" && o.status < 4).map(o => o.id);
           if (fresh.length) setNewOrders(previous => [...new Set([...previous, ...fresh])]);
-          next.orders.forEach(o => seen.current!.add(o.id));
-        } else seen.current = new Set(next.orders.map(o => o.id));
+          next.orders.forEach(o => seen.current!.set(o.id, o.stage));
+        } else seen.current = new Map(next.orders.map(o => [o.id, o.stage]));
+        ownChange.current = null;
         setData(next); setError(""); setNow(Date.now());
       } catch (e) { if (alive) setError(e instanceof Error && e.name !== "AbortError" ? e.message : "La conexión está tardando. Reintentando…"); }
       finally { clearTimeout(timer); if (inFlight.current === controller) inFlight.current = null; if (alive) setRefreshing(false); }
@@ -75,7 +77,7 @@ export function useKitchen(date: string, demo = false) {
       const response = await fetch("/api/kitchen", { method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: controller.signal });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "No se pudo guardar el cambio.");
-      refresh(); return true;
+      ownChange.current = id; refresh(); return true;
     } catch (e) {
       setActionError(e instanceof Error && e.name !== "AbortError" ? e.message : "No pudimos confirmar el cambio. Actualiza antes de intentarlo otra vez.");
       refresh(); return false;
