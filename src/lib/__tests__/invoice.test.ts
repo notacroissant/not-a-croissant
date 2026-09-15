@@ -222,3 +222,13 @@ describe("invoiceFooter", () => {
     expect(pie).toContain("no-es-fecha");
   });
 });
+
+
+describe("facturas pendientes de sincronización", () => {
+  it("no crea otra factura si Stripe ya la dio por pagada", () => {
+    expect(invoiceBlocker(pedido({ stripeInvoiceStatus: "paid", paymentStatus: "pending" }))).toMatch(/pagada en Stripe/);
+  });
+  it("no duplica una factura cuya finalización quedó pendiente", () => {
+    expect(invoiceBlocker(pedido({ stripeInvoiceStatus: "draft", stripeInvoiceId: "in_draft" }))).toMatch(/preparación/);
+  });
+});

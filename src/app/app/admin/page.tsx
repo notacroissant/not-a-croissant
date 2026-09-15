@@ -13,6 +13,7 @@ import { describeItems, fmtCents, fmtCentsShort, fmtQty, fmtQtyUnit, formatAddre
 import { uploadImage, uploadReceipt } from "@/lib/uploadImage";
 import { waLink } from "@/lib/whatsapp";
 import { formatPhoneDisplay, formatPhoneInput, telHref } from "@/lib/phone";
+import { useInvoiceSync } from "@/components/portal/useInvoiceSync";
 import PushToggle from "@/components/portal/PushToggle";
 import SectionLabel from "@/components/ui/SectionLabel";
 import HelpTip from "@/components/ui/HelpTip";
@@ -185,6 +186,7 @@ export default function AdminPage() {
   const [ordersRaw, setOrders] = useState<Order[]>([]);
   const [notas, setNotas] = useState<Record<string, string>>({});
   const [ready, setReady] = useState(false);
+  const invoiceSync = useInvoiceSync(ordersRaw, isAdmin);
   const [preorderCount, setPreorderCount] = useState(0);
   const [error, setError] = useState("");
   // Editors land on the only domain they have: the catalog.
@@ -775,6 +777,9 @@ export default function AdminPage() {
             <IconLabel name="alert" size={13}>{error}</IconLabel>
           </div>
         )}
+        {invoiceSync.failed && <div className="card" role="status" style={{ padding: "12px 16px", flex: "none", fontSize: 13, color: "var(--terracotta)" }}>
+          No pudimos actualizar algunas facturas desde Stripe. Volveremos a intentarlo automáticamente.
+        </div>}
         {!ready ? (
           <div style={{ display: "grid", placeItems: "center", padding: 30 }}><div className="spinner" /></div>
         ) : (
@@ -3875,6 +3880,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
         </div>
       )}
 
+      {o.stripeInvoiceSyncReview && <p role="status" style={{ fontSize: 12.5, color: "var(--terracotta)" }}>{o.stripeInvoiceSyncReview}</p>}
       {o.stripeInvoiceId && !cancelled && (
         <div style={{ background: "var(--cream-alt)", border: "1px solid rgb(var(--ink-rgb) / .12)", borderRadius: 10, padding: "7px 10px", marginBottom: 10, fontSize: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <span style={{ fontWeight: 700, color: o.stripeInvoiceStatus === "paid" ? "rgb(var(--ink-rgb) / .6)" : "var(--terracotta)" }}>

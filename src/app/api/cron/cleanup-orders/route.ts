@@ -60,7 +60,7 @@ export async function GET(req: Request) {
   const remindable = snap.docs
     .filter((d) => {
       const o = d.data();
-      if (o.paymentStatus === "paid" || o.cancelledAt || o.zelleProofUrl) return false;
+      if (o.paymentStatus === "paid" || o.cancelledAt || o.zelleProofUrl || o.stripeInvoiceId) return false;
       if (o.paymentReminderAt || !o.customerEmail) return false;
       if (o.fulfillment === "pickup") {
         // Remind in the 24–48h window; older ones are being cancelled below.
@@ -92,6 +92,8 @@ export async function GET(req: Request) {
       o.paymentStatus !== "paid" &&
       !o.cancelledAt &&
       !o.zelleProofUrl &&
+      // Stripe invoices have their own due dates and reminders (often over 48h).
+      !o.stripeInvoiceId &&
       typeof o.createdAt === "number" &&
       o.createdAt < cutoff
     );
@@ -156,3 +158,4 @@ export async function GET(req: Request) {
 
   return NextResponse.json({ ok: true, reminded, cancelled, backup });
 }
+

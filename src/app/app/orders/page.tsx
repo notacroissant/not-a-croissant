@@ -12,6 +12,7 @@ import { useCart, type CartQty } from "@/context/CartContext";
 import { useI18n } from "@/context/I18nContext";
 import { describeItems, fmtCents, formatAddress, formatOrderDate } from "@/lib/format";
 import { liveTrackingEnabled } from "@/lib/maps";
+import { useInvoiceSync } from "@/components/portal/useInvoiceSync";
 import { useZelleUpload } from "@/components/portal/useZelleUpload";
 import OrderJourney from "@/components/portal/OrderJourney";
 import Chip from "@/components/ui/Chip";
@@ -33,6 +34,7 @@ export default function OrdersPage() {
   const { locale, t } = useI18n();
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
+  const invoiceSync = useInvoiceSync(orders);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -82,6 +84,9 @@ export default function OrdersPage() {
             <IconLabel name="alert" size={13}>{error}</IconLabel>
           </div>
         )}
+        {invoiceSync.failed && <p role="status" style={{ fontSize: 13, color: "var(--terracotta)" }}>
+          {locale === "en" ? "We couldn't update your invoice status. We'll try again automatically." : "No pudimos actualizar el estado de tu factura. Volveremos a intentarlo automáticamente."}
+        </p>}
         {loading ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <SkeletonCard height={150} />

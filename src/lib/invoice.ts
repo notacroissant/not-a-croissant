@@ -88,6 +88,8 @@ export function invoiceBlocker(o: Order): string | null {
   if (o.cancelledAt) return "Este pedido está cancelado.";
   if (o.paymentStatus === "paid") return "Este pedido ya está pagado.";
   if (o.paymentStatus === "refunded") return "Este pedido está reembolsado.";
+  if (o.stripeInvoiceStatus === "paid") return "La factura ya está pagada en Stripe. Revisa la sincronización del pedido antes de volver a facturar.";
+  if (o.stripeInvoiceStatus === "draft" && o.stripeInvoiceId) return "Ya hay una factura en preparación en Stripe. Revísala antes de crear otra.";
   if (!(o.customerEmail ?? "").trim()) {
     return "Este pedido no tiene email del cliente, y la factura se manda por email. Agrégalo primero.";
   }
@@ -155,3 +157,4 @@ export function invoiceFooter(o: Order): string {
   // locales, la fecha sola no dice a CUÁL de ellos va.
   return domicilio && o.address ? `${linea} · ${formatAddress(o.address)}` : linea;
 }
+
