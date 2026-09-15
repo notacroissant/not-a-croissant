@@ -76,7 +76,7 @@ export async function verifyBearer(authHeader: string | null) {
 export async function roleOfUid(uid: string): Promise<UserRole> {
   const snap = await adminDb().doc(`users/${uid}`).get();
   const role = snap.exists ? String(snap.data()?.role ?? "customer") : "customer";
-  return (["customer", "driver", "editor", "admin"] as string[]).includes(role) ? (role as UserRole) : "customer";
+  return (["customer", "driver", "editor", "admin", "kitchen"] as string[]).includes(role) ? (role as UserRole) : "customer";
 }
 
 /** Verify the Bearer token AND that the caller is an admin. Returns the decoded token or null. */

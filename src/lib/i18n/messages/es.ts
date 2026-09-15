@@ -111,6 +111,7 @@ export const es = {
   "invite.roleAdmin": "administrador",
   "invite.roleEditor": "editor",
   "invite.roleDriver": "repartidor",
+  "invite.roleKitchen": "obrador",
   "invite.namePlaceholder": "Tu nombre",
   "invite.passwordPlaceholder": "Elige una contraseña ({n}+ caracteres)",
   "invite.submit": "Entrar al equipo",
@@ -616,4 +617,3 @@ export const es = {
   "refunds.contact.lead": "Para gestionar una cancelación o un reembolso escríbenos por Instagram",
   "refunds.contact.tail": "con tu número de pedido.",
 } as const;
-

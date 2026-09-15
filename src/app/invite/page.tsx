@@ -22,9 +22,10 @@ import WaxSeal from "@/components/invite/WaxSeal";
 import FlourField, { type FlourHandle } from "@/components/invite/FlourField";
 
 /** Where each role lands once they're in. */
-const HOME_FOR: Record<string, string> = { admin: "/app/admin", editor: "/app/admin", driver: "/app/driver" };
+const HOME_FOR: Record<string, string> = { admin: "/app/admin", editor: "/app/admin", driver: "/app/driver", kitchen: "/app/obrador" };
 
 const ROLE_KEY: Record<string, MessageKey> = {
+  kitchen: "invite.roleKitchen",
   admin: "invite.roleAdmin",
   editor: "invite.roleEditor",
   driver: "invite.roleDriver",

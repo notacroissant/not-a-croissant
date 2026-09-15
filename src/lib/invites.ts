@@ -10,7 +10,7 @@ import type { UserRole } from "./types";
  */
 
 /** Roles the owner can hand out by invitation (never "customer" — that's the default). */
-export const INVITABLE_ROLES: UserRole[] = ["admin", "editor", "driver"];
+export const INVITABLE_ROLES: UserRole[] = ["admin", "editor", "driver", "kitchen"];
 
 export function isInvitableRole(v: string): v is UserRole {
   return (INVITABLE_ROLES as string[]).includes(v);
@@ -18,6 +18,7 @@ export function isInvitableRole(v: string): v is UserRole {
 
 /** Role in plain Spanish, for the invitation email and the audit lines. */
 export const ROLE_ES: Record<UserRole, string> = {
+  kitchen: "obrador",
   customer: "cliente",
   driver: "repartidor",
   editor: "editor",
@@ -25,6 +26,7 @@ export const ROLE_ES: Record<UserRole, string> = {
 };
 
 export const ROLE_EN: Record<UserRole, string> = {
+  kitchen: "kitchen",
   customer: "customer",
   driver: "driver",
   editor: "editor",
@@ -38,6 +40,7 @@ export const ROLE_EN: Record<UserRole, string> = {
  * genuinely locked out of orders, customers and money.
  */
 export const ROLE_BLURB_ES: Record<UserRole, string> = {
+  kitchen: "Puedes ver las cantidades de producción y avanzar pedidos confirmados desde el hub. Las direcciones, pagos, precios y ajustes quedan con administración.",
   customer: "Puedes hacer pedidos como cualquier cliente.",
   driver: "Vas a ver las entregas del día con la dirección y el teléfono de cada cliente, y las vas marcando a medida que las haces.",
   editor: "Vas a cuidar cómo se ve la tienda: fotos, nombres, stock y los anuncios. Los pedidos, los clientes y el dinero no los ves.",
@@ -45,6 +48,7 @@ export const ROLE_BLURB_ES: Record<UserRole, string> = {
 };
 
 export const ROLE_BLURB_EN: Record<UserRole, string> = {
+  kitchen: "You can view production quantities and advance confirmed orders in the kitchen hub. Addresses, payments, prices and settings stay with administrators.",
   customer: "You can order like any customer.",
   driver: "You'll see the day's deliveries with each customer's address and phone, and tick them off as you go.",
   editor: "You'll look after how the shop looks: photos, names, stock and announcements. Orders, customers and money stay out of your view.",

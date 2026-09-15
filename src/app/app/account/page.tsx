@@ -171,6 +171,7 @@ export default function AccountPage() {
         {/* invite-a-friend referral code */}
         <ReferralCard />
 
+        {(isAdmin || profile?.role === "kitchen") && <Link href="/app/obrador" className="btn btn-primary" style={{ textAlign: "center", padding: 16 }}>Abrir hub del obrador</Link>}
         {isAdmin && (
           <Link
             href="/app/admin"

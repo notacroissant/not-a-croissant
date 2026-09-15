@@ -736,6 +736,7 @@ export default function AdminPage() {
           </div>
         </div>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+          {isAdmin && <Link href="/app/obrador" className="btn btn-primary" style={{ padding: "10px 14px", fontSize: 14 }}>Abrir obrador</Link>}
           <Link href="/app/ayuda" style={{ fontSize: 13, fontWeight: 700, color: "var(--text-faint)", textDecoration: "none" }}>
             ? Ayuda
           </Link>

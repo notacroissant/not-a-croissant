@@ -27,6 +27,7 @@ export interface TeamActions {
 }
 
 const ROLE_LABEL: Record<TeamRole, string> = {
+  kitchen: "Obrador",
   customer: "Cliente",
   driver: "Repartidor",
   editor: "Editor",
@@ -34,16 +35,17 @@ const ROLE_LABEL: Record<TeamRole, string> = {
 };
 
 const ROLE_COLOR: Record<TeamRole, string> = {
+  kitchen: "#27636c",
   customer: "rgb(var(--ink-rgb) / .35)",
   driver: "var(--gold)",
   editor: "#4a7c59",
   admin: "var(--terracotta)",
 };
 
-const ROLES: TeamRole[] = ["customer", "driver", "editor", "admin"];
+const ROLES: TeamRole[] = ["customer", "driver", "editor", "kitchen", "admin"];
 
 /** The roles you can hand out by email (never "customer" — that's the default). */
-const INVITE_ROLES: TeamRole[] = ["admin", "editor", "driver"];
+const INVITE_ROLES: TeamRole[] = ["admin", "editor", "driver", "kitchen"];
 
 function who(m: TeamMember): string {
   return m.email || m.name || "esta persona";
@@ -56,6 +58,7 @@ function who(m: TeamMember): string {
 function confirmText(m: TeamMember, to: TeamRole): string {
   const name = who(m);
   const tail = "\n\nEste cambio queda registrado a tu nombre en el Registro de actividad.";
+  if (to === "kitchen") return `¿Dar acceso de OBRADOR a ${name}?\n\nPodrá ver cantidades y nombres de pedidos y avanzar la preparación. No podrá ver direcciones, importes o comprobantes, ni cambiar precios, pagos o permisos.${tail}`;
   if (to === "admin") {
     return `¿Hacer ADMIN a ${name}?\n\nVa a poder ver y cambiar todo: pedidos, pagos, precios, cupones y clientes.${tail}`;
   }
