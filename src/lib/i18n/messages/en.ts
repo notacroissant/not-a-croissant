@@ -109,6 +109,7 @@ export const en: Messages = {
   "invite.roleAdmin": "administrator",
   "invite.roleEditor": "editor",
   "invite.roleDriver": "driver",
+  "invite.roleKitchen": "kitchen",
   "invite.namePlaceholder": "Your name",
   "invite.passwordPlaceholder": "Choose a password ({n}+ characters)",
   "invite.submit": "Join the team",
@@ -614,4 +615,3 @@ export const en: Messages = {
   "refunds.contact.lead": "To handle a cancellation or refund, message us on Instagram",
   "refunds.contact.tail": "with your order number.",
 };
-

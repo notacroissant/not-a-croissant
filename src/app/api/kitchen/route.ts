@@ -1,0 +1,73 @@
+import { after, NextResponse } from "next/server";
+import { adminDb, verifyStaff } from "@/lib/firebase/admin";
+import { actorFrom, auditLog } from "@/lib/audit";
+import { isPreparation, kitchenDate, validKitchenDate } from "@/lib/kitchen";
+import { changeKitchenOrder, KitchenError, loadKitchen, type KitchenChange } from "@/lib/kitchenServer";
+import { dateConfirmedEmail, sendEmail, statusChangeEmail } from "@/lib/email";
+import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+const headers = { "Cache-Control": "private, no-store" };
+async function staff(req: Request) { return verifyStaff(req.headers.get("authorization"), ["admin", "kitchen"]); }
+function failure(e: unknown) {
+  if (e instanceof KitchenError) return NextResponse.json({ error: e.message }, { status: e.status, headers });
+  console.error("[kitchen] request failed", e);
+  return NextResponse.json({ error: "No se pudo actualizar el obrador. Comprueba la conexión." }, { status: 503, headers });
+}
+export async function GET(req: Request) {
+  try {
+    const user = await staff(req);
+    if (!user?.decoded) return NextResponse.json({ error: "Necesitas acceso de obrador." }, { status: 403, headers });
+    const date = new URL(req.url).searchParams.get("date") || kitchenDate();
+    if (!validKitchenDate(date)) return NextResponse.json({ error: "Fecha inválida." }, { status: 400, headers });
+    return NextResponse.json(await loadKitchen(date, user.decoded.uid, user.role as "admin" | "kitchen"), { headers });
+  } catch (e) { return failure(e); }
+}
+export async function POST(req: Request) {
+  try {
+    const user = await staff(req);
+    if (!user?.decoded) return NextResponse.json({ error: "Necesitas acceso de obrador." }, { status: 403, headers });
+    let body: KitchenChange;
+    try { body = await req.json(); } catch { return NextResponse.json({ error: "JSON inválido." }, { status: 400, headers }); }
+    if (!body || typeof body.orderId !== "string" || !/^[a-zA-Z0-9_-]{1,160}$/.test(body.orderId) || typeof body.version !== "string" || body.version.length > 300 || !["advance", "undo", "schedule", "approve"].includes(body.action)) return NextResponse.json({ error: "Cambio inválido." }, { status: 400, headers });
+    const result = await changeKitchenOrder(body, user.decoded.uid, user.role as "admin" | "kitchen");
+    await auditLog({ action: "kitchen.change", actor: actorFrom(user.decoded), summary: `Obrador: ${body.action} en ${result.order.orderNum}`, meta: { orderId: body.orderId, from: result.from, to: result.to, date: result.order.confirmedDate, allowUnpaid: body.allowUnpaid === true }, flagged: body.action === "approve" || body.action === "undo" || body.allowUnpaid === true });
+    // Existing customer notifications happen only after a successful transaction.
+    // Retrying a stale action cannot advance twice or send another notification.
+    if (result.changed) after(async () => {
+      const o = result.order;
+      try {
+        if (body.action === "schedule") {
+          sincronizarEntregaEnSegundoPlano(o as never);
+          if (o.customerEmail) await sendEmail({ to: o.customerEmail, ...dateConfirmedEmail(o.orderNum, o.confirmedDate!, o.fulfillment, o.fulfillment === "delivery" && o.paymentStatus !== "paid", o.id, o.locale) });
+        } else if (body.action === "advance" && result.to >= 2 && o.customerEmail) {
+          await sendEmail({ to: o.customerEmail, ...statusChangeEmail(o.orderNum, result.to as 2 | 3 | 4, o.fulfillment, o.locale) });
+        }
+      } catch (e) { console.error("[kitchen] customer notification failed", e); }
+    });
+    return NextResponse.json({ ok: true, status: result.to }, { headers });
+  } catch (e) { return failure(e); }
+}
+export async function PUT(req: Request) {
+  try {
+    const user = await staff(req);
+    if (!user?.decoded || user.role !== "admin") return NextResponse.json({ error: "Solo un administrador configura la producción." }, { status: 403, headers });
+    let body: Record<string, unknown>;
+    try { body = await req.json(); } catch { return NextResponse.json({ error: "JSON inválido." }, { status: 400, headers }); }
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new KitchenError("Configuración inválida.", 400);
+    const patch: Record<string, unknown> = { updatedAt: Date.now() };
+    if (body.trayCapacity !== undefined) {
+      if (typeof body.trayCapacity !== "number" || !Number.isInteger(body.trayCapacity) || body.trayCapacity < 0 || body.trayCapacity > 100) throw new KitchenError("Indica de 1 a 100 unidades por bandeja, o 0 para ocultar la estimación.", 400);
+      patch.trayCapacity = body.trayCapacity;
+    }
+    if (body.productId !== undefined) {
+      if (typeof body.productId !== "string" || !/^[a-zA-Z0-9_-]{1,160}$/.test(body.productId) || !isPreparation(body.kind)) throw new KitchenError("Producto o preparación inválidos.", 400);
+      patch.kinds = { [body.productId]: body.kind };
+    }
+    if (Object.keys(patch).length === 1) throw new KitchenError("No hay cambios.", 400);
+    await adminDb().doc("kitchenConfig/settings").set(patch, { merge: true });
+    await auditLog({ action: "kitchen.config", actor: actorFrom(user.decoded), summary: "Actualizó la organización de producción", meta: patch });
+    return NextResponse.json({ ok: true }, { headers });
+  } catch (e) { return failure(e); }
+}

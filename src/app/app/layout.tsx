@@ -8,7 +8,7 @@ import InstalarApp from "@/components/portal/InstalarApp";
 
 // Screens where the CUSTOMER tab bar is hidden. The admin panel is on the list
 // because it carries its own bottom bar — two of them would be one too many.
-const NO_TABS = ["/app/checkout", "/app/confirm", "/app/pay", "/app/admin"];
+const NO_TABS = ["/app/checkout", "/app/confirm", "/app/pay", "/app/admin", "/app/obrador"];
 
 /**
  * Las pantallas que se pueden ver SIN cuenta. Hoy, la tienda.
@@ -59,7 +59,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
   const puedePintar = esPublica ? !loading || seCansoDeEsperar : !loading && !!user;
 
   return (
-    <div className="portal-shell">
+    <div className={`portal-shell${pathname.startsWith("/app/obrador") ? " portal-kitchen" : ""}`}>
       <div className="portal-frame">
         {!puedePintar ? (
           <div style={{ flex: 1, display: "grid", placeItems: "center" }}>

@@ -26,7 +26,7 @@ export const runtime = "nodejs";
 type Role = UserRole;
 
 function isRole(v: string): v is Role {
-  return v === "customer" || v === "driver" || v === "editor" || v === "admin";
+  return v === "customer" || v === "driver" || v === "editor" || v === "admin" || v === "kitchen";
 }
 
 /** How many search hits we return, and how many team members we list. */
@@ -132,7 +132,7 @@ async function authEmails(uids: string[]): Promise<Map<string, string>> {
 }
 
 /** Admins first, then editors, then drivers; alphabetical inside each group. */
-const RANK: Record<Role, number> = { admin: 0, editor: 1, driver: 2, customer: 3 };
+const RANK: Record<Role, number> = { admin: 0, editor: 1, kitchen: 2, driver: 3, customer: 4 };
 
 /**
  * Everything the panel needs to show — and to gate — a delete, resolved on the
@@ -258,7 +258,7 @@ export async function GET(req: Request) {
     return NextResponse.json(await inspectUser(db, uid, decoded.uid));
   }
 
-  const snap = await db.collection("users").where("role", "in", ["admin", "editor", "driver"]).limit(TEAM_LIMIT).get();
+  const snap = await db.collection("users").where("role", "in", ["admin", "editor", "driver", "kitchen"]).limit(TEAM_LIMIT).get();
   const teamEmails = await authEmails(snap.docs.map((d) => d.id));
   const team = snap.docs
     .map((d) => toMember(d.id, d.data() as Record<string, unknown>, teamEmails.get(d.id)))
@@ -295,7 +295,7 @@ export async function POST(req: Request) {
   const role = String(body.role ?? "");
   if (!uid) return NextResponse.json({ error: "Falta el uid de la persona" }, { status: 400 });
   if (!isRole(role)) {
-    return NextResponse.json({ error: "Rol inválido: usa cliente, repartidor, editor o admin" }, { status: 400 });
+    return NextResponse.json({ error: "Rol inválido: usa cliente, repartidor, obrador, editor o admin" }, { status: 400 });
   }
 
   // (a) Nobody changes their own role — that's how you accidentally lock yourself out.

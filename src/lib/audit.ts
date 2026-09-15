@@ -11,6 +11,8 @@ import { adminDb } from "./firebase/admin";
  */
 
 export type AuditAction =
+  | "kitchen.change"
+  | "kitchen.config"
   // Payments / money
   | "payment.verify"
   | "payment.unverify"

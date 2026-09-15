@@ -252,7 +252,7 @@ export interface Expense {
  *              — and no prices, which stay with the admin.
  *  - admin:    everything, and can drive.
  */
-export type UserRole = "customer" | "driver" | "editor" | "admin";
+export type UserRole = "customer" | "driver" | "editor" | "admin" | "kitchen";
 
 /** Roles that get into the admin panel at all (each sees a different slice). */
 export const PANEL_ROLES: UserRole[] = ["admin", "editor"];
