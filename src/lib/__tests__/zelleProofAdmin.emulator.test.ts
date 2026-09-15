@@ -1,3 +1,5 @@
+import { getApps, initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -17,10 +19,14 @@ const HAY_EMULADOR = !!process.env.FIRESTORE_EMULATOR_HOST;
 // Base de datos propia: ver manualOrder.emulator.test.ts.
 if (HAY_EMULADOR) process.env.FIREBASE_ADMIN_PROJECT_ID = "demo-nac-comprobante";
 
-vi.mock("@/lib/firebase/admin", async () => {
-  const real = await vi.importActual<typeof import("@/lib/firebase/admin")>("@/lib/firebase/admin");
-  return { ...real, verifyAdmin: async () => ({ uid: "admin1", email: "obrador@example.com" }) };
-});
+vi.mock("@/lib/firebase/admin", () => ({
+  adminDb: () => {
+    if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("Emulator required");
+    const app = getApps().find(a => a.name === "zelle-proof-test") ?? initializeApp({ projectId: "demo-nac-comprobante" }, "zelle-proof-test");
+    return getFirestore(app);
+  },
+  verifyAdmin: async () => ({ uid: "admin1", email: "obrador@example.com" }),
+}));
 
 /**
  * Vision, simulado. Lo que se prueba no es que Google sepa leer —eso es asunto

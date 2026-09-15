@@ -1,3 +1,5 @@
+import { getApps, initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Order } from "../types";
 
@@ -6,13 +8,15 @@ const enabled = !!process.env.FIRESTORE_EMULATOR_HOST;
 if (enabled) process.env.FIREBASE_ADMIN_PROJECT_ID = "demo-nac-zelle-auto";
 process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET = "nac.appspot.com";
 
-vi.mock("@/lib/firebase/admin", async () => {
-  const real = await vi.importActual<typeof import("@/lib/firebase/admin")>("@/lib/firebase/admin");
-  return { ...real,
-    verifyAdmin: async (token: string) => token === "Bearer admin" ? { uid: "admin1", email: "admin@example.com" } : null,
-    verifyBearer: async (token: string) => token === "Bearer customer" ? { uid: "customer1", email: "customer@example.com" } : null,
-  };
-});
+vi.mock("@/lib/firebase/admin", () => ({
+  adminDb: () => {
+    if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("Emulator required");
+    const app = getApps().find(a => a.name === "zelle-auto-test") ?? initializeApp({ projectId: "demo-nac-zelle-auto" }, "zelle-auto-test");
+    return getFirestore(app);
+  },
+  verifyAdmin: async (token: string) => token === "Bearer admin" ? { uid: "admin1", email: "admin@example.com" } : null,
+  verifyBearer: async (token: string) => token === "Bearer customer" ? { uid: "customer1", email: "customer@example.com" } : null,
+}));
 const OCR = vi.fn(async (_url: string, _hash?: string | null): Promise<string | null> => "Zelle\nYou sent $35.00");
 vi.mock("@/lib/vision", () => ({ textoDeImagen: (url: string, hash?: string | null) => OCR(url, hash), lecturaActiva: () => true }));
 vi.mock("@/lib/rateLimit", () => ({ clientIp: () => "127.0.0.1", rateLimit: async () => ({ ok: true }) }));
