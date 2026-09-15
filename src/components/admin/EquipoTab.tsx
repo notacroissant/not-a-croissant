@@ -217,7 +217,7 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
             <div style={{ display: "grid", placeItems: "center", padding: 12 }}><div className="spinner" /></div>
           ) : results.length === 0 ? (
             <div style={{ fontSize: 12.5, color: "var(--text-faint)", lineHeight: 1.45 }}>
-              No encontramos a nadie con ese email — todavía no tiene cuenta. Invitala por email aquí abajo.
+              No encontramos una cuenta. Escribe el email completo; si aún no se registró, puedes invitarla aquí abajo.
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>

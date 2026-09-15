@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { Firestore } from "firebase-admin/firestore";
 import { adminAuth, adminDb, isAdminEmail, isDriverEmail, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
-import { ROLE_ES } from "@/lib/invites";
+import { isEmail, ROLE_ES } from "@/lib/invites";
 import {
   DELETE_BLOCK,
   blockMessage,
@@ -107,6 +107,20 @@ async function searchUsers(db: Firestore, q: string): Promise<TeamMember[]> {
   for (const [uid, data] of candidates) {
     const member = toMember(uid, data, emails.get(uid));
     if (member.email.toLowerCase().startsWith(lower)) byUid.set(uid, member);
+  }
+  // Exact lookup uses the same source as invitations, even without a profile.
+  if (isEmail(lower)) {
+    const account = await adminAuth().getUserByEmail(lower).catch((e: { code?: string }) => {
+      if (e.code === "auth/user-not-found") return null;
+      throw e;
+    });
+    if (account && !account.disabled) {
+      const profile = await db.doc(`users/${account.uid}`).get();
+      byUid.set(account.uid, toMember(account.uid, {
+        name: account.displayName ?? "",
+        ...profile.data(),
+      }, account.email ?? ""));
+    }
   }
   return Array.from(byUid.values())
     .sort((a, b) => a.email.localeCompare(b.email))
@@ -306,23 +320,16 @@ export async function POST(req: Request) {
   const db = adminDb();
   const ref = db.doc(`users/${uid}`);
   const snap = await ref.get();
-  // (d) The target has to exist — the doc is created on their first sign-in.
-  if (!snap.exists) {
-    return NextResponse.json(
-      { error: "No encontramos a esa persona. Tiene que iniciar sesión una vez y después la buscas por email." },
-      { status: 400 }
-    );
+  // Auth is authoritative; an interrupted first login may leave no profile.
+  const target = await adminAuth().getUser(uid).catch((e: { code?: string }) => {
+    if (e.code === "auth/user-not-found") return null;
+    throw e;
+  });
+  if (!target || target.disabled) {
+    return NextResponse.json({ error: "La cuenta no existe o está deshabilitada." }, { status: 400 });
   }
-
-  const data = snap.data() as Record<string, unknown>;
-  const fromRole = roleOf(data);
-  // Authoritative identity: never the cached users/{uid}.email, which the client
-  // could write — otherwise anyone could claim a pinned ADMIN_EMAILS address and
-  // make themselves undemotable from this very endpoint.
-  const targetEmail = await adminAuth()
-    .getUser(uid)
-    .then((u) => u.email ?? "")
-    .catch(() => "");
+  const targetEmail = target.email ?? "";
+  let fromRole = roleOf(snap.data());
 
   // (c) Emails pinned in the server config always win: /api/ensure-admin re-applies
   // that role on every sign-in, so allowing the change here would be a lie — it
@@ -349,16 +356,25 @@ export async function POST(req: Request) {
   // ONE transaction: with a plain read-then-write, two admins demoting each
   // other at the same time would both see "there are 2" and both commit,
   // leaving zero admins and nobody able to get back into the panel.
-  const demoting = fromRole === "admin" && role !== "admin";
   try {
     await db.runTransaction(async (tx) => {
-      if (demoting) {
+      const current = await tx.get(ref);
+      fromRole = roleOf(current.data());
+      if (fromRole === "admin" && role !== "admin") {
         const admins = await tx.get(db.collection("users").where("role", "==", "admin").limit(2));
         if (admins.size <= 1) throw new Error("LAST_ADMIN");
       }
       tx.set(
         ref,
         {
+          // Only seed missing profiles; preserve existing customer preferences.
+          ...(!current.exists ? {
+            uid,
+            name: target.displayName ?? "",
+            email: targetEmail,
+            phone: target.phoneNumber ?? null,
+            createdAt: Date.parse(target.metadata.creationTime) || Date.now(),
+          } : {}),
           role,
           // Provenance only (who touched the role by hand, and when). Nothing reads
           // these for access decisions — the role field itself is the source of truth.
