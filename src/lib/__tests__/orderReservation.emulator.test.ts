@@ -12,7 +12,7 @@ vi.mock("@/lib/firebase/admin", () => ({
     return getFirestore(app);
   },
   verifyBearer: async (header: string | null) => header?.startsWith("Bearer ")
-    ? { uid: header.slice(7), email: "test@example.com", email_verified: false } : null,
+    ? { uid: header.slice(7), email: "test@example.com", email_verified: false, guest: header.slice(7).startsWith("guest_") } : null,
 }));
 const external = vi.hoisted(() => ({
   create: vi.fn(), cancel: vi.fn(async () => ({})),
@@ -60,6 +60,16 @@ beforeEach(async () => {
 });
 
 describe.skipIf(!emulator)("order reservation through the public order API", () => {
+  it.each(["zelle", "card"])("keeps reservation and trusted totals for a %s guest order", async method => {
+    await db.doc("users/guest_checkout").set({ guest: true, role: "customer", name: "Guest", email: "", guestContactEmail: "guest@example.com", locale: "en" });
+    external.create.mockResolvedValue({ id: "pi_guest", client_secret: "secret_guest" });
+    const response = await request("guest_checkout", { paymentMethod: method, customerPhone: "2125551234", customerEmail: "forged@example.com", totalCents: 1 });
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect((await db.doc(`orders/${result.orderId}`).get()).data()).toMatchObject({ userId: "guest_checkout", customerEmail: "guest@example.com", customerName: "Guest", locale: "en", totalCents: 3000, paymentStatus: "pending", guest: true });
+    if (method === "card") expect(external.create.mock.calls[0][0].receipt_email).toBe("guest@example.com");
+  });
+
   it("accepts only the remaining daily capacity under simultaneous purchases", async () => {
     const results = await Promise.all(Array.from({ length: 6 }, (_, i) => request(`u${i}`)));
     expect(results.filter((r) => r.status === 200)).toHaveLength(2);

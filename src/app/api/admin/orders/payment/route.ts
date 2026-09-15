@@ -1,3 +1,4 @@
+import { validPaymentDate } from "@/lib/paymentDate";
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
@@ -24,7 +25,7 @@ export async function POST(req: Request) {
   const decoded = await verifyAdmin(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
 
-  let body: { orderId?: string; paymentStatus?: string; paymentMethod?: string; tipCents?: unknown };
+  let body: { orderId?: string; paymentStatus?: string; paymentMethod?: string; tipCents?: unknown; paidAt?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -35,29 +36,36 @@ export async function POST(req: Request) {
   if (!orderId) return NextResponse.json({ error: "Falta orderId" }, { status: 400 });
 
   const ref = adminDb().doc(`orders/${orderId}`);
-  const snap = await ref.get();
-  if (!snap.exists) return NextResponse.json({ error: "Pedido no encontrado" }, { status: 404 });
-  const order = { id: snap.id, ...(snap.data() as Omit<Order, "id">) };
-
-  const cambio: CambioDePago = {};
-  if (body.paymentStatus) cambio.paymentStatus = body.paymentStatus as PaymentStatus;
-  if (body.paymentMethod) cambio.paymentMethod = body.paymentMethod as PaymentMethod;
-  // La propina: lo que pagó de más. Se valida aparte porque es un importe y no
-  // una opción de una lista — y porque suma a los ingresos, así que un cero de
-  // más aquí ensucia las cuentas de un mes entero.
-  if (body.tipCents !== undefined) {
-    const malo = propinaBlocker(order, body.tipCents);
-    if (malo) return NextResponse.json({ error: malo }, { status: 400 });
-    cambio.tipCents = Math.max(0, Math.floor(Number(body.tipCents)));
-  }
-
-  const bloqueo = bloqueoDeCambio(order, cambio);
-  if (bloqueo) return NextResponse.json({ error: bloqueo }, { status: 409 });
-
-  const { patch, resumen, flagged } = aplicarCambio(order, cambio);
-  if (Object.keys(patch).length === 0) return NextResponse.json({ ok: true, unchanged: true });
-
-  await ref.update(patch);
+  const result = await adminDb().runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return { error: "Pedido no encontrado", status: 404 } as const;
+    const order = { id: snap.id, ...snap.data() } as Order;
+    const cambio: CambioDePago = {};
+    if (body.paymentStatus) cambio.paymentStatus = body.paymentStatus as PaymentStatus;
+    if (body.paymentMethod) cambio.paymentMethod = body.paymentMethod as PaymentMethod;
+    if (body.tipCents !== undefined) {
+      const error = propinaBlocker(order, body.tipCents);
+      if (error) return { error, status: 400 } as const;
+      cambio.tipCents = Math.max(0, Math.floor(Number(body.tipCents)));
+    }
+    const error = bloqueoDeCambio(order, cambio);
+    if (error) return { error, status: 409 } as const;
+    const change = aplicarCambio(order, cambio);
+    if (body.paidAt !== undefined) {
+      if (!validPaymentDate(body.paidAt) || (cambio.paymentStatus ?? order.paymentStatus) !== "paid") return { error: "Revisa la fecha de cobro; debe corresponder a un pago confirmado y no puede estar en el futuro.", status: 400 } as const;
+      if (order.paidAtSource === "stripe") return { error: "La fecha confirmada por Stripe no se modifica manualmente.", status: 409 } as const;
+      if (body.paidAt !== order.paidAt) {
+        Object.assign(change.patch, { paidAt: body.paidAt, paidAtSource: "manual", paymentEditedAt: Date.now() });
+        change.resumen = "Actualizó la fecha de cobro";
+        change.flagged = true;
+      }
+    }
+    if (Object.keys(change.patch).length) tx.update(ref, change.patch);
+    return { order, ...change };
+  });
+  if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
+  const { order, patch, resumen, flagged } = result;
+  if (!Object.keys(patch).length) return NextResponse.json({ ok: true, unchanged: true });
 
   await auditLog({
     action: "order.payment",
@@ -80,3 +88,4 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ ok: true, facturaAbierta, url: order.stripeInvoiceUrl ?? null });
 }
+

@@ -30,8 +30,8 @@ const TABS_SIN_SESION: Tab[] = [
 
 export default function TabBar() {
   const pathname = usePathname();
-  const { t } = useI18n();
-  const { user, loading } = useAuth();
+  const { t, locale } = useI18n();
+  const { user, isGuest, loading } = useAuth();
   // Mientras se sabe quién es, la barra de siempre: cambiarla y volverla a
   // cambiar un segundo después es peor que esperar.
   const tabs = loading || user ? TABS : TABS_SIN_SESION;
@@ -71,10 +71,11 @@ export default function TabBar() {
             }}
           >
             <Icon name={tab.icon} size={22} stroke={isActive ? 2.1 : 1.7} />
-            {t(tab.labelKey)}
+            {isGuest && tab.href === "/app/account" ? locale === "en" ? "Your details" : "Tus datos" : t(tab.labelKey)}
           </Link>
         );
       })}
     </nav>
   );
 }
+

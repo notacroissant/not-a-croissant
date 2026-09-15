@@ -59,7 +59,7 @@ export async function POST(req: Request) {
     }
     const target = paid ? "paid" : "pending";
     const changed = order.paymentStatus !== target;
-    if (changed) tx.update(ref, { paymentStatus: target, ...(paid ? { balanceDueCents: null } : {}) });
+    if (changed) tx.update(ref, { paymentStatus: target, paidAt: paid ? Date.now() : null, paidAtSource: paid ? "manual" : null, ...(paid ? { balanceDueCents: null } : {}) });
     return { order, changed } as const;
   });
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
@@ -69,7 +69,7 @@ export async function POST(req: Request) {
   // Email the customer only on the pending → paid transition.
   if (paid && order.customerEmail) {
     const mail = paymentConfirmedEmail(order.orderNum, order.totalCents, order.locale);
-    void sendEmail({ to: order.customerEmail, ...mail });
+    await sendEmail({ orderId: order.id, to: order.customerEmail, ...mail });
   }
 
   // Marking an order paid without a Zelle receipt on file is the riskiest thing

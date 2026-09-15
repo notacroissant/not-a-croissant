@@ -38,7 +38,8 @@ export async function GET(req: Request) {
   const snap = await db.collection("orders").where("createdAt", ">=", cutoff).get();
   const orders = snap.docs.map((d) => d.data() as Order);
 
-  const paid = orders.filter((o) => o.paymentStatus === "paid" && !o.cancelledAt);
+  const paymentSnap = await db.collection("orders").where("paidAt", ">=", cutoff).get();
+  const paid = paymentSnap.docs.map(d => d.data() as Order).filter(o => o.paymentStatus === "paid" && !o.cancelledAt && (o.paidAt ?? 0) <= now);
   const paidCount = paid.length;
   // La MISMA cuenta que Ventas, no una copia. Aquí se sumaba `totalCents` a
   // secas, y con eso el correo se equivocaba dos veces en direcciones opuestas:
@@ -77,7 +78,7 @@ export async function GET(req: Request) {
   const netCents = revenueCents - stripeFeeCents - expenseCents;
 
   const mail = weeklySummaryEmail({ paidCount, revenueCents, pendingCents, topProduct, expenseCents, netCents, stripeFeeCents });
-  for (const to of await destinatariosDeAvisos()) void sendEmail({ to, ...mail });
+  for (const to of await destinatariosDeAvisos()) await sendEmail({ to, ...mail });
 
   void sendAdminPush(
     `🥐 Resumen semanal · $${(revenueCents / 100).toFixed(0)}`,
@@ -181,7 +182,7 @@ export async function GET(req: Request) {
             createdAt: now,
           });
           const mail = subscriptionOrderEmail(orderNum, totalCents, ref.id, locale);
-          void sendEmail({ to: prof.email, ...mail });
+          await sendEmail({ orderId: ref.id, to: prof.email, ...mail });
           subOrders++;
         } catch (e) {
           console.error("[cron] subscription order failed", sd.id, e);

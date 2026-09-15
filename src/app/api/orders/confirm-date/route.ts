@@ -27,7 +27,7 @@ export async function POST(req: Request) {
     if (!result.changed) return NextResponse.json({ ok: true });
     const order = result.order;
     const needsPayment = order.fulfillment === "delivery" && order.paymentStatus !== "paid";
-    if (order.customerEmail) void sendEmail({ to: order.customerEmail, ...dateConfirmedEmail(order.orderNum, date, order.fulfillment, needsPayment, order.id, order.locale, effectiveTimeSlot(order)) });
+    if (order.customerEmail) await sendEmail({ orderId: order.id, to: order.customerEmail, ...dateConfirmedEmail(order.orderNum, date, order.fulfillment, needsPayment, order.id, order.locale, effectiveTimeSlot(order)) });
     await auditLog({ action: "order.confirm-date", actor: actorFrom(decoded), summary: `Confirmó ${date} · ${timeSlotLabel(effectiveTimeSlot(order))} del pedido ${order.orderNum}`,
       meta: { orderId, date, timeSlot: effectiveTimeSlot(order), beforeDate: result.before.confirmedDate, beforeTimeSlot: effectiveTimeSlot(result.before), deliveryException: order.deliveryException === true }, flagged: order.deliveryException === true });
     sincronizarEntregaEnSegundoPlano(order);

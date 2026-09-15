@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
+import { stripePaymentDate } from "@/lib/stripePaymentDate";
 import { stripe } from "@/lib/stripe";
 import { adminDb } from "@/lib/firebase/admin";
 import { notifyError } from "@/lib/notifyError";
@@ -35,7 +36,7 @@ export async function POST(req: Request) {
     switch (event.type) {
       case "payment_intent.succeeded": {
         const pi = event.data.object as Stripe.PaymentIntent;
-        await updateOrderPayment(pi, "paid");
+        await updateOrderPayment(pi, "paid", event.created * 1000);
         break;
       }
       case "payment_intent.payment_failed": {
@@ -93,7 +94,7 @@ async function findOrderRef(
   return snap.empty ? null : snap.docs[0].ref;
 }
 
-async function updateOrderPayment(pi: Stripe.PaymentIntent, status: "paid" | "failed") {
+async function updateOrderPayment(pi: Stripe.PaymentIntent, status: "paid" | "failed", eventPaidAt?: number) {
   const db = adminDb();
   const ref = await findOrderRef(db, pi);
   if (!ref) {
@@ -104,6 +105,8 @@ async function updateOrderPayment(pi: Stripe.PaymentIntent, status: "paid" | "fa
   }
 
   const fee = status === "paid" ? await stripeFeeOf(pi) : null;
+  const fallbackDate = eventPaidAt && Number.isFinite(eventPaidAt) && eventPaidAt > 0 ? eventPaidAt : null;
+  const paidAt = status === "paid" ? (await stripePaymentDate(pi)) ?? fallbackDate : null;
 
   // Stripe retries and can deliver events out of order, so the decision has to
   // be made against the state stored right now, inside a transaction.
@@ -115,9 +118,10 @@ async function updateOrderPayment(pi: Stripe.PaymentIntent, status: "paid" | "fa
     if (!webhookMayApply(current, status)) {
       // Already paid (or refunded): don't touch the status, but do fill in the
       // fee if the earlier write couldn't read it.
-      if (status === "paid" && fee !== null && typeof snap.data()?.stripeFeeCents !== "number") {
-        tx.update(ref, { stripeFeeCents: fee });
-      }
+      const missing: Record<string, unknown> = {};
+      if (status === "paid" && fee !== null && typeof snap.data()?.stripeFeeCents !== "number") missing.stripeFeeCents = fee;
+      if (status === "paid" && paidAt && !snap.data()?.paidAt && snap.data()?.stripePaymentIntentId === pi.id) Object.assign(missing, { paidAt, paidAtSource: "stripe" });
+      if (Object.keys(missing).length) tx.update(ref, missing);
       return;
     }
 
@@ -148,7 +152,7 @@ async function updateOrderPayment(pi: Stripe.PaymentIntent, status: "paid" | "fa
     }
 
     patch.paymentStatus = status;
+    if (status === "paid") Object.assign(patch, { paidAt, paidAtSource: paidAt ? "stripe" : null });
     tx.update(ref, patch);
   });
 }
-

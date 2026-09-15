@@ -64,6 +64,8 @@ export async function syncStripeInvoice(invoiceId: string, options: SyncOptions 
         patch.balanceDueCents = faltaPorCobrar(invoice.amount_paid, order.totalCents);
         review = "La factura está pagada, pero su importe no cubre el total actual del pedido.";
       } else {
+        const paidAt = invoice.status_transitions?.paid_at;
+        if (!order.paidAt && typeof paidAt === "number" && paidAt > 0) Object.assign(patch, { paidAt: paidAt * 1000, paidAtSource: "stripe" });
         if (webhookMayApply(order.paymentStatus, "paid")) {
           patch.paymentStatus = "paid";
           patch.balanceDueCents = 0;

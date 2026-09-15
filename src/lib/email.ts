@@ -1,5 +1,7 @@
 import { timeSlotLabel, type TimeSlot } from './serviceSchedule';
 import "server-only";
+import { guestLinkForEmail } from "./guest";
+import { sendTrackedEmail } from "./emailDelivery";
 import { siteBaseUrl } from "./site";
 import { fmtQty } from "./format";
 import type { Locale } from "./i18n";
@@ -10,11 +12,12 @@ import { correoApagado } from "./correosServer";
 
 /**
  * Centralized transactional email via Resend. All sends are best-effort and
- * silently no-op when RESEND_API_KEY / RESEND_FROM are not configured, so the
- * app never breaks in dev or in a partially-configured environment.
+ * retain a visible delivery record when configuration or sending fails. Order
+ * operations still complete when the email provider is unavailable.
  */
 
-interface SendArgs {
+export interface SendArgs {
+  orderId?: string;
   to: string;
   subject: string;
   /** Inner HTML — wrapped in the branded shell below. */
@@ -145,64 +148,27 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
-export async function sendEmail({
-  to,
-  subject,
-  body,
-  preview,
-  locale = "es",
-  footerNote,
-  unsubscribeUrl,
-  correo,
-}: SendArgs): Promise<boolean> {
-  const key = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM;
-  if (!key || !from || !to) return false;
-  // El interruptor se mira AQUÍ y en ningún otro sitio. Repartido por las
-  // diecisiete rutas que mandan correo, bastaría con que una nueva se olvidara
-  // de preguntarlo para que un correo apagado siguiera saliendo, y eso no se
-  // nota: nadie revisa que un correo NO llegue.
-  if (correo && (await correoApagado(correo))) return false;
-  const html = shell(body, preview, locale, footerNote);
-  // Somewhere a person actually reads. A From: nobody can answer is both rude
-  // and a spam signal.
-  const replyTo =
-    process.env.RESEND_REPLY_TO?.trim() ||
-    (process.env.ADMIN_EMAILS ?? "").split(",")[0]?.trim() ||
-    "";
+export async function sendEmail(args: SendArgs): Promise<boolean> {
+  const { to, subject, body, preview, locale = "es", footerNote, unsubscribeUrl, correo, orderId } = args;
   try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: fromHeader(from),
-        to,
-        subject,
-        html,
-        text: htmlToText(body),
-        ...(replyTo ? { reply_to: replyTo } : {}),
-        // One-click unsubscribe, on the ones that are actually a mailing list.
-        // Gmail and Yahoo both reward it, and it keeps announcements out of the
-        // spam folder instead of just out of sight.
-        ...(unsubscribeUrl
-          ? {
-              headers: {
-                "List-Unsubscribe": `<${unsubscribeUrl}>`,
-                "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-              },
-            }
-          : {}),
-      }),
-    });
-    if (!res.ok) {
-      console.error("[email] Resend responded", res.status, await res.text().catch(() => ""));
-      return false;
+    const disabled = correo ? await correoApagado(correo) : false;
+    let content = body;
+    if (orderId && !disabled) {
+      const link = await guestLinkForEmail(orderId, to);
+      if (link) {
+        const base = siteBaseUrl();
+        content = content.replace(/href="([^"]+)"/g, (match, url: string) => ["/app/orders", "/app/pay", "/app/confirm"].some(path => url.startsWith(base + path)) ? `href="${link}"` : match);
+        content += `<p><a href="${link}">${locale === "en" ? "View your order without a password" : "Ver tu pedido sin contraseña"}</a></p>`;
+      }
     }
-    return true;
-  } catch (e) {
-    console.error("[email] send failed", e);
-    return false;
-  }
+    const replyTo = process.env.RESEND_REPLY_TO?.trim() || (process.env.ADMIN_EMAILS ?? "").split(",")[0]?.trim() || "";
+    return await sendTrackedEmail({
+      from: fromHeader(process.env.RESEND_FROM || ""), to, subject,
+      html: shell(content, preview, locale, footerNote), text: htmlToText(content),
+      ...(replyTo ? { reply_to: replyTo } : {}),
+      ...(unsubscribeUrl ? { headers: { "List-Unsubscribe": `<${unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {}),
+    }, { orderId, disabled });
+  } catch (e) { console.error("[email] failed", e); return false; }
 }
 
 const money = (cents: number) => "$" + (cents / 100).toFixed(2);
@@ -734,4 +700,3 @@ export function newsletterWelcomeEmail(locale: Locale = "es") {
       <p style="margin:16px 0 0">${cta(siteUrl(), "Ver la carta")}</p>`,
   };
 }
-

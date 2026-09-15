@@ -21,7 +21,7 @@ const NO_TABS = ["/app/checkout", "/app/confirm", "/app/pay", "/app/admin", "/ap
  *
  * El resto sigue cerrado: los pedidos, la cuenta, el pago y el panel.
  */
-const PUBLICAS = ["/app"];
+const PUBLICAS = ["/app", "/app/checkout"];
 
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();

@@ -34,7 +34,7 @@ export async function POST(req: Request) {
     });
     if (order.customerEmail) {
       const mail = zelleProofReceivedEmail(order.orderNum, order.locale);
-      void sendEmail({ to: order.customerEmail, ...mail });
+      await sendEmail({ orderId: order.id, to: order.customerEmail, ...mail });
     }
     void sendAdminPush(`🏦 Zelle por verificar ${order.orderNum}`, `${order.customerName} subió el comprobante`, { url: "/app/admin", type: "zelle" });
     const result = read ? await processReceipt(read, actor) : {};

@@ -50,6 +50,7 @@ export type AuditAction =
   // internos. Va marcada: apagar el correo de un pedido pagado no deja rastro
   // en ningún otro sitio, y se descubre semanas después.
   | "emails.config"
+  | "email.retry"
   | "texts.reset"
   | "product.save"
   | "product.delete"

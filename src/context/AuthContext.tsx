@@ -16,6 +16,8 @@ import {
   onAuthStateChanged,
   onIdTokenChanged,
   signInWithEmailAndPassword,
+  signInWithCustomToken,
+  sendEmailVerification,
   signInWithPopup,
   signInWithRedirect,
   signOut,
@@ -33,6 +35,9 @@ interface AuthContextValue {
   profile: UserProfile | null;
   loading: boolean;
   isAdmin: boolean;
+  isGuest: boolean;
+  openGuest: (token: string) => Promise<void>;
+  beginGuest: (contact: { name: string; email: string; phone: string; locale: string }) => Promise<string>;
   isDriver: boolean; // admins can drive too
   /** Catalog content + announcements only — no orders, customers or money. */
   isEditor: boolean;
@@ -78,7 +83,6 @@ async function ensureProfile(user: User) {
   const snap = await getDoc(ref);
   if (!snap.exists()) {
     await setDoc(ref, {
-      uid: user.uid,
       name: user.displayName ?? "",
       email: user.email ?? "",
       phone: user.phoneNumber ?? null,
@@ -143,7 +147,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unsub = onSnapshot(doc(db, "users", user.uid), (snap) => {
       if (snap.exists()) {
         seenProfile.current = user.uid;
-        setProfile(snap.data() as UserProfile);
+        setProfile({ ...snap.data(), uid: user.uid } as UserProfile);
         return;
       }
       // The doc is GONE. Never keep the last value: an admin whose account was
@@ -169,6 +173,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     profile,
     loading,
     isAdmin: profile?.role === "admin",
+    isGuest: profile ? profile.guest === true : !!user?.uid.startsWith("guest_"),
+    openGuest: async (token) => { await signInWithCustomToken(auth, token); },
+    beginGuest: async (contact) => {
+      const existing = auth.currentUser ? await auth.currentUser.getIdToken() : null;
+      const response = await fetch("/api/guest/session", { method: "POST", headers: { "Content-Type": "application/json", ...(existing ? { Authorization: `Bearer ${existing}` } : {}) }, body: JSON.stringify(contact) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "No se pudo iniciar la compra.");
+      const credential = await signInWithCustomToken(auth, data.customToken);
+      return credential.user.getIdToken();
+    },
     isDriver: profile?.role === "admin" || profile?.role === "driver",
     isEditor: profile?.role === "editor",
     isStaff: profile?.role === "admin" || profile?.role === "editor",
@@ -179,6 +193,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const cred = await createUserWithEmailAndPassword(auth, email, password);
       if (name) await updateProfile(cred.user, { displayName: name });
       await ensureProfile(cred.user);
+      if (name) await setDoc(doc(db, "users", cred.user.uid), { name }, { merge: true });
+      await sendEmailVerification(cred.user).catch(() => {});
     },
     signInGoogle: async () => {
       await oauthSignIn(new GoogleAuthProvider());
@@ -200,3 +216,4 @@ export function useAuth(): AuthContextValue {
   if (!ctx) throw new Error("useAuth must be used within <AuthProvider>");
   return ctx;
 }
+
