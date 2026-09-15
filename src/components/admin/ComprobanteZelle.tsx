@@ -7,6 +7,7 @@ import { useAuth } from "@/context/AuthContext";
 import { cotejar, fraseDeVeredicto, type VeredictoComprobante } from "@/lib/comprobante";
 import { propinaDe } from "@/lib/ingresos";
 import { fmtCents } from "@/lib/format";
+import { ZELLE_WARNING } from "@/lib/zelleReview";
 import type { Order } from "@/lib/types";
 
 /**
@@ -135,7 +136,12 @@ export default function ComprobanteZelle({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-      <p style={{ fontSize: 12, margin: 0, color: "var(--text-faint)" }}>El importe se compara al subir el recibo. Una diferencia clara se anota automáticamente como propina; puedes corregirla aquí.</p>
+      <div className="zelle-bank-notice">
+        <strong>{order.paymentStatus === "paid" ? "Pago confirmado por el equipo" : "Pendiente de confirmar en el banco"}</strong>
+        <p>La captura permite comparar el importe; no demuestra que el dinero haya llegado. Comprueba remitente, importe y fecha en tu banco.</p>
+      </div>
+      {!!order.zelleProofWarnings?.length && <div className="zelle-review-alert" role="note"><strong>Revisar comprobante</strong>{order.zelleProofWarnings.map(w => <p key={w}>{ZELLE_WARNING[w]}</p>)}</div>}
+      <p style={{ fontSize: 12, margin: 0, color: "var(--text-faint)" }}>La lectura puede anotar el sobrante como propina. Hasta confirmar el ingreso, el pago sigue pendiente.</p>
       {/* Lo que dice la captura, al lado de lo que hay que cobrar. Es un AVISO:
           no marca nada como pagado ni impide cobrarlo. */}
       {veredicto && (

@@ -60,12 +60,10 @@ export default function PanelTour({ role, uid, force }: { role: GuideRole; uid: 
       setRect(null);
       return;
     }
-    const el = document.querySelector(`[data-tour="${step.anchor}"]`);
-    if (!el) {
-      setRect(null);
-      return;
-    }
-    const update = () => setRect(el.getBoundingClientRect());
+    const update = () => {
+      const el = Array.from(document.querySelectorAll(`[data-tour="${step.anchor}"]`)).find(node => node.getClientRects().length > 0);
+      setRect(el ? el.getBoundingClientRect() : null);
+    };
     update();
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update, true);

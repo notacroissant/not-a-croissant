@@ -15,20 +15,21 @@ vi.mock("@/lib/firebase/admin", () => ({
     return getFirestore(app);
   },
   verifyAdmin: async (token: string) => token === "Bearer admin" ? { uid: "admin1", email: "admin@example.com" } : null,
-  verifyBearer: async (token: string) => token === "Bearer customer" ? { uid: "customer1", email: "customer@example.com" } : null,
+  verifyBearer: async (token: string) => token === "Bearer admin" ? { uid: "admin1", email: "admin@example.com" } : token === "Bearer customer" ? { uid: "customer1", email: "customer@example.com" } : null,
 }));
 const OCR = vi.fn(async (_url: string, _hash?: string | null): Promise<string | null> => "Zelle\nYou sent $35.00");
 vi.mock("@/lib/vision", () => ({ textoDeImagen: (url: string, hash?: string | null) => OCR(url, hash), lecturaActiva: () => true }));
 vi.mock("@/lib/rateLimit", () => ({ clientIp: () => "127.0.0.1", rateLimit: async () => ({ ok: true }) }));
 const email = vi.fn(async (..._args: unknown[]) => true);
 const push = vi.fn(async (..._args: unknown[]) => true);
-vi.mock("@/lib/email", () => ({ sendEmail: (...args: unknown[]) => email(...args), zelleProofReceivedEmail: () => ({ subject: "Proof received", html: "Proof received" }) }));
+vi.mock("@/lib/email", () => ({ sendEmail: (...args: unknown[]) => email(...args), zelleProofReceivedEmail: () => ({ subject: "Proof received", html: "Proof received" }), paymentConfirmedEmail: () => ({ subject: "Payment confirmed", html: "Payment confirmed" }) }));
 vi.mock("@/lib/push", () => ({ sendAdminPush: (...args: unknown[]) => push(...args) }));
 
 let db: FirebaseFirestore.Firestore;
 let adminPost: (req: Request) => Promise<Response>;
 let customerPost: (req: Request) => Promise<Response>;
 let paymentPost: (req: Request) => Promise<Response>;
+let verifyPost: (req: Request) => Promise<Response>;
 const hash = "a".repeat(64);
 const urlFor = (uid: string, id: string) => `https://firebasestorage.googleapis.com/v0/b/nac.appspot.com/o/${encodeURIComponent(`zelle-proofs/${uid}/${id}/comprobante.jpg`)}?alt=media&token=test`;
 const request = (token: string, body: unknown) => new Request("http://localhost/api/zelle-proof", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -47,8 +48,15 @@ beforeAll(async () => {
   ({ POST: adminPost } = await import("@/app/api/admin/orders/zelle-proof/route"));
   ({ POST: customerPost } = await import("@/app/api/orders/zelle-proof/route"));
   ({ POST: paymentPost } = await import("@/app/api/admin/orders/payment/route"));
+  ({ POST: verifyPost } = await import("@/app/api/orders/verify-payment/route"));
 });
-beforeEach(() => { OCR.mockReset(); OCR.mockResolvedValue("Zelle\nYou sent $35.00"); email.mockClear(); push.mockClear(); });
+beforeEach(async () => {
+  OCR.mockReset(); OCR.mockResolvedValue("Zelle\nYou sent $35.00"); email.mockClear(); push.mockClear();
+  if (!enabled) return;
+  const orders = await db.collection("orders").get();
+  await Promise.all(orders.docs.map(d => d.ref.delete()));
+  await db.doc("users/admin1").set({ role: "admin" });
+});
 
 describe.skipIf(!enabled)("automatic Zelle receipt processing", () => {
   it.each(["admin", "customer"] as const)("compares and records the surplus for %s uploads", async who => {
@@ -177,6 +185,60 @@ describe.skipIf(!enabled)("automatic Zelle receipt processing", () => {
     expect((await upload("customer", id, { sha256: null })).status).toBe(200);
     expect(await read(id)).toMatchObject({ zelleProofAmountCents: 3500, zelleProofTipReview: true });
     expect((await read(id)).tipCents ?? 0).toBe(0);
+  });
+
+  it.each(["admin", "customer"] as const)("flags the same receipt on another order without confirming either payment (%s)", async who => {
+    const first = await seed();
+    const second = await seed();
+    await upload(who, first);
+    await upload(who, second);
+    expect(await read(first)).toMatchObject({ paymentStatus: "pending" });
+    expect(await read(second)).toMatchObject({ zelleProofWarnings: ["duplicate"], paymentStatus: "pending", zelleProofTipReview: true });
+    expect((await read(second)).tipCents ?? 0).toBe(0);
+    await upload(who, second, { sha256: "b".repeat(64) });
+    expect(await read(second)).toMatchObject({ zelleProofWarnings: [], tipCents: 500, paymentStatus: "pending" });
+  });
+
+  it.each([["Pending", "pending"], ["Cancelled", "failed"], ["Payment request", "pending"]])("warns about %s even when the amount is exact", async (label, warning) => {
+    OCR.mockResolvedValue(`Zelle\n$30.00\n${label}`);
+    const id = await seed();
+    await upload("customer", id);
+    expect(await read(id)).toMatchObject({ zelleProofWarnings: [warning], zelleProofAmountCents: 3000, paymentStatus: "pending" });
+  });
+
+  it("requires an explicit bank confirmation and rejects a changed total or receipt", async () => {
+    const id = await seed({ zelleProofRevision: "current" });
+    for (const patch of [{}, { bankConfirmed: true, expectedTotalCents: 2900, proofRevision: "current" }, { bankConfirmed: true, expectedTotalCents: 3000, proofRevision: "old" }]) {
+      const response = await verifyPost(request("admin", { orderId: id, ...patch }));
+      expect(response.status).toBeGreaterThanOrEqual(400);
+      expect((await read(id)).paymentStatus).toBe("pending");
+    }
+    expect(email).not.toHaveBeenCalled();
+  });
+
+  it("confirms a bank-checked Zelle only once under concurrent clicks", async () => {
+    const id = await seed();
+    const confirm = () => verifyPost(request("admin", { orderId: id, bankConfirmed: true, expectedTotalCents: 3000, proofRevision: null }));
+    const results = await Promise.all([confirm(), confirm()]);
+    expect(results.every(r => r.status === 200)).toBe(true);
+    expect((await read(id)).paymentStatus).toBe("paid");
+    expect(email).toHaveBeenCalledOnce();
+    const logs = await db.collection("auditLog").where("action", "==", "payment.verify").where("meta.orderId", "==", id).get();
+    expect(logs.size).toBe(1);
+    expect(logs.docs[0].data().meta.bankConfirmed).toBe(true);
+  });
+
+  it("refuses bank confirmation for other roles, card payments and closed orders", async () => {
+    for (const patch of [{ cancelledAt: 1 }, { paymentStatus: "refunded" as const }, { paymentMethod: "card" as const }]) {
+      const id = await seed(patch);
+      const response = await verifyPost(request("admin", { orderId: id, bankConfirmed: true, expectedTotalCents: 3000 }));
+      expect(response.status).toBe(409);
+      expect((await read(id)).paymentStatus).not.toBe("paid");
+    }
+    const id = await seed();
+    expect((await verifyPost(request("customer", { orderId: id, bankConfirmed: true, expectedTotalCents: 3000 }))).status).toBe(403);
+    expect((await verifyPost(request("none", { orderId: id }))).status).toBe(401);
+    expect(email).not.toHaveBeenCalled();
   });
 
   it("enforces ownership, roles, closed orders, hash format and receipt paths", async () => {

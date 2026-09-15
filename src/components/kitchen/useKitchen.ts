@@ -17,6 +17,7 @@ export function useKitchen(date: string, demo = false, focusOrderId = "") {
   const [generation, setGeneration] = useState(0);
   const inFlight = useRef<AbortController | null>(null);
   const mutation = useRef(false);
+  const readAfterWrite = useRef<number | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [newOrders, setNewOrders] = useState<string[]>([]);
   const seen = useRef<Map<string, KitchenOrder["stage"]> | null>(null);
@@ -24,7 +25,7 @@ export function useKitchen(date: string, demo = false, focusOrderId = "") {
   const acknowledge = () => setNewOrders([]);
   const refresh = useCallback(() => setGeneration(n => n + 1), []);
 
-  useEffect(() => { setData(null); setError(""); setActionError(""); setNewOrders([]); seen.current = null; }, [user?.uid]);
+  useEffect(() => { setData(null); setError(""); setActionError(""); setNewOrders([]); seen.current = null; readAfterWrite.current = null; mutation.current = false; setBusy(null); }, [user?.uid]);
 
   useEffect(() => {
     const update = () => { setOnline(navigator.onLine); if (navigator.onLine) refresh(); };
@@ -37,11 +38,13 @@ export function useKitchen(date: string, demo = false, focusOrderId = "") {
   useEffect(() => {
     if (demo || !user || !permitted || !date) { setData(null); seen.current = null; return; }
     let alive = true;
-    async function load() {
+    async function load(foreground = false) {
       if (inFlight.current || document.visibilityState !== "visible" || !navigator.onLine) return;
       const controller = new AbortController(); inFlight.current = controller;
       const timer = setTimeout(() => controller.abort(), 12000);
-      setRefreshing(true);
+      // Routine polling keeps the current screen and controls steady. Explicit
+      // refreshes and the read after a write still lock actions until settled.
+      if (foreground) setRefreshing(true);
       try {
         const token = await tokenRef.current();
         if (!token) throw new Error("La sesión terminó. Vuelve a iniciar sesión.");
@@ -58,9 +61,20 @@ export function useKitchen(date: string, demo = false, focusOrderId = "") {
         ownChange.current = null;
         setData(next); setError(""); setNow(Date.now());
       } catch (e) { if (alive) setError(e instanceof Error && e.name !== "AbortError" ? e.message : "La conexión está tardando. Reintentando…"); }
-      finally { clearTimeout(timer); if (inFlight.current === controller) inFlight.current = null; if (alive) setRefreshing(false); }
+      finally {
+        clearTimeout(timer);
+        if (inFlight.current === controller) inFlight.current = null;
+        if (alive) {
+          setRefreshing(false);
+          if (readAfterWrite.current !== null && generation >= readAfterWrite.current) {
+            readAfterWrite.current = null;
+            mutation.current = false;
+            setBusy(null);
+          }
+        }
+      }
     }
-    void load();
+    void load(true);
     const interval = setInterval(() => void load(), 15000);
     const visibility = () => { if (document.visibilityState === "visible") void load(); };
     document.addEventListener("visibilitychange", visibility);
@@ -78,11 +92,17 @@ export function useKitchen(date: string, demo = false, focusOrderId = "") {
       const response = await fetch("/api/kitchen", { method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: controller.signal });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "No se pudo guardar el cambio.");
-      ownChange.current = id; refresh(); return true;
+      ownChange.current = id; return true;
     } catch (e) {
       setActionError(e instanceof Error && e.name !== "AbortError" ? e.message : "No pudimos confirmar el cambio. Actualiza antes de intentarlo otra vez.");
-      refresh(); return false;
-    } finally { clearTimeout(timeout); mutation.current = false; setBusy(null); }
+      return false;
+    } finally {
+      clearTimeout(timeout);
+      // Keep the mutation locked until a new snapshot (or a visible read error)
+      // arrives. A second tap must not use the version from before this write.
+      readAfterWrite.current = generation + 1;
+      refresh();
+    }
   }
   return { data, error, actionError, clearActionError: () => setActionError(""), online, stale, refreshing, busy, permitted, now, newOrders, acknowledge, refresh,
     change: (o: KitchenOrder, action: string, extra: object = {}) => write("POST", { orderId: o.id, version: o.version, action, ...extra }, o.id),

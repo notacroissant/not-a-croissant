@@ -6,6 +6,7 @@ import type { Section } from "@/lib/panelNav";
 /** URL owns the current section; storage only supplies a default on return. */
 export function usePanelNavigation(editor: boolean, uid?: string) {
   const [section, updateSection] = useState<Section>(editor ? "productos" : "hoy");
+  const [restoredFor, setRestoredFor] = useState("");
   const key = `nac-panel-section-v2-${uid ?? "anonymous"}`;
   useEffect(() => {
     if (!uid) return;
@@ -13,8 +14,9 @@ export function usePanelNavigation(editor: boolean, uid?: string) {
       const url = new URL(window.location.href);
       let saved: string | null = null;
       try { saved = sessionStorage.getItem(key); } catch { /* optional */ }
-      const next = resolvePanelSection(url.searchParams.get("s") ?? saved, editor);
+      const next = resolvePanelSection(url.searchParams.get("s") ?? saved, editor, url.hash);
       updateSection(next);
+      setRestoredFor(`${uid}:${editor}`);
       url.searchParams.set("s", next);
       window.history.replaceState(null, "", url);
       try { sessionStorage.setItem(key, next); } catch { /* optional */ }
@@ -33,5 +35,5 @@ export function usePanelNavigation(editor: boolean, uid?: string) {
     try { sessionStorage.setItem(key, next); } catch { /* optional */ }
     if (hash) requestAnimationFrame(() => document.getElementById(hash)?.scrollIntoView({ block: "start" }));
   }, [editor, key]);
-  return [section, select] as const;
+  return [section, select, !!uid && restoredFor === `${uid}:${editor}`] as const;
 }

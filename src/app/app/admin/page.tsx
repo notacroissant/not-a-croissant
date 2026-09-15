@@ -27,7 +27,7 @@ import TodayProduction from "@/components/admin/TodayProduction";
 import PanelOrderWorkflow, { OrderWorkflowProvider } from "@/components/admin/OrderWorkflow";
 import { isTestOrder, kitchenDate } from "@/lib/kitchen";
 import { useKitchenToday } from "@/components/kitchen/useKitchenToday";
-import AdminBar, { AdminPills } from "@/components/admin/AdminBar";
+import AdminBar, { AdminPills, AdminSidebar } from "@/components/admin/AdminBar";
 import {
   GROUP_OF,
   navFor,
@@ -59,7 +59,7 @@ import { contactKeyOf, customerKeyOf, isManualKey } from "@/lib/customerKey";
 import { porCobrar } from "@/lib/porCobrar";
 import { ingresoDe, totalIngresos, totalPropinas } from "@/lib/ingresos";
 import { expensesToCsv, ordersToCsv } from "@/lib/exportCsv";
-import ComprobanteZelle from "@/components/admin/ComprobanteZelle";
+import PendingPayments from "@/components/admin/PendingPayments";
 import LaSemana from "@/components/admin/LaSemana";
 import { useConfigTienda } from "@/components/admin/useConfigTienda";
 import type { BizConfig } from "@/lib/bizConfig";
@@ -172,10 +172,9 @@ function TabIntro({ section }: { section: Section }) {
   return (
     <div style={{ flex: "none", marginBottom: 2 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-        <span className="display" style={{ fontSize: 19, lineHeight: 1.1 }}>{info.title}</span>
+        <p style={{ fontSize: 13, margin: 0, color: "var(--text-faint)", lineHeight: 1.5 }}>{info.desc}</p>
         <HelpTip text={info.help} align="left" />
       </div>
-      <div style={{ fontSize: 12.5, color: "var(--text-faint)", marginTop: 3, lineHeight: 1.45 }}>{info.desc}</div>
     </div>
   );
 }
@@ -186,11 +185,11 @@ export default function AdminPage() {
   const [ordersRaw, setOrders] = useState<Order[]>([]);
   const [notas, setNotas] = useState<Record<string, string>>({});
   const [ready, setReady] = useState(false);
-  const invoiceSync = useInvoiceSync(ordersRaw, isAdmin);
   const [preorderCount, setPreorderCount] = useState(0);
   const [error, setError] = useState("");
   // Editors land on the only domain they have: the catalog.
-  const [section, setSection] = usePanelNavigation(isEditor, profile ? user?.uid : undefined);
+  const [section, setSection, navigationReady] = usePanelNavigation(isEditor, profile ? user?.uid : undefined);
+  const invoiceSync = useInvoiceSync(ordersRaw, isAdmin && ["hoy", "pedidos", "pagos", "ventas"].includes(section));
   // Global search (jump to an order/customer from anywhere) + seeds that pre-fill
   // the per-tab search boxes when a result is picked. `n` is a nonce so picking
   // the same result twice still re-triggers the effect.
@@ -267,18 +266,22 @@ export default function AdminPage() {
     return unsub;
   }, [user, isAdmin]);
 
-  if (loading || (profile && !isStaff)) {
+  if (loading || (profile && (!isStaff || !navigationReady))) {
     return <div style={{ flex: 1, display: "grid", placeItems: "center" }}><div className="spinner" /></div>;
   }
 
   async function verifyPayment(o: Order) {
     const token = await getToken();
-    if (!token) return;
-    await fetch("/api/orders/verify-payment", {
+    if (!token) throw new Error("Tu sesión terminó. Vuelve a iniciar sesión.");
+    const response = await fetch("/api/orders/verify-payment", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ orderId: o.id }),
+      body: JSON.stringify({ orderId: o.id, bankConfirmed: true, expectedTotalCents: o.totalCents, proofRevision: o.zelleProofRevision ?? null }),
     });
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      throw new Error(result.error || "No se pudo confirmar el pago. Inténtalo de nuevo.");
+    }
   }
 
   async function saveProduct(patch: Record<string, unknown>) {
@@ -701,7 +704,8 @@ export default function AdminPage() {
   const zellePendingCount = operationalOrders.filter((o) => o.paymentMethod === "zelle" && o.paymentStatus === "pending" && !o.cancelledAt).length;
   const toCoordinateCount = operationalOrders.filter((o) => o.status < 4 && !o.cancelledAt && !o.confirmedDate).length;
 
-  const sectionBadge = (s: Section) => (s === "pedidos" ? toCoordinateCount + preorderCount : s === "pagos" ? zellePendingCount : 0);
+  const invoicePendingCount = operationalOrders.filter(o => o.stripeInvoiceId && o.stripeInvoiceStatus !== "void" && (o.paymentStatus !== "paid" || o.stripeInvoiceSyncReview)).length;
+  const sectionBadge = (s: Section) => s === "pedidos" ? toCoordinateCount : s === "solicitudes" ? preorderCount : s === "pagos" ? zellePendingCount + invoicePendingCount : 0;
   // The bar an editor sees is a different shape, so every lookup goes through it.
   const nav = navFor(isEditor);
   const groupBadge = (key: string) =>
@@ -712,14 +716,18 @@ export default function AdminPage() {
   return (
     <>
       {user && <PanelTour role={isEditor ? "editor" : "admin"} uid={user.uid} />}
-      <div style={{ padding: "14px 20px 8px", display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
+      <div className="admin-workspace">
+      <AdminSidebar nav={nav} section={section} badgeOf={sectionBadge} onPick={setSection} />
+      <div className="admin-main">
+      <header className="admin-header">
         <div>
-          <SectionLabel>Panel</SectionLabel>
-          <div className="display" style={{ fontSize: 24, lineHeight: 1, marginTop: 3 }}>
-            {groupMeta.label}
-          </div>
+          <SectionLabel>Panel · {groupMeta.label}</SectionLabel>
+          <h1 className="display" style={{ fontSize: 25, lineHeight: 1.1, margin: "4px 0 0" }}>
+            {SECTION_INFO[section].title}
+          </h1>
         </div>
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+        <div className="admin-header-actions">
+          {isAdmin && <button className="btn btn-terracotta" onClick={() => { setSection("pedidos"); setManualOpenNonce(Date.now()); }}>＋ Pedido</button>}
           {isAdmin && <Link href="/app/obrador" className="btn btn-primary" style={{ padding: "10px 14px", fontSize: 14 }}>Abrir obrador</Link>}
           <Link href="/app/ayuda" style={{ fontSize: 13, fontWeight: 700, color: "var(--text-faint)", textDecoration: "none" }}>
             ? Ayuda
@@ -728,7 +736,7 @@ export default function AdminPage() {
             ver tienda →
           </Link>
         </div>
-      </div>
+      </header>
 
       {/* Find a task or a record; each role sees only its allowed destinations. */}
       <div style={{ position: "relative", margin: "0 20px 10px", flex: "none" }}>
@@ -766,9 +774,10 @@ export default function AdminPage() {
       <AdminPills sections={groupMeta.sections} section={section} badgeOf={sectionBadge} onPick={setSection} />
 
       <div className="admin-scroll" style={{ padding: "12px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
+        {ready && <TabIntro section={section} />}
         <PreorderInbox
-          visible={section === "hoy" || section === "pedidos"}
-          expanded={section === "pedidos"}
+          visible={section === "solicitudes"}
+          expanded={section === "solicitudes"}
           onCountChange={setPreorderCount}
           onNewOrder={() => { setSection("pedidos"); setManualOpenNonce((n) => n + 1); }}
         />
@@ -784,20 +793,24 @@ export default function AdminPage() {
           <div style={{ display: "grid", placeItems: "center", padding: 30 }}><div className="spinner" /></div>
         ) : (
           <>
-            <TabIntro section={section} />
             {section === "hoy" ? (
-              <HoyTab orders={orders} go={setSection} onCoordinate={() => { setSection("pedidos"); setOrderSeed({ q: "", filter: "coordinar", n: Date.now() }); }} onSaveConfig={productActions.saveConfig} />
+              <HoyTab orders={orders} go={setSection} preorderCount={preorderCount} onCoordinate={() => { setSection("pedidos"); setOrderSeed({ q: "", filter: "coordinar", n: Date.now() }); }} />
             ) : section === "pedidos" ? (
               <>
                 <NuevoPedidoForm onCreate={createManualOrder} autoOpen={manualOpenNonce} orders={orders} />
                 <OrderWorkflowProvider><HorneadaTab orders={orders} actions={orderActions} seed={orderSeed} /></OrderWorkflowProvider>
               </>
-            ) : section === "pagos" ? (
-              <PagosTab orders={operationalOrders} onVerify={verifyPayment} />
+            ) : section === "solicitudes" ? null : section === "pagos" ? (
+              <PendingPayments orders={operationalOrders} onVerify={verifyPayment} onOpen={o => { setSection("pedidos"); setOrderSeed({ q: o.orderNum, n: Date.now() }); }} />
             ) : section === "ventas" ? (
               <VentasTab orders={orders} loadPayouts={listPayouts} />
             ) : section === "gastos" ? (
               <GastosTab orders={orders} actions={expenseActions} />
+            ) : section === "disponibilidad" ? (
+              <>
+                <div id="disponibilidad" className="today-availability"><LaSemana orders={orders} onSave={saveConfig} /></div>
+                <DeliveryScheduleSettings onSave={saveConfig} />
+              </>
             ) : section === "productos" ? (
               <ProductosTab actions={productActions} canPrice={isAdmin} />
             ) : section === "pagina" ? (
@@ -819,55 +832,22 @@ export default function AdminPage() {
         )}
       </div>
 
-      {/* Floating "new manual order" — reachable from any tab (never for editors,
-          who don't touch orders at all). */}
-      {ready && !isEditor && (
-        <button
-          onClick={() => {
-            setSection("pedidos");
-            setManualOpenNonce(Date.now());
-          }}
-          aria-label="Nuevo pedido manual"
-          title="Nuevo pedido manual"
-          style={{
-            position: "fixed",
-            right: 18,
-            // Clear of the bottom bar (and the phone's home indicator).
-            bottom: "calc(74px + env(safe-area-inset-bottom))",
-            zIndex: 45,
-            width: 54,
-            height: 54,
-            borderRadius: "50%",
-            border: 0,
-            background: "var(--terracotta)",
-            color: "#fff",
-            fontSize: 28,
-            lineHeight: 1,
-            fontWeight: 700,
-            cursor: "pointer",
-            boxShadow: "0 8px 24px rgb(var(--accent-rgb) / .45)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          ＋
-        </button>
-      )}
-
       <AdminBar nav={nav} activeGroup={activeGroup} badgeOf={groupBadge} onPick={setSection} />
+      </div>
+      </div>
     </>
   );
 }
 
 // ── Hoy (dashboard) ──────────────────────────────────────────────────
-function HoyTab({ orders, go, onCoordinate, onSaveConfig }: {
+function HoyTab({ orders, go, onCoordinate, preorderCount }: {
   orders: Order[];
   go: (s: Section) => void;
   onCoordinate: () => void;
-  onSaveConfig: (patch: Record<string, unknown>) => Promise<boolean>;
+  preorderCount: number;
 }) {
   const today = useKitchenToday();
+  const { abierta } = useConfigTienda();
   const live = orders.filter(o => !o.cancelledAt && o.paymentStatus !== "refunded" && !isTestOrder(o, o.adminNote || ""));
   const zellePending = live.filter(o => o.paymentMethod === "zelle" && o.paymentStatus === "pending");
   const toCoordinate = live.filter(o => o.status < 4 && !o.confirmedDate);
@@ -876,15 +856,13 @@ function HoyTab({ orders, go, onCoordinate, onSaveConfig }: {
 
   return (
     <>
+      <div className="card today-store"><span><strong>Tienda {abierta ? "abierta" : "cerrada"}</strong><small>La apertura y las fechas se gestionan en Tienda.</small></span><button className="btn" onClick={() => go("disponibilidad")}>Ver calendario →</button></div>
       <section className="today-actions" aria-label="Tareas pendientes">
         <button className="card" onClick={() => go("pagos")}><strong>{zellePending.length}</strong><span>Pagos por verificar<small>Zelle · todas las fechas</small></span><span aria-hidden="true">→</span></button>
         <button className="card" onClick={onCoordinate}><strong>{toCoordinate.length}</strong><span>Fechas por confirmar<small>Pedidos que necesitan coordinación</small></span><span aria-hidden="true">→</span></button>
+        <button className="card" onClick={() => go("solicitudes")}><strong>{preorderCount}</strong><span>Solicitudes web<small>Personas que esperan una respuesta</small></span><span aria-hidden="true">→</span></button>
       </section>
       <TodayProduction date={today} />
-      <div id="disponibilidad" className="today-availability">
-        <h2 className="display" style={{ fontSize: 21 }}>Disponibilidad de la tienda</h2>
-        <LaSemana orders={orders} onSave={onSaveConfig} />
-      </div>
       <details className="card today-more">
         <summary>Ingresos y avisos</summary>
         <p>Pedidos creados hoy y pagados: <strong>{fmtCents(todayRevenue)}</strong></p>
@@ -1299,7 +1277,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
 
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <button onClick={() => setPaid((v) => !v)} className="btn" style={{ padding: "10px 14px", fontSize: 12.5, fontWeight: 700, background: paid ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .1)", color: paid ? "#fff" : "var(--text-faint)" }}>
-          {paid ? "✓ Cobrado" : "A cobrar"}
+          {paid ? method === "zelle" ? "Ingreso visto en el banco" : "✓ Cobrado" : "A cobrar"}
         </button>
         <select className="field" value={method} onChange={(e) => setMethod(e.target.value)} style={{ flex: 1 }}>
           {MANUAL_PAY.map((m) => <option key={m.v} value={m.v}>{m.l}</option>)}
@@ -1312,6 +1290,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
           luego, la prueba de que te pagaron se queda en un chat. */}
       {method === "zelle" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <p style={{ fontSize: 12.5, margin: 0 }}>Adjuntar una captura no confirma el pago. Marca el ingreso sólo después de verlo en tu banco.</p>
           <label
             className="btn"
             style={{
@@ -2045,24 +2024,6 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
 }
 
 // ── Pagos (Zelle verification + per-customer) ────────────────────────
-function PagosTab({ orders, onVerify }: { orders: Order[]; onVerify: (o: Order) => Promise<void> }) {
-  const zellePending = orders.filter((o) => o.paymentMethod === "zelle" && o.paymentStatus === "pending" && !o.cancelledAt);
-  return (
-    <>
-      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", flex: "none" }}>
-        Zelle por verificar {zellePending.length > 0 ? `(${zellePending.length})` : ""}
-      </div>
-      {zellePending.length === 0 ? (
-        <div style={{ textAlign: "center", color: "var(--text-faint)", fontSize: 13, padding: "14px 20px", flex: "none" }}>
-          No hay pagos por Zelle pendientes. ✓
-        </div>
-      ) : (
-        zellePending.map((o) => <ZelleVerifyCard key={o.id} order={o} onVerify={() => onVerify(o)} />)
-      )}
-    </>
-  );
-}
-
 // ── Clientes (ficha por cliente) ─────────────────────────────────────
 interface CustomerAgg {
   key: string;
@@ -2756,73 +2717,6 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta, accountActions, onD
   );
 }
 
-function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () => Promise<void> }) {
-  const [busy, setBusy] = useState(false);
-  // No receipt = there is nothing to check the transfer against. Stop and make
-  // it a deliberate decision; with a receipt on screen we don't get in the way.
-  const noProof = !o.zelleProofUrl;
-  async function go() {
-    if (
-      noProof &&
-      !confirm(
-        `⚠️ Este pedido NO tiene comprobante de Zelle.\n\nSolo márcalo pagado si verificaste tú misma que la transferencia llegó a la cuenta.\n\nEsta acción queda registrada a tu nombre.\n\n¿Marcar el pedido ${o.orderNum} como pagado igual?`
-      )
-    ) {
-      return;
-    }
-    setBusy(true);
-    try {
-      await onVerify();
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <div className="card" style={{ padding: "14px 16px", flex: "none", borderLeft: "4px solid var(--gold)" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-        <div style={{ fontWeight: 700, fontSize: 13.5 }}>
-          {o.orderNum} · {o.customerName}
-          {o.source === "manual" && (
-            <span style={{ marginLeft: 6, background: "var(--cream-alt)", color: "var(--terracotta)", fontSize: 9.5, fontWeight: 700, letterSpacing: ".04em", padding: "2px 6px", borderRadius: 999, verticalAlign: "middle" }}>MANUAL</span>
-          )}
-        </div>
-        <div style={{ fontWeight: 700, color: "var(--terracotta)" }}>{fmtCents(o.totalCents)}</div>
-      </div>
-      <div style={{ fontSize: 11.5, color: "var(--text-faint)", margin: "3px 0 10px" }}>
-        {o.customerEmail || formatPhoneDisplay(o.customerPhone) || "Pedido manual"} · {formatOrderDate(o.createdAt)}
-      </div>
-      {!o.zelleProofUrl && (
-        <div style={{ fontSize: 12, color: "var(--terracotta)", lineHeight: 1.45, background: "rgb(var(--accent-rgb) / .08)", border: "1px solid rgb(var(--accent-rgb) / .28)", borderRadius: 10, padding: "9px 11px" }}>
-          <b><IconLabel name="alert" size={13}>Sin comprobante.</IconLabel></b> Todavía no hay captura de la transferencia. Antes de marcarlo pagado, mira tú misma en tu cuenta de Zelle que el dinero haya llegado.
-        </div>
-      )}
-
-      {/* El mismo control que en el pop-up de editar: un solo componente, para
-          que no acaben diciendo cosas distintas. Aquí con miniatura, que es lo
-          que hace falta para verificar un pago de un vistazo. */}
-      <div style={{ marginTop: 8 }}>
-        <ComprobanteZelle order={o} />
-      </div>
-
-      <button
-        onClick={go}
-        className={noProof ? "btn" : "btn btn-primary"}
-        disabled={busy}
-        style={{
-          width: "100%",
-          padding: 11,
-          fontSize: 12.5,
-          marginTop: 10,
-          ...(noProof ? { background: "transparent", border: "1.5px solid var(--terracotta)", color: "var(--terracotta)", fontWeight: 700 } : null),
-        }}
-      >
-        {busy ? "..." : noProof ? "✓ Marcar como pagado sin comprobante" : "✓ Marcar como pagado"}
-      </button>
-      <HelpTip align="right" text="Confirma esto solo después de ver que la transferencia de Zelle llegó realmente a tu cuenta. Marca el pedido como pagado y le avisa al cliente. Queda registrado a tu nombre en el Registro de actividad." />
-    </div>
-  );
-}
-
 // ── Productos (edit price / availability) ────────────────────────────
 interface ProductActions {
   save: (patch: Record<string, unknown>) => Promise<boolean>;
@@ -3052,7 +2946,6 @@ function NegocioTab({ onSave }: { onSave: (patch: Record<string, unknown>) => Pr
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
       <BusinessConfig config={cfg} onSave={onSave} />
-      <DeliveryScheduleSettings onSave={onSave} />
       {/* La prueba del calendario vive con los ajustes del negocio y no con los
           productos: es de la misma familia que Zelle o el costo de envío —algo
           que se enchufa una vez y luego no se toca. */}

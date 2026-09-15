@@ -47,7 +47,7 @@ export default function AdminBar<S extends string>({
             key={g.key}
             // Ancla del recorrido de bienvenida (ver PanelTour).
             data-tour={g.key}
-            onClick={() => onPick(g.sections[0].key)}
+            onClick={() => { if (!on) onPick(g.sections[0].key); }}
             className={`admin-bar-item${on ? " is-on" : ""}`}
             aria-current={on ? "page" : undefined}
           >
@@ -65,6 +65,23 @@ export default function AdminBar<S extends string>({
       })}
     </nav>
   );
+}
+
+/** All destinations remain visible on a tablet in landscape or a computer. */
+export function AdminSidebar<S extends string>({ nav, section, badgeOf, onPick }: {
+  nav: AdminNavGroup<S>[];
+  section: S;
+  badgeOf: (section: S) => number;
+  onPick: (section: S) => void;
+}) {
+  return <aside className="admin-sidebar"><strong className="admin-sidebar-brand">NOT. <span>Panel</span></strong>
+    <nav aria-label="Menú completo del panel">{nav.map(group => <div key={group.key} data-tour={group.key} className="admin-sidebar-group">
+      <div><Icon name={group.icon} size={15} />{group.label}</div>
+      {group.sections.map(item => <button type="button" key={item.key} aria-current={section === item.key ? "page" : undefined} onClick={() => onPick(item.key)}>
+        <span>{item.label}</span>{badgeOf(item.key) > 0 && <b>{badgeOf(item.key)}</b>}
+      </button>)}
+    </div>)}</nav>
+  </aside>;
 }
 
 /**
@@ -87,7 +104,7 @@ export function AdminPills<S extends string>({
 }) {
   if (sections.length < 2) return null;
   return (
-    <nav aria-label="Secciones de este grupo" style={{ display: "flex", flexWrap: "wrap", gap: 4, margin: "0 20px 12px", background: "var(--cream-alt)", borderRadius: 18, padding: 4, flex: "none" }}>
+    <nav className="admin-pills" aria-label="Secciones de este grupo" style={{ display: "flex", flexWrap: "wrap", gap: 4, margin: "0 20px 12px", background: "var(--cream-alt)", borderRadius: 18, padding: 4, flex: "none" }}>
       {sections.map((s) => {
         const b = badgeOf(s.key);
         const on = section === s.key;
