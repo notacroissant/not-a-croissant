@@ -1,3 +1,5 @@
+import { getApps, initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -40,10 +42,14 @@ vi.mock("@/lib/stripe", () => ({
   },
 }));
 
-vi.mock("@/lib/firebase/admin", async () => {
-  const real = await vi.importActual<typeof import("@/lib/firebase/admin")>("@/lib/firebase/admin");
-  return { ...real, verifyAdmin: async () => ({ uid: "admin1", email: "obrador@example.com" }) };
-});
+vi.mock("@/lib/firebase/admin", () => ({
+  adminDb: () => {
+    if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("Emulator required");
+    const app = getApps().find(a => a.name === "invoice-create-test") ?? initializeApp({ projectId: "demo-nac-invoice-create" }, "invoice-create-test");
+    return getFirestore(app);
+  },
+  verifyAdmin: async () => ({ uid: "admin1", email: "obrador@example.com" }),
+}));
 
 import type { Order, OrderItem } from "../types";
 
@@ -95,6 +101,18 @@ beforeEach(async () => {
 });
 
 describe.skipIf(!HAY_EMULADOR)("facturar un pedido por Stripe", () => {
+  it("keeps a payment webhook that arrives while the send response is in flight", async () => {
+    await sembrar();
+    S.send.mockImplementationOnce(async (id: string) => {
+      const before = await pedido();
+      expect(before.stripeInvoiceId).toBe(id);
+      await db.doc(`orders/${ORDER_ID}`).update({ stripeInvoiceStatus: "paid", paymentStatus: "paid" });
+      return { id, status: "open", number: "NAC-0001", hosted_invoice_url: "https://invoice.stripe.com/x" };
+    });
+    expect((await facturar()).status).toBe(200);
+    expect(await pedido()).toMatchObject({ paymentStatus: "paid", stripeInvoiceStatus: "paid" });
+  });
+
   it("reutiliza el cliente que YA existe en Stripe con ese email", async () => {
     S.customersList.mockResolvedValue({ data: [{ id: "cus_elDeSiempre" }] });
     await sembrar();
@@ -243,11 +261,17 @@ describe.skipIf(!HAY_EMULADOR)("facturar un pedido por Stripe", () => {
     expect(pie).toContain("a coordinar");
   });
 
-  it("si Stripe falla, el pedido no queda diciendo que se facturó", async () => {
-    S.send.mockRejectedValueOnce(new Error("card_declined"));
+  it("si falla el envío, conserva la referencia sin afirmar que se envió o pagó", async () => {
+    S.send.mockRejectedValueOnce(new Error("send_failed"));
     await sembrar();
     const res = await facturar();
     expect(res.status).toBe(502);
-    expect((await pedido()).stripeInvoiceId).toBeUndefined();
+    const o = await pedido();
+    expect(o).toMatchObject({ stripeInvoiceId: "in_1", stripeInvoiceStatus: "draft", paymentStatus: "pending" });
+    expect(o.stripeInvoiceSentAt).toBeUndefined();
+    // The prepared invoice exists in Stripe; losing its ID would create a duplicate on retry.
+    expect((await facturar()).status).toBe(409);
+    expect(S.invoicesCreate).toHaveBeenCalledOnce();
   });
 });
+

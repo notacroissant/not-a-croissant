@@ -1,4 +1,5 @@
 import "server-only";
+import type Stripe from "stripe";
 import { stripe } from "./stripe";
 
 /**
@@ -15,7 +16,7 @@ import { stripe } from "./stripe";
 export async function paymentIntentDeFactura(invoiceId: string | null | undefined): Promise<string | null> {
   if (!invoiceId) return null;
   try {
-    const pagos = await stripe.invoicePayments.list({ invoice: invoiceId, limit: 1 });
+    const pagos = await stripe.invoicePayments.list({ invoice: invoiceId, status: "paid", limit: 1 }, { timeout: 5_000, maxNetworkRetries: 0 });
     const pago = pagos.data[0]?.payment;
     const piId = typeof pago?.payment_intent === "string" ? pago.payment_intent : pago?.payment_intent?.id;
     return piId ?? null;
@@ -24,3 +25,38 @@ export async function paymentIntentDeFactura(invoiceId: string | null | undefine
     return null;
   }
 }
+
+
+/** Lo que Stripe se quedó de una factura pagada, siguiendo el hilo hasta el cargo. */
+export async function invoiceFeeOf(inv: Stripe.Invoice): Promise<number | null> {
+  try {
+    if (!inv.id) return null;
+    const piId = await paymentIntentDeFactura(inv.id);
+    if (!piId) return null;
+    const pi = await stripe.paymentIntents.retrieve(piId, {}, { timeout: 5_000, maxNetworkRetries: 0 });
+    return await stripeFeeOf(pi);
+  } catch (e) {
+    console.error("[webhook] no se pudo leer la comisión de la factura", e);
+    return null;
+  }
+}
+
+/**
+ * The exact cents Stripe kept on this charge, read off the balance transaction.
+ * Best-effort: the panel estimates 2.9% + 30¢ when this comes back null, so a
+ * failure here must never block marking the order paid.
+ */
+export async function stripeFeeOf(pi: Stripe.PaymentIntent): Promise<number | null> {
+  try {
+    const chargeId = typeof pi.latest_charge === "string" ? pi.latest_charge : pi.latest_charge?.id;
+    if (!chargeId) return null;
+    const charge = await stripe.charges.retrieve(chargeId, { expand: ["balance_transaction"] }, { timeout: 5_000, maxNetworkRetries: 0 });
+    const bt = charge.balance_transaction;
+    if (!bt || typeof bt === "string") return null;
+    return typeof bt.fee === "number" ? bt.fee : null;
+  } catch (e) {
+    console.error("[webhook] could not read Stripe fee", e);
+    return null;
+  }
+}
+

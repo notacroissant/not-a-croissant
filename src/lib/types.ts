@@ -212,6 +212,11 @@ export interface Order {
   stripeInvoiceStatus?: string | null;
   /** Cuándo se le mandó (epoch ms). */
   stripeInvoiceSentAt?: number | null;
+  /** Last successful direct Stripe lookup and its request start, for ordering concurrent reads. */
+  stripeInvoiceCheckedAt?: number | null;
+  stripeInvoiceSyncStartedAt?: number | null;
+  /** A paid invoice that cannot safely settle this order automatically. */
+  stripeInvoiceSyncReview?: string | null;
   /**
    * El cliente de Stripe al que se le facturó. Se guarda para volver a usar EL
    * MISMO la próxima vez: sin esto, cada pedido crearía un cliente nuevo y el

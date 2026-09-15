@@ -107,6 +107,8 @@ export async function POST(req: Request) {
       });
     }
 
+    // Save the explicit link before Stripe can deliver finalization/payment events.
+    await ref.update({ stripeCustomerId: customerId, stripeInvoiceId: invoice.id, stripeInvoiceStatus: "draft" });
     const finalized = await stripe.invoices.finalizeInvoice(invoice.id as string);
     const sent = await stripe.invoices.sendInvoice(finalized.id as string);
 
@@ -117,7 +119,12 @@ export async function POST(req: Request) {
       stripeInvoiceStatus: sent.status ?? "open",
       stripeInvoiceSentAt: Date.now(),
     };
-    await ref.update(patch);
+    await adminDb().runTransaction(async tx => {
+      const current = await tx.get(ref);
+      if (!current.exists || current.data()?.stripeInvoiceId !== sent.id) return;
+      const status = current.data()?.stripeInvoiceStatus;
+      tx.update(ref, { ...patch, stripeInvoiceStatus: status === "paid" || status === "void" ? status : patch.stripeInvoiceStatus });
+    });
 
     await auditLog({
       action: "order.invoice",
@@ -186,3 +193,4 @@ async function findOrCreateCustomer(order: Order, email: string): Promise<string
   });
   return created.id;
 }
+

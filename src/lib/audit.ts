@@ -30,6 +30,7 @@ export type AuditAction =
   // Mandarle la factura de Stripe a un cliente: es pedirle dinero, con su
   // nombre y su importe, así que va marcada.
   | "order.invoice"
+  | "order.invoice.sync"
   // Corregir a mano si un pedido está pagado y por qué medio. Va marcada
   // cuando declara dinero cobrado que la aplicación no cobró.
   | "order.payment"

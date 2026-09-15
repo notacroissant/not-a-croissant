@@ -4,7 +4,8 @@ import { stripe } from "@/lib/stripe";
 import { adminDb } from "@/lib/firebase/admin";
 import { notifyError } from "@/lib/notifyError";
 import { cobroCubreElPedido, faltaPorCobrar, webhookMayApply } from "@/lib/payments";
-import { paymentIntentDeFactura } from "@/lib/stripeInvoice";
+import { stripeFeeOf } from "@/lib/stripeInvoice";
+import { syncStripeInvoice, syncInvoiceForPaymentIntent } from "@/lib/stripeInvoiceSync";
 import type { PaymentStatus } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -46,21 +47,17 @@ export async function POST(req: Request) {
       // Sin esto, el obrador tendría que entrar a Stripe a mirar quién pagó y
       // marcar el pedido a mano — que es exactamente lo que la factura desde el
       // panel venía a quitarle.
-      case "invoice.paid": {
-        await updateOrderInvoice(event.data.object as Stripe.Invoice, "paid");
-        break;
-      }
-      case "invoice.payment_failed": {
-        await updateOrderInvoice(event.data.object as Stripe.Invoice, "failed");
-        break;
-      }
-      // No mueven el pago: sólo dejan el pedido diciendo la verdad sobre en qué
-      // quedó su factura.
+      case "invoice.paid":
+      case "invoice.payment_succeeded":
+      case "invoice.payment_failed":
+      case "invoice.updated":
       case "invoice.finalized":
       case "invoice.sent":
       case "invoice.voided":
       case "invoice.marked_uncollectible": {
-        await updateOrderInvoice(event.data.object as Stripe.Invoice, null);
+        const invoice = event.data.object as Stripe.Invoice;
+        if (!invoice.id) throw new Error("Evento de factura sin identificador");
+        await syncStripeInvoice(invoice.id, { paymentFailed: event.type === "invoice.payment_failed" });
         break;
       }
       default:
@@ -100,7 +97,9 @@ async function updateOrderPayment(pi: Stripe.PaymentIntent, status: "paid" | "fa
   const db = adminDb();
   const ref = await findOrderRef(db, pi);
   if (!ref) {
-    console.error("[webhook] no order for PaymentIntent", pi.id, pi.metadata?.orderId ?? "(no metadata)");
+    // Invoice payments carry their order link on the invoice, not always on the intent.
+    // This also recovers payments when the endpoint only subscribes to PaymentIntent events.
+    if (!await syncInvoiceForPaymentIntent(pi.id)) console.info("[webhook] no order for PaymentIntent", pi.id);
     return;
   }
 
@@ -153,93 +152,3 @@ async function updateOrderPayment(pi: Stripe.PaymentIntent, status: "paid" | "fa
   });
 }
 
-/**
- * Un evento de factura: deja el estado en el pedido y, si se pagó, lo marca
- * pagado con la comisión real que se quedó Stripe.
- *
- * El pedido se busca por `metadata.orderId` —que la ruta de facturación graba
- * siempre— y, si no, por el id de la factura guardado. Nunca se escribe a
- * ciegas: una factura hecha a mano en el panel de Stripe no debe conjurar un
- * pedido que no existe (el mismo cuidado que findOrderRef).
- */
-async function updateOrderInvoice(inv: Stripe.Invoice, pago: "paid" | "failed" | null) {
-  const db = adminDb();
-  let ref: FirebaseFirestore.DocumentReference | null = null;
-
-  const orderId = inv.metadata?.orderId;
-  if (orderId) {
-    const candidate = db.doc(`orders/${orderId}`);
-    if ((await candidate.get()).exists) ref = candidate;
-  }
-  if (!ref && inv.id) {
-    const snap = await db.collection("orders").where("stripeInvoiceId", "==", inv.id).limit(1).get();
-    if (!snap.empty) ref = snap.docs[0].ref;
-  }
-  if (!ref) {
-    // Normal: son las facturas que el obrador hace a mano en Stripe, que no
-    // tienen pedido en la aplicación. No es un error.
-    console.info("[webhook] factura sin pedido en la app", inv.id);
-    return;
-  }
-
-  const fee = pago === "paid" ? await invoiceFeeOf(inv) : null;
-
-  await db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists) return;
-
-    const patch: Record<string, unknown> = {
-      stripeInvoiceStatus: inv.status ?? null,
-      stripeInvoiceUrl: inv.hosted_invoice_url ?? snap.data()?.stripeInvoiceUrl ?? null,
-    };
-
-    if (pago) {
-      const current = snap.data()?.paymentStatus as PaymentStatus | undefined;
-      if (webhookMayApply(current, pago)) {
-        patch.paymentStatus = pago;
-        // Una factura pagada salda la diferencia por cobrar que la edición
-        // hubiera anotado: si no, el pedido seguiría pidiendo dinero que ya
-        // entró.
-        if (pago === "paid") patch.balanceDueCents = 0;
-      }
-      if (pago === "paid" && fee !== null && typeof snap.data()?.stripeFeeCents !== "number") {
-        patch.stripeFeeCents = fee;
-      }
-    }
-
-    tx.update(ref, patch);
-  });
-}
-
-/** Lo que Stripe se quedó de una factura pagada, siguiendo el hilo hasta el cargo. */
-async function invoiceFeeOf(inv: Stripe.Invoice): Promise<number | null> {
-  try {
-    if (!inv.id) return null;
-    const piId = await paymentIntentDeFactura(inv.id);
-    if (!piId) return null;
-    const pi = await stripe.paymentIntents.retrieve(piId);
-    return await stripeFeeOf(pi);
-  } catch (e) {
-    console.error("[webhook] no se pudo leer la comisión de la factura", e);
-    return null;
-  }
-}
-
-/**
- * The exact cents Stripe kept on this charge, read off the balance transaction.
- * Best-effort: the panel estimates 2.9% + 30¢ when this comes back null, so a
- * failure here must never block marking the order paid.
- */
-async function stripeFeeOf(pi: Stripe.PaymentIntent): Promise<number | null> {
-  try {
-    const chargeId = typeof pi.latest_charge === "string" ? pi.latest_charge : pi.latest_charge?.id;
-    if (!chargeId) return null;
-    const charge = await stripe.charges.retrieve(chargeId, { expand: ["balance_transaction"] });
-    const bt = charge.balance_transaction;
-    if (!bt || typeof bt === "string") return null;
-    return typeof bt.fee === "number" ? bt.fee : null;
-  } catch (e) {
-    console.error("[webhook] could not read Stripe fee", e);
-    return null;
-  }
-}

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
+import { syncStripeInvoice } from "@/lib/stripeInvoiceSync";
 import { stripe } from "@/lib/stripe";
 import { cobroCubreElPedido, faltaPorCobrar } from "@/lib/payments";
 import { notifyError } from "@/lib/notifyError";
@@ -43,6 +44,18 @@ export async function POST(req: Request) {
 
   if (order.userId !== decoded.uid) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
   if (order.paymentStatus === "paid") return NextResponse.json({ ok: true, paid: true });
+  if (order.cancelledAt || order.paymentStatus === "refunded") return NextResponse.json({ ok: true, paid: false });
+  if (order.stripeInvoiceId) {
+    try {
+      const result = await syncStripeInvoice(order.stripeInvoiceId, { orderId });
+      if (result.paid || !order.stripePaymentIntentId) return NextResponse.json({ ok: true, paid: result.paid });
+      // A void/unpaid invoice can coexist with a later direct card payment.
+      // Keep the original PaymentIntent recovery path available for that payment.
+    } catch (e) {
+      console.error("[confirm-payment] invoice lookup failed", (e as Error).message);
+      if (!order.stripePaymentIntentId) return NextResponse.json({ error: "No se pudo verificar la factura" }, { status: 502 });
+    }
+  }
   // Nothing to reconcile (Zelle, or a delivery reservation not yet paid).
   if (!order.stripePaymentIntentId) return NextResponse.json({ ok: true, paid: false });
 
@@ -87,3 +100,4 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ ok: true, paid: true });
 }
+
