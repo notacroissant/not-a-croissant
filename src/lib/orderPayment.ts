@@ -140,6 +140,8 @@ export function aplicarCambio(o: Order, c: CambioDePago): ResultadoDeCambio {
   const estado = c.paymentStatus;
   if (estado && estado !== o.paymentStatus) {
     patch.paymentStatus = estado;
+    patch.paidAt = estado === "paid" ? Date.now() : null;
+    patch.paidAtSource = estado === "paid" ? "manual" : null;
     partes.push(`de ${ESTADO_ES[o.paymentStatus]} a ${ESTADO_ES[estado]}`);
   }
 

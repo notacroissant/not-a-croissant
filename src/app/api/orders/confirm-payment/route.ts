@@ -3,6 +3,7 @@ import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import { syncStripeInvoice } from "@/lib/stripeInvoiceSync";
 import { stripe } from "@/lib/stripe";
+import { stripePaymentDate } from "@/lib/stripePaymentDate";
 import { cobroCubreElPedido, faltaPorCobrar } from "@/lib/payments";
 import { notifyError } from "@/lib/notifyError";
 import { sendEmail, paymentConfirmedEmail } from "@/lib/email";
@@ -61,10 +62,12 @@ export async function POST(req: Request) {
 
   let succeeded = false;
   let recibido = 0;
+  let paidAt: number | null = null;
   try {
     const intent = await stripe.paymentIntents.retrieve(order.stripePaymentIntentId);
     succeeded = intent.status === "succeeded";
     recibido = Number(intent.amount_received ?? intent.amount ?? 0);
+    if (succeeded) paidAt = await stripePaymentDate(intent);
   } catch (e) {
     console.error("[confirm-payment] retrieve failed", e);
     return NextResponse.json({ error: "No se pudo verificar el pago" }, { status: 502 });
@@ -72,32 +75,32 @@ export async function POST(req: Request) {
 
   if (!succeeded) return NextResponse.json({ ok: true, paid: false });
 
-  // La misma comprobación que el webhook, y por el mismo motivo: esta ruta la
-  // llama el navegador del cliente, así que es el otro camino por el que un
-  // cobro viejo y pequeño podría dar por pagado un pedido que creció después.
-  if (!cobroCubreElPedido(recibido, order.totalCents)) {
-    const falta = faltaPorCobrar(recibido, order.totalCents);
-    await ref.update({ balanceDueCents: falta });
+  // Re-read the current amount, ownership and state together with the update.
+  // A cancellation, refund or edit may have happened during the Stripe request.
+  const result = await adminDb().runTransaction(async (tx) => {
+    const current = (await tx.get(ref)).data();
+    if (!current || current.userId !== decoded.uid || current.cancelledAt || current.paymentStatus === "refunded") return { paid: false, flipped: false };
+    if (current.paymentStatus === "paid") return { paid: true, flipped: false };
+    if (current.stripePaymentIntentId !== order.stripePaymentIntentId) return { paid: false, flipped: false };
+    const totalCents = Number(current.totalCents);
+    if (!cobroCubreElPedido(recibido, totalCents)) {
+      const faltanCents = faltaPorCobrar(recibido, totalCents);
+      tx.update(ref, { balanceDueCents: faltanCents });
+      return { paid: false, flipped: false, faltanCents };
+    }
+    tx.update(ref, { paymentStatus: "paid", paidAt, paidAtSource: paidAt ? "stripe" : null, balanceDueCents: 0 });
+    return { paid: true, flipped: true, totalCents };
+  });
+  if (result.faltanCents) {
     void notifyError(
       "Cobro insuficiente",
-      new Error(`El pedido ${order.orderNum} recibió ${(recibido / 100).toFixed(2)} y cuesta ${(order.totalCents / 100).toFixed(2)}. NO se marcó pagado; faltan ${(falta / 100).toFixed(2)}.`)
+      new Error(`El pedido ${order.orderNum} recibió ${(recibido / 100).toFixed(2)}. NO se marcó pagado; faltan ${(result.faltanCents / 100).toFixed(2)}.`)
     );
-    return NextResponse.json({ ok: true, paid: false, faltanCents: falta });
+  }
+  if (result.flipped) {
+    const mail = paymentConfirmedEmail(order.orderNum, result.totalCents!, order.locale);
+    if (order.customerEmail) await sendEmail({ orderId: order.id, to: order.customerEmail, ...mail });
   }
 
-  // Flip to paid only if still pending — so we (and not the webhook) send at most one email.
-  const flipped = await adminDb().runTransaction(async (tx) => {
-    const cur = await tx.get(ref);
-    if (!cur.exists || cur.data()?.paymentStatus === "paid") return false;
-    tx.update(ref, { paymentStatus: "paid" });
-    return true;
-  });
-
-  if (flipped) {
-    const mail = paymentConfirmedEmail(order.orderNum, order.totalCents, order.locale);
-    if (order.customerEmail) void sendEmail({ to: order.customerEmail, ...mail });
-  }
-
-  return NextResponse.json({ ok: true, paid: true });
+  return NextResponse.json({ ok: true, paid: result.paid, ...(result.faltanCents ? { faltanCents: result.faltanCents } : {}) });
 }
-

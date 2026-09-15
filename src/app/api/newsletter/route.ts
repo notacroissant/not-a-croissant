@@ -40,8 +40,9 @@ export async function POST(req: Request) {
     // puede escribir aquí el correo de otro —esto es un formulario público— así
     // que el primer correo que reciba tiene que traer la salida puesta; si no,
     // el que llega por error se queda en la lista para siempre.
-    void sendEmail({ to: email, ...mail, unsubscribeUrl: unsubscribeUrl(email) });
+    await sendEmail({ to: email, ...mail, unsubscribeUrl: unsubscribeUrl(email) });
   }
 
   return NextResponse.json({ ok: true });
 }
+

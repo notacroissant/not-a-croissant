@@ -76,7 +76,7 @@ export async function POST(req: Request) {
   // Sólo se avisa al avanzar. Ver el comentario de arriba.
   if (!atras && order.customerEmail && (status === 2 || status === 3 || status === 4)) {
     const mail = statusChangeEmail(order.orderNum, status as 2 | 3 | 4, fulfillment, order.locale);
-    void sendEmail({ to: order.customerEmail, ...mail });
+    await sendEmail({ orderId: order.id, to: order.customerEmail, ...mail });
   }
 
   await auditLog({
@@ -92,3 +92,4 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ ok: true, status, atras });
 }
+

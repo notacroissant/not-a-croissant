@@ -329,7 +329,7 @@ export async function POST(req: Request) {
       },
       order.locale
     );
-    void sendEmail({ to: order.customerEmail, ...mail });
+    await sendEmail({ orderId: order.id, to: order.customerEmail, ...mail });
   }
 
   const resumenEntrega = cambiaEntrega
@@ -375,3 +375,4 @@ export async function POST(req: Request) {
     outcomeCents: outcome.kind === "none" ? 0 : outcome.cents,
   });
 }
+

@@ -9,6 +9,7 @@ import { fmtCents } from "@/lib/format";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
+import GuestOrderNotice from "@/components/portal/GuestOrderNotice";
 import Chip from "@/components/ui/Chip";
 import Icon from "@/components/ui/Icon";
 import type { Order } from "@/lib/types";
@@ -68,6 +69,7 @@ function ConfirmInner() {
 
   return (
     <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", padding: "0 32px", gap: 14, textAlign: "center" }}>
+      {order && <GuestOrderNotice orderId={order.id} />}
       <div
         style={{
           width: 88,
@@ -152,3 +154,4 @@ export default function ConfirmPage() {
     </Suspense>
   );
 }
+

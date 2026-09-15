@@ -1,4 +1,5 @@
 "use client";
+import GuestOrderNotice from "@/components/portal/GuestOrderNotice";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -17,12 +18,12 @@ import type { DeliveryAddress } from "@/lib/types";
 import { IconLabel } from "@/components/ui/Icon";
 
 export default function AccountPage() {
-  const { user, profile, isAdmin, isDriver, logout } = useAuth();
+  const { user, profile, isAdmin, isDriver, isGuest, logout } = useAuth();
   const { locale, setLocale, t } = useI18n();
   const router = useRouter();
 
   const name = profile?.name || user?.displayName || t("account.customerFallback");
-  const email = profile?.email || user?.email || "";
+  const email = profile?.guestContactEmail || profile?.email || user?.email || "";
   const notify = profile?.notifyBatches ?? true;
 
   // Editable profile fields (seeded from the live profile).
@@ -80,6 +81,7 @@ export default function AccountPage() {
       {/* Una lista de texto no se ensancha: una línea de 1200px se lee peor
           que una de 720. En un monitor, columna centrada. */}
       <div className="pane-narrow" style={{ padding: "8px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
+        <GuestOrderNotice />
         {/* profile card */}
         <div className="card" style={{ padding: 18, display: "flex", gap: 14, alignItems: "center", flex: "none" }}>
           <div style={{ width: 52, height: 52, borderRadius: "50%", background: "var(--cream-alt)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22 }}>
@@ -166,10 +168,10 @@ export default function AccountPage() {
         {user && <AddressCard uid={user.uid} initial={profile?.address ?? null} />}
 
         {/* weekly subscription (real — creates a reserved order every Monday) */}
-        <SubscriptionCard />
+        {!isGuest && <SubscriptionCard />}
 
         {/* invite-a-friend referral code */}
-        <ReferralCard />
+        {!isGuest && <ReferralCard />}
 
         {(isAdmin || profile?.role === "kitchen") && <Link href="/app/obrador" className="btn btn-primary" style={{ textAlign: "center", padding: 16 }}>Abrir hub del obrador</Link>}
         {isAdmin && (

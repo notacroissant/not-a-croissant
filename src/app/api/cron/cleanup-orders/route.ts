@@ -1,6 +1,6 @@
-import { randomBytes } from "node:crypto";
+import { runBackup } from "@/lib/backupServer";
 import { NextResponse } from "next/server";
-import { adminBucket, adminDb } from "@/lib/firebase/admin";
+import { adminDb } from "@/lib/firebase/admin";
 import { sendEmail, paymentReminderEmail } from "@/lib/email";
 import type { Locale } from "@/lib/i18n";
 import type { OrderItem } from "@/lib/types";
@@ -8,24 +8,12 @@ import { devolverStock } from "@/lib/stock";
 import { guardarNotaInterna } from "@/lib/notaInterna";
 
 export const runtime = "nodejs";
+export const maxDuration = 300;
 
 // Abandoned unpaid pickup orders older than this get auto-cancelled.
 const ABANDON_MS = 48 * 60 * 60 * 1000;
 // Unpaid orders older than this get ONE payment-reminder email first.
 const REMIND_MS = 24 * 60 * 60 * 1000;
-// Daily JSON backups kept this long in Storage.
-const BACKUP_KEEP_DAYS = 30;
-const BACKUP_COLLECTIONS = [
-  "orders",
-  "users",
-  "products",
-  "coupons",
-  "expenses",
-  "customerMeta",
-  "subscribers",
-  "config",
-  "subscriptions",
-];
 
 /**
  * Daily maintenance (Vercel Cron), three jobs in one run:
@@ -48,6 +36,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
 
+  const backup = await runBackup();
   const now = Date.now();
   const db = adminDb();
 
@@ -76,7 +65,7 @@ export async function GET(req: Request) {
     const o = d.data();
     const kind = o.fulfillment === "pickup" ? ("pickup-expiring" as const) : ("delivery-ready" as const);
     const mail = paymentReminderEmail(o.orderNum, o.totalCents, d.id, kind, (o.locale as Locale) ?? "es");
-    void sendEmail({ to: o.customerEmail, ...mail });
+    await sendEmail({ orderId: d.id, to: o.customerEmail, ...mail });
     await d.ref.update({ paymentReminderAt: now });
     reminded++;
   }
@@ -116,46 +105,7 @@ export async function GET(req: Request) {
     await batch.commit();
   }
 
-  // ── 3. Daily JSON backup to Storage (best-effort) ──────────────────
-  let backup = "ok";
-  try {
-    const dump: Record<string, unknown[]> = {};
-    for (const name of BACKUP_COLLECTIONS) {
-      const cSnap = await db.collection(name).get();
-      dump[name] = cSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-    }
-    const bucket = adminBucket(process.env.FIREBASE_BACKUP_BUCKET);
-    const day = new Date().toISOString().slice(0, 10);
-    /**
-     * El nombre lleva un sufijo al azar, y no sólo la fecha.
-     *
-     * Este fichero es la base entera —pedidos con nombre, teléfono, dirección y
-     * total de cada cliente, la lista de suscriptores, las notas internas— y
-     * hasta ahora se llamaba `backups/backup-2026-08-25.json`: una ruta que se
-     * escribe a mano sabiendo únicamente qué día es. Lo único que lo tapaba era
-     * la regla comodín del bucket, así que con las reglas sin publicar bastaba
-     * con pedirlo. Ahora hay una regla explícita para `backups/` (ver
-     * storage.rules), el nombre no se adivina, y con FIREBASE_BACKUP_BUCKET
-     * puesto ni siquiera vive en el bucket que sirve las fotos de la tienda.
-     */
-    const sufijo = randomBytes(12).toString("hex");
-    await bucket.file(`backups/backup-${day}-${sufijo}.json`).save(JSON.stringify({ createdAt: now, data: dump }), {
-      contentType: "application/json",
-    });
-    // Prune old backups by filename date.
-    const [files] = await bucket.getFiles({ prefix: "backups/backup-" });
-    const keepAfter = now - BACKUP_KEEP_DAYS * 24 * 60 * 60 * 1000;
-    for (const f of files) {
-      const m = f.name.match(/backup-(\d{4}-\d{2}-\d{2})/);
-      if (m && new Date(m[1] + "T00:00:00Z").getTime() < keepAfter) {
-        await f.delete().catch(() => {});
-      }
-    }
-  } catch (e) {
-    console.error("[cron] backup failed", e);
-    backup = "error";
-  }
 
-  return NextResponse.json({ ok: true, reminded, cancelled, backup });
+  return NextResponse.json({ ok: backup.state !== "error", reminded, cancelled, backup: backup.state }, { status: backup.state === "error" ? 503 : 200 });
 }
 

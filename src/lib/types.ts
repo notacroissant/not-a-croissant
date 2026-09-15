@@ -196,6 +196,10 @@ export interface Order {
   editedAt?: number | null;
   /** Cuándo se corrigió a mano el estado o el método de pago (epoch ms). */
   paymentEditedAt?: number | null;
+  /** Actual payment time (epoch ms). Never inferred from order creation. */
+  paidAt?: number | null;
+  paidAtSource?: "stripe" | "manual" | null;
+  paymentDateCheckedAt?: number | null;
   /** Cuándo se fijó el estado del pedido a mano desde el panel (epoch ms). */
   statusEditedAt?: number | null;
   /**
@@ -276,6 +280,8 @@ export type UserRole = "customer" | "driver" | "editor" | "admin" | "kitchen";
 export const PANEL_ROLES: UserRole[] = ["admin", "editor"];
 
 export interface UserProfile {
+  guest?: boolean;
+  guestContactEmail?: string;
   uid: string;
   name: string;
   email: string;

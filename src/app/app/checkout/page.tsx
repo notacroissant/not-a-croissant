@@ -56,9 +56,12 @@ type Payment = "card" | "zelle";
 export default function CheckoutPage() {
   const router = useRouter();
   const { lines, totalCents, hasItems, clear, catalog, preferredDate, setPreferredDate, fulfillment, setFulfillment, timeSlot, setTimeSlot } = useCart();
-  const { getToken, user, profile } = useAuth();
+  const { getToken, user, profile, isGuest, beginGuest } = useAuth();
+  const [guestName, setGuestName] = useState("");
+  const [guestEmail, setGuestEmail] = useState("");
   const { locale, t } = useI18n();
   const store = useStoreConfig();
+  useEffect(() => { if (profile?.guest) { setGuestName(v => v || profile.name); setGuestEmail(v => v || profile.guestContactEmail || ""); } }, [profile]);
 
   // Localized product name for the order summary (falls back to the cart's Spanish name).
   const nameFor = (productId: string, fallback: string) => {
@@ -160,7 +163,8 @@ export default function CheckoutPage() {
     [avisoFecha, agendaDias, docenasPedidas, minDate, fulfillment, store.deliveryDays, store.deliveryExceptions]
   );
 
-  const canSubmit = dateOk && addressOk && phoneOk && store.preordersOpen && !store.loading && !store.error && ruleOk && !avisoFecha;
+  const contactOk = !!user && !isGuest || (guestName.trim().length >= 2 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.trim()));
+  const canSubmit = contactOk && dateOk && addressOk && phoneOk && store.preordersOpen && !store.loading && !store.error && ruleOk && !avisoFecha;
   const isOnline = payment === "card";
   const deliveryFee = fulfillment === "delivery" ? store.deliveryFeeCents : 0;
   const discountCents = coupon
@@ -213,11 +217,10 @@ export default function CheckoutPage() {
     setBusy(true);
     setError("");
     try {
-      const token = await getToken();
-      if (!token) {
-        router.replace("/login?next=/app/checkout");
-        return;
-      }
+      const token = !user || (isGuest && (guestEmail.trim().toLowerCase() !== profile?.guestContactEmail || guestName.trim() !== profile?.name))
+        ? await beginGuest({ name: guestName, email: guestEmail, phone, locale })
+        : await getToken();
+      if (!token) throw new Error(locale === "en" ? "Please try again." : "Inténtalo de nuevo.");
       // Delivery reserves without paying (pay after we confirm the date).
       const method: PaymentMethod = fulfillment === "delivery" ? "card" : payment;
       const res = await fetch("/api/orders", {
@@ -484,6 +487,15 @@ export default function CheckoutPage() {
                 )}
               </div>
             )}
+
+            {(!user || isGuest) && <section className="card" style={{ padding: 16 }}>
+              <h3>{locale === "en" ? "Your contact details" : "Tus datos de contacto"}</h3>
+              <p>{locale === "en" ? "Order as a guest. We will email you a private link to your order." : "Compra como invitado. Te enviaremos un enlace privado para consultar tu pedido."}</p>
+              <label>{locale === "en" ? "Name" : "Nombre"}<input className="field" autoComplete="name" maxLength={100} value={guestName} onChange={e => setGuestName(e.target.value)} /></label>
+              <label>{locale === "en" ? "Email" : "Correo"}<input className="field" type="email" autoComplete="email" maxLength={254} value={guestEmail} onChange={e => setGuestEmail(e.target.value)} /></label>
+              <p style={{ fontSize: 12 }}>{locale === "en" ? "Check your email address carefully: it gives you access to your order." : "Revisa bien el correo: allí recibirás el acceso al pedido."}</p>
+              <a href="/login?next=%2Fapp%2Fcheckout">{locale === "en" ? "Already have an account? Sign in" : "¿Ya tienes cuenta? Inicia sesión"}</a>
+            </section>}
 
             {/* Payment — pickup pays now; delivery reserves and pays after we confirm the date */}
             {fulfillment === "pickup" ? (

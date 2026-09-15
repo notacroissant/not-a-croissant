@@ -59,6 +59,9 @@ import { contactKeyOf, customerKeyOf, isManualKey } from "@/lib/customerKey";
 import { porCobrar } from "@/lib/porCobrar";
 import { ingresoDe, totalIngresos, totalPropinas } from "@/lib/ingresos";
 import { expensesToCsv, ordersToCsv } from "@/lib/exportCsv";
+import BackupStatus from "@/components/admin/BackupStatus";
+import { usePaymentDates } from "@/components/admin/usePaymentDates";
+import { inPaymentWindow, paymentDate, newYorkDateTime } from "@/lib/paymentDate";
 import PendingPayments from "@/components/admin/PendingPayments";
 import LaSemana from "@/components/admin/LaSemana";
 import { useConfigTienda } from "@/components/admin/useConfigTienda";
@@ -818,7 +821,7 @@ export default function AdminPage() {
             ) : section === "promos" ? (
               <PromosTab couponActions={couponActions} onSend={sendBroadcast} canPrice={isAdmin} />
             ) : section === "negocio" ? (
-              <NegocioTab onSave={productActions.saveConfig} />
+              <><NegocioTab onSave={productActions.saveConfig} /><BackupStatus /></>
             ) : section === "equipo" ? (
               <EquipoTab actions={teamActions} meUid={user?.uid ?? ""} />
             ) : section === "correos" ? (
@@ -851,11 +854,12 @@ function HoyTab({ orders, go, onCoordinate, preorderCount }: {
   const live = orders.filter(o => !o.cancelledAt && o.paymentStatus !== "refunded" && !isTestOrder(o, o.adminNote || ""));
   const zellePending = live.filter(o => o.paymentMethod === "zelle" && o.paymentStatus === "pending");
   const toCoordinate = live.filter(o => o.status < 4 && !o.confirmedDate);
-  const todayRevenue = live.filter(o => o.paymentStatus === "paid" && kitchenDate(new Date(o.createdAt)) === today)
-    .reduce((a, o) => a + o.totalCents, 0);
+  const todayRevenue = live.filter(o => o.paymentStatus === "paid" && !!paymentDate(o) && kitchenDate(new Date(paymentDate(o)!)) === today)
+    .reduce((a, o) => a + ingresoDe(o), 0);
 
   return (
     <>
+      <BackupStatus compact />
       <div className="card today-store"><span><strong>Tienda {abierta ? "abierta" : "cerrada"}</strong><small>La apertura y las fechas se gestionan en Tienda.</small></span><button className="btn" onClick={() => go("disponibilidad")}>Ver calendario →</button></div>
       <section className="today-actions" aria-label="Tareas pendientes">
         <button className="card" onClick={() => go("pagos")}><strong>{zellePending.length}</strong><span>Pagos por verificar<small>Zelle · todas las fechas</small></span><span aria-hidden="true">→</span></button>
@@ -865,7 +869,7 @@ function HoyTab({ orders, go, onCoordinate, preorderCount }: {
       <TodayProduction date={today} />
       <details className="card today-more">
         <summary>Ingresos y avisos</summary>
-        <p>Pedidos creados hoy y pagados: <strong>{fmtCents(todayRevenue)}</strong></p>
+        <p>Cobrado hoy: <strong>{fmtCents(todayRevenue)}</strong></p>
         <button className="btn" onClick={() => go("ventas")}>Ver finanzas →</button>
         <PushToggle />
       </details>
@@ -1450,23 +1454,17 @@ function downloadCsv(orders: Order[]) {
 type AnalyticsWindow = 7 | 30 | 0; // days; 0 = all time
 
 function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () => Promise<PayoutsResponse> }) {
+  usePaymentDates(orders);
   const now = Date.now();
   const paid = useMemo(() => orders.filter((o) => o.paymentStatus === "paid"), [orders]);
   const [win, setWin] = useState<AnalyticsWindow>(30);
 
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
-  // Lo que ENTRÓ, no lo que costó: con la propina incluida. Ver ingresos.ts —
-  // sumando sólo el total, un cliente que deja propina hace que las ventas
-  // digan de menos y el banco no cuadre nunca con el panel.
-  const sum = (sinceMs: number) => totalIngresos(paid.filter((o) => o.createdAt >= sinceMs));
-  const count = (sinceMs: number) => paid.filter((o) => o.createdAt >= sinceMs).length;
-
+  const sum = (days: number) => totalIngresos(paid.filter(o => inPaymentWindow(o, days, now)));
+  const count = (days: number) => paid.filter(o => inPaymentWindow(o, days, now)).length;
+  const undated = paid.filter(o => paymentDate(o) === null);
   const periods = [
-    { label: "Hoy", since: startOfToday.getTime() },
-    { label: "7 días", since: now - 7 * DAY },
-    { label: "30 días", since: now - 30 * DAY },
-    { label: "Total", since: 0 },
+    { label: "Hoy", days: 1 }, { label: "7 días", days: 7 },
+    { label: "30 días", days: 30 }, { label: "Total", days: 0 },
   ];
 
   // El dinero que te deben, abierto por montones. Ver porCobrar.ts: la cifra
@@ -1476,8 +1474,7 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
 
   // Analytics over the selected window: best-sellers, AOV, payment mix.
   const analytics = useMemo(() => {
-    const since = win === 0 ? 0 : now - win * DAY;
-    const scoped = paid.filter((o) => !o.cancelledAt && o.createdAt >= since);
+    const scoped = paid.filter((o) => !o.cancelledAt && inPaymentWindow(o, win, now));
     const revenue = totalIngresos(scoped);
     const propinas = totalPropinas(scoped);
     // El ticket promedio va CON las propinas, como todo lo demás: la propina es
@@ -1513,12 +1510,14 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
 
   return (
     <>
+      <p style={{ fontSize: 12, color: "var(--text-faint)" }}>Ingresos por fecha de cobro · hora de Nueva York. Incluyen propinas y descuentan las devoluciones registradas.</p>
+      {undated.length > 0 && <div className="card" role="status" style={{ padding: 14 }}>{undated.length} pagos antiguos ({fmtCents(totalIngresos(undated))}) sin fecha de cobro comprobada. Están en Total; quedan fuera de los períodos hasta completar la fecha desde el pedido.</div>}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, flex: "none" }}>
         {periods.map((p) => (
           <div key={p.label} className="card" style={{ padding: 14, borderRadius: 16, flex: "none" }}>
-            <div className="display" style={{ fontSize: 22, color: "var(--terracotta)" }}>{fmtCentsShort(sum(p.since))}</div>
+            <div className="display" style={{ fontSize: 22, color: "var(--terracotta)" }}>{fmtCentsShort(sum(p.days))}</div>
             <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", marginTop: 2 }}>
-              {p.label} · {count(p.since)} {count(p.since) === 1 ? "pago" : "pagos"}
+              {p.label} · {count(p.days)} {count(p.days) === 1 ? "pago" : "pagos"}
             </div>
           </div>
         ))}
@@ -1676,12 +1675,12 @@ function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () =
           Todavía no hay pagos confirmados.
         </div>
       ) : (
-        paid.slice(0, 25).map((o) => (
+        [...paid].sort((a, b) => (paymentDate(b) ?? 0) - (paymentDate(a) ?? 0)).slice(0, 25).map((o) => (
           <div key={o.id} className="card" style={{ padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none" }}>
             <div>
               <div style={{ fontWeight: 700, fontSize: 13.5 }}>{o.orderNum} · {o.customerName}</div>
               <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 2 }}>
-                {formatOrderDate(o.createdAt)} · {PAY_LABEL[o.paymentMethod] ?? o.paymentMethod}
+                {paymentDate(o) ? formatOrderDate(paymentDate(o)!) : "Fecha de cobro sin confirmar"} · {PAY_LABEL[o.paymentMethod] ?? o.paymentMethod}
               </div>
             </div>
             <div style={{ fontWeight: 700, color: "var(--terracotta)" }}>{fmtCents(o.totalCents)}</div>
@@ -1871,7 +1870,7 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
 
   const now = new Date();
   const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const monthKey = todayStr.slice(0, 7);
+  const monthKey = newYorkDateTime(Date.now()).slice(0, 7);
   const [date, setDate] = useState(todayStr);
 
   async function reload() {
@@ -1887,9 +1886,8 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-  const pagadosMes = orders.filter((o) => o.paymentStatus === "paid" && o.createdAt >= monthStart);
-  const ingresosMes = pagadosMes.reduce((a, o) => a + o.totalCents, 0);
+  const pagadosMes = orders.filter((o) => o.paymentStatus === "paid" && !!paymentDate(o) && newYorkDateTime(paymentDate(o)!).slice(0, 7) === newYorkDateTime(Date.now()).slice(0, 7));
+  const ingresosMes = totalIngresos(pagadosMes);
   // Stripe keeps its cut before depositing, so it never reaches the expense
   // list — subtract it here or the net profit reads higher than the bank.
   const comisionMes = totalStripeFeeCents(pagadosMes);

@@ -1,4 +1,5 @@
 "use client";
+import EmailHistory from "./EmailHistory";
 
 import { useMemo, useState } from "react";
 import Sheet from "@/components/ui/Sheet";
@@ -137,6 +138,7 @@ export default function CorreosTab({ actions }: { actions: CorreosActions }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 18, paddingBottom: hayCambios ? 92 : 24 }}>
+      <EmailHistory />
       <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5, color: "var(--text-faint)" }}>
         Todo lo que la aplicación manda sola. Con <b>Ver</b> se abre el correo tal como le llega a
         quien lo recibe — no un resumen, el correo.
@@ -598,3 +600,4 @@ function VistaPrevia({
     </Sheet>
   );
 }
+

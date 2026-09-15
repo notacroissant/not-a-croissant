@@ -1,4 +1,6 @@
 "use client";
+import EmailHistory from "./EmailHistory";
+import PaymentDateField from "./PaymentDateField";
 
 import { useMemo, useState } from "react";
 import Sheet from "@/components/ui/Sheet";
@@ -265,6 +267,7 @@ export default function EditarPedido({
           son de una decisión —"esto ya salió", "esto lo pagó en efectivo"— y
           no de las que se piensan junto al resto. */}
       <EstadoYPago order={order} onPayment={onPayment} onStatus={onStatus} />
+      <EmailHistory key={order.id} orderId={order.id} />
 
       {/* Retiro o domicilio. Va antes del descuento porque mueve el total por
           su cuenta: el envío aparece o desaparece, y eso hay que verlo en el
@@ -501,6 +504,8 @@ function EstadoYPago({
           )
         )}
       </div>
+
+      <PaymentDateField key={`${order.id}:${order.paidAt ?? 0}`} order={order} save={onPayment} />
 
       {/* El comprobante del Zelle, pegado al método de pago que es de lo que
           habla. Aquí es donde se busca: quien quiere ver o cambiar algo de un

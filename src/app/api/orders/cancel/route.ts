@@ -87,7 +87,7 @@ export async function POST(req: Request) {
   const vueltoCents = netPaidCents(order);
   if (order.customerEmail) {
     const mail = orderCancelledEmail(order.orderNum, refunded ? vueltoCents : null, isOnline, order.locale);
-    void sendEmail({ to: order.customerEmail, ...mail });
+    await sendEmail({ orderId: order.id, to: order.customerEmail, ...mail });
   }
 
   // Always flagged: cancelling kills a sale and may move money back.
@@ -113,3 +113,4 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ ok: true, refunded });
 }
+

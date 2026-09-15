@@ -1,4 +1,5 @@
 import { describeItems } from "./format";
+import { paymentDate } from "./paymentDate";
 import { STATUS_LABELS } from "./catalog";
 import { ingresoDe, propinaDe, reembolsadoDe } from "./ingresos";
 import { orderStripeFeeCents } from "./fees";
@@ -70,6 +71,8 @@ export function ordersToCsv(orders: Order[]): string {
       "Estado pago",
       "Entrega",
       "Estado",
+      "Fecha de cobro",
+      "Fecha de entrega",
     ],
     orders.map((o) => [
       o.orderNum,
@@ -88,6 +91,8 @@ export function ordersToCsv(orders: Order[]): string {
       o.paymentStatus,
       o.fulfillment,
       STATUS_LABELS[o.status],
+      paymentDate(o) ? new Date(paymentDate(o)!).toISOString() : "",
+      o.confirmedDate || o.pickupDate || "",
     ])
   );
 }
@@ -99,3 +104,4 @@ export function expensesToCsv(expenses: Expense[]): string {
     expenses.map((e) => [e.date, e.category, dolares(e.amountCents), e.note ?? "", e.receiptUrl ?? ""])
   );
 }
+

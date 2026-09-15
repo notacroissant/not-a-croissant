@@ -425,9 +425,16 @@ export async function POST(req: Request) {
   totalCents += cardFeeCents;
   let orderNum: string;
   let customerLocale: "es" | "en";
+  let customerName = decoded.name ?? decoded.email ?? "Cliente";
+  let customerEmail = decoded.email ?? "";
   try {
     orderNum = await nextOrderNum();
-    customerLocale = normalizeLocale((await adminDb().doc(`users/${decoded.uid}`).get()).data()?.locale) ?? "es";
+    const profile = (await adminDb().doc(`users/${decoded.uid}`).get()).data();
+    customerLocale = normalizeLocale(profile?.locale) ?? "es";
+    if (decoded.guest === true) {
+      if (!profile?.guest || profile.role !== "customer" || !profile.guestContactEmail) throw new Error("Sesión de invitado inválida");
+      customerName = profile.name; customerEmail = profile.guestContactEmail;
+    }
   } catch (e) {
     await releaseCoupon();
     await notifyError("Preparar pedido", e);
@@ -439,8 +446,9 @@ export async function POST(req: Request) {
     orderNum,
     userId: decoded.uid,
     locale: customerLocale,
-    customerName: decoded.name ?? decoded.email ?? "Cliente",
-    customerEmail: decoded.email ?? "",
+    customerName,
+    customerEmail,
+    guest: decoded.guest === true,
     items: orderItems,
     status: 0,
     fulfillment,
@@ -477,7 +485,7 @@ export async function POST(req: Request) {
         currency: "usd",
         automatic_payment_methods: { enabled: true },
         metadata: { orderId: orderRef.id, orderNum, userId: decoded.uid },
-        receipt_email: decoded.email ?? undefined,
+        receipt_email: customerEmail || undefined,
         description: `Not a Croissant ${orderNum}`,
       });
       orderData.stripePaymentIntentId = intent.id;
@@ -529,7 +537,7 @@ export async function POST(req: Request) {
    */
   if (decoded.email_verified) {
     const mail = orderConfirmationEmail(orderNum, totalCents, paymentMethod === "zelle", customerLocale);
-    void sendEmail({ to: orderData.customerEmail, ...mail });
+    await sendEmail({ orderId: orderRef.id, to: orderData.customerEmail, ...mail });
   } else {
     console.info("[orders] sin correo de confirmación: la dirección no está verificada", orderNum);
   }
@@ -549,7 +557,7 @@ export async function POST(req: Request) {
     isZellePending: !isReservation && paymentMethod === "zelle",
     reservation: isReservation,
   });
-  for (const to of await destinatariosDeAvisos()) void sendEmail({ to, ...adminMail });
+  for (const to of await destinatariosDeAvisos()) await sendEmail({ orderId: orderRef.id, to, ...adminMail });
 
   // Push to the obrador's phone(s).
   void sendAdminPush(

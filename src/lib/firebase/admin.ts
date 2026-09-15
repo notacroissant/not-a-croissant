@@ -75,6 +75,7 @@ export async function verifyBearer(authHeader: string | null) {
 /** The caller's role, straight from users/{uid} (server-owned, never client-written). */
 export async function roleOfUid(uid: string): Promise<UserRole> {
   const snap = await adminDb().doc(`users/${uid}`).get();
+  if (snap.data()?.guest === true) return "customer";
   const role = snap.exists ? String(snap.data()?.role ?? "customer") : "customer";
   return (["customer", "driver", "editor", "admin", "kitchen"] as string[]).includes(role) ? (role as UserRole) : "customer";
 }

@@ -130,7 +130,7 @@ export async function POST(req: Request) {
 
   if (order.customerEmail) {
     const mail = refundEmail(order.orderNum, amountCents, isPartial, isOnline, order.locale);
-    void sendEmail({ to: order.customerEmail, ...mail });
+    await sendEmail({ orderId: order.id, to: order.customerEmail, ...mail });
   }
 
   // Always flagged: a refund moves real money out.
@@ -150,3 +150,4 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ ok: true, refundedCents, fullyRefunded });
 }
+

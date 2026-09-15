@@ -25,7 +25,7 @@ function friendlyError(code: string, t: (key: MessageKey) => string): string {
 }
 
 function LoginInner() {
-  const { user, loading, signInEmail, signUpEmail, signInGoogle } = useAuth();
+  const { user, isGuest, loading, signInEmail, signUpEmail, signInGoogle } = useAuth();
   const { t } = useI18n();
   const router = useRouter();
   const params = useSearchParams();
@@ -39,8 +39,8 @@ function LoginInner() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!loading && user) router.replace(next);
-  }, [loading, user, router, next]);
+    if (!loading && user && !isGuest) router.replace(next);
+  }, [loading, user, isGuest, router, next]);
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -176,3 +176,4 @@ export default function LoginPage() {
     </Suspense>
   );
 }
+

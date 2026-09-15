@@ -16,6 +16,7 @@ vi.mock("@/lib/firebase/admin", () => ({
   verifyBearer: async (auth: string) => auth === "Bearer admin" ? { uid: "admin1" } : auth === "Bearer customer" ? { uid: "customer1" } : auth === "Bearer editor" ? { uid: "editor1" } : null,
 }));
 vi.mock("@/lib/rateLimit", () => ({ clientIp: () => "127.0.0.1", rateLimit: async () => ({ ok: true }) }));
+vi.mock("@/lib/backupServer", () => ({ runBackup: async () => ({ state: "ok" }) }));
 vi.mock("@/lib/notifyError", () => ({ notifyError: vi.fn() }));
 const sendEmail = vi.fn();
 vi.mock("@/lib/email", () => ({ sendEmail: (...a: unknown[]) => sendEmail(...a), paymentConfirmedEmail: vi.fn(), paymentReminderEmail: vi.fn(() => ({ subject: "test", html: "test" })) }));
@@ -26,7 +27,8 @@ const retrieve = vi.fn(async (id: string) => {
   return invoice;
 });
 const payments = vi.fn(async (params: Record<string, unknown>) => ({ data: params.invoice ? [{ payment: { payment_intent: "pi_invoice" }, invoice: params.invoice, status: "paid" }] : [{ invoice: "in_paid" }], has_more: false }));
-const charge = vi.fn(async () => ({ balance_transaction: { fee: 117 } }));
+const chargedAt = 1789400000;
+const charge = vi.fn(async () => ({ balance_transaction: { fee: 117 }, paid: true, status: "succeeded", created: chargedAt }));
 const intent = vi.fn(async () => ({ id: "pi_invoice", status: "succeeded", latest_charge: "ch_invoice", amount_received: 3000 }));
 vi.mock("@/lib/stripe", () => ({ stripe: {
   invoices: { retrieve: (id: string) => retrieve(id) },
@@ -70,7 +72,7 @@ beforeAll(async () => {
   await db.doc("users/customer1").set({ role: "customer" });
   await db.doc("users/editor1").set({ role: "editor" });
 });
-beforeEach(() => { retrieve.mockClear(); charge.mockClear(); payments.mockClear(); sendEmail.mockClear(); });
+beforeEach(() => { retrieve.mockClear(); charge.mockClear(); payments.mockClear(); sendEmail.mockClear(); intent.mockClear(); });
 
 describe.skipIf(!enabled)("Stripe invoice recovery", () => {
   it.each(["invoice.paid", "invoice.payment_succeeded", "invoice.sent", "invoice.payment_failed"])("uses current Stripe state for %s", async type => {
@@ -100,6 +102,33 @@ describe.skipIf(!enabled)("Stripe invoice recovery", () => {
     const { id } = await seed();
     expect(await (await confirm(request("customer", { orderId: id }))).json()).toMatchObject({ paid: true });
     expect((await read(id)).paymentStatus).toBe("paid");
+  });
+
+  it("records the invoice's actual payment time and preserves it on later syncs", async () => {
+    const { id, invoiceId } = await seed();
+    invoices.set(invoiceId, paidInvoice(invoiceId, id, { status_transitions: { paid_at: chargedAt, finalized_at: chargedAt - 86400, marked_uncollectible_at: null, voided_at: null } }));
+    await sync(invoiceId);
+    expect(await read(id)).toMatchObject({ paidAt: chargedAt * 1000, paidAtSource: "stripe" });
+    invoices.set(invoiceId, paidInvoice(invoiceId, id, { status_transitions: { paid_at: chargedAt + 86400, finalized_at: chargedAt, marked_uncollectible_at: null, voided_at: null } }));
+    await sync(invoiceId);
+    expect((await read(id)).paidAt).toBe(chargedAt * 1000);
+  });
+
+  it("records the charge time, never the order creation time, on payment recovery", async () => {
+    const { id } = await seed({ stripeInvoiceId: null, stripePaymentIntentId: "pi_invoice" });
+    expect(await (await confirm(request("customer", { orderId: id }))).json()).toMatchObject({ paid: true });
+    expect(await read(id)).toMatchObject({ paidAt: chargedAt * 1000, paidAtSource: "stripe" });
+  });
+
+  it("does not report paid when the order was cancelled during the Stripe lookup", async () => {
+    const { id } = await seed({ stripeInvoiceId: null, stripePaymentIntentId: "pi_invoice" });
+    intent.mockImplementationOnce(async () => {
+      await db.doc(`orders/${id}`).update({ cancelledAt: Date.now() });
+      return { id: "pi_invoice", status: "succeeded", latest_charge: "ch_invoice", amount_received: 3000 };
+    });
+    expect(await (await confirm(request("customer", { orderId: id }))).json()).toMatchObject({ paid: false });
+    expect((await read(id)).paymentStatus).toBe("pending");
+    expect(sendEmail).not.toHaveBeenCalled();
   });
 
   it("still recovers a direct card payment after an earlier invoice was voided", async () => {

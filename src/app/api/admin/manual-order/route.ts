@@ -201,6 +201,8 @@ export async function POST(req: Request) {
     dozens: Math.round(dozens * 100) / 100,
     paymentMethod,
     paymentStatus: paid ? "paid" : "pending",
+    paidAt: paid ? Date.now() : null,
+    paidAtSource: paid ? "manual" : null,
     stripePaymentIntentId: null,
     zelleProofUrl: null,
     zelleMarkedSentAt: null,
