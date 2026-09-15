@@ -97,7 +97,7 @@
 .kitchen.is-orders .kitchen-datebar { gap: 8px; }
 .kitchen.is-orders .kitchen-quickdates button:nth-child(n+3) { display: none; }
 .kitchen.is-orders .kitchen-date-picker input { width: 150px; }
-.kitchen.is-orders .kitchen-datebar .kitchen-slots { display: flex; flex-wrap: wrap; margin: 0; gap: 5px; }
+.kitchen.is-orders .kitchen-datebar .kitchen-slots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(100%, 390px); margin: 0; gap: 5px; }
 .kitchen.is-orders .kitchen-datebar .kitchen-slots button { padding: 8px 10px; font-size: 12px; }
 .kitchen.is-orders .kitchen-datebar .kitchen-slots small { font-size: 11px; margin-top: 1px; }
 .kitchen.is-orders .kitchen-overview > * { padding: 8px 12px; }
