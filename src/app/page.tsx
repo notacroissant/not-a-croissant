@@ -5,9 +5,9 @@ import NewsletterForm from "@/components/NewsletterForm";
 import PreorderForm from "@/components/PreorderForm";
 import { OrderEntry } from "@/components/OrderInformation";
 import PreorderBadge from "@/components/PreorderBadge";
-import LangToggle from "@/components/LangToggle";
+import LandingNav from "@/components/LandingNav";
 import Mascot from "@/components/Mascot";
-import Reveal, { CountUp, ScrollSpy, Stagger, Words } from "@/components/ui/Reveal";
+import Reveal, { CountUp, Stagger, Words } from "@/components/ui/Reveal";
 import { siteTextData } from "@/lib/i18n/textsServer";
 import { bindText } from "@/lib/i18n/siteText";
 import { getServerLocale } from "@/lib/i18n/server";
@@ -63,71 +63,19 @@ export default async function HomePage() {
   // código. Se resuelve AQUÍ, en el servidor, y baja como prop a los
   // componentes cliente de esta página: así el HTML ya sale con el texto bueno
   // y el navegador no tiene que corregirlo después.
-  const text = await siteTextData(locale);
+  const [text, media, products] = await Promise.all([siteTextData(locale), getSiteMedia(), getActiveCatalog()]);
   const { t } = bindText(text);
-  const media = await getSiteMedia();
   // The carta comes from the real catalog, not from copy written by hand: that
   // is how the landing ended up advertising last season's prices. A product the
   // owner deactivates in the panel now disappears from here on its own.
-  const products = await getActiveCatalog();
   return (
     <main>
-      {/* NAV */}
-      <nav
-        style={{
-          position: "sticky",
-          top: 0,
-          zIndex: 50,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          // El contenido de la barra se para donde se para el de las secciones,
-          // o en un monitor ancho el logotipo se queda pegado al borde
-          // izquierdo y el menú al derecho, sin relación con lo de abajo.
-          padding: "16px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))",
-          background: "rgb(var(--cream-rgb) / .95)",
-          backdropFilter: "blur(8px)",
-          borderBottom: "1px solid rgb(var(--ink-rgb) / .15)",
-        }}
-      >
-        {/* logo-wordmark.png, not logo.png: the square original is 2001×2001
-            with the mark occupying 20% of its height, so asking for 58px of box
-            drew a 12px logo. Same fix AppHeader already had. Ratio 2.98:1; the
-            .nav-logo class sizes it (smaller on a phone, where the row is
-            tight). */}
-        <a href="#hero" className="nav-logo" style={{ display: "flex", alignItems: "center" }}>
-          <Image src="/logo-wordmark.png" alt="Not a Croissant™" width={125} height={42} priority style={{ display: "block", height: "100%", width: "auto" }} />
-        </a>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 34,
-            fontSize: 14,
-            fontWeight: 600,
-            letterSpacing: ".03em",
-          }}
-        >
-          <a href="#story" className="nav-link">{t("landing.nav.story")}</a>
-          <a href="#process" className="nav-link">{t("landing.nav.process")}</a>
-          <a href="#order" className="nav-link">{t("landing.nav.order")}</a>
-          <a href="#faq" className="nav-link">{t("landing.nav.faq")}</a>
-          <LangToggle locale={locale} />
-          <Link
-            href="/app"
-            className="btn btn-primary"
-            style={{ padding: "12px 26px", fontSize: 14 }}
-          >
-            {t("ordering.cta")}
-          </Link>
-        </div>
-        {/* Renders nothing; underlines the link for the section you're reading. */}
-        <ScrollSpy />
-      </nav>
+      <LandingNav text={text} />
 
       {/* HERO */}
       <section
         id="hero"
+        tabIndex={-1}
         style={{
           position: "relative",
           minHeight: 680,

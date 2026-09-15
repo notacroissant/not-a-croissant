@@ -27,8 +27,10 @@ export default function Collapse({
       className={`nac-collapse${open ? " is-open" : ""}`}
       style={{ flex: "none", "--nac-gap": `${gap}px` } as React.CSSProperties}
       aria-hidden={!open}
+      inert={!open}
     >
       <div>{children}</div>
     </div>
   );
 }
+
