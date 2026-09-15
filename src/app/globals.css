@@ -1904,3 +1904,29 @@ select:focus {
 .switch > span {
   pointer-events: none;
 }
+
+
+
+/* Ordering facts are readable before login and shared across both entry points. */
+.order-entry { display: flex; flex-direction: column; gap: 16px; }
+.order-entry > .btn { width: 100%; padding: 18px 24px; font-size: 16px; text-align: center; }
+.order-info { padding: clamp(20px, 3vw, 30px); border: 1px solid rgb(var(--ink-rgb) / .18); border-radius: 18px; background: var(--cream); font-size: 15px; line-height: 1.55; }
+.order-info h3 { margin: 0 0 16px; font-size: 22px; line-height: 1.2; }
+.order-info p { margin: 8px 0 14px; }
+.order-info-note { font-size: 14px; line-height: 1.5; color: rgb(var(--ink-rgb) / .72); margin: 0; }
+.order-info-facts { margin: 16px 0 0; font-size: 14px; line-height: 1.55; }
+.order-info-facts > div { padding: 14px 0; border-top: 1px solid rgb(var(--ink-rgb) / .15); }
+.order-info-facts dt { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
+.order-info-facts dd { margin: 3px 0 0; color: rgb(var(--ink-rgb) / .75); }
+.order-date-options { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.order-date-options .dia-chip { font-size: 14px; min-height: 44px; display: inline-flex; align-items: center; }
+.order-date-options button[aria-pressed="true"] { background: var(--ink); color: var(--cream); border-color: var(--ink); }
+.order-date-label { display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 600; margin: 14px 0; }
+.order-date-label .field { min-width: 0; max-width: 100%; }
+.order-fulfillment { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.order-fulfillment button { min-height: 44px; flex: 1; padding: 10px 14px; border: 1px solid rgb(var(--ink-rgb) / .3); border-radius: 10px; color: var(--ink); background: transparent; font: inherit; cursor: pointer; }
+.order-fulfillment button[aria-pressed="true"] { background: var(--ink); color: var(--cream); }
+.special-order { margin-top: 24px; padding-top: 18px; border-top: 1px solid rgb(var(--ink-rgb) / .2); }
+.special-order summary { font-size: 16px; font-weight: 600; cursor: pointer; padding: 12px 0; line-height: 1.4; }
+.special-order[open] summary { margin-bottom: 14px; }
+.order-grid, #how, #order { scroll-margin-top: 100px; }

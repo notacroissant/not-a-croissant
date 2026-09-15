@@ -29,7 +29,7 @@ const inputStyle: React.CSSProperties = {
 };
 
 /** `menu` holds the choices, built from the live catalog by the landing. */
-export default function PreorderForm({ text, menu }: { text: SiteTextData; menu: string[] }) {
+export default function PreorderForm({ text, menu, specialInquiry = false }: { text: SiteTextData; menu: string[]; specialInquiry?: boolean }) {
   // Viene ya resuelto desde el servidor, con los textos que el obrador cambió
   // en el panel. El porqué de que sea dato y no traductor: lib/i18n/siteText.ts.
   const { t } = bindText(text);
@@ -100,7 +100,7 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
           {t("preorder.doneTitle")}
         </div>
         <p style={{ margin: "14px 0 20px", color: "rgb(var(--cream-rgb) / .8)", lineHeight: 1.6 }}>
-          {t("preorder.doneBody")}
+          {t(specialInquiry ? "ordering.specialDone" : "preorder.doneBody")}
         </p>
         <Link
           href="/#hero"
@@ -133,10 +133,10 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
       style={{ background: "var(--ink)", color: "var(--cream)", borderRadius: 24, padding: 44 }}
     >
       <h3 className="display" style={{ margin: 0, fontSize: 24 }}>
-        {t("preorder.formTitle")}
+        {t(specialInquiry ? "ordering.specialTitle" : "preorder.formTitle")}
       </h3>
       <p style={{ margin: "10px 0 28px", fontSize: 14, lineHeight: 1.5, color: "rgb(var(--cream-rgb) / .75)" }}>
-        {t("preorder.formIntro")}
+        {t(specialInquiry ? "ordering.specialBody" : "preorder.formIntro")}
       </p>
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
@@ -265,7 +265,7 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
           disabled={state === "loading"}
           style={{ background: "var(--terracotta)", color: "var(--cream)", padding: 17, fontSize: 15, letterSpacing: ".04em" }}
         >
-          {state === "loading" ? t("preorder.sending") : t("preorder.submit")}
+          {state === "loading" ? t("preorder.sending") : t(specialInquiry ? "ordering.specialSubmit" : "preorder.submit")}
         </button>
         {state === "error" && (
           <div role="alert" style={{ fontSize: 13, color: "var(--gold)" }}>{errorMessage || t("common.genericError")}</div>
@@ -274,3 +274,4 @@ export default function PreorderForm({ text, menu }: { text: SiteTextData; menu:
     </form>
   );
 }
+

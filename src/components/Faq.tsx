@@ -1,5 +1,6 @@
 "use client";
 
+import { MIN_LEAD_HOURS } from "@/lib/catalog";
 import { useState } from "react";
 import type { MessageKey } from "@/lib/i18n";
 import { bindText, type SiteTextData } from "@/lib/i18n/siteText";
@@ -9,13 +10,13 @@ import Collapse from "@/components/ui/Collapse";
 const FAQ_KEYS: { q: MessageKey; a: MessageKey }[] = [
   { q: "faq.q1", a: "faq.a1" },
   { q: "faq.q2", a: "faq.a2" },
-  { q: "faq.q3", a: "faq.a3" },
-  { q: "faq.q4", a: "faq.a4" },
+  { q: "faq.q3", a: "ordering.faqOrder" },
+  { q: "faq.q4", a: "ordering.faqLead" },
   { q: "faq.q5", a: "faq.a5" },
-  { q: "faq.q6", a: "faq.a6" },
-  { q: "faq.q7", a: "faq.a7" },
-  { q: "faq.q8", a: "faq.a8" },
-  { q: "faq.q9", a: "faq.a9" },
+  { q: "faq.q6", a: "ordering.faqDelivery" },
+  { q: "faq.q7", a: "ordering.faqSpecial" },
+  { q: "faq.q8", a: "ordering.faqPrices" },
+  { q: "faq.q9", a: "ordering.faqPayment" },
 ];
 
 /**
@@ -36,7 +37,7 @@ export default function Faq({ text, menu }: { text: SiteTextData; menu: string[]
 
   const [open, setOpen] = useState(0);
   const list = menu.join(". ");
-  const vars = { list, n: menu.length };
+  const vars = { list, n: menu.length, hours: MIN_LEAD_HOURS };
   return (
     <>
       {FAQ_KEYS.map((f, i) => {
@@ -69,3 +70,4 @@ export default function Faq({ text, menu }: { text: SiteTextData; menu: string[]
     </>
   );
 }
+

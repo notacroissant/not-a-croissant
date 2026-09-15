@@ -3,6 +3,7 @@ import Image from "next/image";
 import Faq from "@/components/Faq";
 import NewsletterForm from "@/components/NewsletterForm";
 import PreorderForm from "@/components/PreorderForm";
+import { OrderEntry } from "@/components/OrderInformation";
 import PreorderBadge from "@/components/PreorderBadge";
 import LangToggle from "@/components/LangToggle";
 import Mascot from "@/components/Mascot";
@@ -117,7 +118,7 @@ export default async function HomePage() {
             className="btn btn-primary"
             style={{ padding: "12px 26px", fontSize: 14 }}
           >
-            {t("landing.nav.orderOnline")}
+            {t("ordering.cta")}
           </Link>
         </div>
         {/* Renders nothing; underlines the link for the section you're reading. */}
@@ -201,7 +202,7 @@ export default async function HomePage() {
               // ser el que más grita.
               style={{ background: "var(--terracotta)", color: "var(--cream)", padding: "17px 34px", fontSize: 15, letterSpacing: ".04em" }}
             >
-              {t("landing.hero.preorder")}
+              {t("ordering.cta")}
             </Link>
             <a
               href="#how"
@@ -222,6 +223,132 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* ORDER */}
+      <section id="order" style={{ padding: "100px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", background: "var(--cream-alt)" }}>
+        <Reveal>
+          <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 16 }}>
+            {t("landing.order.eyebrow")}
+          </div>
+          <h2 className="display" style={{ margin: "0 0 18px", fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
+            {t("ordering.menuTitle")}
+          </h2>
+          <p style={{ margin: "0 0 32px", fontSize: 16, lineHeight: 1.6, maxWidth: 560 }}>
+            {t("ordering.menuBody")}
+          </p>
+        </Reveal>
+        <div className="order-grid">
+          {/* The carta. This used to sell a $30 dozen with a 30px system emoji —
+              the 🥐 glyph the brand's own name exists to reject — while the real
+              photo sat unused in p.imageUrl. Now it shows the medialuna, and
+              falls back to the emoji only for a product with no photo yet. */}
+          <Stagger style={{ display: "flex", flexDirection: "column", gap: 16 }} step={60}>
+            {[
+              ...products.map((p) => ({
+                key: p.id,
+                photo: p.imageUrl || "",
+                emoji: p.emoji,
+                title: productName(p, locale),
+                sub: priceLabel(p, locale),
+              })),
+            ].map((row) => (
+              <div
+                key={row.key}
+                style={{
+                  background: "var(--cream)",
+                  borderRadius: 18,
+                  padding: 20,
+                  display: "flex",
+                  gap: 18,
+                  alignItems: "center",
+                }}
+              >
+                <div className={`nac-carta-photo ${row.photo ? "nac-zoom" : "nac-photo-empty"}`}>
+                  {row.photo ? (
+                    <Photo src={row.photo} alt={row.title} sizes="76px" />
+                  ) : (
+                    <span style={{ fontSize: 30 }}>{row.emoji}</span>
+                  )}
+                </div>
+                {/* minWidth 0: a flex child won't shrink past its own content
+                    either, and this text is what was making the row too wide. */}
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 17 }}>{row.title}</div>
+                  <div style={{ fontSize: 14, color: "rgb(var(--ink-rgb) / .7)", marginTop: 3 }}>{row.sub}</div>
+                </div>
+              </div>
+            ))}
+          </Stagger>
+          <div>
+            <OrderEntry locale={locale} />
+            <details className="special-order" id="special-orders">
+              <summary>{t("ordering.specialTitle")}</summary>
+              <PreorderForm text={text} menu={products.map((p) => menuLine(p, locale))} specialInquiry />
+            </details>
+          </div>
+        </div>
+
+        {/* CÓMO SE PIDE, en tres pasos. Vivía en su propia sección por encima
+            de ésta, y eran 1.360px —una pantalla y media de teléfono— entre la
+            persona y el formulario. Explicar cómo se pide justo antes de dejar
+            pedir suena razonable y no lo es: quien llega desde Instagram ya
+            viene decidido, y quien duda tiene los tres pasos aquí mismo, a un
+            dedo del formulario en vez de por encima de él.
+
+            Conserva el id="how": el botón "Cómo funciona" del hero apunta aquí,
+            y ahora aterriza al lado del formulario en vez de lejos de él. */}
+        {/* scrollMarginTop: la barra de arriba es fija y tapaba la mitad del
+            titular al saltar hasta aquí. */}
+        <div id="how" style={{ marginTop: 90, scrollMarginTop: 92 }}>
+          <Reveal>
+            <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 16 }}>
+              {t("landing.how.eyebrow")}
+            </div>
+            {/* Un punto por debajo del titular de la sección: aquí es un
+                subtítulo, no el encabezado que compite con "¿Quieres una?". */}
+            <h2 className="display" style={{ margin: "0 0 40px", fontSize: "clamp(32px,5vw,44px)", lineHeight: 1 }}>
+              {t("landing.how.title")}
+            </h2>
+          </Reveal>
+        <Stagger className="three-col">
+          {[
+            {
+              n: "01",
+              title: t("ordering.step1Title"),
+              body: t("ordering.step1Body"),
+            },
+            {
+              n: "02",
+              title: t("ordering.step2Title"),
+              body: t("ordering.step2Body"),
+            },
+            {
+              n: "03",
+              title: t("ordering.step3Title"),
+              body: t("ordering.step3Body"),
+            },
+          ].map((c) => (
+            <div
+              key={c.n}
+              style={{
+                border: "1px solid rgb(var(--ink-rgb) / .2)",
+                borderRadius: 20,
+                padding: 34,
+                height: "100%",
+                display: "flex",
+                flexDirection: "column",
+                gap: 14,
+              }}
+            >
+              <div className="display" style={{ fontSize: 15, color: "var(--terracotta)" }}>{c.n}</div>
+              <h3 style={{ margin: 0, fontSize: 21, fontWeight: 700 }}>{c.title}</h3>
+              <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: "rgb(var(--ink-rgb) / .75)" }}>{c.body}</p>
+            </div>
+          ))}
+        </Stagger>
+        </div>
+      </section>
+
 
       {/* STORY */}
       <Reveal as="section" id="story" className="two-col" style={{ padding: "100px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
@@ -324,142 +451,6 @@ export default async function HomePage() {
         </Reveal>
       </section>
 
-      {/* ORDER */}
-      <section id="order" style={{ padding: "100px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", background: "var(--cream-alt)" }}>
-        <Reveal>
-          <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 16 }}>
-            {t("landing.order.eyebrow")}
-          </div>
-          <h2 className="display" style={{ margin: "0 0 18px", fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
-            {t("landing.order.title")}
-          </h2>
-          <p style={{ margin: "0 0 56px", fontSize: 16, lineHeight: 1.6, maxWidth: 520, color: "rgb(var(--ink-rgb) / .75)" }}>
-            {t("landing.order.body")}{" "}
-            <span className="serif-italic">{t("landing.order.accent")}</span>{" "}
-            <Link href="/app" style={{ color: "var(--terracotta)", fontWeight: 700 }}>
-              {t("landing.order.orderOnline")}
-            </Link>
-          </p>
-        </Reveal>
-        <div className="order-grid">
-          {/* The carta. This used to sell a $30 dozen with a 30px system emoji —
-              the 🥐 glyph the brand's own name exists to reject — while the real
-              photo sat unused in p.imageUrl. Now it shows the medialuna, and
-              falls back to the emoji only for a product with no photo yet. */}
-          <Stagger style={{ display: "flex", flexDirection: "column", gap: 16 }} step={60}>
-            {[
-              ...products.map((p) => ({
-                key: p.id,
-                photo: p.imageUrl || "",
-                emoji: p.emoji,
-                title: productName(p, locale),
-                sub: priceLabel(p, locale),
-              })),
-              // Delivery isn't a product, so it keeps its own copy and its icon.
-              {
-                key: "delivery",
-                photo: "",
-                icon: "truck" as const,
-                emoji: "",
-                title: t("landing.order.delivery.title"),
-                sub: t("landing.order.delivery.sub"),
-              },
-            ].map((row) => (
-              <div
-                key={row.key}
-                style={{
-                  background: "var(--cream)",
-                  borderRadius: 18,
-                  padding: 20,
-                  display: "flex",
-                  gap: 18,
-                  alignItems: "center",
-                }}
-              >
-                <div className={`nac-carta-photo ${row.photo ? "nac-zoom" : "nac-photo-empty"}`}>
-                  {row.photo ? (
-                    <Photo src={row.photo} alt={row.title} sizes="76px" />
-                  ) : (
-                    "icon" in row && row.icon ? (
-                    <Icon name={row.icon} size={30} />
-                  ) : (
-                    <span style={{ fontSize: 30 }}>{row.emoji}</span>
-                  )
-                  )}
-                </div>
-                {/* minWidth 0: a flex child won't shrink past its own content
-                    either, and this text is what was making the row too wide. */}
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 17 }}>{row.title}</div>
-                  <div style={{ fontSize: 14, color: "rgb(var(--ink-rgb) / .7)", marginTop: 3 }}>{row.sub}</div>
-                </div>
-              </div>
-            ))}
-          </Stagger>
-          <PreorderForm text={text} menu={products.map((p) => menuLine(p, locale))} />
-        </div>
-
-        {/* CÓMO SE PIDE, en tres pasos. Vivía en su propia sección por encima
-            de ésta, y eran 1.360px —una pantalla y media de teléfono— entre la
-            persona y el formulario. Explicar cómo se pide justo antes de dejar
-            pedir suena razonable y no lo es: quien llega desde Instagram ya
-            viene decidido, y quien duda tiene los tres pasos aquí mismo, a un
-            dedo del formulario en vez de por encima de él.
-
-            Conserva el id="how": el botón "Cómo funciona" del hero apunta aquí,
-            y ahora aterriza al lado del formulario en vez de lejos de él. */}
-        {/* scrollMarginTop: la barra de arriba es fija y tapaba la mitad del
-            titular al saltar hasta aquí. */}
-        <div id="how" style={{ marginTop: 90, scrollMarginTop: 92 }}>
-          <Reveal>
-            <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 16 }}>
-              {t("landing.how.eyebrow")}
-            </div>
-            {/* Un punto por debajo del titular de la sección: aquí es un
-                subtítulo, no el encabezado que compite con "¿Quieres una?". */}
-            <h2 className="display" style={{ margin: "0 0 40px", fontSize: "clamp(32px,5vw,44px)", lineHeight: 1 }}>
-              {t("landing.how.title")}
-            </h2>
-          </Reveal>
-        <Stagger className="three-col">
-          {[
-            {
-              n: "01",
-              title: t("landing.how.card1.title"),
-              body: t("landing.how.card1.body"),
-            },
-            {
-              n: "02",
-              title: t("landing.how.card2.title"),
-              body: t("landing.how.card2.body"),
-            },
-            {
-              n: "03",
-              title: t("landing.how.card3.title"),
-              body: t("landing.how.card3.body"),
-            },
-          ].map((c) => (
-            <div
-              key={c.n}
-              style={{
-                border: "1px solid rgb(var(--ink-rgb) / .2)",
-                borderRadius: 20,
-                padding: 34,
-                height: "100%",
-                display: "flex",
-                flexDirection: "column",
-                gap: 14,
-              }}
-            >
-              <div className="display" style={{ fontSize: 15, color: "var(--terracotta)" }}>{c.n}</div>
-              <h3 style={{ margin: 0, fontSize: 21, fontWeight: 700 }}>{c.title}</h3>
-              <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: "rgb(var(--ink-rgb) / .75)" }}>{c.body}</p>
-            </div>
-          ))}
-        </Stagger>
-        </div>
-      </section>
-
       {/* NEWSLETTER */}
       <Reveal as="section" style={{ padding: "90px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", textAlign: "center", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
         {/* The mascot's first appearance on the public page. The best asset the
@@ -531,7 +522,7 @@ export default async function HomePage() {
               {t("landing.footer.follow")}
             </div>
             <a href="https://instagram.com/notacroissantnyc" style={{ color: "var(--cream)" }}>@notacroissantnyc</a>
-            <Link href="/app" style={{ color: "var(--gold)" }}>{t("landing.order.orderOnline")}</Link>
+            <Link href="/app" style={{ color: "var(--gold)" }}>{t("ordering.cta")}</Link>
           </div>
         </div>
         <div
@@ -558,3 +549,4 @@ export default async function HomePage() {
     </main>
   );
 }
+

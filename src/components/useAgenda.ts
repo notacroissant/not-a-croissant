@@ -24,19 +24,23 @@ export interface DiaAgenda {
   quedan: number | null;
 }
 
-export function useAgenda(): { dias: DiaAgenda[]; cargando: boolean } {
+export function useAgenda(enabled = true): { dias: DiaAgenda[]; cargando: boolean; error: boolean } {
   const [dias, setDias] = useState<DiaAgenda[]>([]);
   const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState(false);
 
   useEffect(() => {
+    if (!enabled) { setCargando(false); return; }
+    setCargando(true);
+    setError(false);
     let vivo = true;
-    fetch("/api/agenda")
-      .then((r) => (r.ok ? r.json() : { dias: [] }))
+    fetch("/api/agenda", { signal: AbortSignal.timeout(10000) })
+      .then((r) => { if (!r.ok) throw new Error("Agenda unavailable"); return r.json(); })
       .then((d: { dias?: DiaAgenda[] }) => {
         if (vivo) setDias(Array.isArray(d.dias) ? d.dias : []);
       })
       .catch(() => {
-        if (vivo) setDias([]);
+        if (vivo) { setDias([]); setError(true); }
       })
       .finally(() => {
         if (vivo) setCargando(false);
@@ -44,9 +48,9 @@ export function useAgenda(): { dias: DiaAgenda[]; cargando: boolean } {
     return () => {
       vivo = false;
     };
-  }, []);
+  }, [enabled]);
 
-  return { dias, cargando };
+  return { dias, cargando, error };
 }
 
 /** Cómo está un día según la agenda. Sin dato = se deja pedir. */
@@ -61,21 +65,21 @@ export function estadoDe(dias: DiaAgenda[], fecha: string): DiaAgenda | null {
  * lleno para quien pide cinco. Decírselo aquí, con el carrito ya hecho, ahorra
  * el rechazo del final.
  */
-export function avisoDeFecha(dias: DiaAgenda[], fecha: string, docenas: number): string | null {
+export function avisoDeFecha(dias: DiaAgenda[], fecha: string, docenas: number, locale: "es" | "en" = "es"): string | null {
   const d = estadoDe(dias, fecha);
   if (!d) return null;
-  if (d.estado === "cerrado") return "Ese día no horneamos. Elige otro, por favor.";
-  if (d.estado === "lleno") return "Ese día ya está completo.";
+  if (d.estado === "cerrado") return locale === "en" ? "We are not baking that day. Please choose another date." : "Ese día no horneamos. Elige otro, por favor.";
+  if (d.estado === "lleno") return locale === "en" ? "That day is fully booked." : "Ese día ya está completo.";
   if (d.quedan !== null && docenas > d.quedan) {
-    return `Ese día ya casi no queda sitio: caben ${d.quedan} ${d.quedan === 1 ? "docena" : "docenas"} más.`;
+    return locale === "en" ? `Only ${d.quedan} dozen fit on that day. Please choose another date or adjust the quantity.` : `Ese día ya casi no queda sitio: caben ${d.quedan} ${d.quedan === 1 ? "docena" : "docenas"} más.`;
   }
   return null;
 }
 
 /** Los primeros días libres a partir de la agenda, para ofrecerlos de un toque. */
-export function primerosLibres(dias: DiaAgenda[], docenas: number, cuantos = 3): string[] {
+export function primerosLibres(dias: DiaAgenda[], docenas: number, cuantos = 3, desde = ""): string[] {
   return dias
-    .filter((d) => d.estado !== "cerrado" && d.estado !== "lleno" && (d.quedan === null || docenas <= d.quedan))
+    .filter((d) => d.fecha >= desde && d.estado !== "cerrado" && d.estado !== "lleno" && (d.quedan === null || docenas <= d.quedan))
     .slice(0, cuantos)
     .map((d) => d.fecha);
 }

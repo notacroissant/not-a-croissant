@@ -1,5 +1,6 @@
 "use client";
 
+import { FulfillmentInfo } from "@/components/OrderInformation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -52,7 +53,7 @@ type Payment = "card" | "zelle";
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { lines, totalCents, hasItems, clear, catalog } = useCart();
+  const { lines, totalCents, hasItems, clear, catalog, preferredDate, setPreferredDate, fulfillment, setFulfillment } = useCart();
   const { getToken, user, profile } = useAuth();
   const { locale, t } = useI18n();
   const store = useStoreConfig();
@@ -64,8 +65,8 @@ export default function CheckoutPage() {
     return p?.nameEn || fallback;
   };
 
-  const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
-  const [pickupDate, setPickupDate] = useState<string>(() => minPickupDate());
+  const pickupDate = preferredDate || minPickupDate();
+  const setPickupDate = setPreferredDate;
   const [payment, setPayment] = useState<Payment>("card");
   const [notes] = useState<string>("");
 
@@ -124,7 +125,7 @@ export default function CheckoutPage() {
   // When Maps is on, also require a confirmed location so the pin can't land on Null Island.
   const addressOk =
     fulfillment === "pickup" || (fieldsOk && (!mapsEnabled() || (addr.lat != null && addr.lng != null)));
-  const storeClosed = !store.preordersOpen;
+  const storeClosed = !store.loading && !store.error && !store.preordersOpen;
   // The shop blocks a lone half dozen, but "Repetir pedido" and a bookmarked URL
   // both land here directly — re-check so the customer sees why instead of a 400.
   const ruleOk = useMemo(
@@ -142,7 +143,7 @@ export default function CheckoutPage() {
   // Un día cerrado o completo se dice AQUÍ, con el carrito ya hecho, y no
   // después de poner la tarjeta. Antes el rechazo llegaba al final: la peor
   // manera posible de enterarse.
-  const { dias: agendaDias } = useAgenda();
+  const { dias: agendaDias } = useAgenda(store.preordersOpen);
   const docenasPedidas = useMemo(
     () =>
       lines.reduce((a, l) => {
@@ -151,13 +152,13 @@ export default function CheckoutPage() {
       }, 0),
     [lines, catalog]
   );
-  const avisoFecha = avisoDeFecha(agendaDias, pickupDate, docenasPedidas);
+  const avisoFecha = avisoDeFecha(agendaDias, pickupDate, docenasPedidas, locale);
   const otrosDias = useMemo(
-    () => (avisoFecha ? primerosLibres(agendaDias, docenasPedidas) : []),
-    [avisoFecha, agendaDias, docenasPedidas]
+    () => (avisoFecha ? primerosLibres(agendaDias, docenasPedidas, 3, minDate) : []),
+    [avisoFecha, agendaDias, docenasPedidas, minDate]
   );
 
-  const canSubmit = dateOk && addressOk && phoneOk && !storeClosed && ruleOk && !avisoFecha;
+  const canSubmit = dateOk && addressOk && phoneOk && store.preordersOpen && !store.loading && !store.error && ruleOk && !avisoFecha;
   const isOnline = payment === "card";
   const deliveryFee = fulfillment === "delivery" ? store.deliveryFeeCents : 0;
   const discountCents = coupon
@@ -379,6 +380,7 @@ export default function CheckoutPage() {
                 {t("store.halfRule")}
               </div>
             )}
+            <FulfillmentInfo store={store} locale={locale} />
             {/* Fulfillment — one control with a selection that slides, instead
                 of two separate boxes taking turns going dark. */}
             <div
@@ -407,6 +409,7 @@ export default function CheckoutPage() {
               </div>
               <input
                 type="date"
+                aria-label={t("checkout.preferredDate")}
                 className="field"
                 value={pickupDate}
                 min={minDate}
@@ -436,7 +439,7 @@ export default function CheckoutPage() {
                           onClick={() => setPickupDate(f)}
                           className="dia-chip"
                         >
-                          {new Date(`${f}T12:00:00Z`).toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "short" })}
+                          {new Date(`${f}T12:00:00Z`).toLocaleDateString(locale === "en" ? "en-US" : "es-US", { weekday: "short", day: "numeric", month: "short" })}
                         </button>
                       ))}
                     </div>
