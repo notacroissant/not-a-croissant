@@ -1,10 +1,10 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { canMarkKitchenReady, MAX_READY_BATCH, type KitchenOrder } from "@/lib/kitchen";
 import OrderCard from "./OrderCard";
 
-export default function OrderList({ orders, date, admin, disabled, onReady, onAdvance, onUndo, onReview, onReadyMany }: {
-  orders: KitchenOrder[]; date: string; admin: boolean; disabled: boolean;
+export default function OrderList({ orders, date, toolbar, admin, disabled, onReady, onAdvance, onUndo, onReview, onReadyMany }: {
+  orders: KitchenOrder[]; date: string; toolbar?: ReactNode; admin: boolean; disabled: boolean;
   onReady: (order: KitchenOrder) => void; onAdvance: (order: KitchenOrder) => void;
   onUndo: (order: KitchenOrder) => void; onReview: (order: KitchenOrder) => void;
   onReadyMany: (orders: KitchenOrder[]) => Promise<boolean>;
@@ -25,7 +25,7 @@ export default function OrderList({ orders, date, admin, disabled, onReady, onAd
   }
   return <>
     <div className="kitchen-batchbar">
-      {selecting ? <><strong>{selected.length} seleccionados</strong><button disabled={busy || !eligible.length} onClick={() => setSelected(eligible.slice(0, MAX_READY_BATCH))}>Seleccionar {Math.min(eligible.length, MAX_READY_BATCH)} visibles</button><button className="kitchen-primary" disabled={busy || changed || !selected.length} onClick={() => setConfirming(true)}>Marcar listos ({selected.length})</button><button disabled={saving} onClick={cancel}>Cancelar selección</button></> : <button disabled={busy || !eligible.length} onClick={() => setSelecting(true)}>Seleccionar pedidos</button>}
+      {selecting ? <><strong>{selected.length} seleccionados</strong><button disabled={busy || !eligible.length} onClick={() => setSelected(eligible.slice(0, MAX_READY_BATCH))}>Seleccionar {Math.min(eligible.length, MAX_READY_BATCH)} visibles</button><button className="kitchen-primary" disabled={busy || changed || !selected.length} onClick={() => setConfirming(true)}>Marcar listos ({selected.length})</button><button disabled={saving} onClick={cancel}>Cancelar selección</button></> : <>{toolbar}<button disabled={busy || !eligible.length} onClick={() => setSelecting(true)}>Seleccionar pedidos</button></>}
       {selecting && <small>Solo pedidos confirmados para preparar · máximo {MAX_READY_BATCH} por tanda.</small>}
       {changed && <p role="alert">La selección cambió. Revisa los pedidos y vuelve a seleccionarlos antes de continuar.</p>}
     </div>

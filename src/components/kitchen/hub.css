@@ -93,6 +93,18 @@
 .kitchen.is-orders .kitchen-reviewbar { margin: 8px 0; }
 .kitchen.is-orders .kitchen-reviewbar:empty { display: none; }
 .kitchen.is-orders .kitchen-filters { padding: 10px 0; }
+.kitchen-header .kitchen-viewbar { border: 0; padding: 0; }
+.kitchen.is-orders .kitchen-datebar { gap: 8px; }
+.kitchen.is-orders .kitchen-quickdates button:nth-child(n+3) { display: none; }
+.kitchen.is-orders .kitchen-date-picker input { width: 150px; }
+.kitchen.is-orders .kitchen-datebar .kitchen-slots { display: flex; flex-wrap: wrap; margin: 0; gap: 5px; }
+.kitchen.is-orders .kitchen-datebar .kitchen-slots button { padding: 8px 10px; font-size: 12px; }
+.kitchen.is-orders .kitchen-datebar .kitchen-slots small { font-size: 11px; margin-top: 1px; }
+.kitchen.is-orders .kitchen-overview > * { padding: 8px 12px; }
+.kitchen-work-tools { display: flex; flex: 1; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kitchen-work-tools h2 { font-size: 20px; margin-right: auto; }
+.kitchen-work-tools input { width: 220px; }
+.kitchen-work-tools > button { font-size: 12px; background: #fff0cf; }
 .kitchen-batchbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
 .kitchen-batchbar small, .kitchen-batchbar p { flex-basis: 100%; font-size: 13px; color: #705c4d; }
 .kitchen-select-order { display: flex; align-items: center; justify-content: center; min-width: 46px; min-height: 46px; }
