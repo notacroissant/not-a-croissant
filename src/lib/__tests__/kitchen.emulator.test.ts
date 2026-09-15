@@ -26,6 +26,7 @@ vi.mock("@/lib/email", () => ({ sendEmail: vi.fn(), dateConfirmedEmail: vi.fn(),
 let db: FirebaseFirestore.Firestore;
 let loadKitchen: typeof import("../kitchenServer").loadKitchen;
 let changeKitchenOrder: typeof import("../kitchenServer").changeKitchenOrder;
+let markKitchenOrdersReady: typeof import("../kitchenServer").markKitchenOrdersReady;
 let api: typeof import("@/app/api/kitchen/route");
 let configApi: typeof import("@/app/api/admin/config/route");
 let scheduleApi: typeof import("@/app/api/orders/confirm-date/route");
@@ -35,7 +36,7 @@ const version = async (id = "one") => (await loadKitchen(DAY, "admin", "admin"))
 beforeAll(async () => {
   if (!emulator) return;
   db = (await import("../firebase/admin")).adminDb();
-  ({ loadKitchen, changeKitchenOrder } = await import("../kitchenServer"));
+  ({ loadKitchen, changeKitchenOrder, markKitchenOrdersReady } = await import("../kitchenServer"));
   api = await import("@/app/api/kitchen/route");
   configApi = await import("@/app/api/admin/config/route");
   scheduleApi = await import("@/app/api/orders/confirm-date/route");
@@ -50,6 +51,70 @@ beforeEach(async () => {
   await db.doc("orders/one").set(fixture());
 });
 describe.skipIf(!emulator)("kitchen workflow against Firestore", () => {
+  const batch = async (ids = ["one", "two"], date = DAY) => ({ action: "ready-many" as const, date, slot: "all" as const, orders: await Promise.all(ids.map(async orderId => ({ orderId, version: await version(orderId) }))) });
+  it("marks a selected batch ready and preserves each order's previous state for undo", async () => {
+    await db.doc("orders/two").set(fixture({ orderNum: "TEST-TWO", status: 1, items: [{ productId: "cz", name: "Congeladas", unit: "dozen", qty: 2 }] }));
+    await db.doc("orders/unselected").set(fixture());
+    await markKitchenOrdersReady(await batch(), "kitchen", "kitchen");
+    expect((await db.doc("orders/one").get()).data()).toMatchObject({ status: 2, paymentStatus: "paid" });
+    expect((await db.doc("orders/two").get()).data()).toMatchObject({ status: 2, paymentStatus: "paid" });
+    expect((await db.doc("orders/unselected").get()).data()?.status).toBe(0);
+    await changeKitchenOrder({ orderId: "two", version: await version("two"), action: "undo" }, "kitchen", "kitchen");
+    expect((await db.doc("orders/two").get()).data()?.status).toBe(1);
+    expect((await db.doc("orders/one").get()).data()?.status).toBe(2);
+  });
+  it.each([
+    { confirmedDate: null }, { paymentStatus: "pending" }, { balanceDueCents: 100 },
+    { cancelledAt: 1 }, { status: 2 }, { items: [{ productId: "unknown", unit: "unit", qty: 1 }] },
+  ])("rejects the entire batch when one order is not eligible: %j", async patch => {
+    await db.doc("orders/two").set(fixture(patch));
+    await expect(markKitchenOrdersReady(await batch(), "admin", "admin")).rejects.toThrow();
+    expect((await db.doc("orders/one").get()).data()?.status).toBe(0);
+    expect((await db.doc("kitchenOrders/one").get()).exists).toBe(false);
+  });
+  it("does not partially save a batch containing an edited order", async () => {
+    await db.doc("orders/two").set(fixture());
+    const input = await batch();
+    await db.doc("orders/two").update({ notes: "Otra caja" });
+    await expect(markKitchenOrdersReady(input, "admin", "admin")).rejects.toThrow(/cambió/);
+    expect((await db.doc("orders/one").get()).data()?.status).toBe(0);
+    expect((await db.doc("orders/two").get()).data()?.status).toBe(0);
+  });
+  it("keeps batches inside the selected date and time slot", async () => {
+    await db.doc("orders/two").set(fixture({ timeSlot: "midday" }));
+    await expect(markKitchenOrdersReady({ ...await batch(), slot: "morning" }, "admin", "admin")).rejects.toThrow(/fecha y franja/);
+    await expect(markKitchenOrdersReady(await batch(["one", "two"], "2099-04-11"), "admin", "admin")).rejects.toThrow(/fecha y franja/);
+    expect((await db.doc("orders/one").get()).data()?.status).toBe(0);
+  });
+  it("validates batch limits, duplicate IDs and permissions before modifying orders", async () => {
+    const one = { orderId: "one", version: await version() };
+    const post = (role: string, orders: unknown[]) => api.POST(new Request("http://test/api/kitchen", { method: "POST", headers: { authorization: `Bearer ${role}`, "content-type": "application/json" }, body: JSON.stringify({ action: "ready-many", date: DAY, slot: "all", orders }) }));
+    for (const role of ["customer", "editor", "driver"]) expect((await post(role, [one])).status).toBe(403);
+    for (const orders of [[], [one, one], Array(21).fill(one), [{ ...one, orderId: "../secret" }]]) expect((await post("admin", orders)).status).toBe(400);
+    expect((await db.doc("orders/one").get()).data()?.status).toBe(0);
+  });
+  it("serializes repeated batch requests and queues each ready notification once", async () => {
+    await db.doc("orders/two").set(fixture({ orderNum: "TEST-TWO" }));
+    const input = await batch();
+    const post = () => api.POST(new Request("http://test/api/kitchen", { method: "POST", headers: { authorization: "Bearer kitchen", "content-type": "application/json" }, body: JSON.stringify(input) }));
+    const responses = await Promise.all([post(), post()]);
+    expect(responses.map(r => r.status).sort()).toEqual([200, 409]);
+    for (const [callback] of vi.mocked(after).mock.calls) if (typeof callback === "function") await callback();
+    expect(statusChangeEmail).toHaveBeenCalledTimes(2);
+    expect(sendEmail).toHaveBeenCalledTimes(2);
+    expect((await db.doc("orders/one").get()).data()?.status).toBe(2);
+    expect((await db.doc("orders/two").get()).data()?.status).toBe(2);
+  }, 20000);
+  it("keeps a just-delivered future order available to undo in the general panel", async () => {
+    await db.doc("orders/one").update({ confirmedDate: "2099-04-12", pickupDate: "2099-04-12", status: 2 });
+    await changeKitchenOrder({ orderId: "one", version: await version(), action: "advance" }, "admin", "admin");
+    expect((await loadKitchen(DAY, "admin", "admin")).orders.some(o => o.id === "one")).toBe(false);
+    const focused = await loadKitchen(DAY, "admin", "admin", "one");
+    expect(focused.orders.find(o => o.id === "one")).toMatchObject({ status: 4, canUndo: true });
+    const response = await api.GET(new Request(`http://test/api/kitchen?date=${DAY}&focus=one`, { headers: { authorization: "Bearer kitchen" } }));
+    expect(response.status).toBe(200);
+    expect(JSON.stringify(await response.json())).not.toContain("private@example");
+  });
   it("marks a queued order ready directly and can undo to the original state", async () => {
     await changeKitchenOrder({ orderId: "one", version: await version(), action: "ready" }, "kitchen", "kitchen");
     expect((await db.doc("orders/one").get()).data()).toMatchObject({ status: 2, paymentStatus: "paid", dozens: 1 });

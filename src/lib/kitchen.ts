@@ -32,6 +32,17 @@ export interface KitchenData {
   role: "admin" | "kitchen"; syncedAt: number; complete: boolean;
 }
 
+export const MAX_READY_BATCH = 20;
+export function canMarkKitchenReady(o: KitchenOrder): boolean {
+  return o.stage !== "excluded" && (o.status === 0 || o.status === 1) && o.confirmed && (o.paid || o.approved) && o.lines.length > 0 && o.lines.every(l => l.units !== null && l.kind !== "unknown");
+}
+export function needsKitchenAttention(o: KitchenOrder): boolean { return o.stage !== "excluded" && o.stage !== "done"; }
+export function compareKitchenPriority(a: KitchenOrder, b: KitchenOrder): number {
+  const rank: Record<KitchenStage, number> = { review: 0, queued: 1, working: 2, ready: 3, transit: 4, done: 5, excluded: 6 };
+  const slot = (o: KitchenOrder) => o.timeSlot === "morning" ? 0 : o.timeSlot === "midday" ? 1 : 2;
+  return (a.date || "").localeCompare(b.date || "") || rank[a.stage] - rank[b.stage] || slot(a) - slot(b) || a.createdAt - b.createdAt || a.orderNum.localeCompare(b.orderNum);
+}
+
 export function kitchenDate(now = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone: KITCHEN_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
   const part = (type: string) => parts.find(p => p.type === type)?.value;

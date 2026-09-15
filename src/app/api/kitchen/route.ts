@@ -1,9 +1,9 @@
-import { effectiveTimeSlot } from "@/lib/serviceSchedule";
+import { effectiveTimeSlot, isTimeSlot } from "@/lib/serviceSchedule";
 import { after, NextResponse } from "next/server";
 import { adminDb, verifyStaff } from "@/lib/firebase/admin";
 import { actorFrom, auditLog } from "@/lib/audit";
-import { isPreparation, kitchenDate, validKitchenDate } from "@/lib/kitchen";
-import { changeKitchenOrder, KitchenError, loadKitchen, type KitchenChange } from "@/lib/kitchenServer";
+import { isPreparation, kitchenDate, MAX_READY_BATCH, validKitchenDate } from "@/lib/kitchen";
+import { changeKitchenOrder, KitchenError, loadKitchen, markKitchenOrdersReady, type KitchenChange, type KitchenReadyBatch } from "@/lib/kitchenServer";
 import { dateConfirmedEmail, sendEmail, statusChangeEmail } from "@/lib/email";
 import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
 
@@ -11,6 +11,21 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
 async function staff(req: Request) { return verifyStaff(req.headers.get("authorization"), ["admin", "kitchen"]); }
+function validOrderRef(o: { orderId?: unknown; version?: unknown } | null): boolean {
+  return !!o && typeof o.orderId === "string" && /^[a-zA-Z0-9_-]{1,160}$/.test(o.orderId) && typeof o.version === "string" && o.version.length <= 300;
+}
+async function notifyChange(result: Awaited<ReturnType<typeof changeKitchenOrder>>) {
+  if (!result.changed) return;
+  const o = result.order;
+  try {
+    if ("dateChanged" in result && result.dateChanged) {
+      sincronizarEntregaEnSegundoPlano(o as never);
+      if (o.customerEmail) await sendEmail({ to: o.customerEmail, ...dateConfirmedEmail(o.orderNum, o.confirmedDate!, o.fulfillment, o.fulfillment === "delivery" && o.paymentStatus !== "paid", o.id, o.locale, effectiveTimeSlot(o)) });
+    } else if ((result.action === "advance" || result.action === "ready") && result.to >= 2 && o.customerEmail) {
+      await sendEmail({ to: o.customerEmail, ...statusChangeEmail(o.orderNum, result.to as 2 | 3 | 4, o.fulfillment, o.locale) });
+    }
+  } catch (e) { console.error("[kitchen] customer notification failed", e); }
+}
 function failure(e: unknown) {
   if (e instanceof KitchenError) return NextResponse.json({ error: e.message }, { status: e.status, headers });
   console.error("[kitchen] request failed", e);
@@ -20,33 +35,34 @@ export async function GET(req: Request) {
   try {
     const user = await staff(req);
     if (!user?.decoded) return NextResponse.json({ error: "Necesitas acceso de obrador." }, { status: 403, headers });
-    const date = new URL(req.url).searchParams.get("date") || kitchenDate();
+    const params = new URL(req.url).searchParams;
+    const date = params.get("date") || kitchenDate();
+    const focus = params.get("focus") || undefined;
     if (!validKitchenDate(date)) return NextResponse.json({ error: "Fecha inválida." }, { status: 400, headers });
-    return NextResponse.json(await loadKitchen(date, user.decoded.uid, user.role as "admin" | "kitchen"), { headers });
+    if (focus && !/^[a-zA-Z0-9_-]{1,160}$/.test(focus)) return NextResponse.json({ error: "Pedido inválido." }, { status: 400, headers });
+    return NextResponse.json(await loadKitchen(date, user.decoded.uid, user.role as "admin" | "kitchen", focus), { headers });
   } catch (e) { return failure(e); }
 }
 export async function POST(req: Request) {
   try {
     const user = await staff(req);
     if (!user?.decoded) return NextResponse.json({ error: "Necesitas acceso de obrador." }, { status: 403, headers });
-    let body: KitchenChange;
+    let body: KitchenChange | KitchenReadyBatch;
     try { body = await req.json(); } catch { return NextResponse.json({ error: "JSON inválido." }, { status: 400, headers }); }
-    if (!body || typeof body.orderId !== "string" || !/^[a-zA-Z0-9_-]{1,160}$/.test(body.orderId) || typeof body.version !== "string" || body.version.length > 300 || !["advance", "ready", "undo", "schedule", "approve", "confirm"].includes(body.action) || (body.allowUnpaid !== undefined && typeof body.allowUnpaid !== "boolean")) return NextResponse.json({ error: "Cambio inválido." }, { status: 400, headers });
+    if (!body || typeof body !== "object") return NextResponse.json({ error: "Cambio inválido." }, { status: 400, headers });
+    if (body.action === "ready-many") {
+      if (!validKitchenDate(body.date) || !(body.slot === "all" || body.slot === "unassigned" || isTimeSlot(body.slot)) || !Array.isArray(body.orders) || !body.orders.length || body.orders.length > MAX_READY_BATCH || !body.orders.every(validOrderRef)) return NextResponse.json({ error: "Selección inválida." }, { status: 400, headers });
+      const results = await markKitchenOrdersReady(body, user.decoded.uid, user.role as "admin" | "kitchen");
+      await auditLog({ action: "kitchen.change", actor: actorFrom(user.decoded), summary: `Marcó ${results.length} pedidos como listos`, meta: { orderIds: results.map(r => r.order.id), date: body.date, slot: body.slot, to: 2 }, flagged: false });
+      after(async () => { await Promise.all(results.map(notifyChange)); });
+      return NextResponse.json({ ok: true, status: 2, count: results.length }, { headers });
+    }
+    if (!validOrderRef(body) || !["advance", "ready", "undo", "schedule", "approve", "confirm"].includes(body.action) || (body.allowUnpaid !== undefined && typeof body.allowUnpaid !== "boolean")) return NextResponse.json({ error: "Cambio inválido." }, { status: 400, headers });
     const result = await changeKitchenOrder(body, user.decoded.uid, user.role as "admin" | "kitchen");
     await auditLog({ action: "kitchen.change", actor: actorFrom(user.decoded), summary: `Obrador: ${body.action} en ${result.order.orderNum}`, meta: { orderId: body.orderId, from: result.from, to: result.to, date: result.order.confirmedDate, timeSlot: effectiveTimeSlot(result.order), deliveryException: result.order.deliveryException === true, allowUnpaid: body.allowUnpaid === true }, flagged: body.action === "approve" || body.action === "undo" || body.allowUnpaid === true });
     // Existing customer notifications happen only after a successful transaction.
     // Retrying a stale action cannot advance twice or send another notification.
-    if (result.changed) after(async () => {
-      const o = result.order;
-      try {
-        if ("dateChanged" in result && result.dateChanged) {
-          sincronizarEntregaEnSegundoPlano(o as never);
-          if (o.customerEmail) await sendEmail({ to: o.customerEmail, ...dateConfirmedEmail(o.orderNum, o.confirmedDate!, o.fulfillment, o.fulfillment === "delivery" && o.paymentStatus !== "paid", o.id, o.locale, effectiveTimeSlot(o)) });
-        } else if ((body.action === "advance" || body.action === "ready") && result.to >= 2 && o.customerEmail) {
-          await sendEmail({ to: o.customerEmail, ...statusChangeEmail(o.orderNum, result.to as 2 | 3 | 4, o.fulfillment, o.locale) });
-        }
-      } catch (e) { console.error("[kitchen] customer notification failed", e); }
-    });
+    if (result.changed) after(() => notifyChange(result));
     return NextResponse.json({ ok: true, status: result.to }, { headers });
   } catch (e) { return failure(e); }
 }

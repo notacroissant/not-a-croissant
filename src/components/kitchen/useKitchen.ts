@@ -2,8 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import type { KitchenData, KitchenOrder } from "@/lib/kitchen";
+import type { SlotFilter } from "@/lib/serviceSchedule";
 
-export function useKitchen(date: string, demo = false) {
+export function useKitchen(date: string, demo = false, focusOrderId = "") {
   const { user, profile, getToken } = useAuth();
   const permitted = profile?.role === "admin" || profile?.role === "kitchen";
   const tokenRef = useRef(getToken); tokenRef.current = getToken;
@@ -44,7 +45,7 @@ export function useKitchen(date: string, demo = false) {
       try {
         const token = await tokenRef.current();
         if (!token) throw new Error("La sesión terminó. Vuelve a iniciar sesión.");
-        const response = await fetch(`/api/kitchen?date=${encodeURIComponent(date)}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: controller.signal });
+        const response = await fetch(`/api/kitchen?date=${encodeURIComponent(date)}${focusOrderId ? `&focus=${encodeURIComponent(focusOrderId)}` : ""}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: controller.signal });
         const result = await response.json();
         if (!response.ok) { if (response.status === 403 && alive) setData(null); throw new Error(result.error || "No se pudieron cargar los pedidos."); }
         if (!alive) return;
@@ -64,7 +65,7 @@ export function useKitchen(date: string, demo = false) {
     const visibility = () => { if (document.visibilityState === "visible") void load(); };
     document.addEventListener("visibilitychange", visibility);
     return () => { alive = false; clearInterval(interval); document.removeEventListener("visibilitychange", visibility); inFlight.current?.abort(); inFlight.current = null; };
-  }, [date, demo, user?.uid, permitted, generation]);
+  }, [date, demo, user?.uid, permitted, generation, focusOrderId]);
 
   const stale = !online || !!error || !data || data.date !== date || now - data.syncedAt > 45000 || !data.complete;
   async function write(method: "POST" | "PUT", body: object, id: string) {
@@ -85,5 +86,6 @@ export function useKitchen(date: string, demo = false) {
   }
   return { data, error, actionError, clearActionError: () => setActionError(""), online, stale, refreshing, busy, permitted, now, newOrders, acknowledge, refresh,
     change: (o: KitchenOrder, action: string, extra: object = {}) => write("POST", { orderId: o.id, version: o.version, action, ...extra }, o.id),
+    readyMany: (orders: KitchenOrder[], slot: SlotFilter) => write("POST", { action: "ready-many", date, slot, orders: orders.map(o => ({ orderId: o.id, version: o.version })) }, "batch"),
     configure: (patch: object) => write("PUT", patch, "config") };
 }

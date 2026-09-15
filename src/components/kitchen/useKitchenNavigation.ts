@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { readKitchenLocation, type KitchenLocation } from "@/lib/kitchenNavigation";
 
 export function useKitchenNavigation() {
-  const [location, setLocation] = useState<KitchenLocation>({ date: "", view: "production", filter: "all", slot: 'all' });
+  const [location, setLocation] = useState<KitchenLocation>({ date: "", view: "orders", filter: "active", slot: 'all' });
   useEffect(() => {
     const restore = () => setLocation(readKitchenLocation(window.location.search));
     restore();

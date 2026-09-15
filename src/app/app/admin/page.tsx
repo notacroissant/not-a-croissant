@@ -7,7 +7,7 @@ import { collection, doc, limit, onSnapshot, orderBy, query } from "firebase/fir
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
-import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, hasWholesalePrice, lineTotalCents, missingWholesale, priceLabel, reglaDeVenta, smallestStep, snapQtyAdmin, statusActionIcon, statusActionLabel, wholesaleById, wholesaleView } from "@/lib/catalog";
+import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, hasWholesalePrice, lineTotalCents, missingWholesale, priceLabel, reglaDeVenta, smallestStep, snapQtyAdmin, wholesaleById, wholesaleView } from "@/lib/catalog";
 import { priceWarnings } from "@/lib/priceWarnings";
 import { describeItems, fmtCents, fmtCentsShort, fmtQty, fmtQtyUnit, formatAddress, formatOrderDate, mapsUrl, parseQty, toDateInput } from "@/lib/format";
 import { uploadImage, uploadReceipt } from "@/lib/uploadImage";
@@ -23,6 +23,7 @@ import DeliveryScheduleSettings from '@/components/admin/DeliveryScheduleSetting
 import TimeSlotPicker from '@/components/TimeSlotPicker';
 import { deliveryDateWarning, effectiveTimeSlot, timeSlotLabel, type TimeSlot } from '@/lib/serviceSchedule';
 import TodayProduction from "@/components/admin/TodayProduction";
+import PanelOrderWorkflow, { OrderWorkflowProvider } from "@/components/admin/OrderWorkflow";
 import { isTestOrder, kitchenDate } from "@/lib/kitchen";
 import { useKitchenToday } from "@/components/kitchen/useKitchenToday";
 import AdminBar, { AdminPills } from "@/components/admin/AdminBar";
@@ -266,16 +267,6 @@ export default function AdminPage() {
 
   if (loading || (profile && !isStaff)) {
     return <div style={{ flex: 1, display: "grid", placeItems: "center" }}><div className="spinner" /></div>;
-  }
-
-  async function advance(o: Order) {
-    const token = await getToken();
-    if (!token) return;
-    await fetch("/api/orders/advance", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ orderId: o.id }),
-    });
   }
 
   async function verifyPayment(o: Order) {
@@ -671,7 +662,6 @@ export default function AdminPage() {
     return res.ok;
   }
   const orderActions = {
-    advance: (o: Order) => advance(o),
     saveNote: (o: Order, note: string) => orderAction("/api/orders/note", o.id, { note }),
     cancel: (o: Order) => orderAction("/api/orders/cancel", o.id),
     refund: (o: Order, amountCents?: number) => orderAction("/api/orders/refund", o.id, amountCents != null ? { amountCents } : undefined),
@@ -795,7 +785,7 @@ export default function AdminPage() {
             ) : section === "pedidos" ? (
               <>
                 <NuevoPedidoForm onCreate={createManualOrder} autoOpen={manualOpenNonce} orders={orders} />
-                <HorneadaTab orders={orders} actions={orderActions} seed={orderSeed} />
+                <OrderWorkflowProvider><HorneadaTab orders={orders} actions={orderActions} seed={orderSeed} /></OrderWorkflowProvider>
               </>
             ) : section === "pagos" ? (
               <PagosTab orders={operationalOrders} onVerify={verifyPayment} />
@@ -902,7 +892,6 @@ function HoyTab({ orders, go, onCoordinate, onSaveConfig }: {
 
 // Actions the obrador can run on an order.
 interface OrderActions {
-  advance: (o: Order) => Promise<void>;
   saveNote: (o: Order, note: string) => Promise<boolean>;
   cancel: (o: Order) => Promise<boolean>;
   refund: (o: Order, amountCents?: number) => Promise<boolean>;
@@ -925,7 +914,7 @@ interface OrderActions {
   edit: (payload: Record<string, unknown>) => Promise<string | null>;
 }
 
-type StatusFilter = "all" | "active" | "coordinar" | "pending" | "sinfactura" | "cancelled";
+type StatusFilter = "all" | "done" | "active" | "coordinar" | "pending" | "sinfactura" | "cancelled";
 
 // ── Manual order (IG / word of mouth), created by the obrador ─────────
 const MANUAL_PAY = [
@@ -1368,7 +1357,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
 // ── Horneada (baking queue) ──────────────────────────────────────────
 function HorneadaTab({ orders, actions, seed }: { orders: Order[]; actions: OrderActions; seed?: { q: string; n: number; filter?: StatusFilter } | null }) {
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<StatusFilter>("all");
+  const [filter, setFilter] = useState<StatusFilter>("active");
 
   // Global search picked an order → pre-fill this tab's search with it.
   useEffect(() => {
@@ -1384,7 +1373,8 @@ function HorneadaTab({ orders, actions, seed }: { orders: Order[]; actions: Orde
 
   const q = search.trim().toLowerCase();
   const shown = orders.filter((o) => {
-    if (filter === "active" && (o.status >= 4 || o.cancelledAt)) return false;
+    if (filter === "active" && (o.status >= 4 || o.cancelledAt || o.paymentStatus === "refunded" || isTestOrder(o, o.adminNote || ""))) return false;
+    if (filter === "done" && (o.status !== 4 || o.cancelledAt || o.paymentStatus === "refunded")) return false;
     if (filter === "coordinar" && (o.status >= 4 || o.cancelledAt || o.paymentStatus === "refunded" || isTestOrder(o, o.adminNote || "") || o.confirmedDate)) return false;
     if (filter === "pending" && (o.paymentStatus !== "pending" || o.cancelledAt)) return false;
     // "Sin factura": lo que está entregado o en marcha, sin cobrar y sin
@@ -1399,9 +1389,12 @@ function HorneadaTab({ orders, actions, seed }: { orders: Order[]; actions: Orde
     );
   });
 
+  shown.sort((a, b) => (a.confirmedDate || a.pickupDate || "").localeCompare(b.confirmedDate || b.pickupDate || "") || a.status - b.status || a.createdAt - b.createdAt);
+
   const FILTERS: { key: StatusFilter; label: string }[] = [
+    { key: "active", label: "Por atender" },
+    { key: "done", label: "Entregados" },
     { key: "all", label: "Todos" },
-    { key: "active", label: "Activos" },
     { key: "coordinar", label: "Por coordinar" },
     { key: "pending", label: "Pago pend." },
     { key: "sinfactura", label: "Sin factura" },
@@ -3711,7 +3704,6 @@ function DateLine({ order: o, mt }: { order: Order; mt: number }) {
 function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderActions }) {
   const fulfillment = o.fulfillment as Fulfillment;
   const cancelled = !!o.cancelledAt;
-  const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
   const [editando, setEditando] = useState(false);
   const [note, setNote] = useState(o.adminNote ?? "");
@@ -3737,18 +3729,6 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
       }
     } finally {
       setActionBusy(null);
-    }
-  }
-
-  async function go() {
-    if (o.status === 0 && o.paymentStatus !== "paid") {
-      if (!confirm(`El pedido ${o.orderNum} todavía no está pagado. ¿Empezar a hornear igual?`)) return;
-    }
-    setBusy(true);
-    try {
-      await actions.advance(o);
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -3956,15 +3936,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
         </div>
       )}
 
-      {!cancelled && o.status < 4 ? (
-        <button onClick={go} className="btn btn-primary" disabled={busy} style={{ width: "100%", padding: 11, fontSize: 12.5 }}>
-          {busy ? "..." : <IconLabel name={statusActionIcon(o.status, fulfillment) ?? "check"} size={14}>{statusActionLabel(o.status, fulfillment)}</IconLabel>}
-        </button>
-      ) : !cancelled ? (
-        <div style={{ textAlign: "center", fontSize: 12, color: "var(--text-faint)", padding: 4 }}>
-          ✓ {fulfillment === "delivery" ? "Entregado" : "Retirado"} — ¡a disfrutar!
-        </div>
-      ) : null}
+      {!cancelled && <PanelOrderWorkflow order={o} />}
 
       <button
         onClick={() => setOpen((v) => !v)}
@@ -3976,7 +3948,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
 
       {open && (
         <div style={{ borderTop: "1px solid rgb(var(--ink-rgb) / .1)", marginTop: 8, paddingTop: 10, display: "flex", flexDirection: "column", gap: 10 }}>
-          <div>
+          {o.status > 0 && <div>
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Fecha y franja {o.confirmedDate ? <Icon name="check" size={13} stroke={2.4} /> : "· a coordinar"} <HelpTip align="left" text="Pon la fecha final acordada. Al confirmarla se le avisa al cliente y, en los pedidos de delivery, se habilita el pago (hasta ese momento el delivery queda reservado sin pagar)." /></span>
             </div>
@@ -3989,7 +3961,8 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
             <button onClick={confirmDate} className="btn btn-terracotta" disabled={actionBusy === "date" || !dateVal} style={{ marginTop: 8, padding: "11px 14px", fontSize: 12 }}>
               {actionBusy === "date" ? "..." : dateSaved ? "✓ Guardado" : o.confirmedDate ? "Actualizar fecha y franja" : "Confirmar fecha y franja"}
             </button>
-          </div>
+          </div>}
+
           <div>
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Nota interna <HelpTip align="left" text="Un recordatorio solo para el obrador (ej. “sin azúcar”, “llega 12:30”). El cliente no la ve." /></span>

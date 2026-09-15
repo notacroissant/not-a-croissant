@@ -26,7 +26,7 @@ describe("finding tasks and preserving safe destinations", () => {
     expect(readKitchenLocation("?date=2026-09-17&view=orders&filter=ready")).toEqual({ slot: "all", date: "2026-09-17", view: "orders", filter: "ready" });
   });
   it("rejects impossible dates and unrecognized queues", () => {
-    expect(readKitchenLocation("?date=2026-02-30&view=html&filter=unsafe")).toEqual({ slot: "all", date: "", view: "production", filter: "all" });
+    expect(readKitchenLocation("?date=2026-02-30&view=html&filter=unsafe")).toEqual({ slot: "all", date: "", view: "orders", filter: "active" });
   });
   it("follows today's date when no fixed date is in the URL", () => {
     expect(readKitchenLocation("?view=orders&filter=undated")).toEqual({ slot: "all", date: "", view: "orders", filter: "undated" });
