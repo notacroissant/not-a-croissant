@@ -32,6 +32,36 @@ describe("physical production quantities", () => {
     const views = [project(order({ confirmedDate: null })), project(order({ paymentStatus: "pending" }))];
     expect(productionFor(views, DAY)).toMatchObject({ bake: 0, forecastBake: 24 });
   });
+  it("shows all 30 requested units when every order still needs review", () => {
+    const views = [project(order({ confirmedDate: null })), project(order({ paymentStatus: "pending", items: [line("cf", 1.5)] }))];
+    const p = productionFor(views, DAY);
+    expect(p).toMatchObject({ bake: 0, bakePending: 0, forecastBake: 30, forecastQuantitiesComplete: true });
+    expect(p.plannedRows).toHaveLength(1);
+    expect(p.plannedRows[0]).toMatchObject({ expected: 30, review: 30, pending: 0, total: 0 });
+    expect(views.every(o => o.stage === "review")).toBe(true);
+  });
+  it("moves reviewed quantities into confirmed production without doubling the plan", () => {
+    const request = order({ paymentStatus: "pending", items: [line("cf", 1), line("cz", 0.5), line("dl", 3, "unit")] });
+    const before = productionFor([project(request)], DAY);
+    const approved = toKitchenOrder(request, { approvedSignature: productionSignature(request) }, config, "", "v2", "staff", false);
+    const after = productionFor([approved], DAY);
+    expect(before.plannedRows.map(r => r.expected)).toEqual(after.plannedRows.map(r => r.expected));
+    expect(after.forecastBake).toBe(0);
+    expect(after.bakePending).toBe(15);
+    expect(after.frozenPending).toBe(6);
+    expect(after.plannedRows.reduce((n, r) => n + r.review, 0)).toBe(0);
+    expect(approved.paid).toBe(false);
+  });
+  it("keeps other dates, undated, cancelled and refunded orders out of the daily plan", () => {
+    const views = [project(order()), project(order({ confirmedDate: "2026-09-18" })), project(order({ confirmedDate: null, pickupDate: null })), project(order({ cancelledAt: 1 })), project(order({ paymentStatus: "refunded" }))];
+    expect(productionFor(views, DAY).plannedRows[0]).toMatchObject({ expected: 12, review: 0 });
+  });
+  it("keeps products with invalid or unknown quantities visible without claiming a complete forecast", () => {
+    const p = productionFor([project(order({ items: [line("cf", 0.3), line("new-product", 1)] }))], DAY);
+    expect(p.forecastQuantitiesComplete).toBe(false);
+    expect(p.plannedRows.find(r => r.id === "cf:bake")).toMatchObject({ quantitiesComplete: false });
+    expect(p.plannedRows.find(r => r.id === "new-product:unknown")).toMatchObject({ expected: 12 });
+  });
   it("does not erase the day's total when orders become ready or delivered", () => {
     const views = [0, 1, 2, 4].map(status => project(order({ status: status as Order["status"] })));
     const p = productionFor(views, DAY);

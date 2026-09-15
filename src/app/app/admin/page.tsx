@@ -773,7 +773,7 @@ export default function AdminPage() {
       {/* Las secciones del grupo abierto. */}
       <AdminPills sections={groupMeta.sections} section={section} badgeOf={sectionBadge} onPick={setSection} />
 
-      <div style={{ padding: "12px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
+      <div className="admin-scroll" style={{ padding: "12px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
         <PreorderInbox
           visible={section === "hoy" || section === "pedidos"}
           expanded={section === "pedidos"}

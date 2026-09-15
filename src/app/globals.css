@@ -379,6 +379,7 @@ select:focus {
    it into a proper centered web page (wider column, top nav) — mobile is
    untouched. */
 .portal-shell {
+  height: 100vh;
   height: 100dvh;
   display: flex;
   justify-content: center;
@@ -428,26 +429,28 @@ select:focus {
   /* Desktop = a real web page, not a phone frame:
      full-width layout, a top nav header spanning the screen, a centered
      content container, and natural document scroll (no locked viewport). */
-  .portal-shell {
+  .portal-shell:not(.portal-admin):not(.portal-kitchen) {
     --portal-max: 1280px;
     height: auto;
+    min-height: 100vh;
     min-height: 100dvh;
     display: block;
     overflow: visible;
   }
   /* Keep the flex column (so the nav's order:-1 puts it on top) but let it
      grow with content instead of being locked to the viewport height. */
-  .portal-frame {
+  .portal-shell:not(.portal-admin):not(.portal-kitchen) .portal-frame {
     width: 100%;
     max-width: none;
     height: auto;
+    min-height: 100vh;
     min-height: 100dvh;
     background: var(--cream);
     box-shadow: none;
     border: none;
     overflow: visible;
   }
-  .portal-content {
+  .portal-shell:not(.portal-admin):not(.portal-kitchen) .portal-content {
     flex: none;
     min-height: 0;
     width: 100%;
@@ -477,7 +480,7 @@ select:focus {
   }
   /* Inner pages assume a fixed-height column with internal scroll; on desktop
      let them flow in the normal document instead so the page scrolls as a whole. */
-  .portal-content > * {
+  .portal-shell:not(.portal-admin):not(.portal-kitchen) .portal-content > * {
     overflow: visible !important;
   }
 }
@@ -1932,8 +1935,9 @@ select:focus {
 .order-grid, #how, #order { scroll-margin-top: 100px; }
 
 /* The management menu stays reachable while the active section scrolls. */
-.portal-admin { height: 100dvh; min-height: 0; display: flex; overflow: hidden; }
+.portal-admin { height: 100vh; height: 100dvh; min-height: 0; display: flex; overflow: hidden; }
 .portal-admin .portal-frame { max-width: 1440px; height: 100%; min-height: 0; overflow: hidden; }
 .portal-admin .portal-content { flex: 1; min-height: 0; max-width: none; margin: 0; }
 .portal-admin .admin-bar { flex-shrink: 0; }
+.portal-admin .admin-scroll { min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .portal-admin :focus-visible, .shop-categories :focus-visible, .shop-dock :focus-visible { outline: 3px solid var(--terracotta); outline-offset: 3px; }

@@ -641,7 +641,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       id: "produccion", heading: "Producción diaria", linkable: false,
       lead: "Las cantidades de horno y congeladas para la fecha de entrega seleccionada.",
       can: ["Ves lo que falta empezar, lo que está en preparación y lo listo.", "El total del día conserva lo entregado. Las rellenas ya están incluidas en el horno.", "Cambias entre Hoy, Mañana y otras fechas."],
-      howTo: [{ goal: "Saber cuántas unidades preparar", steps: ["Elige la fecha en el obrador.", "Lee Por preparar y comprueba el desglose de productos. Los pedidos Por revisar están fuera del total."] }],
+      howTo: [{ goal: "Saber cuántas unidades preparar", steps: ["Elige la fecha en el obrador.", "Lee el total previsto y el desglose de productos. Por revisar muestra lo pendiente de confirmación; Por preparar muestra las unidades confirmadas que ya puedes empezar."] }],
     },
     {
       id: "pedidos", heading: "Preparar pedidos", linkable: false,
