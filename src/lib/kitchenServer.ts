@@ -47,7 +47,7 @@ export async function loadKitchen(date: string, uid: string, role: "admin" | "ki
   };
 }
 
-export type KitchenAction = "advance" | "undo" | "approve" | "schedule";
+export type KitchenAction = "advance" | "ready" | "undo" | "approve" | "schedule" | "confirm";
 export interface KitchenChange { orderId: string; version: string; action: KitchenAction; date?: string; timeSlot?: TimeSlot | null; allowUnpaid?: boolean }
 export async function changeKitchenOrder(input: KitchenChange, uid: string, role: "admin" | "kitchen") {
   const db = adminDb();
@@ -61,13 +61,19 @@ export async function changeKitchenOrder(input: KitchenChange, uid: string, role
     const now = Date.now();
     const view = toKitchenOrder(order, meta, kitchenConfig(configSnap.data()), String(noteSnap.data()?.note || ""), input.version, uid, role === "admin", now);
     if (view.stage === "excluded") throw new KitchenError("Este pedido está excluido de producción.");
-    if (input.action === "schedule") {
+    if (input.action === "schedule" || input.action === "confirm") {
       if (role !== "admin") throw new KitchenError("La fecha la confirma un administrador.", 403);
       if (!validKitchenDate(input.date)) throw new KitchenError("Selecciona una fecha válida.", 400);
       if (order.status !== 0) throw new KitchenError("La preparación ya comenzó. Corrige la fecha desde el panel.");
+      const authorize = input.action === "confirm" && input.allowUnpaid === true && view.paymentPending;
+      if (authorize && (!view.lines.length || view.lines.some(l => l.kind === "unknown" || l.units === null))) throw new KitchenError("Revisa las cantidades y clasifica los productos antes de autorizar la preparación.");
       try {
         const result = await scheduleOrder(tx, db, order, input.date, input.timeSlot, now);
-        return { ...result, from: order.status, to: order.status, action: input.action };
+        // Save the date and explicit unpaid release together, signing the final
+        // schedule. No status or payment changes are implied by confirmation.
+        const approvalChanged = authorize && (result.changed || meta.approvedSignature !== productionSignature(result.order));
+        if (approvalChanged) tx.set(metaRef, { approvedSignature: productionSignature(result.order), approvedAt: now, approvedBy: uid }, { merge: true });
+        return { ...result, changed: result.changed || approvalChanged, dateChanged: result.changed, from: order.status, to: order.status, action: input.action };
       } catch (error) {
         if (error instanceof ServiceScheduleError) throw new KitchenError(error.message, error.status);
         throw error;
@@ -86,9 +92,14 @@ export async function changeKitchenOrder(input: KitchenChange, uid: string, role
       to = view.undoStatus;
       tx.set(metaRef, { lastAction: null }, { merge: true });
     } else {
+      if (input.action !== "advance" && input.action !== "ready") throw new KitchenError("Acción inválida.", 400);
       if (view.stage === "review") throw new KitchenError("Revisa la fecha, el pago y los productos antes de preparar.");
       if (!view.lines.length || view.lines.some(l => l.units === null || l.kind === "unknown")) throw new KitchenError("Revisa las cantidades y clasifica todos los productos.");
-      const next = nextStatus(order.status, order.fulfillment);
+      if (input.action === "ready" && order.status !== 0 && order.status !== 1) throw new KitchenError("Este pedido ya está listo o entregado. Se actualizará su estado.");
+      if (order.status <= 1 && (!view.confirmed || (!view.paid && !view.approved))) throw new KitchenError("Revisa la fecha y el pago antes de marcar la preparación.");
+      // Recording the start of preparation is optional. Ready is an explicit
+      // destination, so a repeated tap cannot hand the order off accidentally.
+      const next = input.action === "ready" ? 2 : nextStatus(order.status, order.fulfillment);
       if (next === null) throw new KitchenError("Este pedido ya está entregado.");
       if (next >= 3 && !view.paid && !(role === "admin" && input.allowUnpaid === true)) throw new KitchenError("Queda un pago pendiente. Un administrador debe autorizar la entrega.");
       to = next;

@@ -94,8 +94,8 @@ export const TOUR: Record<GuideRole, TourStep[]> = {
   ],
   kitchen: [
     { title: "Tu pantalla de obrador", body: "Elige el día de entrega para ver producción y pedidos." },
-    { title: "Primero lo pendiente", body: "Los números grandes son unidades por empezar. El total del día también incluye lo preparado y entregado. Las congeladas se empaquetan sin horno." },
-    { title: "Avanzar un pedido", body: "Abre Pedidos y toca Empezar preparación o Marcar listo. Las fechas y autorizaciones de pago las gestiona administración." },
+    { title: "Primero lo pendiente", body: "Los números grandes son las unidades previstas, incluidas las que siguen por revisar. El total del día también incluye lo preparado y entregado. Las congeladas se empaquetan sin horno." },
+    { title: "Avanzar un pedido", body: "Abre Pedidos y toca Marcar listo cuando esté preparado y empaquetado. Registrar el inicio de preparación es opcional, en Más opciones. Administración confirma fecha y autorización en una sola pantalla." },
   ],
   driver: [
     { title: "Bienvenido", body: "Aquí ves tus entregas. Te lo enseño en dos toques." },
@@ -646,7 +646,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
     {
       id: "pedidos", heading: "Preparar pedidos", linkable: false,
       lead: "Cada pedido indica cantidades, forma de entrega y estado de preparación.",
-      can: ["Usas filtros y búsqueda por número, cliente o producto.", "Avanzas la preparación y marcas los pedidos listos.", "Corriges tu último avance durante un minuto con Deshacer."],
+      can: ["Usas filtros y búsqueda por número, cliente o producto.", "Marcas listo directamente al terminar. Registrar el inicio de preparación es opcional.", "Corriges tu último avance durante un minuto con Deshacer."],
       cant: ["Cambiar fechas, autorizar pedidos sin pago o editar la configuración: lo hace administración."],
     },
     {

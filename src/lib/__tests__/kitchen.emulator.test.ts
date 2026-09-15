@@ -1,6 +1,8 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
+import { after } from "next/server";
+import { dateConfirmedEmail, sendEmail, statusChangeEmail } from "@/lib/email";
 
 const emulator = !!process.env.FIRESTORE_EMULATOR_HOST;
 vi.mock("server-only", () => ({}));
@@ -40,6 +42,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   if (!emulator) return;
+  vi.clearAllMocks();
   for (const collection of ["orders", "orderNotes", "kitchenOrders", "kitchenConfig", "config", "counters", "products", "driverLocations"]) {
     const snap = await db.collection(collection).get();
     await Promise.all(snap.docs.map(d => d.ref.delete()));
@@ -47,6 +50,87 @@ beforeEach(async () => {
   await db.doc("orders/one").set(fixture());
 });
 describe.skipIf(!emulator)("kitchen workflow against Firestore", () => {
+  it("marks a queued order ready directly and can undo to the original state", async () => {
+    await changeKitchenOrder({ orderId: "one", version: await version(), action: "ready" }, "kitchen", "kitchen");
+    expect((await db.doc("orders/one").get()).data()).toMatchObject({ status: 2, paymentStatus: "paid", dozens: 1 });
+    await changeKitchenOrder({ orderId: "one", version: await version(), action: "undo" }, "kitchen", "kitchen");
+    expect((await db.doc("orders/one").get()).data()?.status).toBe(0);
+  });
+  it("keeps recording the start of preparation optional", async () => {
+    await changeKitchenOrder({ orderId: "one", version: await version(), action: "advance" }, "kitchen", "kitchen");
+    await changeKitchenOrder({ orderId: "one", version: await version(), action: "ready" }, "kitchen", "kitchen");
+    expect((await db.doc("orders/one").get()).data()?.status).toBe(2);
+    await changeKitchenOrder({ orderId: "one", version: await version(), action: "undo" }, "kitchen", "kitchen");
+    expect((await db.doc("orders/one").get()).data()?.status).toBe(1);
+  });
+  it("a double ready tap cannot deliver an order, even with a refreshed version", async () => {
+    const input = { orderId: "one", version: await version(), action: "ready" as const };
+    const results = await Promise.allSettled([changeKitchenOrder(input, "kitchen", "kitchen"), changeKitchenOrder(input, "kitchen", "kitchen")]);
+    expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    await expect(changeKitchenOrder({ ...input, version: await version() }, "kitchen", "kitchen")).rejects.toThrow(/ya está listo/);
+    expect((await db.doc("orders/one").get()).data()?.status).toBe(2);
+  }, 20000);
+  it("does not let ready bypass date or payment review, even for an administrator", async () => {
+    for (const patch of [{ confirmedDate: null }, { paymentStatus: "pending" }, { balanceDueCents: 500 }]) {
+      await db.doc("orders/one").set(fixture(patch));
+      await expect(changeKitchenOrder({ orderId: "one", version: await version(), action: "ready", allowUnpaid: true }, "admin", "admin")).rejects.toThrow(/Revisa/);
+      expect((await db.doc("orders/one").get()).data()?.status).toBe(0);
+    }
+  });
+  it("confirms a date and explicitly releases unpaid preparation in one transaction", async () => {
+    await db.doc("orders/one").update({ confirmedDate: null, paymentStatus: "pending" });
+    const result = await changeKitchenOrder({ orderId: "one", version: await version(), action: "confirm", date: DAY, timeSlot: "morning", allowUnpaid: true }, "admin", "admin");
+    expect(result).toMatchObject({ changed: true, dateChanged: true, to: 0 });
+    expect((await db.doc("orders/one").get()).data()).toMatchObject({ confirmedDate: DAY, confirmedTimeSlot: "morning", status: 0, paymentStatus: "pending" });
+    expect((await loadKitchen(DAY, "kitchen", "kitchen")).orders[0]).toMatchObject({ stage: "queued", approved: true, paid: false });
+    await changeKitchenOrder({ orderId: "one", version: await version(), action: "ready" }, "kitchen", "kitchen");
+    expect((await db.doc("orders/one").get()).data()).toMatchObject({ status: 2, paymentStatus: "pending" });
+    await expect(changeKitchenOrder({ orderId: "one", version: await version(), action: "advance" }, "kitchen", "kitchen")).rejects.toThrow(/pago pendiente/);
+  });
+  it("keeps unpaid preparation blocked unless explicitly authorized in confirmation", async () => {
+    await db.doc("orders/one").update({ confirmedDate: null, paymentStatus: "pending" });
+    const input = { orderId: "one", version: await version(), action: "confirm" as const, date: DAY };
+    await expect(changeKitchenOrder({ ...input, allowUnpaid: true }, "kitchen", "kitchen")).rejects.toMatchObject({ status: 403 });
+    await changeKitchenOrder(input, "admin", "admin");
+    expect((await loadKitchen(DAY, "kitchen", "kitchen")).orders[0]).toMatchObject({ stage: "review", confirmed: true, approved: false });
+  });
+  it("does not commit a date when a combined unpaid release has invalid products", async () => {
+    await db.doc("orders/one").update({ confirmedDate: null, paymentStatus: "pending", items: [{ productId: "new", name: "New product", unit: "unit", qty: 1 }] });
+    await expect(changeKitchenOrder({ orderId: "one", version: await version(), action: "confirm", date: DAY, allowUnpaid: true }, "admin", "admin")).rejects.toThrow(/clasifica/);
+    expect((await db.doc("orders/one").get()).data()?.confirmedDate).toBeNull();
+    expect((await db.doc("kitchenOrders/one").get()).exists).toBe(false);
+  });
+  it("a combined confirmation still respects capacity under concurrent requests", async () => {
+    const target = "2099-04-11";
+    await db.doc("orders/one").update({ paymentStatus: "pending" });
+    await db.doc("orders/two").set(fixture({ paymentStatus: "pending" }));
+    await db.doc("config/store").set({ maxDozensPerDay: 1 });
+    const inputs = await Promise.all(["one", "two"].map(async id => ({ orderId: id, version: await version(id), action: "confirm" as const, date: target, allowUnpaid: true })));
+    const results = await Promise.allSettled(inputs.map(input => changeKitchenOrder(input, "admin", "admin")));
+    expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    expect((await db.collection("kitchenOrders").get()).docs.filter(d => d.data().approvedSignature)).toHaveLength(1);
+  }, 20000);
+  it("invalidates unpaid authorization after edits, including already started orders", async () => {
+    await db.doc("orders/one").update({ paymentStatus: "pending" });
+    await changeKitchenOrder({ orderId: "one", version: await version(), action: "confirm", date: DAY, allowUnpaid: true }, "admin", "admin");
+    await changeKitchenOrder({ orderId: "one", version: await version(), action: "advance" }, "kitchen", "kitchen");
+    await db.doc("orders/one").update({ items: [{ productId: "cf", name: "Clásicas", unit: "dozen", qty: 2 }] });
+    await expect(changeKitchenOrder({ orderId: "one", version: await version(), action: "ready" }, "kitchen", "kitchen")).rejects.toThrow(/Revisa/);
+  });
+  it("notifies once for ready and once for a changed date, not for a release alone", async () => {
+    const post = async (patch: object) => api.POST(new Request("http://test/api/kitchen", { method: "POST", headers: { authorization: "Bearer admin", "content-type": "application/json" }, body: JSON.stringify({ orderId: "one", version: await version(), ...patch }) }));
+    await db.doc("orders/one").update({ confirmedDate: null, paymentStatus: "pending" });
+    expect((await post({ action: "confirm", date: DAY, allowUnpaid: "yes" })).status).toBe(400);
+    expect((await post({ action: "confirm", date: DAY })).status).toBe(200);
+    expect((await post({ action: "confirm", date: DAY, allowUnpaid: true })).status).toBe(200);
+    expect((await post({ action: "ready" })).status).toBe(200);
+    expect((await post({ action: "ready" })).status).toBe(409);
+    for (const [callback] of vi.mocked(after).mock.calls) if (typeof callback === "function") await callback();
+    expect(dateConfirmedEmail).toHaveBeenCalledTimes(1);
+    expect(statusChangeEmail).toHaveBeenCalledTimes(1);
+    expect(statusChangeEmail).toHaveBeenCalledWith("TEST-KITCHEN", 2, "pickup", undefined);
+    expect(sendEmail).toHaveBeenCalledTimes(2);
+  });
   it("serializes two simultaneous taps and advances exactly once", async () => {
     const input = { orderId: "one", version: await version(), action: "advance" as const };
     const results = await Promise.allSettled([changeKitchenOrder(input, "admin", "admin"), changeKitchenOrder(input, "admin", "admin")]);
