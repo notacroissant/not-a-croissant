@@ -1,5 +1,7 @@
 "use client";
 
+import TimeSlotPicker from './TimeSlotPicker';
+import { deliveryDateWarning, deliveryDaysLabel, isDeliveryDate } from '@/lib/serviceSchedule';
 import Link from "next/link";
 import { useCart } from "@/context/CartContext";
 import { useAgenda, primerosLibres, avisoDeFecha } from "./useAgenda";
@@ -22,6 +24,7 @@ export function FulfillmentInfo({ store, locale }: { store: StoreConfig; locale:
       </div>
       <div>
         <dt>{t("ordering.delivery", { fee: fmtCents(store.deliveryFeeCents) })}</dt>
+        <dd>{locale === 'en' ? 'Regular delivery days' : 'Reparto habitual'}: {deliveryDaysLabel(store, locale)}. {locale === 'en' ? 'Additional dates may be enabled.' : 'Puede haber fechas excepcionales habilitadas.'}</dd>
         <dd>{t("ordering.deliveryCoordinate")}</dd>
       </div>
       {store.cardFeePct > 0 && <div><dd>{t("ordering.cardFee", { pct: store.cardFeePct })}</dd></div>}
@@ -30,14 +33,14 @@ export function FulfillmentInfo({ store, locale }: { store: StoreConfig; locale:
 }
 
 export default function OrderInformation({ store, locale, choose = false }: { store: StoreConfig; locale: Locale; choose?: boolean }) {
-  const { qty, catalog, preferredDate, setPreferredDate, fulfillment, setFulfillment } = useCart();
+  const { qty, catalog, preferredDate, setPreferredDate, fulfillment, setFulfillment, timeSlot, setTimeSlot } = useCart();
   const { dias, cargando, error } = useAgenda(!store.loading && !store.error && store.preordersOpen);
   const dozens = catalog.filter(p => p.active !== false).reduce((n, p) => n + (qty[p.id] || 0) * p.dozenFactor, 0);
   const minDate = minPickupDate();
-  const dates = primerosLibres(dias, dozens, 3, minDate);
+  const dates = primerosLibres(dias.filter(d => fulfillment !== 'delivery' || isDeliveryDate(d.fecha, store)), dozens, 3, minDate);
   const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string | number>) => translate(locale, key, vars);
   const label = (date: string) => new Date(date + "T12:00:00Z").toLocaleDateString(locale === "en" ? "en-US" : "es-US", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-  const warning = preferredDate && (!isPickupDateValid(preferredDate)
+  const warning = deliveryDateWarning(preferredDate, fulfillment, store, locale) || preferredDate && (!isPickupDateValid(preferredDate)
     ? t("ordering.lead", { hours: MIN_LEAD_HOURS }) : avisoDeFecha(dias, preferredDate, dozens, locale));
 
   return (
@@ -48,6 +51,7 @@ export default function OrderInformation({ store, locale, choose = false }: { st
         : !store.preordersOpen ? <div role="status"><strong>{t("store.closedTitle")}</strong><p>{store.closedMessage}</p></div>
         : <>
           <p className="order-info-note">{t("ordering.lead", { hours: MIN_LEAD_HOURS })}</p>
+          {choose && <div className="order-fulfillment" role="group" aria-label={t("ordering.fulfillment")}><button type="button" aria-pressed={fulfillment === 'pickup'} onClick={() => setFulfillment('pickup')}>{t("checkout.pickupTitle")}</button><button type="button" aria-pressed={fulfillment === 'delivery'} onClick={() => setFulfillment('delivery')}>{t("checkout.deliveryTitle")}</button></div>}
           <strong>{t("ordering.nextDates")}</strong>
           {cargando ? <p role="status">{t("ordering.loadingDates")}</p>
             : error ? <p role="status">{t("ordering.dateUnavailable")}</p>
@@ -60,10 +64,7 @@ export default function OrderInformation({ store, locale, choose = false }: { st
               <input className="field" type="date" min={minDate} value={preferredDate} onChange={e => setPreferredDate(e.target.value)} />
             </label>
             {warning && <p role="status" style={{ color: "var(--terracotta)", fontWeight: 600 }}>{warning}</p>}
-            <div className="order-fulfillment" role="group" aria-label={t("ordering.fulfillment")}>
-              <button type="button" aria-pressed={fulfillment === "pickup"} onClick={() => setFulfillment("pickup")}>{t("checkout.pickupTitle")}</button>
-              <button type="button" aria-pressed={fulfillment === "delivery"} onClick={() => setFulfillment("delivery")}>{t("checkout.deliveryTitle")}</button>
-            </div>
+            <TimeSlotPicker value={timeSlot} onChange={setTimeSlot} locale={locale} />
           </>}
           <p className="order-info-note">{t("ordering.dateTentative")}</p>
         </>}

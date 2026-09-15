@@ -15,7 +15,7 @@ describe("public ordering information", () => {
     const data = await response.json();
     expect(response.status).toBe(200);
     expect(data).toMatchObject({ preordersOpen: false, deliveryFeeCents: 875, pickupPoints: ["NYC pickup"] });
-    expect(Object.keys(data).sort()).toEqual(["cardFeePct", "closedMessage", "deliveryFeeCents", "pickupPoints", "preordersOpen", "zelleName", "zelleRecipient"].sort());
+    expect(Object.keys(data).sort()).toEqual(["deliveryDays", "deliveryExceptions", "cardFeePct", "closedMessage", "deliveryFeeCents", "pickupPoints", "preordersOpen", "zelleName", "zelleRecipient"].sort());
   });
   it("reports an unavailable service instead of advertising defaults as live", async () => {
     get.mockRejectedValue(new Error("offline"));

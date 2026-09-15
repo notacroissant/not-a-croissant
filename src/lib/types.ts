@@ -43,6 +43,8 @@ export interface Product {
   wholesaleDozenPriceCents?: number | null;
 }
 
+import type { TimeSlot } from './serviceSchedule';
+
 export type Fulfillment = "pickup" | "delivery";
 
 export type PaymentMethod = "card" | "apple" | "google" | "zelle" | "cash" | "other";
@@ -97,6 +99,11 @@ export interface Order {
   pickupDate: string | null; // customer's PREFERRED date (yyyy-mm-dd)
   /** Final date confirmed by the obrador (yyyy-mm-dd), or null while "a coordinar". */
   confirmedDate: string | null;
+  /** Requested time of day, updated when the team agrees a different slot. */
+  timeSlot?: TimeSlot | null;
+  confirmedTimeSlot?: TimeSlot | null;
+  /** Staff agreed this delivery outside the public delivery calendar. */
+  deliveryException?: boolean;
   /** When the obrador confirmed the date (epoch ms). */
   dateConfirmedAt: number | null;
   address: DeliveryAddress | null; // set when fulfillment = delivery

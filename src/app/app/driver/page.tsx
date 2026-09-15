@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { matchesSlot, slotRank, timeSlotLabel, type TimeSlot, type SlotFilter } from '@/lib/serviceSchedule';
 import { telHref } from "@/lib/phone";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -37,11 +38,15 @@ interface Entrega {
   items: Pick<OrderItem, "productId" | "name" | "emoji" | "qty" | "unit">[];
   status: OrderStatus;
   createdAt: number;
+  confirmedDate: string | null;
+  pickupDate: string | null;
+  timeSlot?: TimeSlot | null;
 }
 
 export default function DriverPage() {
   const { user, profile, loading, isDriver, getToken } = useAuth();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [slot, setSlot] = useState<SlotFilter>('all');
   const router = useRouter();
   const [orders, setOrders] = useState<Entrega[]>([]);
   const [ready, setReady] = useState(false);
@@ -99,7 +104,7 @@ export default function DriverPage() {
     };
   }, [user, isDriver, cargar]);
 
-  const queue = orders.filter((o) => o.status === 2 || o.status === 3);
+  const queue = orders.filter(o => (o.status === 2 || o.status === 3) && matchesSlot(o.timeSlot, slot)).sort((a, b) => (a.confirmedDate || a.pickupDate || '9999').localeCompare(b.confirmedDate || b.pickupDate || '9999') || slotRank(a.timeSlot) - slotRank(b.timeSlot));
   const enRoute = orders.filter((o) => o.status === 3);
   const delivered = orders.filter((o) => o.status === 4);
 
@@ -203,6 +208,7 @@ export default function DriverPage() {
           </div>
         )}
 
+        <label style={{ fontSize: 13, fontWeight: 700 }}>{locale === 'en' ? 'Filter deliveries by time of day' : 'Filtrar reparto por franja'}<select className="field" value={slot} onChange={e => setSlot(e.target.value as SlotFilter)}><option value="all">{locale === 'en' ? 'All time slots' : 'Todas las franjas'}</option>{(['morning', 'midday', 'unassigned'] as const).map(s => <option key={s} value={s}>{timeSlotLabel(s, locale)}</option>)}</select></label>
         <div data-tour="entregas" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {!ready ? (
             <div style={{ display: "grid", placeItems: "center", padding: 30 }}><div className="spinner" /></div>
@@ -257,6 +263,7 @@ function DeliveryCard({ order: o, onAdvance }: { order: Entrega; onAdvance: () =
       </div>
       <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .65)", margin: "6px 0 10px" }}>{describeItems(o.items, locale)}</div>
 
+      <p style={{ fontSize: 14, fontWeight: 700, margin: '10px 0' }}>{o.confirmedDate || o.pickupDate || (locale === 'en' ? 'No date' : 'Sin fecha')} · {timeSlotLabel(o.timeSlot, locale)}</p>
       {o.address && (
         <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 2 }}><IconLabel name="pin" size={13}>{formatAddress(o.address)}</IconLabel></div>
       )}
@@ -287,3 +294,4 @@ function DeliveryCard({ order: o, onAdvance }: { order: Entrega; onAdvance: () =
     </div>
   );
 }
+

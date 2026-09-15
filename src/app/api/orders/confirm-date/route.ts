@@ -2,53 +2,39 @@ import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { sendEmail, dateConfirmedEmail } from "@/lib/email";
-import type { Fulfillment, Order } from "@/lib/types";
-
+import { effectiveTimeSlot, isTimeSlot, timeSlotLabel, validServiceDate, type TimeSlot } from "@/lib/serviceSchedule";
+import { scheduleOrder, ServiceScheduleError } from "@/lib/serviceScheduleServer";
 import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
+import type { Order } from "@/lib/types";
 export const runtime = "nodejs";
 
-/** Admin confirms the final delivery/pickup date for an order and notifies the customer. */
 export async function POST(req: Request) {
   const decoded = await verifyAdmin(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
-
-  let orderId = "";
-  let date = "";
+  let body: { orderId?: unknown; date?: unknown; timeSlot?: TimeSlot | null };
+  try { body = await req.json(); } catch { return NextResponse.json({ error: "JSON inválido" }, { status: 400 }); }
+  if (!body || typeof body.orderId !== "string" || !/^[a-zA-Z0-9_-]{1,160}$/.test(body.orderId) || !validServiceDate(body.date)
+    || body.timeSlot != null && !isTimeSlot(body.timeSlot)) return NextResponse.json({ error: "Revisa el pedido, la fecha y la franja." }, { status: 400 });
+  const orderId = body.orderId, date = body.date, timeSlot = body.timeSlot;
   try {
-    const body = await req.json();
-    orderId = String(body.orderId ?? "").trim();
-    date = String(body.date ?? "").trim();
-  } catch {
-    return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
+    const db = adminDb();
+    const result = await db.runTransaction(async tx => {
+      const snap = await tx.get(db.doc(`orders/${orderId}`));
+      if (!snap.exists) throw new ServiceScheduleError("Pedido no encontrado", 404);
+      const before = { ...snap.data(), id: snap.id } as Order;
+      return { ...await scheduleOrder(tx, db, before, date, timeSlot, Date.now()), before };
+    });
+    if (!result.changed) return NextResponse.json({ ok: true });
+    const order = result.order;
+    const needsPayment = order.fulfillment === "delivery" && order.paymentStatus !== "paid";
+    if (order.customerEmail) void sendEmail({ to: order.customerEmail, ...dateConfirmedEmail(order.orderNum, date, order.fulfillment, needsPayment, order.id, order.locale, effectiveTimeSlot(order)) });
+    await auditLog({ action: "order.confirm-date", actor: actorFrom(decoded), summary: `Confirmó ${date} · ${timeSlotLabel(effectiveTimeSlot(order))} del pedido ${order.orderNum}`,
+      meta: { orderId, date, timeSlot: effectiveTimeSlot(order), beforeDate: result.before.confirmedDate, beforeTimeSlot: effectiveTimeSlot(result.before), deliveryException: order.deliveryException === true }, flagged: order.deliveryException === true });
+    sincronizarEntregaEnSegundoPlano(order);
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    if (error instanceof ServiceScheduleError) return NextResponse.json({ error: error.message }, { status: error.status });
+    console.error("[schedule] could not confirm order", error);
+    return NextResponse.json({ error: "No se pudo confirmar la fecha. Revisa el pedido antes de reintentar." }, { status: 503 });
   }
-  if (!orderId) return NextResponse.json({ error: "Falta orderId" }, { status: 400 });
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    return NextResponse.json({ error: "Fecha inválida (yyyy-mm-dd)" }, { status: 400 });
-  }
-
-  const ref = adminDb().doc(`orders/${orderId}`);
-  const snap = await ref.get();
-  if (!snap.exists) return NextResponse.json({ error: "Pedido no encontrado" }, { status: 404 });
-  const order = { id: snap.id, ...(snap.data() as Omit<Order, "id">) };
-
-  await ref.update({ confirmedDate: date, dateConfirmedAt: Date.now() });
-
-  const needsPayment = order.fulfillment === "delivery" && order.paymentStatus !== "paid";
-  if (order.customerEmail) {
-    const mail = dateConfirmedEmail(order.orderNum, date, order.fulfillment as Fulfillment, needsPayment, order.id, order.locale);
-    void sendEmail({ to: order.customerEmail, ...mail });
-  }
-
-  await auditLog({
-    action: "order.confirm-date",
-    actor: actorFrom(decoded),
-    summary: `Confirmó la fecha ${date} del pedido ${order.orderNum}`,
-    meta: { orderId, orderNum: order.orderNum, date, needsPayment },
-    flagged: false,
-  });
-
-  // La fecha confirmada manda, así que el evento se mueve con ella.
-  sincronizarEntregaEnSegundoPlano({ ...order, confirmedDate: date } as never);
-
-  return NextResponse.json({ ok: true });
 }

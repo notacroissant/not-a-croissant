@@ -19,6 +19,9 @@ import HelpTip from "@/components/ui/HelpTip";
 import Icon, { IconLabel, type IconName } from "@/components/ui/Icon";
 import { usePanelNavigation } from "@/components/admin/usePanelNavigation";
 import { panelSearch } from "@/lib/panelSearch";
+import DeliveryScheduleSettings from '@/components/admin/DeliveryScheduleSettings';
+import TimeSlotPicker from '@/components/TimeSlotPicker';
+import { deliveryDateWarning, effectiveTimeSlot, timeSlotLabel, type TimeSlot } from '@/lib/serviceSchedule';
 import TodayProduction from "@/components/admin/TodayProduction";
 import { isTestOrder, kitchenDate } from "@/lib/kitchen";
 import { useKitchenToday } from "@/components/kitchen/useKitchenToday";
@@ -672,7 +675,7 @@ export default function AdminPage() {
     saveNote: (o: Order, note: string) => orderAction("/api/orders/note", o.id, { note }),
     cancel: (o: Order) => orderAction("/api/orders/cancel", o.id),
     refund: (o: Order, amountCents?: number) => orderAction("/api/orders/refund", o.id, amountCents != null ? { amountCents } : undefined),
-    confirmDate: (o: Order, date: string) => orderAction("/api/orders/confirm-date", o.id, { date }),
+    confirmDate: (o: Order, date: string, timeSlot: TimeSlot | null) => orderAction("/api/orders/confirm-date", o.id, { date, timeSlot }),
     invoice: async (o: Order) => {
       const token = await getToken();
       if (!token) return "No pudimos verificar tu sesión. Recarga la página.";
@@ -903,7 +906,7 @@ interface OrderActions {
   saveNote: (o: Order, note: string) => Promise<boolean>;
   cancel: (o: Order) => Promise<boolean>;
   refund: (o: Order, amountCents?: number) => Promise<boolean>;
-  confirmDate: (o: Order, date: string) => Promise<boolean>;
+  confirmDate: (o: Order, date: string, timeSlot: TimeSlot | null) => Promise<boolean>;
   /**
    * Pedirle a Stripe que le mande la factura al cliente. Devuelve el mensaje
    * de error, o null si salió bien.
@@ -1067,6 +1070,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
   const [comprobante, setComprobante] = useState<File | null>(null);
   const { adjuntar } = useZelleProofAdmin();
   const [date, setDate] = useState(today);
+  const [timeSlot, setTimeSlot] = useState<TimeSlot | null>(null);
   const [paid, setPaid] = useState(false);
   const [method, setMethod] = useState("cash");
   const [notes, setNotes] = useState("");
@@ -1088,7 +1092,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
   function reset() {
     setName(""); setPhone(""); setEmail(""); setQty({}); setFulfillment("pickup");
     setAddr({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
-    setDate(today); setPaid(false); setMethod("cash"); setNotes(""); setWholesale(false); setAutorrellenado(""); setEnvio(""); setComprobante(null);
+    setDate(today); setTimeSlot(null); setPaid(false); setMethod("cash"); setNotes(""); setWholesale(false); setAutorrellenado(""); setEnvio(""); setComprobante(null);
   }
 
   async function submit() {
@@ -1107,6 +1111,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
         items: products.filter((p) => (qty[p.id] || 0) > 0).map((p) => ({ productId: p.id, qty: qty[p.id] })),
         fulfillment,
         date,
+        timeSlot,
         address: fulfillment === "delivery" ? addr : null,
         paid,
         paymentMethod: method,
@@ -1255,6 +1260,9 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
           </button>
         ))}
       </div>
+
+      <TimeSlotPicker value={timeSlot} onChange={setTimeSlot} confirmed />
+      {deliveryDateWarning(date, fulfillment, store) && <p role="status" style={{ fontSize: 12, color: "var(--terracotta)" }}>Fuera del calendario habitual. Al crear el pedido quedará acordado como una excepción de reparto para este cliente.</p>}
 
       {fulfillment === "delivery" && (
         <>
@@ -3046,6 +3054,7 @@ function NegocioTab({ onSave }: { onSave: (patch: Record<string, unknown>) => Pr
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
       <BusinessConfig config={cfg} onSave={onSave} />
+      <DeliveryScheduleSettings onSave={onSave} />
       {/* La prueba del calendario vive con los ajustes del negocio y no con los
           productos: es de la misma familia que Zelle o el costo de envío —algo
           que se enchufa una vez y luego no se toca. */}
@@ -3693,13 +3702,10 @@ function ContactButtons({ order: o }: { order: Order }) {
 
 /** Shows the confirmed date (✅) if set, else the customer's preferred date (a coordinar). */
 function DateLine({ order: o, mt }: { order: Order; mt: number }) {
-  if (o.confirmedDate) {
-    return <div style={{ color: "var(--maroon)", fontWeight: 700, marginTop: mt }}><IconLabel name="calendar" size={13}>{o.confirmedDate}<Icon name="check" size={13} stroke={2.4} /> (confirmada)</IconLabel></div>;
-  }
-  if (o.pickupDate) {
-    return <div style={{ color: "rgb(var(--ink-rgb) / .7)", marginTop: mt }}><IconLabel name="calendar" size={13}><span>Fecha preferida: <b>{o.pickupDate}</b> (a coordinar)</span></IconLabel></div>;
-  }
-  return null;
+  return <div style={{ marginTop: mt, fontSize: 12, color: "var(--maroon)" }}>
+    <IconLabel name="calendar" size={13}>{o.confirmedDate ? `${o.confirmedDate} · confirmada` : o.pickupDate ? `${o.pickupDate} · a coordinar` : "Sin fecha"}</IconLabel>
+    <div style={{ fontWeight: 700, marginTop: 3 }}>{timeSlotLabel(effectiveTimeSlot(o))}{o.deliveryException ? " · reparto excepcional" : ""}</div>
+  </div>;
 }
 
 function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderActions }) {
@@ -3714,6 +3720,8 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
   const [invoiceMsg, setInvoiceMsg] = useState("");
   const [dateVal, setDateVal] = useState(o.confirmedDate ?? o.pickupDate ?? "");
   const [dateSaved, setDateSaved] = useState(false);
+  const [slotVal, setSlotVal] = useState<TimeSlot | null>(effectiveTimeSlot(o));
+  useEffect(() => setSlotVal(effectiveTimeSlot(o)), [o.timeSlot, o.confirmedTimeSlot]);
 
   useEffect(() => setNote(o.adminNote ?? ""), [o.adminNote]);
   useEffect(() => setDateVal(o.confirmedDate ?? o.pickupDate ?? ""), [o.confirmedDate, o.pickupDate]);
@@ -3723,7 +3731,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
     setActionBusy("date");
     setDateSaved(false);
     try {
-      if (await actions.confirmDate(o, dateVal)) {
+      if (await actions.confirmDate(o, dateVal, slotVal)) {
         setDateSaved(true);
         setTimeout(() => setDateSaved(false), 2000);
       }
@@ -3970,17 +3978,17 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
         <div style={{ borderTop: "1px solid rgb(var(--ink-rgb) / .1)", marginTop: 8, paddingTop: 10, display: "flex", flexDirection: "column", gap: 10 }}>
           <div>
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Confirmar fecha {o.confirmedDate ? <Icon name="check" size={13} stroke={2.4} /> : "· a coordinar"} <HelpTip align="left" text="Pon la fecha final acordada. Al confirmarla se le avisa al cliente y, en los pedidos de delivery, se habilita el pago (hasta ese momento el delivery queda reservado sin pagar)." /></span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Fecha y franja {o.confirmedDate ? <Icon name="check" size={13} stroke={2.4} /> : "· a coordinar"} <HelpTip align="left" text="Pon la fecha final acordada. Al confirmarla se le avisa al cliente y, en los pedidos de delivery, se habilita el pago (hasta ese momento el delivery queda reservado sin pagar)." /></span>
             </div>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <input type="date" className="field" value={dateVal} onChange={(e) => setDateVal(e.target.value)} style={{ flex: 1 }} />
-              <button onClick={confirmDate} className="btn btn-terracotta" disabled={actionBusy === "date" || !dateVal} style={{ padding: "9px 14px", fontSize: 12 }}>
-                {actionBusy === "date" ? "..." : dateSaved ? "✓" : o.confirmedDate ? "Actualizar" : "Confirmar"}
-              </button>
-            </div>
+            <input type="date" aria-label="Fecha acordada" className="field" value={dateVal} onChange={(e) => setDateVal(e.target.value)} style={{ width: "100%" }} />
+            <div style={{ marginTop: 10 }}><TimeSlotPicker value={slotVal} onChange={setSlotVal} confirmed /></div>
+            {fulfillment === "delivery" && <p style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 6 }}>Una fecha fuera del calendario habitual se acuerda como excepción solo para este pedido.</p>}
             {o.pickupDate && !o.confirmedDate && (
               <div style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 4 }}>Preferida del cliente: {o.pickupDate}</div>
             )}
+            <button onClick={confirmDate} className="btn btn-terracotta" disabled={actionBusy === "date" || !dateVal} style={{ marginTop: 8, padding: "11px 14px", fontSize: 12 }}>
+              {actionBusy === "date" ? "..." : dateSaved ? "✓ Guardado" : o.confirmedDate ? "Actualizar fecha y franja" : "Confirmar fecha y franja"}
+            </button>
           </div>
           <div>
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>

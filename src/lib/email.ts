@@ -1,3 +1,4 @@
+import { timeSlotLabel, type TimeSlot } from './serviceSchedule';
 import "server-only";
 import { siteBaseUrl } from "./site";
 import { fmtQty } from "./format";
@@ -342,6 +343,7 @@ export function newOrderAdminEmail(o: {
   paymentMethod: string;
   fulfillment: string;
   pickupDate: string | null;
+  timeSlot?: TimeSlot | null;
   isZellePending: boolean;
   reservation?: boolean;
 }) {
@@ -368,7 +370,7 @@ export function newOrderAdminEmail(o: {
         <tr><td style="color:#8a6a52;padding-right:12px">Pedido</td><td>${items}</td></tr>
         <tr><td style="color:#8a6a52;padding-right:12px">Total</td><td><b>${money(o.totalCents)}</b></td></tr>
         <tr><td style="color:#8a6a52;padding-right:12px">Pago</td><td>${payValue}</td></tr>
-        <tr><td style="color:#8a6a52;padding-right:12px">Entrega</td><td>${o.fulfillment === "delivery" ? "Delivery" : "Pickup"}${o.pickupDate ? " · " + escapeHtml(o.pickupDate) : ""}</td></tr>
+        <tr><td style="color:#8a6a52;padding-right:12px">Entrega</td><td>${o.fulfillment === "delivery" ? "Delivery" : "Pickup"}${o.pickupDate ? " · " + escapeHtml(o.pickupDate) : ""} · ${timeSlotLabel(o.timeSlot)}</td></tr>
       </table>
       <p style="margin:16px 0 0">${cta(siteUrl() + "/app/admin", "Abrir el obrador")}</p>`,
   };
@@ -380,8 +382,10 @@ export function dateConfirmedEmail(
   fulfillment: "pickup" | "delivery",
   needsPayment = false,
   orderId?: string,
-  locale: Locale = "es"
+  locale: Locale = "es",
+  timeSlot?: TimeSlot | null
 ) {
+  const slotText = `<p style="margin:0 0 12px">${locale === 'en' ? 'Time of day' : 'Franja'}: <b>${timeSlotLabel(timeSlot, locale)}</b> · ${locale === 'en' ? 'New York time' : 'Hora de Nueva York'}</p>`;
   const payUrl = orderId ? `${siteUrl()}/app/pay?order=${encodeURIComponent(orderId)}` : `${siteUrl()}/app/orders`;
   if (locale === "en") {
     return {
@@ -391,6 +395,7 @@ export function dateConfirmedEmail(
       preview: `We confirmed ${fulfillment === "delivery" ? "delivery" : "pickup"} for ${date}.`,
       body: `<p style="margin:0 0 12px">Done! We confirmed the date for your order <b>${orderNum}</b>.</p>
       <p style="margin:0 0 12px">📅 <b>${date}</b> — ${fulfillment === "delivery" ? "we'll deliver it that day" : "we'll see you for pickup"}.</p>
+      ${slotText}
       ${needsPayment ? `<p style="margin:0 0 12px">You can now <b>complete the payment</b> (card or Zelle) so your order goes into production.</p>` : ""}
       <p style="margin:16px 0 0">${cta(needsPayment ? payUrl : siteUrl() + "/app/orders", needsPayment ? "Pay now" : "View my order")}</p>`,
     };
@@ -402,6 +407,7 @@ export function dateConfirmedEmail(
     preview: `Confirmamos ${fulfillment === "delivery" ? "la entrega" : "el retiro"} para el ${date}.`,
     body: `<p style="margin:0 0 12px">¡Listo! Confirmamos la fecha de tu pedido <b>${orderNum}</b>.</p>
       <p style="margin:0 0 12px">📅 <b>${date}</b> — ${fulfillment === "delivery" ? "te lo entregamos ese día" : "te esperamos para el retiro"}.</p>
+      ${slotText}
       ${needsPayment ? `<p style="margin:0 0 12px">Ya puedes <b>completar el pago</b> (tarjeta o Zelle) para que tu pedido entre a producción.</p>` : ""}
       <p style="margin:16px 0 0">${cta(needsPayment ? payUrl : siteUrl() + "/app/orders", needsPayment ? "Pagar ahora" : "Ver mi pedido")}</p>`,
   };
@@ -728,3 +734,4 @@ export function newsletterWelcomeEmail(locale: Locale = "es") {
       <p style="margin:16px 0 0">${cta(siteUrl(), "Ver la carta")}</p>`,
   };
 }
+

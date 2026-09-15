@@ -2,6 +2,7 @@ import "server-only";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { bloqueoDeFecha, docenasSinPagar, MAX_DOCENAS_SIN_PAGAR, normalizarBloqueadas, type PedidoDelDia } from "@/lib/agenda";
+import { deliveryDateWarning, deliverySchedule } from './serviceSchedule';
 import type { OrderItem } from "@/lib/types";
 
 export class OrderReservationError extends Error {}
@@ -34,6 +35,8 @@ export async function saveReservedOrder(
           : "Estamos cerrados por el momento. Vuelve a intentarlo más adelante."
       );
     }
+    const deliveryWarning = deliveryDateWarning(data.pickupDate || '', data.fulfillment, deliverySchedule(cfg));
+    if (deliveryWarning) throw new OrderReservationError(deliveryWarning);
     const open = await tx.get(db.collection("orders").where("userId", "==", data.userId).where("status", "==", 0));
     const unpaid = docenasSinPagar(open.docs.map((d) => d.data() as PedidoDelDia));
     if (unpaid + data.dozens > MAX_DOCENAS_SIN_PAGAR) {
@@ -80,3 +83,4 @@ export async function saveReservedOrder(
     tx.create(ref, data);
   });
 }
+

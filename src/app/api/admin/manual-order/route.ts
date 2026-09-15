@@ -1,3 +1,4 @@
+import { deliverySchedule, isDeliveryDate, isTimeSlot, type TimeSlot } from '@/lib/serviceSchedule';
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
@@ -28,6 +29,7 @@ interface Body {
   items?: { productId: string; qty: number }[];
   fulfillment?: "pickup" | "delivery";
   date?: string;
+  timeSlot?: TimeSlot | null;
   address?: Partial<DeliveryAddress> | null;
   paid?: boolean;
   paymentMethod?: string;
@@ -49,6 +51,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
   }
 
+  if (body.timeSlot != null && !isTimeSlot(body.timeSlot)) return NextResponse.json({ error: 'Franja inválida' }, { status: 400 });
+  const timeSlot = body.timeSlot ?? null;
   const customerName = cleanStr(body.customerName);
   if (!customerName) return NextResponse.json({ error: "Falta el nombre del cliente" }, { status: 400 });
 
@@ -187,6 +191,9 @@ export async function POST(req: Request) {
     // The date is already agreed by hand → store it as confirmed.
     pickupDate: date,
     confirmedDate: date,
+    timeSlot,
+    confirmedTimeSlot: timeSlot,
+    deliveryException: fulfillment === 'delivery' && !isDeliveryDate(date, deliverySchedule(cfg)),
     dateConfirmedAt: now,
     address,
     deliveryFeeCents,
@@ -236,3 +243,4 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ ok: true, orderId: orderRef.id, orderNum });
 }
+

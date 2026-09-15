@@ -17,6 +17,7 @@ vi.mock("@/lib/firebase/admin", () => ({
 const external = vi.hoisted(() => ({
   create: vi.fn(), cancel: vi.fn(async () => ({})),
 }));
+vi.mock("@/lib/direccionServer", () => ({ comprobarDireccion: async () => null, textoDeDireccion: () => "test-address" }));
 vi.mock("@/lib/stripe", () => ({ stripe: { paymentIntents: { create: external.create, cancel: external.cancel } } }));
 vi.mock("@/lib/email", () => ({
   sendEmail: vi.fn(async () => true),
@@ -117,4 +118,34 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
     expect(response.status).toBe(400);
     expect((await db.collection("orders").get()).empty).toBe(true);
   });
+  it("stores the chosen slot and leaves legacy orders unassigned", async () => {
+    expect((await request("morning-user", { timeSlot: "morning" })).status).toBe(200);
+    expect((await request("legacy-user")).status).toBe(200);
+    const docs = (await db.collection("orders").get()).docs.map(d => d.data());
+    expect(docs.find(d => d.userId === "morning-user")).toMatchObject({ timeSlot: "morning", confirmedTimeSlot: null });
+    expect(docs.find(d => d.userId === "legacy-user")?.timeSlot).toBeNull();
+  });
+  it("rejects invalid slots without creating an order", async () => {
+    expect((await request("u1", { timeSlot: "night" })).status).toBe(400);
+    expect((await db.collection("orders").get()).empty).toBe(true);
+  });
+  const delivery = { fulfillment: "delivery", customerPhone: "2125550100", address: { line1: "1 Test Street", city: "New York", zip: "10001" }, timeSlot: "midday" };
+  it("rejects weekday delivery even if a customer asks for an exception", async () => {
+    expect((await request("u1", { ...delivery, deliveryException: true })).status).toBe(409);
+    expect((await db.collection("orders").get()).empty).toBe(true);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(10);
+  });
+  it("accepts weekend delivery and stores its time slot", async () => {
+    expect((await request("u1", { ...delivery, pickupDate: "2099-03-14" })).status).toBe(200);
+    expect((await db.collection("orders").get()).docs[0].data()).toMatchObject({ timeSlot: "midday", confirmedDate: null, fulfillment: "delivery" });
+  });
+  it("allows an opened weekday but never bypasses a closed production day", async () => {
+    await db.doc("config/store").update({ deliveryExceptions: { [DAY]: true } });
+    expect((await request("u1", delivery)).status).toBe(200);
+    await db.doc("config/store").update({ blockedDates: [DAY] });
+    expect((await request("u2", delivery)).status).toBe(409);
+    expect((await db.collection("orders").get()).size).toBe(1);
+  });
+
 });
+

@@ -1,11 +1,12 @@
 import { DEFAULT_DELIVERY_FEE_CENTS } from "./fees";
+import { deliverySchedule, type DeliverySchedule } from './serviceSchedule';
 import { ZELLE } from "./zelle";
 
 export const DEFAULT_CLOSED_MESSAGE =
   "Estamos cerrados por el momento. Volvemos pronto — gracias por tu paciencia. 🥐";
 
 /** Only customer-facing settings may leave the public store endpoint. */
-export interface PublicStoreConfig {
+export interface PublicStoreConfig extends DeliverySchedule {
   preordersOpen: boolean;
   closedMessage: string;
   zelleRecipient: string;
@@ -17,6 +18,7 @@ export interface PublicStoreConfig {
 
 export function publicStoreConfig(raw: Record<string, unknown> = {}): PublicStoreConfig {
   return {
+    ...deliverySchedule(raw),
     preordersOpen: raw.preordersOpen !== false,
     closedMessage: typeof raw.closedMessage === "string" && raw.closedMessage.trim()
       ? raw.closedMessage.trim() : DEFAULT_CLOSED_MESSAGE,

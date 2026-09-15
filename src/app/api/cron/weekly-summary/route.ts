@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { weeklyServiceDate, isTimeSlot } from "@/lib/serviceSchedule";
+import { saveReservedOrder } from "@/lib/orderReservation";
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
 import { destinatariosDeAvisos } from "@/lib/correosServer";
@@ -83,7 +86,7 @@ export async function GET(req: Request) {
   );
 
   // ── Weekly subscriptions → reserved orders for this week's batch ─────
-  // Runs Mondays; the batch day is that week's Friday. The order is created
+  // Runs Mondays; pickup batches start Friday and delivery follows its calendar. The order is created
   // unpaid with the date pre-confirmed, so payment opens right away; if the
   // customer doesn't pay, the daily cron reminds at 24h and cancels at 48h.
   let subOrders = 0;
@@ -105,11 +108,12 @@ export async function GET(req: Request) {
         .where("subscription", "==", true)
         .where("pickupDate", "==", fridayStr)
         .get();
-      const done = new Set(doneSnap.docs.map((d) => d.data().userId as string));
+      const scheduled = await db.collection("orders").where("subscriptionWeek", "==", fridayStr).get();
+      const done = new Set([...doneSnap.docs, ...scheduled.docs].map((d) => d.data().userId as string));
 
       for (const sd of subsSnap.docs) {
         try {
-          const sub = sd.data() as { uid: string; items?: Record<string, number>; fulfillment?: string };
+          const sub = sd.data() as { uid: string; items?: Record<string, number>; fulfillment?: string; timeSlot?: unknown };
           if (done.has(sub.uid)) continue;
           const prof = (await db.doc(`users/${sub.uid}`).get()).data();
           if (!prof?.email) continue;
@@ -129,16 +133,27 @@ export async function GET(req: Request) {
           if (orderItems.length === 0) continue;
 
           const fulfillment = sub.fulfillment === "delivery" && prof.address?.line1 ? "delivery" : "pickup";
+          const serviceDate = weeklyServiceDate(fridayStr, fulfillment, cfg);
+          if (!serviceDate) {
+            console.warn("[cron] no service date for subscription", sd.id);
+            void sendAdminPush("Suscripción sin fecha de reparto", "No hay un día habilitado esta semana. Revisa el calendario antes de crear el pedido.", { url: "/app/admin?s=negocio#reparto", type: "order" });
+            continue;
+          }
+          const timeSlot = isTimeSlot(sub.timeSlot) ? sub.timeSlot : null;
           const deliveryFeeCents = fulfillment === "delivery" ? feeCents : 0;
           const totalCents = itemsCents + deliveryFeeCents;
           const locale = normalizeLocale(prof.locale) ?? "es";
           const orderNum = await nextOrderNum();
-          const ref = db.collection("orders").doc();
-          await ref.set({
+          const batchId = createHash("sha256").update(`${fridayStr}:${sub.uid}`).digest("hex").slice(0, 32);
+          const ref = db.collection("orders").doc(`weekly-${batchId}`);
+          await saveReservedOrder(ref, {
             orderNum,
             userId: sub.uid,
             source: "app",
             subscription: true,
+            subscriptionWeek: fridayStr,
+            timeSlot,
+            confirmedTimeSlot: null,
             locale,
             customerName: prof.name || prof.email,
             customerEmail: prof.email,
@@ -146,8 +161,8 @@ export async function GET(req: Request) {
             items: orderItems,
             status: 0,
             fulfillment,
-            pickupDate: fridayStr,
-            confirmedDate: fridayStr,
+            pickupDate: serviceDate,
+            confirmedDate: serviceDate,
             dateConfirmedAt: now,
             address: fulfillment === "delivery" ? prof.address : null,
             deliveryFeeCents,
@@ -179,3 +194,4 @@ export async function GET(req: Request) {
 
   return NextResponse.json({ ok: true, paidCount, revenueCents, pendingCents, stripeFeeCents, expenseCents, netCents, topProduct, subOrders });
 }
+
