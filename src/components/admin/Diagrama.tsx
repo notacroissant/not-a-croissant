@@ -70,15 +70,15 @@ function Pedido() {
 
 /** Quién ve qué. Una tabla de verdad, que es lo que esto siempre fue. */
 function Roles() {
-  const filas: { que: string; admin: boolean | string; editor: boolean | string; driver: boolean | string }[] = [
-    { que: "Pedidos y entregas", admin: true, editor: false, driver: "las suyas" },
-    { que: "Dinero: cobros, gastos, ingresos", admin: true, editor: false, driver: false },
-    { que: "Precios", admin: true, editor: false, driver: false },
-    { que: "Fichas de clientes", admin: true, editor: false, driver: "el contacto" },
-    { que: "Fotos, nombres y stock", admin: true, editor: true, driver: false },
-    { que: "Textos de la página", admin: true, editor: true, driver: false },
-    { que: "Anuncios al newsletter", admin: true, editor: true, driver: false },
-    { que: "Equipo y roles", admin: true, editor: false, driver: false },
+  const filas: { que: string; admin: boolean | string; editor: boolean | string; driver: boolean | string; kitchen: boolean | string }[] = [
+    { que: "Pedidos y entregas", admin: true, editor: false, driver: "las suyas", kitchen: "preparación" },
+    { que: "Dinero: cobros, gastos, ingresos", admin: true, editor: false, driver: false, kitchen: false },
+    { que: "Precios", admin: true, editor: false, driver: false, kitchen: false },
+    { que: "Fichas de clientes", admin: true, editor: false, driver: "el contacto", kitchen: false },
+    { que: "Fotos, nombres y stock", admin: true, editor: true, driver: false, kitchen: false },
+    { que: "Textos de la página", admin: true, editor: true, driver: false, kitchen: false },
+    { que: "Anuncios al newsletter", admin: true, editor: true, driver: false, kitchen: false },
+    { que: "Equipo y roles", admin: true, editor: false, driver: false, kitchen: false },
   ];
 
   /**
@@ -94,11 +94,11 @@ function Roles() {
   }
 
   return (
-    <figure className="dia">
+    <figure className="dia" style={{ overflowX: "auto" }}>
       <table className="dia-tabla">
         <caption className="sr-only">
           Qué alcanza cada rol: el administrador lo ve todo; el editor sólo el aspecto de la tienda; el
-          repartidor sólo sus entregas.
+          repartidor sólo sus entregas; obrador, la preparación.
         </caption>
         <thead>
           <tr>
@@ -108,6 +108,7 @@ function Roles() {
             <th scope="col">Admin</th>
             <th scope="col">Editor</th>
             <th scope="col">Repartidor</th>
+            <th scope="col">Obrador</th>
           </tr>
         </thead>
         <tbody>
@@ -117,6 +118,7 @@ function Roles() {
               <td>{marca(f.admin)}</td>
               <td>{marca(f.editor)}</td>
               <td>{marca(f.driver)}</td>
+              <td>{marca(f.kitchen)}</td>
             </tr>
           ))}
         </tbody>
@@ -174,3 +176,4 @@ export default function Diagrama({ name }: { name: DiagramName }) {
   const D = DIAGRAMAS[name];
   return D ? <D /> : null;
 }
+

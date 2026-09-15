@@ -51,7 +51,7 @@ export default function AyudaPage() {
   const [abierta, setAbierta] = useState<string | null>(null);
 
   const role: GuideRole | null =
-    profile?.role === "admin" || profile?.role === "editor"
+    profile?.role === "admin" || profile?.role === "editor" || profile?.role === "kitchen"
       ? (profile.role as GuideRole)
       : profile?.role === "driver"
         ? "driver"
@@ -86,7 +86,7 @@ export default function AyudaPage() {
     return <div style={{ padding: 24, color: MUTED }}>Cargando…</div>;
   }
 
-  const volver = isStaff ? "/app/admin" : isDriver ? "/app/driver" : "/app";
+  const volver = role === "kitchen" ? "/app/obrador" : isStaff ? "/app/admin" : isDriver ? "/app/driver" : "/app";
   const buscando = q.length > 0;
 
   return (
@@ -100,7 +100,7 @@ export default function AyudaPage() {
             href={volver}
             style={{ fontSize: 13, fontWeight: 700, color: TERRACOTTA, textDecoration: "none", whiteSpace: "nowrap", display: "inline-block", padding: "13px 0 13px 12px", margin: "-13px 0" }}
           >
-            ← Al panel
+            ← Volver
           </Link>
         }
       />
@@ -254,3 +254,4 @@ export default function AyudaPage() {
     </div>
   );
 }
+

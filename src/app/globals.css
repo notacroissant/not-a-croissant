@@ -1930,3 +1930,10 @@ select:focus {
 .special-order summary { font-size: 16px; font-weight: 600; cursor: pointer; padding: 12px 0; line-height: 1.4; }
 .special-order[open] summary { margin-bottom: 14px; }
 .order-grid, #how, #order { scroll-margin-top: 100px; }
+
+/* The management menu stays reachable while the active section scrolls. */
+.portal-admin { height: 100dvh; min-height: 0; display: flex; overflow: hidden; }
+.portal-admin .portal-frame { max-width: 1440px; height: 100%; min-height: 0; overflow: hidden; }
+.portal-admin .portal-content { flex: 1; min-height: 0; max-width: none; margin: 0; }
+.portal-admin .admin-bar { flex-shrink: 0; }
+.portal-admin :focus-visible, .shop-categories :focus-visible, .shop-dock :focus-visible { outline: 3px solid var(--terracotta); outline-offset: 3px; }

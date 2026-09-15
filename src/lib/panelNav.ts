@@ -26,33 +26,7 @@ export type Section =
   | "correos"
   | "registro";
 
-/**
- * La barra de abajo: cinco grupos, y dentro de cada uno sus secciones.
- *
- * El panel se lleva con una mano desde un teléfono en el obrador, así que las
- * secciones viven donde ya está el pulgar. El orden es el de un turno: el día
- * de hoy → la cola de pedidos → el dinero → la tienda → lo que se configura una
- * vez.
- *
- * Lo que se arregló al ordenarlo así, porque cada cosa tenía su historia:
- *
- *  - **"Más" no decía nada.** Escondía seis secciones de frecuencias opuestas:
- *    los clientes, que se abren cuando alguien llama, junto al registro de
- *    actividad, que se mira una vez al año. Ahora cada grupo se llama por lo
- *    que guarda.
- *  - **El grupo del dinero se llamaba igual que una de sus hijas.** Estabas en
- *    Pagos y el título de la pantalla decía "Ventas".
- *  - **Catálogo era un cajón**: los productos, el interruptor de la tienda, la
- *    agenda de la semana, los ajustes del negocio y las fotos de la portada,
- *    todo bajo un nombre que promete una sola cosa. Ahora los productos son
- *    Productos, los ajustes son Negocio, la agenda subió a Hoy —se decide sobre
- *    la marcha, no es configuración— y las fotos se fueron con los textos.
- *  - **La página estaba partida en dos**: los textos tenían sección propia y
- *    las fotos vivían dentro de Catálogo, editando las dos lo mismo.
- *
- * Ningún grupo pasa de tres secciones: a 390px, cuatro pastillas en una fila ya
- * van apretadas.
- */
+/** Five stable groups. Subsections wrap on small screens instead of shrinking. */
 export const NAV: { key: string; label: string; icon: IconName; sections: { key: Section; label: string }[] }[] = [
   { key: "hoy", label: "Hoy", icon: "clock", sections: [{ key: "hoy", label: "Hoy" }] },
   {
@@ -66,7 +40,7 @@ export const NAV: { key: string; label: string; icon: IconName; sections: { key:
   },
   {
     key: "cuentas",
-    label: "Cuentas",
+    label: "Finanzas",
     icon: "card",
     sections: [
       { key: "pagos", label: "Pagos" },
@@ -80,7 +54,7 @@ export const NAV: { key: string; label: string; icon: IconName; sections: { key:
     icon: "store",
     sections: [
       { key: "productos", label: "Productos" },
-      { key: "pagina", label: "Página" },
+      { key: "pagina", label: "Contenido web" },
       { key: "promos", label: "Promos" },
     ],
   },
@@ -91,8 +65,8 @@ export const NAV: { key: string; label: string; icon: IconName; sections: { key:
     sections: [
       { key: "negocio", label: "Negocio" },
       { key: "equipo", label: "Equipo" },
-      { key: "correos", label: "Correos" },
-      { key: "registro", label: "Registro" },
+      { key: "correos", label: "Correos automáticos" },
+      { key: "registro", label: "Actividad" },
     ],
   },
 ];
@@ -127,7 +101,7 @@ export function navFor(editor: boolean) {
   if (!editor) return NAV;
   return [
     { key: "productos", label: "Productos", icon: "store" as IconName, sections: [{ key: "productos" as Section, label: "Productos" }] },
-    { key: "pagina", label: "Página", icon: "edit" as IconName, sections: [{ key: "pagina" as Section, label: "Página" }] },
+    { key: "pagina", label: "Contenido web", icon: "edit" as IconName, sections: [{ key: "pagina" as Section, label: "Contenido web" }] },
     { key: "promos", label: "Promos", icon: "megaphone" as IconName, sections: [{ key: "promos" as Section, label: "Promos" }] },
   ];
 }
@@ -137,8 +111,8 @@ export function navFor(editor: boolean) {
 export const SECTION_INFO: Record<Section, { title: string; desc: string; help: string }> = {
   hoy: {
     title: "Hoy",
-    desc: "Tu día: qué hornear, qué cobrar, qué coordinar y cómo va la semana.",
-    help: "Es el tablero para arrancar la mañana. Los cuadros de arriba te llevan a lo que necesita acción (Zelle por verificar, pedidos por coordinar). Debajo tienes el interruptor de la tienda, la semana con las docenas de cada día —para cerrar los que no puedas—, la lista de horneada y los pedidos de hoy.",
+    desc: "Lo que requiere atención hoy, la producción y la disponibilidad de la tienda.",
+    help: "Empieza por las tareas pendientes: cobros, fechas y entregas. Producción muestra los mismos datos que el obrador, en unidades, con horno y congeladas separados. El total del día conserva lo listo y entregado; Por preparar indica lo que falta empezar. Abre el obrador para avanzar pedidos. Debajo están la apertura de la tienda y la disponibilidad semanal.",
   },
   pedidos: {
     title: "Pedidos",
@@ -171,7 +145,7 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     help: "Cambia el precio, la foto, el stock o la disponibilidad de cada producto: se aplica al instante en la tienda y en el cobro. Aquí también pones el precio mayorista y el mínimo que puede pedir un cliente. Los ajustes del negocio —Zelle, envío, tope de docenas— ya no están aquí: viven en Ajustes › Negocio.",
   },
   pagina: {
-    title: "Página",
+    title: "Contenido web",
     desc: "Los textos y las fotos de la página, en español y en inglés.",
     help: "Todo lo que ve alguien que entra a la web y todavía no compró: las palabras de la portada, las preguntas frecuentes, la tienda y el newsletter en los dos idiomas, y las fotos grandes (portada, historia, proceso y galería). Antes los textos y las fotos estaban en dos sitios distintos editando lo mismo. En gris ves el texto original: si dejas un campo igual que el original, o lo vacías, vuelve el de siempre. Los textos del checkout NO están aquí: van atados al cobro y se cambian por código a propósito.",
   },
@@ -186,19 +160,20 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     help: "Los ajustes que se tocan una vez y se olvidan: a qué Zelle te pagan, tus puntos de retiro, el costo de envío, el tope de docenas por día, los días que tiene un cliente para pagar una factura y el mensaje que se ve con la tienda cerrada. Para cerrar la tienda o un día suelto no vengas aquí: eso se decide sobre la marcha, y está en Hoy.",
   },
   correos: {
-    title: "Correos",
+    title: "Correos automáticos",
     desc: "Los correos que manda la aplicación sola: cuáles son, qué dicen y cuáles quieres que salgan.",
     help: "Cada fila es un correo automático. Dice a quién le llega y qué lo dispara, y con «Ver» se abre exactamente lo que recibe esa persona — no una descripción, el correo. El interruptor lo apaga; debajo de cada uno está escrito qué se pierde al apagarlo, porque varios dejan a un cliente que acaba de pagar sin recibir nada. Abajo del todo, las direcciones que reciben los avisos internos (nuevo pedido, resumen semanal, errores): esa lista NO da acceso al panel, sólo recibe copias.",
   },
   equipo: {
     title: "Equipo",
-    desc: "Quién puede entrar al panel y quién reparte.",
-    help: "Hay tres roles. Admin: ve y cambia todo (pedidos, pagos, precios, cupones, clientes) — dáselo solo a alguien de máxima confianza. Repartidor: ve los pedidos que tiene que entregar y las direcciones, pero no los pagos ni los precios. Cliente: es una persona común que compra, no ve nada del panel. Para sumar a alguien buscala por email (tiene que haber entrado a la app al menos una vez). Todo cambio de rol queda registrado con tu nombre en el Registro de actividad.",
+    desc: "Cuentas, invitaciones y permisos de administración, edición, obrador y reparto.",
+    help: "Admin gestiona todo. Editor edita contenido y catálogo, sin modificar precios ni acceder a pedidos o pagos. Obrador ve producción y prepara pedidos; Repartidor gestiona entregas. Cliente compra y consulta sus pedidos. Busca el email completo para encontrar una cuenta, aunque le falte el perfil. Al asignar un rol se completa el perfil si es necesario. Usa la invitación sólo si todavía no tiene cuenta. No puedes cambiar tu propio rol.",
   },
   registro: {
-    title: "Registro de actividad",
+    title: "Actividad",
     desc: "Qué se hizo en el panel, quién lo hizo y cuándo.",
     help: "Cada acción importante del panel (marcar un pago, cancelar o reembolsar un pedido, cambiar un precio, borrar un cupón, cambiar un rol) deja una línea aquí con el nombre de quien la hizo. Las marcadas con un triángulo de aviso son las que conviene mirar dos veces, como marcar pagado un pedido sin comprobante. El registro no se puede editar ni borrar: ni tú ni nadie, es a prueba de arrepentimientos.",
   },
 };
+
 

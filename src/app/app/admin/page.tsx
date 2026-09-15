@@ -17,10 +17,13 @@ import PushToggle from "@/components/portal/PushToggle";
 import SectionLabel from "@/components/ui/SectionLabel";
 import HelpTip from "@/components/ui/HelpTip";
 import Icon, { IconLabel, type IconName } from "@/components/ui/Icon";
+import { usePanelNavigation } from "@/components/admin/usePanelNavigation";
+import { panelSearch } from "@/lib/panelSearch";
+import TodayProduction from "@/components/admin/TodayProduction";
+import { isTestOrder, kitchenDate } from "@/lib/kitchen";
+import { useKitchenToday } from "@/components/kitchen/useKitchenToday";
 import AdminBar, { AdminPills } from "@/components/admin/AdminBar";
 import {
-  ALIAS_DE_SECCION,
-  EDITOR_SECTIONS,
   GROUP_OF,
   navFor,
   SECTION_INFO,
@@ -76,9 +79,11 @@ const PAY_LABEL: Record<string, string> = {
 const DAY = 24 * 60 * 60 * 1000;
 
 /** Dropdown under the global search box: matching orders + customers. */
-function GlobalSearchResults({ orders, query: rawQ, onPickOrder, onPickCustomer }: {
+function GlobalSearchResults({ orders, query: rawQ, onPickOrder, onPickCustomer, editor, onPickSection }: {
   orders: Order[];
   query: string;
+  editor: boolean;
+  onPickSection: (s: Section, hash?: string) => void;
   onPickOrder: (o: Order) => void;
   onPickCustomer: (nameOrEmail: string) => void;
 }) {
@@ -103,7 +108,8 @@ function GlobalSearchResults({ orders, query: rawQ, onPickOrder, onPickCustomer 
     }
   }
   const customers = [...customerKeys.values()];
-  const empty = matchedOrders.length === 0 && customers.length === 0;
+  const destinations = panelSearch(rawQ, editor);
+  const empty = matchedOrders.length === 0 && customers.length === 0 && destinations.length === 0;
 
   const rowStyle: React.CSSProperties = {
     display: "flex",
@@ -112,7 +118,8 @@ function GlobalSearchResults({ orders, query: rawQ, onPickOrder, onPickCustomer 
     gap: 10,
     width: "100%",
     textAlign: "left",
-    padding: "9px 12px",
+    padding: "12px",
+    minHeight: 48,
     fontSize: 12.5,
     background: "transparent",
     border: 0,
@@ -129,6 +136,9 @@ function GlobalSearchResults({ orders, query: rawQ, onPickOrder, onPickCustomer 
         <div style={{ padding: "10px 12px", fontSize: 12.5, color: "var(--text-faint)" }}>Sin resultados para “{rawQ.trim()}”.</div>
       ) : (
         <>
+          {destinations.map(d => <button key={d.section} onClick={() => onPickSection(d.section, d.hash)} style={rowStyle}>
+            <span><strong>{d.label}</strong><small style={{ display: "block", color: "var(--text-faint)", marginTop: 3 }}>{d.description}</small></span><span aria-hidden="true">→</span>
+          </button>)}
           {matchedOrders.map((o) => (
             <button key={o.id} onClick={() => onPickOrder(o)} style={{ ...rowStyle, borderTop: "none" }}>
               <span style={{ fontWeight: 700 }}>
@@ -174,12 +184,12 @@ export default function AdminPage() {
   const [preorderCount, setPreorderCount] = useState(0);
   const [error, setError] = useState("");
   // Editors land on the only domain they have: the catalog.
-  const [section, setSection] = useState<Section>("hoy");
+  const [section, setSection] = usePanelNavigation(isEditor, profile ? user?.uid : undefined);
   // Global search (jump to an order/customer from anywhere) + seeds that pre-fill
   // the per-tab search boxes when a result is picked. `n` is a nonce so picking
   // the same result twice still re-triggers the effect.
   const [gq, setGq] = useState("");
-  const [orderSeed, setOrderSeed] = useState<{ q: string; n: number } | null>(null);
+  const [orderSeed, setOrderSeed] = useState<{ q: string; n: number; filter?: StatusFilter } | null>(null);
   const [customerSeed, setCustomerSeed] = useState<{ q: string; n: number } | null>(null);
   // Bumped by the floating "＋" button to jump to Pedidos with the manual form open.
   const [manualOpenNonce, setManualOpenNonce] = useState(0);
@@ -192,30 +202,8 @@ export default function AdminPage() {
   // reject the listener anyway, so it must not even be opened for them.
   useEffect(() => {
     if (isEditor) {
-      setSection((s) => (EDITOR_SECTIONS.has(s) ? s : "productos"));
       setReady(true);
     }
-  }, [isEditor]);
-
-  /**
-   * Enlace directo desde la Ayuda: /app/admin?s=productos abre esa sección.
-   *
-   * Se lee de `window` y no con `useSearchParams` para no tener que envolver la
-   * pantalla entera en <Suspense>. Y va en un efecto, no en el estado inicial,
-   * porque el servidor no ve la query: inicializar desde ella daría un primer
-   * pintado distinto al del HTML.
-   *
-   * Depende de `isEditor` para correr DESPUÉS del efecto de arriba, que manda a
-   * un editor a Productos. Así un enlace a una sección que su rol no abre no lo
-   * deja en una pantalla vacía: se queda donde le corresponde.
-   */
-  useEffect(() => {
-    const cruda = new URLSearchParams(window.location.search).get("s") ?? "";
-    // Los nombres viejos siguen valiendo: hay enlaces guardados por ahí.
-    const pedida = (ALIAS_DE_SECCION[cruda] ?? cruda) as Section;
-    if (!pedida || !(pedida in GROUP_OF)) return;
-    if (isEditor && !EDITOR_SECTIONS.has(pedida)) return;
-    setSection(pedida);
   }, [isEditor]);
 
   /**
@@ -713,9 +701,10 @@ export default function AdminPage() {
     },
   };
 
-  // Attention counters for the tab badges.
-  const zellePendingCount = orders.filter((o) => o.paymentMethod === "zelle" && o.paymentStatus === "pending" && !o.cancelledAt).length;
-  const toCoordinateCount = orders.filter((o) => o.status < 4 && !o.cancelledAt && !o.confirmedDate).length;
+  // Keep task badges aligned with the operational lists, excluding test orders.
+  const operationalOrders = orders.filter(o => !isTestOrder(o, o.adminNote || "") && !o.cancelledAt && o.paymentStatus !== "refunded");
+  const zellePendingCount = operationalOrders.filter((o) => o.paymentMethod === "zelle" && o.paymentStatus === "pending" && !o.cancelledAt).length;
+  const toCoordinateCount = operationalOrders.filter((o) => o.status < 4 && !o.cancelledAt && !o.confirmedDate).length;
 
   const sectionBadge = (s: Section) => (s === "pedidos" ? toCoordinateCount + preorderCount : s === "pagos" ? zellePendingCount : 0);
   // The bar an editor sees is a different shape, so every lookup goes through it.
@@ -746,20 +735,23 @@ export default function AdminPage() {
         </div>
       </div>
 
-      {/* Global search — find an order or customer from any tab. Editors have
-          access to neither, so it isn't shown to them. */}
-      {!isEditor && (
+      {/* Find a task or a record; each role sees only its allowed destinations. */}
       <div style={{ position: "relative", margin: "0 20px 10px", flex: "none" }}>
         <input
           className="field"
-          placeholder="Buscar pedido o cliente (nº, nombre o email)…"
+          type="search"
+          aria-label="Buscar en el panel"
+          placeholder={isEditor ? "Buscar productos, fotos, contenido…" : "Buscar pedidos, clientes o una tarea…"}
+          onKeyDown={(e) => { if (e.key === "Escape") setGq(""); }}
           value={gq}
           onChange={(e) => setGq(e.target.value)}
           style={{ width: "100%", fontSize: 13 }}
         />
         {gq.trim().length >= 2 && (
           <GlobalSearchResults
-            orders={orders}
+            orders={isEditor ? [] : orders}
+            editor={isEditor}
+            onPickSection={(s, hash) => { setSection(s, hash); setGq(""); }}
             query={gq}
             onPickOrder={(o) => {
               setSection("pedidos");
@@ -774,7 +766,6 @@ export default function AdminPage() {
           />
         )}
       </div>
-      )}
 
       {/* Las secciones del grupo abierto. */}
       <AdminPills sections={groupMeta.sections} section={section} badgeOf={sectionBadge} onPick={setSection} />
@@ -797,14 +788,14 @@ export default function AdminPage() {
           <>
             <TabIntro section={section} />
             {section === "hoy" ? (
-              <HoyTab orders={orders} go={setSection} onSaveConfig={productActions.saveConfig} />
+              <HoyTab orders={orders} go={setSection} onCoordinate={() => { setSection("pedidos"); setOrderSeed({ q: "", filter: "coordinar", n: Date.now() }); }} onSaveConfig={productActions.saveConfig} />
             ) : section === "pedidos" ? (
               <>
                 <NuevoPedidoForm onCreate={createManualOrder} autoOpen={manualOpenNonce} orders={orders} />
                 <HorneadaTab orders={orders} actions={orderActions} seed={orderSeed} />
               </>
             ) : section === "pagos" ? (
-              <PagosTab orders={orders} onVerify={verifyPayment} />
+              <PagosTab orders={operationalOrders} onVerify={verifyPayment} />
             ) : section === "ventas" ? (
               <VentasTab orders={orders} loadPayouts={listPayouts} />
             ) : section === "gastos" ? (
@@ -871,129 +862,37 @@ export default function AdminPage() {
   );
 }
 
-function bakeTotals(orders: Order[]): { key: string; emoji: string; name: string; qty: number; unit: ProductUnit }[] {
-  const map: Record<string, { emoji: string; name: string; qty: number; unit: ProductUnit }> = {};
-  for (const o of orders) {
-    for (const i of o.items) {
-      if (!map[i.productId]) map[i.productId] = { emoji: i.emoji, name: i.name, qty: 0, unit: i.unit };
-      map[i.productId].qty += i.qty;
-    }
-  }
-  return Object.entries(map).map(([key, v]) => ({ key, ...v }));
-}
-
-// ── Lista de horneada del día (fecha seleccionable + compartir) ──────
-
-/** The date an order actually happens on: the confirmed one, else the requested one. */
-const effectiveDate = (o: Order) => o.confirmedDate || o.pickupDate;
-
-function BakeList({ orders }: { orders: Order[] }) {
-  const [date, setDate] = useState(() => toDateInput(new Date()));
-  const [copied, setCopied] = useState(false);
-  const dayOrders = orders.filter((o) => !o.cancelledAt && o.status < 4 && effectiveDate(o) === date);
-  const bake = bakeTotals(dayOrders);
-  const shareText =
-    `🥐 Horneada ${date}\n` +
-    (bake.length ? bake.map((b) => `• ${b.name}: ${fmtQtyUnit(b.unit, b.qty)}`).join("\n") : "Sin pedidos") +
-    `\n(${dayOrders.length} pedido${dayOrders.length === 1 ? "" : "s"})`;
-  const wa = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
-
-  function copy() {
-    navigator.clipboard?.writeText(shareText).then(
-      () => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      },
-      () => {}
-    );
-  }
-
-  return (
-    <div className="card" style={{ padding: "12px 16px", flex: "none", display: "flex", flexDirection: "column", gap: 8 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-        <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)" }}>Lista de horneada</span>
-        <input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} style={{ maxWidth: 150, padding: "6px 8px", fontSize: 12.5 }} />
-      </div>
-      {bake.length === 0 ? (
-        <div style={{ fontSize: 13, color: "var(--text-faint)", textAlign: "center", padding: 8 }}>Nada agendado para esa fecha.</div>
-      ) : (
-        <>
-          {bake.map((b) => (
-            <div key={b.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
-              <span>{b.emoji} {b.name}</span>
-              <b>{fmtQtyUnit(b.unit, b.qty)}</b>
-            </div>
-          ))}
-          <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
-            <a href={wa} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "#25D366", color: "#fff", padding: "9px 10px", fontSize: 12, fontWeight: 700 }}>
-              <IconLabel name="chat" size={14}>Compartir</IconLabel>
-            </a>
-            <button onClick={copy} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "var(--ink)", padding: "9px 10px", fontSize: 12 }}>
-              {copied ? "✓ Copiado" : "Copiar"}
-            </button>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
 // ── Hoy (dashboard) ──────────────────────────────────────────────────
-function HoyTab({ orders, go, onSaveConfig }: {
+function HoyTab({ orders, go, onCoordinate, onSaveConfig }: {
   orders: Order[];
   go: (s: Section) => void;
+  onCoordinate: () => void;
   onSaveConfig: (patch: Record<string, unknown>) => Promise<boolean>;
 }) {
-  const today = toDateInput(new Date());
-  const live = orders.filter((o) => !o.cancelledAt);
-  const todayOrders = live.filter((o) => o.status < 4 && effectiveDate(o) === today);
-  const zellePending = live.filter((o) => o.paymentMethod === "zelle" && o.paymentStatus === "pending");
-  const toCoordinate = live.filter((o) => o.status < 4 && !o.confirmedDate);
-  const todayRevenue = orders
-    .filter((o) => o.paymentStatus === "paid" && toDateInput(new Date(o.createdAt)) === today)
+  const today = useKitchenToday();
+  const live = orders.filter(o => !o.cancelledAt && o.paymentStatus !== "refunded" && !isTestOrder(o, o.adminNote || ""));
+  const zellePending = live.filter(o => o.paymentMethod === "zelle" && o.paymentStatus === "pending");
+  const toCoordinate = live.filter(o => o.status < 4 && !o.confirmedDate);
+  const todayRevenue = live.filter(o => o.paymentStatus === "paid" && kitchenDate(new Date(o.createdAt)) === today)
     .reduce((a, o) => a + o.totalCents, 0);
 
   return (
     <>
-      <PushToggle />
-      <div style={{ display: "flex", gap: 10, flex: "none" }}>
-        <Stat value={String(todayOrders.length)} label="Hoy" dark />
-        <button onClick={() => go("pagos")} style={{ flex: 1, border: "none", padding: 0, background: "none", cursor: "pointer" }}>
-          <Stat value={String(zellePending.length)} label="Zelle" />
-        </button>
-        <button onClick={() => go("pedidos")} style={{ flex: 1, border: "none", padding: 0, background: "none", cursor: "pointer" }}>
-          <Stat value={String(toCoordinate.length)} label="Coordinar" />
-        </button>
+      <section className="today-actions" aria-label="Tareas pendientes">
+        <button className="card" onClick={() => go("pagos")}><strong>{zellePending.length}</strong><span>Pagos por verificar<small>Zelle · todas las fechas</small></span><span aria-hidden="true">→</span></button>
+        <button className="card" onClick={onCoordinate}><strong>{toCoordinate.length}</strong><span>Fechas por confirmar<small>Pedidos que necesitan coordinación</small></span><span aria-hidden="true">→</span></button>
+      </section>
+      <TodayProduction date={today} />
+      <div id="disponibilidad" className="today-availability">
+        <h2 className="display" style={{ fontSize: 21 }}>Disponibilidad de la tienda</h2>
+        <LaSemana orders={orders} onSave={onSaveConfig} />
       </div>
-
-      <div className="card" style={{ padding: "12px 16px", flex: "none", display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-        <span style={{ fontSize: 12.5, color: "var(--text-faint)" }}>Ingresos de hoy</span>
-        <span className="display" style={{ fontSize: 20, color: "var(--terracotta)" }}>{fmtCents(todayRevenue)}</span>
-      </div>
-
-      {/* La tienda y la semana: lo que se decide sobre la marcha. */}
-      <LaSemana orders={orders} onSave={onSaveConfig} />
-
-      <BakeList orders={orders} />
-
-      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", flex: "none" }}>
-        Pedidos de hoy
-      </div>
-      {todayOrders.length === 0 ? (
-        <div style={{ textAlign: "center", color: "var(--text-faint)", fontSize: 13, padding: 16 }}>Sin pedidos para hoy.</div>
-      ) : (
-        todayOrders.map((o) => (
-          <div key={o.id} className="card" style={{ padding: "12px 16px", flex: "none", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <div>
-              <div style={{ fontWeight: 700, fontSize: 13.5 }}>{o.orderNum} · {o.customerName}</div>
-              <div style={{ fontSize: 12, color: "var(--text-faint)", marginTop: 2 }}>{describeItems(o.items)} · <Icon name={o.fulfillment === "delivery" ? "truck" : "pin"} size={12} style={{ display: "inline-block", verticalAlign: "-2px" }} /></div>
-            </div>
-            <div style={{ background: CHIP_BG[o.status], color: CHIP_C[o.status], borderRadius: 999, padding: "4px 10px", fontSize: 10.5, fontWeight: 700 }}>
-              {STATUS_LABELS[o.status].toUpperCase()}
-            </div>
-          </div>
-        ))
-      )}
+      <details className="card today-more">
+        <summary>Ingresos y avisos</summary>
+        <p>Pedidos creados hoy y pagados: <strong>{fmtCents(todayRevenue)}</strong></p>
+        <button className="btn" onClick={() => go("ventas")}>Ver finanzas →</button>
+        <PushToggle />
+      </details>
     </>
   );
 }
@@ -1459,7 +1358,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
 }
 
 // ── Horneada (baking queue) ──────────────────────────────────────────
-function HorneadaTab({ orders, actions, seed }: { orders: Order[]; actions: OrderActions; seed?: { q: string; n: number } | null }) {
+function HorneadaTab({ orders, actions, seed }: { orders: Order[]; actions: OrderActions; seed?: { q: string; n: number; filter?: StatusFilter } | null }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<StatusFilter>("all");
 
@@ -1467,7 +1366,7 @@ function HorneadaTab({ orders, actions, seed }: { orders: Order[]; actions: Orde
   useEffect(() => {
     if (seed) {
       setSearch(seed.q);
-      setFilter("all");
+      setFilter(seed.filter ?? "all");
     }
   }, [seed]);
 
@@ -1478,7 +1377,7 @@ function HorneadaTab({ orders, actions, seed }: { orders: Order[]; actions: Orde
   const q = search.trim().toLowerCase();
   const shown = orders.filter((o) => {
     if (filter === "active" && (o.status >= 4 || o.cancelledAt)) return false;
-    if (filter === "coordinar" && (o.status >= 4 || o.cancelledAt || o.confirmedDate)) return false;
+    if (filter === "coordinar" && (o.status >= 4 || o.cancelledAt || o.paymentStatus === "refunded" || isTestOrder(o, o.adminNote || "") || o.confirmedDate)) return false;
     if (filter === "pending" && (o.paymentStatus !== "pending" || o.cancelledAt)) return false;
     // "Sin factura": lo que está entregado o en marcha, sin cobrar y sin
     // factura mandada. Es la lista de a quién le tienes que pedir el dinero.

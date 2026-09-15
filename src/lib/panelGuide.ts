@@ -9,7 +9,7 @@
  * salta solo en vez de apuntar al vacío.
  */
 
-export type GuideRole = "admin" | "editor" | "driver";
+export type GuideRole = "admin" | "editor" | "driver" | "kitchen";
 
 export interface TourStep {
   /** data-tour del elemento a resaltar. Ausente = tarjeta centrada, sin foco. */
@@ -63,22 +63,24 @@ export const ROLE_TITLE: Record<GuideRole, string> = {
   admin: "Administrador",
   editor: "Editor",
   driver: "Repartidor",
+  kitchen: "Obrador",
 };
 
 export const ROLE_TAGLINE: Record<GuideRole, string> = {
   admin: "Manejas todo el obrador: los pedidos, el dinero y el equipo.",
   editor: "Cuidas cómo se ve la tienda. Los pedidos y el dinero no los tocas.",
   driver: "Ves y avanzas tus entregas del día.",
+  kitchen: "Prepara los pedidos y consulta cuántas unidades necesita cada día.",
 };
 
 // ── El recorrido de bienvenida (una sola vez) ───────────────────────────────
 
 export const TOUR: Record<GuideRole, TourStep[]> = {
   admin: [
-    { title: "Este es tu obrador", body: "Te enseño lo básico en unos toques. Puedes saltártelo y volver a verlo cuando quieras desde Ayuda." },
+    { title: "Este es tu panel", body: "Te enseño lo básico en unos toques. Puedes saltártelo y volver a verlo cuando quieras desde Ayuda." },
     { anchor: "hoy", title: "Hoy", body: "Tu resumen del día: qué hornear, qué cobrar y qué coordinar, y la semana entera para cerrar los días que no puedas. Es por donde arrancas la mañana." },
     { anchor: "pedidos", title: "Pedidos", body: "Todos los pedidos y las fichas de tus clientes. Avanzas el estado con el botón grande, confirmas fechas y cargas los de Instagram o boca a boca con “+ Pedido manual”." },
-    { anchor: "cuentas", title: "Cuentas", body: "El dinero: verificas los pagos por Zelle, ves los ingresos y cargas los gastos." },
+    { anchor: "cuentas", title: "Finanzas", body: "El dinero: verificas los pagos por Zelle, ves los ingresos y cargas los gastos." },
     { anchor: "tienda", title: "Tienda", body: "Lo que ve el cliente: tus productos y sus precios, los textos y las fotos de la página, y los cupones y anuncios." },
     { anchor: "ajustes", title: "Ajustes", body: "Lo que se toca una vez: los datos del negocio, quién puede entrar al panel, y el registro de quién hizo qué." },
     { title: "Eso es todo", body: "Cuando dudes de algo, en Ayuda tienes esta guía completa. A hornear 🥐" },
@@ -86,9 +88,14 @@ export const TOUR: Record<GuideRole, TourStep[]> = {
   editor: [
     { title: "Bienvenido al equipo", body: "Esto es lo que puedes hacer. Son tres cosas, así que es rápido." },
     { anchor: "productos", title: "Productos", body: "Cuidas cómo se ve la tienda: fotos, nombres, stock y disponibilidad de cada producto. Los precios los pone el dueño." },
-    { anchor: "pagina", title: "Página", body: "Cambias lo que dice y lo que se ve en la página —la portada, las preguntas frecuentes, la tienda, las fotos— en español y en inglés. Guardas y se ve al instante." },
+    { anchor: "pagina", title: "Contenido web", body: "Cambias lo que dice y lo que se ve en la página —la portada, las preguntas frecuentes, la tienda, las fotos— en español y en inglés. Guardas y se ve al instante." },
     { anchor: "promos", title: "Promos", body: "Escribes a los suscriptores cuando hay una novedad que contar." },
     { title: "Y nada más", body: "Los pedidos, los clientes y el dinero no los ves: eso queda con el dueño. Tienes esta guía en Ayuda cuando la necesites." },
+  ],
+  kitchen: [
+    { title: "Tu pantalla de obrador", body: "Elige el día de entrega para ver producción y pedidos." },
+    { title: "Primero lo pendiente", body: "Los números grandes son unidades por empezar. El total del día también incluye lo preparado y entregado. Las congeladas se empaquetan sin horno." },
+    { title: "Avanzar un pedido", body: "Abre Pedidos y toca Empezar preparación o Marcar listo. Las fechas y autorizaciones de pago las gestiona administración." },
   ],
   driver: [
     { title: "Bienvenido", body: "Aquí ves tus entregas. Te lo enseño en dos toques." },
@@ -110,7 +117,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         "Los cuadros de arriba te llevan directo a lo que necesita acción: Zelle por verificar, pedidos por coordinar.",
         "Abres y cierras la tienda con un interruptor.",
         "En «Los próximos días» ves cuántas docenas llevas comprometidas cada día y cierras los que no puedas hornear.",
-        "Abajo tienes la lista de horneada del día y los pedidos de hoy.",
+        "Producción usa los mismos datos que el obrador. Sus accesos abren directamente los pedidos por revisar, listos o en reparto.",
       ],
       howTo: [
         {
@@ -118,7 +125,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
           steps: [
             "Abre Hoy y mira los cuadros de arriba: si alguno tiene número, hay algo esperándote.",
             "Toca el cuadro y te lleva a la lista exacta (los Zelle sin verificar, o los pedidos sin fecha confirmada).",
-            "Resuelto eso, baja a la lista de horneada: eso es lo que entra al obrador hoy.",
+            "Consulta Producción de hoy: distingue unidades por empezar y total del día, con horno y congeladas separados. Abre el obrador para trabajar.",
           ],
         },
         {
@@ -143,7 +150,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Cerrar la tienda unos días",
           steps: [
-            "En Hoy, arriba, tienes el interruptor de Tienda abierta / cerrada.",
+            "En Hoy, busca Disponibilidad de la tienda y el interruptor de Tienda abierta / cerrada.",
             "Antes de cerrarla, escribe el mensaje que quieres que vea la gente en Ajustes › Negocio.",
             "Con la tienda cerrada nadie puede hacer un pedido nuevo. Los que ya están siguen su curso normal.",
           ],
@@ -394,7 +401,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
     },
     {
       id: "pagina",
-      heading: "Página",
+      heading: "Contenido web",
       lead: "Los textos y las fotos de la página, en español y en inglés, sin esperar a nadie.",
       can: [
         "Editas la portada, las preguntas frecuentes, la tienda, el formulario de pre-order y el newsletter.",
@@ -408,7 +415,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Cambiar una frase de la página",
           steps: [
-            "Entra en Página y busca la frase escribiendo un trozo de ella.",
+            "Entra en Contenido web y busca la frase escribiendo un trozo de ella.",
             "Escribe la versión nueva en Español, y en English si también la quieres cambiar ahí.",
             "Toca “Guardar”. Con “Ver la página ↗” lo compruebas en el momento.",
           ],
@@ -417,7 +424,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Cambiar la foto de la portada",
           steps: [
-            "Entra en Página y abre “Fotos de la página”.",
+            "Entra en Contenido web y abre “Fotos de la página”.",
             "Elige la foto nueva desde el teléfono. Se sube y se aplica sola.",
             "Baja a la galería si quieres cambiar también las de abajo.",
           ],
@@ -511,21 +518,28 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
             "Elige el rol y el idioma en que le va a llegar el correo (ES / EN).",
             "Le llega un enlace: lo toca, elige una contraseña y ya está dentro con ese rol.",
           ],
-          warn: "El enlace sirve UNA vez y vence a los 7 días. Si ya tiene cuenta, no lo invites: búscalo por email y asígnale el rol directamente.",
+          warn: "El enlace sirve UNA vez y vence a los 7 días. Si ya tiene cuenta, busca el email completo y asigna el rol. Si le falta el perfil, se completa al guardar.",
         },
         {
           goal: "Elegir qué rol darle",
           steps: [
             "Administrador: ve y cambia todo, incluido el dinero. Sólo para alguien de máxima confianza.",
-            "Editor: cuida cómo se ve y cómo suena la tienda. No ve pedidos, ni clientes, ni dinero, ni precios.",
+            "Editor: edita contenido y catálogo. No puede modificar precios ni acceder a pedidos, clientes o pagos.",
             "Repartidor: ve sólo las entregas que tiene que hacer, con dirección y teléfono. No ve pagos ni precios.",
+            "Obrador: consulta las cantidades del día y avanza la preparación. Los permisos de cobro y configuración quedan con administración.",
           ],
         },
       ],
     },
     {
+      id: "correos", heading: "Correos automáticos",
+      lead: "Las notificaciones que envía la aplicación y quién recibe los avisos internos.",
+      can: ["Revisas el contenido y activas o desactivas cada correo.", "Ajustas los destinatarios de avisos internos; recibir correos no da acceso al panel."],
+      howTo: [{ goal: "Revisar los avisos de pedidos", steps: ["Abre Ajustes › Correos automáticos.", "Busca el correo, abre su vista previa y revisa los destinatarios antes de guardar."] }],
+    },
+    {
       id: "registro",
-      heading: "Registro de actividad",
+      heading: "Actividad",
       lead: "Qué se hizo en el panel, quién lo hizo y cuándo. No se puede editar ni borrar.",
       can: [
         "Cada acción importante deja una línea con el nombre de quien la hizo.",
@@ -559,7 +573,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
     },
     {
       id: "pagina",
-      heading: "Página",
+      heading: "Contenido web",
       lead: "Las palabras y las fotos de la página, en español y en inglés.",
       can: [
         "Editas la portada, las preguntas frecuentes, la tienda, el pre-order y el newsletter.",
@@ -620,6 +634,25 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
     },
   ],
 
+  kitchen: [
+    {
+      id: "produccion", heading: "Producción diaria", linkable: false,
+      lead: "Las cantidades de horno y congeladas para la fecha de entrega seleccionada.",
+      can: ["Ves lo que falta empezar, lo que está en preparación y lo listo.", "El total del día conserva lo entregado. Las rellenas ya están incluidas en el horno.", "Cambias entre Hoy, Mañana y otras fechas."],
+      howTo: [{ goal: "Saber cuántas unidades preparar", steps: ["Elige la fecha en el obrador.", "Lee Por preparar y comprueba el desglose de productos. Los pedidos Por revisar están fuera del total."] }],
+    },
+    {
+      id: "pedidos", heading: "Preparar pedidos", linkable: false,
+      lead: "Cada pedido indica cantidades, forma de entrega y estado de preparación.",
+      can: ["Usas filtros y búsqueda por número, cliente o producto.", "Avanzas la preparación y marcas los pedidos listos.", "Corriges tu último avance durante un minuto con Deshacer."],
+      cant: ["Cambiar fechas, autorizar pedidos sin pago o editar la configuración: lo hace administración."],
+    },
+    {
+      id: "pantalla", heading: "Opciones de la tablet", linkable: false,
+      lead: "Los controles de sonido, pantalla e impresión están reunidos en Opciones.",
+      can: ["Activas el sonido con un toque al comenzar el turno.", "Solicitas mantener la pantalla encendida y usar pantalla completa.", "Imprimes la vista actual y consultas la conexión."],
+    },
+  ],
   driver: [
     {
       id: "entregas",
@@ -673,3 +706,4 @@ export const GLOSSARY: GlossaryEntry[] = [
   { term: "Registro", def: "El historial de quién hizo qué en el panel. No se edita ni se borra." },
   { term: "Señalado", def: "Una acción del Registro que conviene mirar dos veces. No significa que esté mal: significa que importa." },
 ];
+

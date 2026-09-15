@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { fmtCents, fmtQty, fmtQtyUnit } from "@/lib/format";
-import { allowsHalfDozen, belowMinimum, completionOptions, halfDozenRuleOk, MAX_QTY, minQtyOf, priceLabel, smallestStep, snapQty, soloHalfOk, stepDown } from "@/lib/catalog";
+import { allowsHalfDozen, belowMinimum, completionOptions, halfDozenRuleOk, MAX_QTY, minQtyOf, priceLabel, snapQty, soloHalfOk, stepDown } from "@/lib/catalog";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
@@ -21,20 +21,39 @@ import Mascot from "@/components/Mascot";
 import AppHeader from "@/components/ui/AppHeader";
 import SectionLabel from "@/components/ui/SectionLabel";
 import Icon, { IconLabel } from "@/components/ui/Icon";
-import AnimatedCents, { RollingNumber } from "@/components/ui/Animated";
+import AnimatedCents from "@/components/ui/Animated";
 import Collapse from "@/components/ui/Collapse";
+import { preparationFor, type Preparation } from "@/lib/kitchen";
+import "./shop.css";
 import type { Order, Product } from "@/lib/types";
 
 /** The gap of the column the notices live in — see .nac-collapse in globals.css. */
 const COLUMN_GAP = 12;
 
 export default function ShopPage() {
-  const { qty, setQty, count, totalCents, hasItems, catalog } = useCart();
+  const { qty, setQty, totalCents, hasItems, catalog, lines, preparations } = useCart();
   const products = catalog.filter((p) => p.active !== false);
   const { user, profile } = useAuth();
   const { locale, t } = useI18n();
   const store = useStoreConfig();
   const router = useRouter();
+  const [category, setCategory] = useState<"all" | Preparation>("all");
+  const summary = useRef<HTMLElement>(null);
+  const units = lines.reduce((n, line) => n + line.qty * (line.unit === "dozen" ? 12 : 1), 0);
+  const groups = [
+    { id: "bake", label: t("shop.groupBake"), note: t("shop.bakeNote") },
+    { id: "frozen", label: t("shop.groupFrozen"), note: t("shop.frozenNote") },
+    { id: "other", label: t("shop.groupOther"), note: t("shop.otherNote") },
+  ].map(group => ({ ...group, products: products.filter(p => {
+    const kind = preparationFor(p.id, { kinds: preparations, trayCapacity: 0 });
+    return (kind === "unknown" ? "other" : kind) === group.id;
+  }) })).filter(group => group.products.length);
+  const reviewOrder = () => { summary.current?.scrollIntoView({ block: "start", behavior: "smooth" }); summary.current?.focus({ preventScroll: true }); };
+
+  const availableGroups = groups.map(g => g.id).join(",");
+  useEffect(() => {
+    if (category !== "all" && !groups.some(g => g.id === category)) setCategory("all");
+  }, [category, availableGroups]);
 
   const firstName = (profile?.name || user?.displayName || "").trim().split(" ")[0];
 
@@ -53,15 +72,6 @@ export default function ShopPage() {
   // said until they've finished closing, or they collapse as a blank box.
   const shortShown = useLastNonEmpty(short);
   const completionsShown = useLastNonEmpty(completions);
-
-  // The mascot in the header reacts when something lands in the cart. Starts at
-  // null so restoring a saved cart on load doesn't look like an add.
-  const [bump, setBump] = useState(0);
-  const prevCount = useRef<number | null>(null);
-  useEffect(() => {
-    if (prevCount.current !== null && count > prevCount.current) setBump((b) => b + 1);
-    prevCount.current = count;
-  }, [count]);
 
   // Surface orders waiting on the customer (pay / upload proof) right on the shop.
   const [pendingCount, setPendingCount] = useState(0);
@@ -86,47 +96,10 @@ export default function ShopPage() {
     <>
       <AppHeader
         right={
-          <Link
-            href="/app/checkout"
-            onClick={(e) => {
-              if (!hasItems || !canCheckout || !store.preordersOpen) e.preventDefault();
-            }}
-            aria-label={t("ordering.continue")}
-            style={{
-              position: "relative",
-              width: 46,
-              height: 46,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              opacity: hasItems ? 1 : 0.5,
-              transition: "opacity .2s, transform .2s",
-            }}
-          >
-            {/* Re-keyed on every add, which is what replays the nudge. */}
-            <span key={bump} className={bump > 0 ? "nac-nudge" : undefined}>
-              <Mascot size={38} />
-            </span>
-            {hasItems && (
-              <span
-                className="nac-pop"
-                style={{
-                  position: "absolute",
-                  top: -2,
-                  right: -2,
-                  background: "var(--terracotta)",
-                  color: "#fff",
-                  fontSize: 11,
-                  fontWeight: 700,
-                  borderRadius: 999,
-                  padding: "1px 6px",
-                  boxShadow: "0 2px 6px rgb(var(--accent-rgb) / .4)",
-                }}
-              >
-                <RollingNumber value={count} text={fmtQty(count)} />
-              </span>
-            )}
-          </Link>
+          <button type="button" className="btn shop-cart-button" onClick={reviewOrder} aria-label={t("shop.review")}>
+            <Icon name="box" size={20} />
+            <span>{t("shop.summary")}{hasItems && <small>{fmtCents(totalCents)}</small>}</span>
+          </button>
         }
       />
 
@@ -170,6 +143,7 @@ export default function ShopPage() {
           </Link>
         )}
         {/* Greeting */}
+        <span id="shop-products" className="shop-step">{t("shop.stepProducts")}</span>
         <div style={{ flex: "none", marginBottom: 2 }}>
           <SectionLabel>{t("ordering.storeBadge")}</SectionLabel>
           <div className="display" style={{ fontSize: 28, lineHeight: 1.02, marginTop: 6 }}>
@@ -194,17 +168,16 @@ export default function ShopPage() {
             </div>
           </div>
         ) : (
-          <div className="portal-grid">
-            {products.map((p, i) => (
-              <ProductCard
-                key={p.id}
-                index={i}
-                product={p}
-                qty={qty[p.id] || 0}
-                setQty={(n) => setQty(p.id, n)}
-              />
-            ))}
-          </div>
+          <>
+            <nav className="shop-categories" aria-label={t("shop.categories")}>
+              <button aria-pressed={category === "all"} onClick={() => setCategory("all")}>{t("shop.groupAll")}</button>
+              {groups.map(g => <button key={g.id} aria-pressed={category === g.id} onClick={() => setCategory(g.id as Preparation)}>{g.label}</button>)}
+            </nav>
+            {groups.filter(g => category === "all" || category === g.id).map(group => <section key={group.id} className="shop-group" aria-label={group.label}>
+              <h2>{group.label}</h2><p>{group.note}</p>
+              <div className="portal-grid">{group.products.map((p, i) => <ProductCard key={p.id} index={i} product={p} qty={qty[p.id] || 0} setQty={(n) => setQty(p.id, n)} />)}</div>
+            </section>)}
+          </>
         )}
         </div>
 
@@ -212,6 +185,24 @@ export default function ShopPage() {
             botón. En el teléfono siguen debajo de los productos; en un monitor
             se quedan fijos a la derecha, a la vista todo el rato. */}
         <div className="pane-side">
+        <section ref={summary} id="shop-summary" tabIndex={-1} className="card shop-summary" aria-label={t("shop.summary")}>
+          <h2>{t("shop.summary")}</h2>
+          {!hasItems ? <p>{t("shop.emptySummary")}</p> : <>
+            <p className="shop-summary-units">{t("shop.units", { n: fmtQty(units) })}</p>
+            <ul>{lines.map(line => {
+              const product = catalog.find(p => p.id === line.productId)!;
+              const name = productText(product, locale).name;
+              return <li key={line.productId}>
+                <div><strong>{name}</strong><span>{fmtCents(line.lineTotalCents)}</span></div>
+                <small>{fmtQtyUnit(line.unit, line.qty, locale)}</small>
+                <div className="shop-summary-edit"><QtyStepper product={product} qty={line.qty} setQty={n => setQty(product.id, n)} /><button type="button" aria-label={t("shop.remove", { name })} onClick={() => setQty(product.id, 0)}>×</button></div>
+              </li>;
+            })}</ul>
+            <div className="shop-subtotal"><span>{t("shop.subtotal")}</span><strong>{fmtCents(totalCents)}</strong></div>
+            <p className="order-info-note">{t("ordering.subtotal")}</p>
+          </>}
+        </section>
+        <span className="shop-step">{t("shop.stepDelivery")}</span>
         <OrderInformation store={store} locale={locale} choose />
         {/* Some products aren't worth making one of. Say it here, with the fix
             one tap away, instead of letting the server refuse at checkout. */}
@@ -292,6 +283,7 @@ export default function ShopPage() {
               flex: "none",
             }}
           >
+            <span className="shop-step">{t("shop.stepContinue")}</span>
             <button
               // Sin sesión, derecho al login con la vuelta puesta: entrar por
               // /app/checkout enseñaría medio segundo una pantalla vacía antes
@@ -303,7 +295,7 @@ export default function ShopPage() {
             >
               <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <span style={{ background: "rgb(var(--cream-rgb) / .18)", borderRadius: 999, padding: "2px 9px", fontSize: 13 }}>
-                  <RollingNumber value={count} text={fmtQty(count)} />
+                  {t("shop.units", { n: fmtQty(units) })}
                 </span>
                 {t("ordering.continue")}
               </span>
@@ -317,6 +309,7 @@ export default function ShopPage() {
         )}
         </div>
       </div>
+      {hasItems && <div className="shop-dock"><button className="btn btn-primary" onClick={reviewOrder}><span>{t("shop.review")}<small>{t("shop.units", { n: fmtQty(units) })}</small></span><strong>{fmtCents(totalCents)} →</strong></button></div>}
     </>
   );
 }
@@ -493,11 +486,12 @@ function ProductCard({
       <div style={{ padding: "10px 11px 11px", display: "flex", flexDirection: "column", gap: 2, flex: 1 }}>
         <div style={{ fontWeight: 700, fontSize: 14, lineHeight: 1.25, opacity: soldOut ? 0.55 : 1 }}>{name}</div>
         <div style={{ fontSize: 12, fontWeight: 600, color: "var(--terracotta)", opacity: soldOut ? 0.55 : 1 }}>{sub}</div>
-        {min > smallestStep(p) && !soldOut && (
+        {!soldOut && (
           <div style={{ fontSize: 11, color: "var(--text-faint)" }}>
             {t("store.minLabel", { n: fmtQtyUnit(p.unit, min, locale) })}
           </div>
         )}
+        {!soldOut && allowsHalfDozen(p) && !soloHalfOk(p) && <p className="shop-half-hint">{t("shop.halfHint")}</p>}
         {!soldOut && (
           // Pushed to the bottom so the steppers line up across a row whose
           // names wrap to a different number of lines.

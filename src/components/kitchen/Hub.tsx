@@ -3,34 +3,33 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { masDias } from "@/lib/agenda";
-import { kitchenDate, PREPARATION_LABEL, productionFor, STAGE_LABEL, unitLabel, validKitchenDate, type KitchenData, type KitchenOrder, type KitchenStage, type Preparation } from "@/lib/kitchen";
+import { PREPARATION_LABEL, productionFor, STAGE_LABEL, unitLabel, validKitchenDate, type KitchenData, type KitchenOrder, type Preparation } from "@/lib/kitchen";
 import { kitchenDemo } from "@/lib/kitchenDemo";
 import { useKitchen } from "./useKitchen";
 import { useKitchenDevice } from "./useKitchenDevice";
+import { useKitchenToday } from "./useKitchenToday";
+import { useKitchenNavigation } from "./useKitchenNavigation";
+import ProductionSummary from "./ProductionSummary";
+import type { KitchenFilter as Filter } from "@/lib/kitchenNavigation";
 import "./hub.css";
 
-type View = "production" | "orders";
-type Filter = KitchenStage | "all" | "undated" | "late" | "new";
 type Confirm = { order: KitchenOrder; action: string; title: string; message: string; extra?: object };
 const FILTERS: { id: Filter; label: string }[] = [{ id: "all", label: "Todos" }, { id: "review", label: "Por revisar" }, { id: "queued", label: "Por preparar" }, { id: "working", label: "En preparación" }, { id: "ready", label: "Listos" }, { id: "transit", label: "En reparto" }, { id: "done", label: "Entregados" }, { id: "excluded", label: "Excluidos" }];
 function shortDate(date: string) { return new Date(`${date}T12:00:00Z`).toLocaleDateString("es-US", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }); }
 
 export default function Hub({ demo = false }: { demo?: boolean }) {
   const auth = useAuth();
-  const [date, setDate] = useState("");
-  const [today, setToday] = useState("");
-  const [followToday, setFollowToday] = useState(true);
-  useEffect(() => {
-    const update = () => { const next = kitchenDate(); setToday(next); if (followToday) setDate(next); };
-    update(); const timer = setInterval(update, 30000); return () => clearInterval(timer);
-  }, [followToday]);
+  const today = useKitchenToday();
+  const location = useKitchenNavigation();
+  const date = location.date || today;
+  const { view, filter } = location;
+  const setView = (view: "production" | "orders") => location.navigate({ view });
+  const setFilter = (filter: Filter) => location.navigate({ filter });
   const real = useKitchen(date, demo);
   const [sample, setSample] = useState<KitchenData | null>(null);
   useEffect(() => { if (demo && date) setSample(previous => previous ? { ...previous, date } : kitchenDemo(date)); }, [demo, date]);
   const data = demo ? sample : real.data;
   const device = useKitchenDevice(!demo && real.newOrders.length > 0);
-  const [view, setView] = useState<View>("production");
-  const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [message, setMessage] = useState("");
@@ -46,8 +45,8 @@ export default function Hub({ demo = false }: { demo?: boolean }) {
     (filter === "all" ? o.stage !== "excluded" : ["undated", "late", "new"].includes(filter) || o.stage === filter) &&
     `${o.orderNum} ${o.customerName} ${o.lines.map(l => l.name).join(" ")}`.toLowerCase().includes(search.toLowerCase()));
   const complete = data?.complete !== false && production.quantitiesComplete;
-  function chooseDate(value: string) { if (validKitchenDate(value)) { setFollowToday(false); setDate(value); setFilter("all"); } }
-  function showOrders(next: Filter) { setFilter(next); setView("orders"); }
+  function chooseDate(value: string) { if (validKitchenDate(value)) location.navigate({ date: value, filter: "all" }); }
+  function showOrders(next: Filter) { setSearch(""); location.navigate({ filter: next, view: "orders" }); }
 
   async function change(order: KitchenOrder, action: string, extra: object = {}) {
     if (demo) {
@@ -85,10 +84,14 @@ export default function Hub({ demo = false }: { demo?: boolean }) {
       <div className="kitchen-brand"><span>NOT.</span><div><h1>Obrador</h1><p>Producción y pedidos</p></div></div>
       <div className="kitchen-tools">
         <span className={`kitchen-connection ${!demo && real.stale ? "is-stale" : ""}`} role="status">{demo ? "Datos de ejemplo" : !real.online ? "Sin conexión" : real.stale ? "Actualizando conexión" : "Conectado"}{data && !demo && <small>Actualizado {new Date(data.syncedAt).toLocaleTimeString("es-US", { hour: "2-digit", minute: "2-digit", timeZone: "America/New_York" })}</small>}</span>
+        <details className="kitchen-options" onKeyDown={e => { if (e.key === "Escape") { e.currentTarget.open = false; e.currentTarget.querySelector("summary")?.focus(); } }}><summary>Opciones</summary><div>
         <button onClick={() => void device.toggleSound()} aria-pressed={device.sound}>{device.sound ? "Sonido activo" : "Activar sonido"}</button>
         <button onClick={device.toggleAwake} aria-pressed={device.wantAwake}>{device.awake ? "Pantalla encendida" : device.wantAwake ? "Revisar pantalla" : "Mantener pantalla"}</button>
         <button onClick={() => void device.fullscreen()} aria-label="Alternar pantalla completa">⛶</button>
-        <button onClick={() => setHelp(v => !v)} aria-expanded={help}>Ayuda</button>
+          <button onClick={e => { const menu = e.currentTarget.closest("details"); if (menu) menu.open = false; window.print(); }}>Imprimir</button>
+          {data?.role === "admin" && <button onClick={() => { setConfigOpen(v => !v); setTrayInput(String(data.config.trayCapacity || "")); }} aria-expanded={configOpen}>Configurar producción</button>}
+          <button onClick={() => setHelp(v => !v)} aria-expanded={help}>Ayuda del obrador</button>
+        </div></details>
         {data?.role === "admin" && <Link href="/app/admin">Panel ↗</Link>}
       </div>
     </header>
@@ -100,21 +103,17 @@ export default function Hub({ demo = false }: { demo?: boolean }) {
     {data?.complete === false && <div className="kitchen-warning" role="alert">Hay más pedidos de los que puede mostrar esta vista. Los totales están ocultos para evitar una producción incompleta. Revisa el panel.</div>}
     {!demo && real.newOrders.length > 0 && <div className="kitchen-new" role="status"><strong>{real.newOrders.length} pedido{real.newOrders.length > 1 ? "s" : ""} nuevo{real.newOrders.length > 1 ? "s" : ""} o confirmado{real.newOrders.length > 1 ? "s" : ""}</strong><button onClick={() => showOrders("new")}>Ver avisos</button><button onClick={() => { real.acknowledge(); if (filter === "new") setFilter("all"); }}>Revisado · silenciar</button></div>}
     {message && <div className="kitchen-message" role="status">{message}<button onClick={() => setMessage("")} aria-label="Cerrar aviso">×</button></div>}
-    {help && <section className="kitchen-help"><h2>Cómo usar el obrador</h2><p>Elige el día de entrega. El resumen cuenta piezas reales: una docena son 12 y media docena son 6. Las rellenas ya están incluidas en el total de horno.</p><p>Los pedidos sin fecha confirmada o sin pago quedan en revisión. Administración puede autorizar su preparación sin marcar el pago como cobrado. Los pedidos de prueba, cancelados y reembolsados se excluyen.</p><p>“Por preparar” es lo que aún no empezaste; “En preparación” incluye hornear, rellenar o empaquetar. Los pedidos listos y entregados siguen en el total del día. Los congelados se apartan y empaquetan: no se suman al horno.</p><p>Activa el sonido con un toque y mantén esta pantalla visible. Los avisos se repiten cada 20 segundos hasta revisarlos. Si se pierde la conexión, el hub conserva la última lectura y pausa los cambios.</p><p>Para instalarlo en la tablet: abre este hub en Chrome y usa su menú → Añadir a la pantalla de inicio o Instalar aplicación. Al abrirlo seguirá pidiendo una cuenta autorizada.</p><Link href="/demo/obrador">Practicar con pedidos ficticios →</Link></section>}
+    {help && <section className="kitchen-help"><h2>Cómo usar el obrador</h2><p>Elige el día de entrega. El resumen cuenta piezas reales: una docena son 12 y media docena son 6. Las rellenas ya están incluidas en el total de horno.</p><p>Los pedidos sin fecha confirmada o sin pago quedan en revisión. Administración puede autorizar su preparación sin marcar el pago como cobrado. Los pedidos de prueba, cancelados y reembolsados se excluyen.</p><p>“Por preparar” es lo que aún no empezaste; “En preparación” incluye hornear, rellenar o empaquetar. Los pedidos listos y entregados siguen en el total del día. Los congelados se apartan y empaquetan: no se suman al horno.</p><p>En Opciones puedes activar el sonido, mantener la pantalla encendida e imprimir. Mantén esta pantalla visible. Los avisos se repiten cada 20 segundos hasta revisarlos. Si se pierde la conexión, el hub conserva la última lectura y pausa los cambios.</p><p>Para instalarlo en la tablet: abre este hub en Chrome y usa su menú → Añadir a la pantalla de inicio o Instalar aplicación. Al abrirlo seguirá pidiendo una cuenta autorizada.</p><Link href="/demo/obrador">Practicar con pedidos ficticios →</Link></section>}
     <section className="kitchen-datebar" aria-label="Día de producción">
       <div className="kitchen-date-picker"><button onClick={() => chooseDate(masDias(date, -1))} disabled={!date} aria-label="Día anterior">←</button><label>Fecha de entrega · Nueva York<input type="date" aria-label="Fecha de producción" value={date} onChange={e => chooseDate(e.target.value)} /></label><button onClick={() => chooseDate(masDias(date, 1))} disabled={!date} aria-label="Día siguiente">→</button></div>
-      <div className="kitchen-quickdates"><button aria-pressed={date === today} onClick={() => { setFollowToday(true); setDate(today); setFilter("all"); }}>Hoy</button><button aria-pressed={date === (today && masDias(today, 1))} onClick={() => chooseDate(masDias(today, 1))}>Mañana</button>{today && [2, 3].map(n => <button key={n} onClick={() => chooseDate(masDias(today, n))} aria-pressed={date === masDias(today, n)}>{shortDate(masDias(today, n))}</button>)}</div>
+      <div className="kitchen-quickdates"><button aria-pressed={date === today} onClick={() => location.navigate({ date: "", filter: "all" })}>Hoy</button><button aria-pressed={date === (today && masDias(today, 1))} onClick={() => chooseDate(masDias(today, 1))}>Mañana</button>{today && [2, 3].map(n => <button key={n} onClick={() => chooseDate(masDias(today, n))} aria-pressed={date === masDias(today, n)}>{shortDate(masDias(today, n))}</button>)}</div>
       {!demo && <button disabled={real.refreshing} onClick={real.refresh}>{real.refreshing ? "Actualizando…" : "Actualizar"}</button>}
     </section>
     {!data || data.date !== date ? <div className="kitchen-empty" role="status"><h2>Cargando producción…</h2><p>Comprobando pedidos y disponibilidad.</p></div> : <>
-      <div className="kitchen-summary" aria-label="Totales del día">
-        <Summary label="Para hornear" total={complete ? production.bake : null} remaining={production.bakePending} color="bake" foot="Incluye clásicas y rellenas" />
-        <Summary label="Entregar congeladas" total={complete ? production.frozen : null} remaining={production.frozenPending} color="frozen" foot="Separar y empaquetar · sin horno" />
-        <div className="kitchen-stat filled"><div>De ellas, rellenas</div><strong>{complete ? production.filled : "—"}<span>u</span></strong><p>Incluidas arriba, no se suman otra vez</p><small>{production.firm.length} pedidos en producción</small></div>
-      </div>
+      <ProductionSummary production={production} complete={complete} />
       <div className="kitchen-reviewbar"><button onClick={() => showOrders("review")}><b>{production.review.length}</b> por revisar para este día <span>{production.forecastBake} u de horno · {production.forecastFrozen} u congeladas, fuera del total</span></button>{undated.length > 0 && <button onClick={() => showOrders("undated")}>{undated.length} sin fecha</button>}{late.length > 0 && <button onClick={() => showOrders("late")}>{late.length} de días anteriores</button>}</div>
-      <nav className="kitchen-viewbar" aria-label="Vista del obrador"><div><button aria-pressed={view === "production"} onClick={() => setView("production")}>Producción</button><button aria-pressed={view === "orders"} onClick={() => setView("orders")}>Pedidos · {dayOrders.filter(o => o.stage !== "excluded").length}</button></div><div>{data.role === "admin" && <button onClick={() => { setConfigOpen(v => !v); setTrayInput(String(data.config.trayCapacity || "")); }} aria-expanded={configOpen}>Organizar producción</button>}<button onClick={() => window.print()}>Imprimir</button></div></nav>
-      {configOpen && data.role === "admin" && <section className="kitchen-config"><h2>Organizar producción</h2><p>Clasifica cada producto para contar correctamente horno y congelados. Los productos nuevos quedan pendientes hasta clasificarlos.</p><div className="kitchen-config-products">{[...data.products, ...data.orders.flatMap(o => o.lines).filter(l => !data.products.some(p => p.id === l.productId)).filter((l, i, a) => a.findIndex(x => x.productId === l.productId) === i).map(l => ({ id: l.productId, name: l.name, kind: l.kind }))].map(p => <label key={p.id}>{p.name}<select aria-label={`Preparación de ${p.name}`} value={p.kind} disabled={disabled} onChange={e => void configure({ productId: p.id, kind: e.target.value as Preparation })}>{Object.entries(PREPARATION_LABEL).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>)}</div><form onSubmit={e => { e.preventDefault(); void configure({ trayCapacity: Number(trayInput) || 0 }); }}><label>Medialunas por bandeja<input aria-label="Unidades por bandeja" type="number" min="0" max="100" value={trayInput} placeholder="Sin estimación" onChange={e => setTrayInput(e.target.value)} /></label><button disabled={disabled}>Guardar bandeja</button></form><p>Es una estimación por cantidad. Comprueba el espacio de cada variedad; deja 0 para ocultarla.</p></section>}
+      <nav className="kitchen-viewbar" aria-label="Vista del obrador"><div><button aria-pressed={view === "production"} onClick={() => setView("production")}>Producción</button><button aria-pressed={view === "orders"} onClick={() => setView("orders")}>Pedidos · {dayOrders.filter(o => o.stage !== "excluded").length}</button></div></nav>
+      {configOpen && data.role === "admin" && <section className="kitchen-config"><h2>Configurar producción</h2><p>Clasifica cada producto para contar correctamente horno y congelados. Los productos nuevos quedan pendientes hasta clasificarlos.</p><div className="kitchen-config-products">{[...data.products, ...data.orders.flatMap(o => o.lines).filter(l => !data.products.some(p => p.id === l.productId)).filter((l, i, a) => a.findIndex(x => x.productId === l.productId) === i).map(l => ({ id: l.productId, name: l.name, kind: l.kind }))].map(p => <label key={p.id}>{p.name}<select aria-label={`Preparación de ${p.name}`} value={p.kind} disabled={disabled} onChange={e => void configure({ productId: p.id, kind: e.target.value as Preparation })}>{Object.entries(PREPARATION_LABEL).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>)}</div><form onSubmit={e => { e.preventDefault(); void configure({ trayCapacity: Number(trayInput) || 0 }); }}><label>Medialunas por bandeja<input aria-label="Unidades por bandeja" type="number" min="0" max="100" value={trayInput} placeholder="Sin estimación" onChange={e => setTrayInput(e.target.value)} /></label><button disabled={disabled}>Guardar bandeja</button></form><p>Es una estimación por cantidad. Comprueba el espacio de cada variedad; deja 0 para ocultarla.</p></section>}
       {view === "production" ? <section className="kitchen-production"><div className="kitchen-sectiontitle"><div><h2>Lista de producción</h2><p>{shortDate(date)} · todas las cantidades en unidades</p></div>{data.config.trayCapacity > 0 && complete && <p className="kitchen-trays"><b>{Math.ceil((production.bakePending + production.rows.filter(r => r.kind === "bake").reduce((n, r) => n + r.working, 0)) / data.config.trayCapacity)}</b> bandejas estimadas aún en producción<br/><small>Referencia: {data.config.trayCapacity} u por bandeja</small></p>}</div>
         {complete && production.rows.length > 0 ? <div className="kitchen-table-wrap"><table><thead><tr><th>Producto</th><th>Total del día</th><th>Por preparar</th><th>En preparación</th><th>Listo / entregado</th></tr></thead><tbody>{production.rows.map(r => <tr key={r.id} className={`kind-${r.kind}`}><th><span className="kitchen-kind">{PREPARATION_LABEL[r.kind]}</span>{r.name}</th><td><b>{r.total}</b><small>{unitLabel(r.total)}</small></td><td><b>{r.pending}</b></td><td>{r.working}</td><td>{r.ready}</td></tr>)}</tbody></table></div> : <div className="kitchen-empty"><h3>{complete ? "No hay producción confirmada para este día" : "Totales no disponibles"}</h3><p>{production.review.length ? "Hay pedidos por revisar. Confirma la fecha y el pago antes de preparar." : "Los pedidos aparecerán aquí cuando estén confirmados."}</p></div>}
         <p className="kitchen-footnote">Los totales del día incluyen lo ya listo y entregado. Usa “Por preparar” para saber lo que aún no empezaste.</p>
@@ -124,9 +123,6 @@ export default function Hub({ demo = false }: { demo?: boolean }) {
   </main>;
 }
 
-function Summary({ label, total, remaining, foot, color }: { label: string; total: number | null; remaining: number; foot: string; color: string }) {
-  return <div className={`kitchen-stat ${color}`}><div>{label}</div><strong>{total ?? "—"}<span>u</span></strong><p>{foot}</p><small><b>{total === null ? "—" : remaining}</b> por preparar {total !== null && <span>· {unitLabel(total)} en total</span>}</small></div>;
-}
 function OrderCard({ order: o, admin, disabled, date, onAdvance, onUndo, onSchedule, onApprove }: { order: KitchenOrder; admin: boolean; disabled: boolean; date: string; onAdvance: () => void; onUndo: () => void; onSchedule: () => void; onApprove: () => void }) {
   const canAdvance = !["review", "excluded", "done"].includes(o.stage);
   const nextLabel = o.status === 0 ? "Empezar preparación" : o.status === 1 ? "Marcar listo" : o.status === 2 && o.fulfillment === "delivery" ? "Enviar a reparto" : "Marcar entregado";

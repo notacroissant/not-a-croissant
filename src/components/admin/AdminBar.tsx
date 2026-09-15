@@ -87,7 +87,7 @@ export function AdminPills<S extends string>({
 }) {
   if (sections.length < 2) return null;
   return (
-    <div style={{ display: "flex", gap: 4, margin: "0 20px 12px", background: "var(--cream-alt)", borderRadius: 999, padding: 4, flex: "none" }}>
+    <nav aria-label="Secciones de este grupo" style={{ display: "flex", flexWrap: "wrap", gap: 4, margin: "0 20px 12px", background: "var(--cream-alt)", borderRadius: 18, padding: 4, flex: "none" }}>
       {sections.map((s) => {
         const b = badgeOf(s.key);
         const on = section === s.key;
@@ -98,11 +98,11 @@ export function AdminPills<S extends string>({
             className="btn"
             aria-current={on ? "page" : undefined}
             style={{
-              flex: 1,
+              flex: "1 1 auto",
               // 40px de alto: es lo que hace falta para acertarle con el pulgar
               // sin mirar, que es como se usa esto.
-              minHeight: 40,
-              padding: "9px 8px",
+              minHeight: 44,
+              padding: "10px 14px",
               fontSize: 12.5,
               fontWeight: 700,
               borderRadius: 999,
@@ -122,6 +122,6 @@ export function AdminPills<S extends string>({
           </button>
         );
       })}
-    </div>
+    </nav>
   );
 }

@@ -1,0 +1,37 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import { resolvePanelSection } from "@/lib/panelSearch";
+import type { Section } from "@/lib/panelNav";
+
+/** URL owns the current section; storage only supplies a default on return. */
+export function usePanelNavigation(editor: boolean, uid?: string) {
+  const [section, updateSection] = useState<Section>(editor ? "productos" : "hoy");
+  const key = `nac-panel-section-v2-${uid ?? "anonymous"}`;
+  useEffect(() => {
+    if (!uid) return;
+    function restore() {
+      const url = new URL(window.location.href);
+      let saved: string | null = null;
+      try { saved = sessionStorage.getItem(key); } catch { /* optional */ }
+      const next = resolvePanelSection(url.searchParams.get("s") ?? saved, editor);
+      updateSection(next);
+      url.searchParams.set("s", next);
+      window.history.replaceState(null, "", url);
+      try { sessionStorage.setItem(key, next); } catch { /* optional */ }
+    }
+    restore();
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [editor, key, uid]);
+  const select = useCallback((value: Section, hash?: string) => {
+    const next = resolvePanelSection(value, editor);
+    const url = new URL(window.location.href);
+    url.searchParams.set("s", next);
+    url.hash = hash ?? "";
+    if (url.href !== window.location.href) window.history.pushState(null, "", url);
+    updateSection(next);
+    try { sessionStorage.setItem(key, next); } catch { /* optional */ }
+    if (hash) requestAnimationFrame(() => document.getElementById(hash)?.scrollIntoView({ block: "start" }));
+  }, [editor, key]);
+  return [section, select] as const;
+}
