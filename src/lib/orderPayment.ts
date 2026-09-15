@@ -157,6 +157,11 @@ export function aplicarCambio(o: Order, c: CambioDePago): ResultadoDeCambio {
   if (typeof c.tipCents === "number" && Number.isFinite(c.tipCents)) {
     const nueva = Math.max(0, Math.floor(c.tipCents));
     const antes = Math.max(0, Math.floor(Number(o.tipCents) || 0));
+    if (o.zelleProofTipReview) patch.zelleProofTipReview = false;
+    if (o.tipSource !== "manual") {
+      patch.tipSource = "manual";
+      if (nueva === antes) partes.push("y confirmó manualmente la propina");
+    }
     if (nueva !== antes) {
       patch.tipCents = nueva || null;
       partes.push(nueva > 0 ? `y se anota una propina de ${(nueva / 100).toFixed(2)}` : "y se quita la propina");

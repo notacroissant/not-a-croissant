@@ -50,7 +50,7 @@ export function montosEnTexto(texto: string): number[] {
   if (typeof texto !== "string" || !texto) return [];
   const out: number[] = [];
   // $ opcionalmente separado, miles con coma, decimales opcionales.
-  const re = /\$\s?(\d{1,3}(?:,\d{3})*|\d+)(?:\.(\d{1,2}))?/g;
+  const re = /\$\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?![\d.,])/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(texto)) !== null) {
     const enteros = Number(m[1].replace(/,/g, ""));
@@ -66,21 +66,30 @@ export function montosEnTexto(texto: string): number[] {
 /**
  * El monto del comprobante, o null.
  *
- * De todos los importes de la captura se elige **el mayor**, y no el primero.
- * En un comprobante de Zelle el importe enviado es el número grande; los otros
- * que suelen aparecer —un saldo disponible, una comisión, un límite— son o
- * mucho mayores o mucho menores, y el primero en el texto depende de por dónde
- * empezó a leer el reconocedor, que cambia con cada captura.
- *
- * Elegir el mayor falla si la captura enseña el saldo de la cuenta. Es una
- * equivocación que se ve al instante —"el comprobante dice $4.312,00"— y que
- * termina en un aviso, no en un cobro. La alternativa, elegir el primero, falla
- * de formas que NO se ven.
+ * Primero busca un importe identificado como transferencia. Saldos, límites
+ * y comisiones no son pagos. Si quedan varios importes posibles, pide revisión.
  */
 export function montoDelComprobante(texto: string): number | null {
-  const montos = montosEnTexto(texto);
-  if (montos.length === 0) return null;
-  return Math.max(...montos);
+  if (typeof texto !== "string") return null;
+  const lines = texto.split(/[\n\r·]+/).map(line => line.trim()).filter(Boolean);
+  const ancillary = /\b(balance|saldo|available|disponible|fee|fees|comisi[oó]n|limit|l[ií]mite)\b/i;
+  const payment = /\b(sent|paid|received|amount|enviaste|envi[oó]|enviado|enviada|recibiste|recibido|recibida|importe|monto|cantidad)\b/i;
+  const identified = lines.flatMap((line, index) => {
+    if (ancillary.test(line) || !payment.test(line)) return [];
+    const inline = montosEnTexto(line);
+    if (inline.length) return inline;
+    const next = lines[index + 1] ?? "";
+    return /^\$\s*\d/.test(next) && !ancillary.test(next) ? montosEnTexto(next) : [];
+  });
+  const candidates = [...new Set(identified.length ? identified : lines.filter(line => !ancillary.test(line)).flatMap(montosEnTexto))];
+  return candidates.length === 1 ? candidates[0] : null;
+}
+
+/** Auto-register a surplus only on a readable completed-transfer receipt. */
+export function admitePropinaAutomatica(texto: string): boolean {
+  if (/\b(pending|scheduled|failed|cancelled|canceled|declined|request|requested|pendiente|programad[oa]|fallid[oa]|cancelad[oa]|rechazad[oa]|solicitud|solicitad[oa]|CAD|MXN|ARS|EUR)\b/i.test(texto)) return false;
+  return /\b(sent|paid|received|completed|successful|enviaste|envi[oó]|enviad[oa]|recibiste|recibid[oa]|completad[oa]|exitos[oa])\b/i.test(texto)
+    && montoDelComprobante(texto) !== null;
 }
 
 /**
@@ -128,7 +137,7 @@ export function fraseDeVeredicto(v: VeredictoComprobante, fmt: (c: number) => st
     case "de-mas":
       // Ni "míralo" ni "cuidado": no hay nada que arreglar. Sólo se dice
       // cuánto sobra, que es lo que hace falta para decidir si es propina.
-      return `Pagó ${fmt(v.sobranCents)} de más: el comprobante dice ${fmt(v.leidoCents)} y el pedido son ${fmt(v.esperadoCents)}.`;
+      return `El comprobante muestra ${fmt(v.sobranCents)} de más: indica ${fmt(v.leidoCents)} y el pedido son ${fmt(v.esperadoCents)}.`;
     case "no-coincide":
       return `Faltan ${fmt(v.faltanCents)}: el comprobante dice ${fmt(v.leidoCents)} y el pedido son ${fmt(v.esperadoCents)}. Míralo antes de marcarlo pagado.`;
     case "ilegible":
@@ -137,6 +146,6 @@ export function fraseDeVeredicto(v: VeredictoComprobante, fmt: (c: number) => st
       // Se dice en voz alta, y no se calla. Callarlo hacía que un comprobante
       // sin leer se viera EXACTAMENTE igual que uno leído y correcto: la misma
       // pantalla en blanco para "todo bien" y para "no se miró nada".
-      return "Este comprobante no se ha leído. Compruébalo tú, o toca Revisar.";
+      return "Este comprobante aún no se ha leído. Si la lectura automática sigue pendiente, toca Revisar.";
   }
 }

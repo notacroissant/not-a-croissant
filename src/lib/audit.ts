@@ -39,6 +39,7 @@ export type AuditAction =
   // de un cobro, y tiene que poder mirarse quién la puso y cuándo.
   | "order.zelle-proof"
   | "order.zelle-proof.revisar"
+  | "order.zelle-proof.tip"
   // Catalog & business config
   | "config.save"
   // Los textos de la página, editados desde el panel. Van marcados: cambian lo

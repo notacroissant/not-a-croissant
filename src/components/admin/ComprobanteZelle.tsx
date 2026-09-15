@@ -54,12 +54,8 @@ export default function ComprobanteZelle({
   /**
    * Anotar lo que pagó de más como propina.
    *
-   * Con un botón y no sola, y esta es la parte que importa: pagar de más no
-   * siempre es propina. Puede ser un dedo gordo, o alguien que juntó dos
-   * pedidos en una sola transferencia, o un pago que no era para esto.
-   * Apuntarlo automáticamente convertiría el error de un cliente en un ingreso
-   * tuyo sin que nadie lo mirara. Quien tiene la conversación con el cliente
-   * decide; la aplicación sólo se lo pone a un toque.
+   * Corrección manual de lo que calculó la lectura automática. También permite
+   * registrar una diferencia que el lector dejó pendiente de revisión.
    */
   async function anotarPropina(cents: number) {
     setError("");
@@ -139,6 +135,7 @@ export default function ComprobanteZelle({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+      <p style={{ fontSize: 12, margin: 0, color: "var(--text-faint)" }}>El importe se compara al subir el recibo. Una diferencia clara se anota automáticamente como propina; puedes corregirla aquí.</p>
       {/* Lo que dice la captura, al lado de lo que hay que cobrar. Es un AVISO:
           no marca nada como pagado ni impide cobrarlo. */}
       {veredicto && (
@@ -184,6 +181,7 @@ export default function ComprobanteZelle({
           )}
         </div>
       )}
+      {order.zelleProofTipReview && <p role="status" style={{ fontSize: 12, margin: 0 }}>La diferencia necesita revisión antes de anotarla como propina.</p>}
       {/* Lo que sobró, a un toque de quedar contado. Sin este botón el aviso de
           "pagó de más" sería sólo una curiosidad: el dinero seguiría sin
           aparecer en ninguna cuenta. */}
@@ -216,7 +214,7 @@ export default function ComprobanteZelle({
           tener que tocar el pedido. */}
       {propina > 0 && (
         <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, fontWeight: 700, color: "var(--terracotta)" }}>
-          <IconLabel name="sparkle" size={13}>Propina anotada: {fmtCents(propina)}</IconLabel>
+          <IconLabel name="sparkle" size={13}>{order.tipSource === "zelle-receipt" ? "Propina automática" : "Propina anotada"}: {fmtCents(propina)}</IconLabel>
           <button
             type="button"
             onClick={() => void anotarPropina(0)}

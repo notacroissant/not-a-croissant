@@ -4,6 +4,7 @@ import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage
 import { storage } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { compressImage, DOC_OPTS } from "@/lib/imageCompress";
+import { receiptImageHash } from "@/lib/receiptHash";
 
 /**
  * Shared Zelle receipt upload: validates the image, stores it under
@@ -44,7 +45,7 @@ export function useZelleUpload() {
     const res = await fetch("/api/orders/zelle-proof", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ orderId, url }),
+      body: JSON.stringify({ orderId, url, sha256: await receiptImageHash(small) }),
     });
     if (!res.ok) {
       const d = await res.json().catch(() => ({}));

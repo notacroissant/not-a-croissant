@@ -151,6 +151,11 @@ export interface Order {
    * primera edición del pedido la borraría sin que nadie se enterara.
    */
   tipCents?: number | null;
+  /** Manual corrections, including zero, take precedence over receipt automation. */
+  tipSource?: "manual" | "zelle-receipt" | null;
+  zelleProofRevision?: string | null;
+  zelleProofSha256?: string | null;
+  zelleProofTipReview?: boolean;
   zelleProofAmountCents?: number | null;
   zelleProofCheck?: "coincide" | "de-mas" | "no-coincide" | "ilegible" | "sin-revisar" | null;
   zelleProofUrl: string | null;

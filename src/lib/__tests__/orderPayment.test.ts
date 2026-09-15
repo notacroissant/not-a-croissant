@@ -150,7 +150,7 @@ describe("la propina", () => {
   });
 
   it("volver a anotar la misma no escribe nada", () => {
-    const r = aplicarCambio(pedido({ tipCents: 500 }), { tipCents: 500 });
+    const r = aplicarCambio(pedido({ tipCents: 500, tipSource: "manual" }), { tipCents: 500 });
     expect(Object.keys(r.patch)).toHaveLength(0);
   });
 
@@ -185,3 +185,4 @@ describe("la propina", () => {
     expect(bloqueoDeCambio(pedido({ cancelledAt: 1 }), { tipCents: 500 })).not.toBeNull();
   });
 });
+

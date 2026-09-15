@@ -1,6 +1,7 @@
 import "server-only";
 import { getApps } from "firebase-admin/app";
 import { adminDb } from "./firebase/admin";
+import { createHash } from "node:crypto";
 
 /**
  * Leer el texto de una imagen con Google Cloud Vision.
@@ -49,15 +50,17 @@ async function token(): Promise<string | null> {
 }
 
 /** Los bytes de la imagen, en base64, o null. */
-async function bytes(url: string): Promise<string | null> {
+async function bytes(url: string, expectedSha256?: string | null): Promise<string | null> {
   try {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
-    const res = await fetch(url, { signal: ctrl.signal });
+    const res = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
     clearTimeout(t);
     if (!res.ok) return null;
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.byteLength === 0 || buf.byteLength > MAX_BYTES) return null;
+    // Storage keeps a fixed file name. Never read a replacement as the old proof.
+    if (expectedSha256 && createHash("sha256").update(buf).digest("hex") !== expectedSha256) return null;
     return buf.toString("base64");
   } catch {
     return null;
@@ -72,10 +75,10 @@ async function bytes(url: string): Promise<string | null> {
  * segundo, para páginas densas, y en una captura de Zelle es más caro sin leer
  * mejor.
  */
-export async function textoDeImagen(url: string): Promise<string | null> {
+export async function textoDeImagen(url: string, expectedSha256?: string | null): Promise<string | null> {
   if (!lecturaActiva()) return null;
 
-  const [tk, contenido] = await Promise.all([token(), bytes(url)]);
+  const [tk, contenido] = await Promise.all([token(), bytes(url, expectedSha256)]);
   if (!tk || !contenido) return null;
 
   try {
