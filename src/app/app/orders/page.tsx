@@ -1,5 +1,6 @@
 "use client";
 
+import { effectiveTimeSlot, timeSlotLabel } from '@/lib/serviceSchedule';
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -196,6 +197,7 @@ function ActiveOrderCard({ order: o }: { order: Order }) {
       ) : o.pickupDate ? (
         <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}>{t("orders.datePreferred", { date: o.pickupDate })}</div>
       ) : null}
+      <div style={{ fontSize: 12, fontWeight: 700, marginTop: 8 }}>{timeSlotLabel(effectiveTimeSlot(o), locale)}{o.confirmedTimeSlot ? (locale === 'en' ? ' · agreed' : ' · acordada') : effectiveTimeSlot(o) ? (locale === 'en' ? ' · preferred' : ' · preferida') : ''}</div>
       {fulfillment === "delivery" && o.address && (
         <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 8 }}><IconLabel name="pin" size={12}>{formatAddress(o.address)}</IconLabel></div>
       )}
@@ -307,3 +309,4 @@ function ZellePending({ order: o }: { order: Order }) {
     </div>
   );
 }
+

@@ -1,3 +1,4 @@
+import { effectiveTimeSlot, timeSlotLabel } from './serviceSchedule';
 import { formatAddress } from "./format";
 import type { Order } from "./types";
 
@@ -87,6 +88,7 @@ export function eventoDeEntrega(o: Order): EventoEntrega | null {
   const detalle = [
     o.orderNum ? `Pedido ${o.orderNum}` : "",
     nombre,
+    `Franja: ${timeSlotLabel(effectiveTimeSlot(o))} · hora de Nueva York`,
     o.customerPhone ? `Tel. ${o.customerPhone}` : "",
     donde,
     o.address?.instructions ? `Indicaciones: ${o.address.instructions}` : "",
@@ -99,3 +101,4 @@ export function eventoDeEntrega(o: Order): EventoEntrega | null {
 
   return { id: idDeEvento(o.id), summary, location: donde, description: detalle, date };
 }
+

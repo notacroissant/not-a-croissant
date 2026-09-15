@@ -2,8 +2,8 @@ import { productionFor, unitLabel } from "@/lib/kitchen";
 import "./production-summary.css";
 
 /** The panel and the hub present the exact same production calculation. */
-export default function ProductionSummary({ production, complete, compact = false }: {
-  production: ReturnType<typeof productionFor>; complete: boolean; compact?: boolean;
+export default function ProductionSummary({ production, complete, compact = false, scope = 'day' }: {
+  production: ReturnType<typeof productionFor>; complete: boolean; compact?: boolean; scope?: 'day' | 'slot';
 }) {
   return <section className={`production-summary${compact ? " is-compact" : ""}`} aria-label="Resumen de producción">
     {(["bake", "frozen"] as const).map(kind => {
@@ -17,9 +17,9 @@ export default function ProductionSummary({ production, complete, compact = fals
         <strong>{complete ? pending : "—"}<span>u</span></strong>
         <p>{kind === "bake" ? "Incluye clásicas y rellenas" : "Separar y empaquetar · sin horno"}</p>
         <div className="production-progress"><span>{complete ? working : "—"} en preparación</span><span>{complete ? ready : "—"} listas / entregadas</span></div>
-        <footer>Total del día <b>{complete ? total : "—"} u</b>{complete && <small>{unitLabel(total)}</small>}</footer>
+        <footer>{scope === 'day' ? 'Total del día' : 'Total de la franja'} <b>{complete ? total : "—"} u</b>{complete && <small>{unitLabel(total)}</small>}</footer>
       </article>;
     })}
-    <p className="production-filled"><b>{complete ? production.filled : "—"} rellenas en el día</b> · incluidas en el total de horno.</p>
+    <p className="production-filled"><b>{complete ? production.filled : "—"} rellenas {scope === 'day' ? 'en el día' : 'en esta franja'}</b> · incluidas en el total de horno.</p>
   </section>;
 }

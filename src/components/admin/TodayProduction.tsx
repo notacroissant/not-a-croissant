@@ -1,4 +1,5 @@
 "use client";
+import { matchesSlot, timeSlotLabel } from '@/lib/serviceSchedule';
 import Link from "next/link";
 import { productionFor } from "@/lib/kitchen";
 import { useKitchen } from "@/components/kitchen/useKitchen";
@@ -19,6 +20,7 @@ export default function TodayProduction({ date }: { date: string }) {
       {kitchen.stale && <p role="status" className="today-production-status">Última lectura disponible. {kitchen.online ? "Actualizando conexión…" : "Sin conexión."}</p>}
       {!complete && <p role="alert" className="today-production-status">Los totales están ocultos: revisa los productos, cantidades o pedidos pendientes de cargar en el obrador.</p>}
       <ProductionSummary production={production} complete={complete} compact />
+      <div style={{ display: 'grid', gap: 8 }} aria-label="Producción por franja">{(['morning', 'midday', 'unassigned'] as const).map(slot => { const p = productionFor(data.orders.filter(o => matchesSlot(o.timeSlot, slot)), date); return <Link key={slot} href={`${destination}&slot=${slot}`} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8, padding: 12, border: '1px solid var(--line)', borderRadius: 10, fontSize: 13 }}><strong>{timeSlotLabel(slot)}</strong><span>Por empezar: {complete ? p.bakePending : '—'} u horno · {complete ? p.frozenPending : '—'} u congeladas →</span></Link>; })}</div>
       <div className="today-actions">
         {[
           { filter: "review", count: production.review.length, title: "Por revisar hoy", detail: "Fuera del total de producción" },

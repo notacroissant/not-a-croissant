@@ -1,6 +1,8 @@
 "use client";
 
 import { FulfillmentInfo } from "@/components/OrderInformation";
+import TimeSlotPicker from '@/components/TimeSlotPicker';
+import { deliveryDateWarning, isDeliveryDate } from '@/lib/serviceSchedule';
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -53,7 +55,7 @@ type Payment = "card" | "zelle";
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { lines, totalCents, hasItems, clear, catalog, preferredDate, setPreferredDate, fulfillment, setFulfillment } = useCart();
+  const { lines, totalCents, hasItems, clear, catalog, preferredDate, setPreferredDate, fulfillment, setFulfillment, timeSlot, setTimeSlot } = useCart();
   const { getToken, user, profile } = useAuth();
   const { locale, t } = useI18n();
   const store = useStoreConfig();
@@ -152,10 +154,10 @@ export default function CheckoutPage() {
       }, 0),
     [lines, catalog]
   );
-  const avisoFecha = avisoDeFecha(agendaDias, pickupDate, docenasPedidas, locale);
+  const avisoFecha = deliveryDateWarning(pickupDate, fulfillment, store, locale) || avisoDeFecha(agendaDias, pickupDate, docenasPedidas, locale);
   const otrosDias = useMemo(
-    () => (avisoFecha ? primerosLibres(agendaDias, docenasPedidas, 3, minDate) : []),
-    [avisoFecha, agendaDias, docenasPedidas, minDate]
+    () => (avisoFecha ? primerosLibres(agendaDias.filter(d => fulfillment !== 'delivery' || isDeliveryDate(d.fecha, store)), docenasPedidas, 3, minDate) : []),
+    [avisoFecha, agendaDias, docenasPedidas, minDate, fulfillment, store.deliveryDays, store.deliveryExceptions]
   );
 
   const canSubmit = dateOk && addressOk && phoneOk && store.preordersOpen && !store.loading && !store.error && ruleOk && !avisoFecha;
@@ -224,6 +226,7 @@ export default function CheckoutPage() {
         body: JSON.stringify({
           items: lines.map((l) => ({ productId: l.productId, qty: l.qty })),
           fulfillment,
+          timeSlot,
           pickupDate: pickupDate || null, // preferred date (to be coordinated)
           address: fulfillment === "delivery" ? addr : null,
           customerPhone: phone || null,
@@ -448,6 +451,7 @@ export default function CheckoutPage() {
               )}
             </div>
 
+            <TimeSlotPicker value={timeSlot} onChange={setTimeSlot} locale={locale} />
             {fulfillment === "delivery" && (
               <>
                 <DeliveryFields addr={addr} setAddr={setAddr} phone={phone} setPhone={setPhone} showError={!addressOk} />

@@ -5,10 +5,10 @@ const TASKS: { section: Section; label: string; keywords: string; hash?: string 
   { section: "hoy", label: "Abrir o cerrar la tienda", keywords: "abrir cerrar tienda abierta cerrada pausar ventas horarios calendario disponibilidad", hash: "disponibilidad" },
   { section: "productos", label: "Cambiar precios y productos", keywords: "cambiar precio precios catalogo foto stock agotado minimo mayorista" },
   { section: "equipo", label: "Invitar o dar acceso al equipo", keywords: "equipo acceso usuario invitar invitacion email correo rol permisos obrador" },
-  { section: "negocio", label: "Configurar entregas y capacidad", keywords: "envio entrega retiro direccion capacidad limite produccion zelle negocio" },
+  { section: "negocio", label: "Configurar días de reparto y excepciones", keywords: "envio entrega retiro direccion capacidad limite produccion zelle negocio reparto franja horario calendario excepcion excepciones fin semana sabado domingo", hash: "reparto" },
   { section: "pagina", label: "Editar textos y fotos de la web", keywords: "pagina portada texto foto imagen galeria idioma contenido web" },
   { section: "pagos", label: "Verificar un pago por Zelle", keywords: "pago pagar cobro cobrar zelle comprobante transferencia verificar" },
-  { section: "pedidos", label: "Gestionar pedidos y facturas", keywords: "pedido nuevo manual factura facturar cancelar reembolso confirmar fecha" },
+  { section: "pedidos", label: "Gestionar pedidos y facturas", keywords: "pedido nuevo manual factura facturar cancelar reembolso confirmar fecha franja manana mediodia" },
   { section: "correos", label: "Configurar correos automáticos", keywords: "correo email automatico avisos notificaciones destinatarios" },
   { section: "promos", label: "Crear cupones y promociones", keywords: "cupon descuento promocion promo anuncio newsletter suscriptores" },
 ];

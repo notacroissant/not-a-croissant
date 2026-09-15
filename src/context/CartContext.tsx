@@ -12,6 +12,7 @@ import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { allowsHalfDozen, buildCatalog, lineTotalCents, snapQty } from "@/lib/catalog";
 import { isPreparation, type Preparation } from "@/lib/kitchen";
+import { isTimeSlot, type TimeSlot } from '@/lib/serviceSchedule';
 import type { OrderItem, Product } from "@/lib/types";
 
 /** Quantities keyed by product id. */
@@ -23,6 +24,8 @@ const EMPTY: CartQty = { cf: 0, cz: 0, dl: 0, jq: 0 };
 interface CartContextValue {
   qty: CartQty;
   preferredDate: string;
+  timeSlot: TimeSlot | null;
+  setTimeSlot: (slot: TimeSlot | null) => void;
   setPreferredDate: (date: string) => void;
   fulfillment: "pickup" | "delivery";
   setFulfillment: (value: "pickup" | "delivery") => void;
@@ -43,6 +46,7 @@ const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [preferredDate, setPreferredDate] = useState("");
+  const [timeSlot, setTimeSlot] = useState<TimeSlot | null>(null);
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
   const [qty, setQtyState] = useState<CartQty>(EMPTY);
   const [hydrated, setHydrated] = useState(false);
@@ -56,6 +60,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (raw) setQtyState({ ...EMPTY, ...JSON.parse(raw) });
       const plan = JSON.parse(sessionStorage.getItem("nac_order_plan_v1") || "{}");
       if (typeof plan.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(plan.date)) setPreferredDate(plan.date);
+      if (isTimeSlot(plan.timeSlot)) setTimeSlot(plan.timeSlot);
       if (plan.fulfillment === "delivery") setFulfillment("delivery");
     } catch {
       /* ignore */
@@ -65,8 +70,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!hydrated) return;
-    try { sessionStorage.setItem("nac_order_plan_v1", JSON.stringify({ date: preferredDate, fulfillment })); } catch { /* optional persistence */ }
-  }, [preferredDate, fulfillment, hydrated]);
+    try { sessionStorage.setItem("nac_order_plan_v1", JSON.stringify({ date: preferredDate, fulfillment, timeSlot })); } catch { /* optional persistence */ }
+  }, [preferredDate, fulfillment, timeSlot, hydrated]);
 
   /**
    * Los productos, en vivo desde Firestore — con una red por debajo.
@@ -171,7 +176,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [hydrated, catalog]);
 
   const setCart = (next: CartQty) => setQtyState(sanitize({ ...EMPTY, ...next }));
-  const clear = () => { setQtyState(EMPTY); setPreferredDate(""); setFulfillment("pickup"); };
+  const clear = () => { setQtyState(EMPTY); setPreferredDate(""); setTimeSlot(null); setFulfillment("pickup"); };
 
   const { count, totalCents, lines } = useMemo(() => {
     let count = 0;
@@ -202,6 +207,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     qty,
     preferredDate,
     setPreferredDate,
+    timeSlot,
+    setTimeSlot,
     fulfillment,
     setFulfillment,
     setQty,

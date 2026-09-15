@@ -1,0 +1,15 @@
+"use client";
+import { isTimeSlot, timeSlotLabel, TIME_SLOTS, type TimeSlot } from "@/lib/serviceSchedule";
+
+export default function TimeSlotPicker({ value, onChange, locale = "es", confirmed = false }: {
+  value: TimeSlot | null; onChange: (slot: TimeSlot | null) => void; locale?: "es" | "en"; confirmed?: boolean;
+}) {
+  const label = locale === "en" ? confirmed ? "Agreed time of day" : "Preferred time of day" : confirmed ? "Franja acordada" : "Franja preferida";
+  return <label style={{ display: "grid", gap: 6, fontSize: 13, fontWeight: 650, flex: "none" }}>{label}
+    <select className="field" value={value ?? ""} onChange={e => onChange(isTimeSlot(e.target.value) ? e.target.value : null)} style={{ minHeight: 46 }}>
+      <option value="">{timeSlotLabel(null, locale)}</option>
+      {TIME_SLOTS.map(slot => <option key={slot} value={slot}>{timeSlotLabel(slot, locale)}</option>)}
+    </select>
+    {!confirmed && <small style={{ fontWeight: 400, color: "var(--text-faint)" }}>{locale === "en" ? "We will confirm the time with you. New York time." : "Confirmaremos el horario contigo. Hora de Nueva York."}</small>}
+  </label>;
+}

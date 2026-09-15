@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyStaff } from "@/lib/firebase/admin";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
+import { effectiveTimeSlot } from '@/lib/serviceSchedule';
 import type { Order } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -59,9 +60,11 @@ export async function GET(req: Request) {
       // La pantalla de reparto no lo enseña, y lo que no se enseña no se manda.
       createdAt: o.createdAt,
       confirmedDate: o.confirmedDate ?? null,
+      timeSlot: effectiveTimeSlot(o),
       pickupDate: o.pickupDate ?? null,
       locale: o.locale ?? "es",
     }));
 
   return NextResponse.json({ entregas });
 }
+

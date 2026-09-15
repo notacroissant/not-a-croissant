@@ -1,3 +1,4 @@
+import { deliveryDateWarning, deliverySchedule, isTimeSlot, type TimeSlot } from '@/lib/serviceSchedule';
 import { NextResponse } from "next/server";
 import { OrderReservationError, saveReservedOrder } from "@/lib/orderReservation";
 import { FieldValue } from "firebase-admin/firestore";
@@ -58,6 +59,7 @@ interface PostBody {
   items: { productId: string; qty: number }[];
   fulfillment: "pickup" | "delivery";
   pickupDate: string | null;
+  timeSlot?: TimeSlot | null;
   address?: Partial<DeliveryAddress> | null;
   customerPhone?: string | null;
   paymentMethod: PaymentMethod;
@@ -114,6 +116,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Pedido inválido" }, { status: 400 });
   }
   const { items, fulfillment, pickupDate, paymentMethod, notes } = body;
+  if (body.timeSlot != null && !isTimeSlot(body.timeSlot)) return NextResponse.json({ error: 'Franja inválida' }, { status: 400 });
+  const timeSlot = body.timeSlot ?? null;
 
   if (!Array.isArray(items) || items.length === 0) {
     return NextResponse.json({ error: "El carrito está vacío" }, { status: 400 });
@@ -297,6 +301,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: msg, closed: true }, { status: 409 });
   }
 
+  const scheduleWarning = deliveryDateWarning(pickupDate, fulfillment, deliverySchedule(cfg));
+  if (scheduleWarning) return NextResponse.json({ error: scheduleWarning }, { status: 409 });
+
   // Flat delivery fee (config override, else default). Pickup pays no fee.
   const itemsCents = totalCents; // items subtotal, before fee/discount
   const rawFee = Number(cfg.deliveryFeeCents);
@@ -439,6 +446,8 @@ export async function POST(req: Request) {
     fulfillment,
     pickupDate: pickupDate ?? null, // preferred date (final date coordinated by hand)
     confirmedDate: null as string | null,
+    timeSlot,
+    confirmedTimeSlot: null as TimeSlot | null,
     dateConfirmedAt: null as number | null,
     address,
     customerPhone,
@@ -536,6 +545,7 @@ export async function POST(req: Request) {
     paymentMethod,
     fulfillment,
     pickupDate: orderData.pickupDate,
+    timeSlot,
     isZellePending: !isReservation && paymentMethod === "zelle",
     reservation: isReservation,
   });
@@ -556,3 +566,4 @@ export async function POST(req: Request) {
     requiresPayment: isOnline,
   });
 }
+

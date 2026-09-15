@@ -4,7 +4,8 @@ import { buildCatalog, nextStatus } from "./catalog";
 import { kitchenConfig, preparationFor, productionSignature, toKitchenOrder, validKitchenDate, type KitchenData, type KitchenMeta } from "./kitchen";
 import type { Order, OrderStatus } from "./types";
 import type { DocumentSnapshot } from "firebase-admin/firestore";
-import { bloqueoDeFecha, normalizarBloqueadas, type PedidoDelDia } from "./agenda";
+import { scheduleOrder, ServiceScheduleError } from "./serviceScheduleServer";
+import { type TimeSlot } from "./serviceSchedule";
 
 const LIMIT = 1000;
 export class KitchenError extends Error {
@@ -47,7 +48,7 @@ export async function loadKitchen(date: string, uid: string, role: "admin" | "ki
 }
 
 export type KitchenAction = "advance" | "undo" | "approve" | "schedule";
-export interface KitchenChange { orderId: string; version: string; action: KitchenAction; date?: string; allowUnpaid?: boolean }
+export interface KitchenChange { orderId: string; version: string; action: KitchenAction; date?: string; timeSlot?: TimeSlot | null; allowUnpaid?: boolean }
 export async function changeKitchenOrder(input: KitchenChange, uid: string, role: "admin" | "kitchen") {
   const db = adminDb();
   return db.runTransaction(async tx => {
@@ -64,19 +65,13 @@ export async function changeKitchenOrder(input: KitchenChange, uid: string, role
       if (role !== "admin") throw new KitchenError("La fecha la confirma un administrador.", 403);
       if (!validKitchenDate(input.date)) throw new KitchenError("Selecciona una fecha válida.", 400);
       if (order.status !== 0) throw new KitchenError("La preparación ya comenzó. Corrige la fecha desde el panel.");
-      if (order.confirmedDate === input.date) return { order, from: order.status, to: order.status, action: input.action, changed: false };
-      const dayLock = db.doc(`counters/order-day-${input.date}`);
-      await tx.get(dayLock);
-      const cfg = (await tx.get(db.doc("config/store"))).data() || {};
-      const requested = await tx.get(db.collection("orders").where("pickupDate", "==", input.date));
-      const confirmed = await tx.get(db.collection("orders").where("confirmedDate", "==", input.date));
-      const otherOrders = new Map([...requested.docs, ...confirmed.docs].filter(d => d.id !== order.id).map(d => [d.id, d.data() as PedidoDelDia]));
-      const blocked = bloqueoDeFecha(input.date, order.dozens || 0, { blockedDates: normalizarBloqueadas(cfg.blockedDates), maxDozensPerDay: Number(cfg.maxDozensPerDay) || 0 }, [...otherOrders.values()]);
-      if (blocked) throw new KitchenError(blocked);
-      tx.set(dayLock, { updatedAt: now });
-      tx.update(ref, { confirmedDate: input.date, dateConfirmedAt: now });
-      tx.set(metaRef, { approvedSignature: null, lastAction: null }, { merge: true });
-      return { order: { ...order, confirmedDate: input.date, dateConfirmedAt: now }, from: order.status, to: order.status, action: input.action, changed: true };
+      try {
+        const result = await scheduleOrder(tx, db, order, input.date, input.timeSlot, now);
+        return { ...result, from: order.status, to: order.status, action: input.action };
+      } catch (error) {
+        if (error instanceof ServiceScheduleError) throw new KitchenError(error.message, error.status);
+        throw error;
+      }
     }
     if (input.action === "approve") {
       if (role !== "admin") throw new KitchenError("Solo un administrador autoriza preparar sin pago.", 403);

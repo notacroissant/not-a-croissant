@@ -4,6 +4,7 @@ import { invoiceDaysFrom } from "@/lib/invoice";
 import { adminDb, verifyStaff } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
 
+import { deliverySchedule, schedulePatchError } from '@/lib/serviceSchedule';
 import { normalizarBloqueadas } from "@/lib/agenda";
 
 export const runtime = "nodejs";
@@ -18,6 +19,8 @@ const CONFIG_LABELS: Record<string, string> = {
   maxDozensPerDay: "tope de docenas",
   blockedDates: "días cerrados",
   deliveryFeeCents: "costo de envío",
+  deliveryDays: "días de reparto",
+  deliveryExceptions: "excepciones de reparto",
   cardFeePct: "recargo por tarjeta",
   heroUrl: "fotos de la página",
   storyUrl: "fotos de la página",
@@ -43,6 +46,8 @@ export async function POST(req: Request) {
     maxDozensPerDay?: unknown;
     blockedDates?: unknown;
     deliveryFeeCents?: unknown;
+    deliveryDays?: unknown;
+    deliveryExceptions?: unknown;
     cardFeePct?: unknown;
     invoiceDaysUntilDue?: unknown;
     heroUrl?: unknown;
@@ -56,7 +61,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
   }
 
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ error: 'Configuración inválida' }, { status: 400 });
+  const scheduleError = schedulePatchError(body);
+  if (isAdmin && scheduleError) return NextResponse.json({ error: scheduleError }, { status: 400 });
   const update: Record<string, unknown> = { updatedAt: Date.now() };
+  if (isAdmin && body.deliveryDays !== undefined) update.deliveryDays = deliverySchedule(body).deliveryDays;
+  if (isAdmin && body.deliveryExceptions !== undefined) update.deliveryExceptions = deliverySchedule(body).deliveryExceptions;
   if (typeof body.preordersOpen === "boolean" && isAdmin) update.preordersOpen = body.preordersOpen;
   if (typeof body.closedMessage === "string" && isAdmin) update.closedMessage = body.closedMessage.trim().slice(0, 300);
   if (typeof body.zelleRecipient === "string" && isAdmin) update.zelleRecipient = body.zelleRecipient.trim();
@@ -114,7 +124,8 @@ export async function POST(req: Request) {
   // show the old → new pair (e.g. which Zelle account the payments used to go to).
   const ref = adminDb().doc("config/store");
   const prev = ((await ref.get()).data() ?? {}) as Record<string, unknown>;
-  await ref.set(update, { merge: true });
+  // Replace the exception map as a whole: removing a date must remove its override.
+  await ref.set(update, { mergeFields: Object.keys(update) });
 
   // Name what changed, de-duped (Zelle and the photos are several keys each).
   const changed = Object.keys(update).filter((k) => k !== "updatedAt");
@@ -158,3 +169,4 @@ export async function POST(req: Request) {
   });
   return NextResponse.json({ ok: true });
 }
+

@@ -10,6 +10,7 @@ vi.mock("@/lib/firebase/admin", () => ({
     const app = getApps().find(a => a.name === "kitchen-test") ?? initializeApp({ projectId: "demo-nac-kitchen" }, "kitchen-test");
     return getFirestore(app);
   },
+  verifyAdmin: async (header: string | null) => header === "Bearer admin" ? { uid: "admin" } : null,
   verifyStaff: async (header: string | null, roles: string[]) => {
     const role = header?.replace("Bearer ", "") || "customer";
     return roles.includes(role) ? { role, decoded: { uid: role, email: "test@example.com" } } : null;
@@ -24,6 +25,8 @@ let db: FirebaseFirestore.Firestore;
 let loadKitchen: typeof import("../kitchenServer").loadKitchen;
 let changeKitchenOrder: typeof import("../kitchenServer").changeKitchenOrder;
 let api: typeof import("@/app/api/kitchen/route");
+let configApi: typeof import("@/app/api/admin/config/route");
+let scheduleApi: typeof import("@/app/api/orders/confirm-date/route");
 const DAY = "2099-04-10";
 const fixture = (patch: Record<string, unknown> = {}) => ({ orderNum: "TEST-KITCHEN", customerName: "Test", customerEmail: "private@example.com", items: [{ productId: "cf", name: "Clásicas", unit: "dozen", qty: 1 }], dozens: 1, status: 0, fulfillment: "pickup", pickupDate: DAY, confirmedDate: DAY, paymentStatus: "paid", createdAt: Date.now(), cancelledAt: null, ...patch });
 const version = async (id = "one") => (await loadKitchen(DAY, "admin", "admin")).orders.find(o => o.id === id)!.version;
@@ -32,6 +35,8 @@ beforeAll(async () => {
   db = (await import("../firebase/admin")).adminDb();
   ({ loadKitchen, changeKitchenOrder } = await import("../kitchenServer"));
   api = await import("@/app/api/kitchen/route");
+  configApi = await import("@/app/api/admin/config/route");
+  scheduleApi = await import("@/app/api/orders/confirm-date/route");
 });
 beforeEach(async () => {
   if (!emulator) return;
@@ -114,4 +119,43 @@ describe.skipIf(!emulator)("kitchen workflow against Firestore", () => {
     expect((await put({ productId: "cz", kind: "frozen", trayCapacity: 15 })).status).toBe(200);
     expect((await loadKitchen(DAY, "admin", "admin")).config).toEqual({ kinds: { coffee: "other", cz: "frozen" }, trayCapacity: 15 });
   });
+  it("assigns and clears a slot without moving the date or quantities", async () => {
+    await changeKitchenOrder({ orderId: "one", version: await version(), action: "schedule", date: DAY, timeSlot: "morning" }, "admin", "admin");
+    expect((await loadKitchen(DAY, "kitchen", "kitchen")).orders[0].timeSlot).toBe("morning");
+    expect((await db.doc("orders/one").get()).data()).toMatchObject({ timeSlot: "morning", confirmedTimeSlot: "morning", confirmedDate: DAY, dozens: 1 });
+    await changeKitchenOrder({ orderId: "one", version: await version(), action: "schedule", date: DAY, timeSlot: null }, "admin", "admin");
+    expect((await loadKitchen(DAY, "kitchen", "kitchen")).orders[0].timeSlot).toBeNull();
+  });
+  it("records a staff-agreed exception without changing the public calendar", async () => {
+    await db.doc("orders/one").update({ fulfillment: "delivery", confirmedDate: null });
+    await db.doc("config/store").set({ deliveryDays: [] });
+    await changeKitchenOrder({ orderId: "one", version: await version(), action: "schedule", date: DAY, timeSlot: "midday" }, "admin", "admin");
+    expect((await db.doc("orders/one").get()).data()).toMatchObject({ deliveryException: true, timeSlot: "midday" });
+    expect((await db.doc("config/store").get()).data()).toEqual({ deliveryDays: [] });
+  });
+  it("does not let production staff change an order slot", async () => {
+    await expect(changeKitchenOrder({ orderId: "one", version: await version(), action: "schedule", date: DAY, timeSlot: "morning" }, "kitchen", "kitchen")).rejects.toMatchObject({ status: 403 });
+    expect((await db.doc("orders/one").get()).data()?.timeSlot).toBeUndefined();
+  });
+
+  it("really removes delivery exceptions and preserves unrelated store settings", async () => {
+    await db.doc("config/store").set({ deliveryDays: [0, 6], deliveryExceptions: { [DAY]: true }, deliveryFeeCents: 1000 });
+    const response = await configApi.POST(new Request("http://test/api/admin/config", { method: "POST", headers: { authorization: "Bearer admin", "content-type": "application/json" }, body: JSON.stringify({ deliveryExceptions: {} }) }));
+    expect(response.status).toBe(200);
+    expect((await db.doc("config/store").get()).data()).toMatchObject({ deliveryDays: [0, 6], deliveryExceptions: {}, deliveryFeeCents: 1000 });
+  });
+  it("does not let editors open delivery days", async () => {
+    await db.doc("config/store").set({ deliveryDays: [0, 6] });
+    await configApi.POST(new Request("http://test/api/admin/config", { method: "POST", headers: { authorization: "Bearer editor", "content-type": "application/json" }, body: JSON.stringify({ deliveryDays: [1, 2, 3] }) }));
+    expect((await db.doc("config/store").get()).data()?.deliveryDays).toEqual([0, 6]);
+  });
+  it("confirms the slot from the panel API and rejects unauthorized or invalid changes", async () => {
+    const post = (role: string, patch: object) => scheduleApi.POST(new Request("http://test/api/orders/confirm-date", { method: "POST", headers: { authorization: `Bearer ${role}`, "content-type": "application/json" }, body: JSON.stringify({ orderId: "one", date: DAY, ...patch }) }));
+    expect((await post("kitchen", { timeSlot: "morning" })).status).toBe(403);
+    expect((await post("admin", { timeSlot: "night" })).status).toBe(400);
+    expect((await post("admin", { timeSlot: "morning", date: "2099-02-30" })).status).toBe(400);
+    expect((await post("admin", { timeSlot: "midday" })).status).toBe(200);
+    expect((await db.doc("orders/one").get()).data()).toMatchObject({ timeSlot: "midday", confirmedTimeSlot: "midday" });
+  });
+
 });

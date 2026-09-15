@@ -1,3 +1,4 @@
+import { effectiveTimeSlot, type TimeSlot } from './serviceSchedule';
 import type { Order, OrderItem, OrderStatus } from "./types";
 
 export const KITCHEN_ZONE = "America/New_York";
@@ -19,6 +20,7 @@ export interface KitchenLine {
 export type KitchenStage = "review" | "queued" | "working" | "ready" | "transit" | "done" | "excluded";
 export interface KitchenOrder {
   id: string; orderNum: string; customerName: string; createdAt: number;
+  timeSlot?: TimeSlot | null;
   date: string | null; confirmed: boolean; fulfillment: "pickup" | "delivery";
   status: OrderStatus; paid: boolean; paymentPending: boolean; approved: boolean;
   lines: KitchenLine[]; note: string; stage: KitchenStage; reasons: string[];
@@ -62,6 +64,7 @@ export function physicalUnits(line: Pick<OrderItem, "qty" | "unit">): number | n
 /** A release must stop applying after a date, quantity or payment edit. */
 export function productionSignature(o: Order): string {
   return JSON.stringify([o.confirmedDate || null, o.pickupDate || null, o.fulfillment, o.paymentStatus, o.balanceDueCents || 0,
+    ...(effectiveTimeSlot(o) ? [effectiveTimeSlot(o)] : []),
     [...(o.items || [])].map(l => [l.productId, l.unit, l.qty]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))]);
 }
 export function isTestOrder(o: Order, privateNote: string): boolean {
@@ -93,6 +96,7 @@ export function toKitchenOrder(o: Order, meta: KitchenMeta, config: KitchenConfi
   const canUndo = !!last && now - last.at < 60_000 && now >= last.at && last.to === o.status && last.signature === productionSignature(o) && (admin || last.by === uid) && !excluded;
   return {
     id: o.id, orderNum: o.orderNum, customerName: o.customerName || "Cliente", createdAt: o.createdAt || 0,
+    timeSlot: effectiveTimeSlot(o),
     date: validKitchenDate(date) ? date : null, confirmed, fulfillment: o.fulfillment, status: o.status,
     paid, paymentPending: !paid, approved, lines, stage, reasons, version, canUndo, undoStatus: canUndo && last ? last.from : null,
     note: [o.notes, admin ? privateNote : null].filter(Boolean).join("\n").slice(0, 2000),
