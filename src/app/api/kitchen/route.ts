@@ -31,7 +31,7 @@ export async function POST(req: Request) {
     if (!user?.decoded) return NextResponse.json({ error: "Necesitas acceso de obrador." }, { status: 403, headers });
     let body: KitchenChange;
     try { body = await req.json(); } catch { return NextResponse.json({ error: "JSON inválido." }, { status: 400, headers }); }
-    if (!body || typeof body.orderId !== "string" || !/^[a-zA-Z0-9_-]{1,160}$/.test(body.orderId) || typeof body.version !== "string" || body.version.length > 300 || !["advance", "undo", "schedule", "approve"].includes(body.action)) return NextResponse.json({ error: "Cambio inválido." }, { status: 400, headers });
+    if (!body || typeof body.orderId !== "string" || !/^[a-zA-Z0-9_-]{1,160}$/.test(body.orderId) || typeof body.version !== "string" || body.version.length > 300 || !["advance", "ready", "undo", "schedule", "approve", "confirm"].includes(body.action) || (body.allowUnpaid !== undefined && typeof body.allowUnpaid !== "boolean")) return NextResponse.json({ error: "Cambio inválido." }, { status: 400, headers });
     const result = await changeKitchenOrder(body, user.decoded.uid, user.role as "admin" | "kitchen");
     await auditLog({ action: "kitchen.change", actor: actorFrom(user.decoded), summary: `Obrador: ${body.action} en ${result.order.orderNum}`, meta: { orderId: body.orderId, from: result.from, to: result.to, date: result.order.confirmedDate, timeSlot: effectiveTimeSlot(result.order), deliveryException: result.order.deliveryException === true, allowUnpaid: body.allowUnpaid === true }, flagged: body.action === "approve" || body.action === "undo" || body.allowUnpaid === true });
     // Existing customer notifications happen only after a successful transaction.
@@ -39,10 +39,10 @@ export async function POST(req: Request) {
     if (result.changed) after(async () => {
       const o = result.order;
       try {
-        if (body.action === "schedule") {
+        if ("dateChanged" in result && result.dateChanged) {
           sincronizarEntregaEnSegundoPlano(o as never);
           if (o.customerEmail) await sendEmail({ to: o.customerEmail, ...dateConfirmedEmail(o.orderNum, o.confirmedDate!, o.fulfillment, o.fulfillment === "delivery" && o.paymentStatus !== "paid", o.id, o.locale, effectiveTimeSlot(o)) });
-        } else if (body.action === "advance" && result.to >= 2 && o.customerEmail) {
+        } else if ((body.action === "advance" || body.action === "ready") && result.to >= 2 && o.customerEmail) {
           await sendEmail({ to: o.customerEmail, ...statusChangeEmail(o.orderNum, result.to as 2 | 3 | 4, o.fulfillment, o.locale) });
         }
       } catch (e) { console.error("[kitchen] customer notification failed", e); }
