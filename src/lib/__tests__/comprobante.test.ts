@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   cotejar,
+  admitePropinaAutomatica,
   fraseDeVeredicto,
   montoDelComprobante,
   montoGuardable,
@@ -68,17 +69,41 @@ describe("montoDelComprobante", () => {
     expect(montoDelComprobante(ZELLE_TIPICO)).toBe(6000);
   });
 
-  it("se queda con el MAYOR, no con el primero", () => {
-    // El orden en que el lector recorre la imagen cambia con cada captura; el
-    // importe enviado es el número grande.
+  it("identifica la transferencia entre comisiones y saldo", () => {
     expect(montoDelComprobante("Fee $1.50\nYou sent $60.00")).toBe(6000);
     expect(montoDelComprobante("You sent $60.00\nFee $1.50")).toBe(6000);
+    expect(montoDelComprobante("Available balance $4,000.00\nYou sent $60.00")).toBe(6000);
+    expect(montoDelComprobante("Amount sent\n$60.00\nBalance $4,000.00")).toBe(6000);
+  });
+
+  it("no elige entre varias transferencias ni confunde un saldo aislado con un pago", () => {
+    expect(montoDelComprobante("You sent $60.00\nYou sent $80.00")).toBeNull();
+    expect(montoDelComprobante("Zelle\n$60.00\n$80.00")).toBeNull();
+    expect(montoDelComprobante("Available balance $4,000.00")).toBeNull();
+  });
+
+  it("lee miles sin coma y rechaza decimales truncados", () => {
+    expect(montoDelComprobante("Amount sent $1250.00")).toBe(125000);
+    expect(montoDelComprobante("You sent $60.001")).toBeNull();
   });
 
   it("sin ningún importe devuelve null y no cero", () => {
     // Cero se compararía con el total y daría "no coincide" en vez de "no se
     // pudo leer", que son dos cosas distintas para quien lo lee.
     expect(montoDelComprobante("una foto de un croissant")).toBeNull();
+  });
+});
+
+describe("propina automática según el texto", () => {
+  it("admite una transferencia completada en inglés o español", () => {
+    expect(admitePropinaAutomatica("Zelle\nYou sent $65.00\nBalance $1,500.00")).toBe(true);
+    expect(admitePropinaAutomatica("Zelle\nPago enviado\nImporte $65.00")).toBe(true);
+  });
+  it.each(["Pending", "Scheduled", "Failed", "Canceled", "Request", "Pendiente", "CAD"])("no automatiza un recibo %s", state => {
+    expect(admitePropinaAutomatica(`Zelle\nYou sent $65.00\n${state}`)).toBe(false);
+  });
+  it("un importe sin estado de transferencia queda para revisión", () => {
+    expect(admitePropinaAutomatica("Zelle\n$65.00")).toBe(false);
   });
 });
 

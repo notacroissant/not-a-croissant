@@ -4,6 +4,7 @@ import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage
 import { storage } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { compressImage, DOC_OPTS } from "@/lib/imageCompress";
+import { receiptImageHash } from "@/lib/receiptHash";
 
 /**
  * Adjuntar el comprobante de un Zelle desde el panel.
@@ -56,7 +57,7 @@ export function useZelleProofAdmin() {
       );
     }
 
-    await guardar(orderId, url, token);
+    await guardar(orderId, url, token, await receiptImageHash(small));
   }
 
   /** Quita el comprobante de un pedido. */
@@ -89,11 +90,11 @@ export function useZelleProofAdmin() {
   return { adjuntar, quitar, revisar };
 }
 
-async function guardar(orderId: string, url: string | null, token: string): Promise<void> {
+async function guardar(orderId: string, url: string | null, token: string, sha256: string | null = null): Promise<void> {
   const res = await fetch("/api/admin/orders/zelle-proof", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ orderId, url }),
+    body: JSON.stringify({ orderId, url, sha256 }),
   });
   if (!res.ok) {
     const d = (await res.json().catch(() => ({}))) as { error?: string };

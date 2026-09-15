@@ -192,7 +192,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
             "Si la captura te llega después: ve a Pagos, busca el pedido y toca “Adjuntar comprobante”.",
             "Si adjuntaste la que no era, tócalo otra vez para cambiarla, o “Quitar”.",
           ],
-          warn: "Al adjuntarlo, la aplicación lee el monto de la captura y te avisa si no coincide con el pedido. Es sólo un aviso: NUNCA marca nada como pagado. Una captura se edita en treinta segundos, así que lo único que confirma un Zelle sigue siendo tu cuenta de Zelle. Adjuntarlo y quitarlo queda registrado a tu nombre.",
+          warn: "Al adjuntarlo tú o el cliente, la aplicación lee el importe y lo compara con el pedido. Una diferencia clara se registra automáticamente como propina; puedes corregirla con “No era propina”. Si la imagen es ambigua o no se puede leer, queda pendiente de revisión. Comprueba el ingreso en tu cuenta antes de marcar el pago como recibido.",
         },
         {
           goal: "Cargar un pedido de alguien que ya pidió antes",

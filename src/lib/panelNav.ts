@@ -127,7 +127,7 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
   pagos: {
     title: "Pagos",
     desc: "Verifica los pagos por Zelle mirando el comprobante.",
-    help: "Zelle es una transferencia manual, así que la confirmas tú: aquí ves el comprobante que subió el cliente y, si el dinero llegó, tocas “Marcar como pagado”. Si pagó de más, puedes anotar la diferencia como propina. Los pagos con tarjeta se confirman solos.",
+    help: "Los recibos de clientes y del equipo se leen automáticamente: se compara el importe con el pedido y una diferencia clara se anota como propina. Puedes corregirla con “No era propina”. Cuando compruebes que el dinero llegó, toca “Marcar como pagado”. Los pagos con tarjeta se confirman solos.",
   },
   ventas: {
     title: "Ventas",
@@ -175,5 +175,4 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     help: "Cada acción importante del panel (marcar un pago, cancelar o reembolsar un pedido, cambiar un precio, borrar un cupón, cambiar un rol) deja una línea aquí con el nombre de quien la hizo. Las marcadas con un triángulo de aviso son las que conviene mirar dos veces, como marcar pagado un pedido sin comprobante. El registro no se puede editar ni borrar: ni tú ni nadie, es a prueba de arrepentimientos.",
   },
 };
-
 

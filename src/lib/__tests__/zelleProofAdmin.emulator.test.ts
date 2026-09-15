@@ -1,3 +1,5 @@
+import { getApps, initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -17,10 +19,14 @@ const HAY_EMULADOR = !!process.env.FIRESTORE_EMULATOR_HOST;
 // Base de datos propia: ver manualOrder.emulator.test.ts.
 if (HAY_EMULADOR) process.env.FIREBASE_ADMIN_PROJECT_ID = "demo-nac-comprobante";
 
-vi.mock("@/lib/firebase/admin", async () => {
-  const real = await vi.importActual<typeof import("@/lib/firebase/admin")>("@/lib/firebase/admin");
-  return { ...real, verifyAdmin: async () => ({ uid: "admin1", email: "obrador@example.com" }) };
-});
+vi.mock("@/lib/firebase/admin", () => ({
+  adminDb: () => {
+    if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("Emulator required");
+    const app = getApps().find(a => a.name === "zelle-proof-test") ?? initializeApp({ projectId: "demo-nac-comprobante" }, "zelle-proof-test");
+    return getFirestore(app);
+  },
+  verifyAdmin: async () => ({ uid: "admin1", email: "obrador@example.com" }),
+}));
 
 /**
  * Vision, simulado. Lo que se prueba no es que Google sepa leer —eso es asunto
@@ -39,7 +45,7 @@ let db: FirebaseFirestore.Firestore;
 let POST: (req: Request) => Promise<Response>;
 
 const ORDER_ID = "pedido-comprobante";
-const BUENA = "https://firebasestorage.googleapis.com/v0/b/nac.appspot.com/o/zelle-proofs%2Fu1%2Fx%2Fc.jpg?alt=media&token=abc";
+const BUENA = "https://firebasestorage.googleapis.com/v0/b/nac.appspot.com/o/zelle-proofs%2Fadmin1%2Fpedido-comprobante%2Fcomprobante.jpg?alt=media&token=abc";
 
 async function sembrar(over: Partial<Order> = {}) {
   await db.doc(`orders/${ORDER_ID}`).set({
@@ -95,7 +101,7 @@ describe.skipIf(!HAY_EMULADOR)("adjuntar el comprobante de un Zelle", () => {
 
   it("se puede cambiar por otro", async () => {
     await sembrar({ zelleProofUrl: BUENA });
-    const otra = BUENA.replace("c.jpg", "d.jpg");
+    const otra = BUENA.replace("comprobante.jpg", "comprobante.png");
     await adjuntar({ url: otra });
     expect((await pedido()).zelleProofUrl).toBe(otra);
   });
@@ -150,7 +156,7 @@ describe.skipIf(!HAY_EMULADOR)("adjuntar el comprobante de un Zelle", () => {
       new Request("http://x/api/admin/orders/zelle-proof", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer t" },
-        body: JSON.stringify({ orderId: "no-existe", url: BUENA }),
+        body: JSON.stringify({ orderId: "no-existe", url: BUENA.replace(ORDER_ID, "no-existe") }),
       })
     );
     expect(res.status).toBe(404);
@@ -238,7 +244,7 @@ describe.skipIf(!HAY_EMULADOR)("adjuntar el comprobante de un Zelle", () => {
       // es justo el momento en que alguien mira y marca pagado.
       await sembrar({ totalCents: 3000, zelleProofUrl: BUENA, zelleProofCheck: "coincide", zelleProofAmountCents: 3000 });
       OCR.mockResolvedValue(null);
-      await adjuntar({ url: BUENA.replace("c.jpg", "d.jpg") });
+      await adjuntar({ url: BUENA.replace("comprobante.jpg", "comprobante.png") });
       const o = await pedido();
       expect(o.zelleProofCheck).toBe("sin-revisar");
       expect(o.zelleProofAmountCents).toBeNull();
@@ -337,3 +343,4 @@ describe.skipIf(!HAY_EMULADOR)("cuando pagan de MÁS", () => {
     expect(o.zelleProofAmountCents).toBe(6500);
   });
 });
+
