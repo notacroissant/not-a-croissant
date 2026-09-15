@@ -18,21 +18,9 @@ describe("la barra", () => {
     expect(new Set(vistas).size).toBe(vistas.length);
   });
 
-  it("las pastillas de un grupo caben en la fila de un teléfono", () => {
-    // Esto decía "ningún grupo pasa de tres secciones", y era una suposición,
-    // no una medida: las pastillas se reparten el ancho con flex:1, así que lo
-    // que decide no es cuántas hay sino cuánto miden sus nombres.
-    //
-    // Medido en Chromium con los estilos de AdminPills: a 320px —el teléfono
-    // más estrecho que se usa— cuatro pastillas dan 64px de caja cada una, y
-    // una palabra de hasta ocho letras a 12,5px en negrita entra sin cortarse.
-    // A cinco no se llega: serían 47px, y ahí ya no cabe ni "Equipo".
-    for (const g of NAV) {
-      expect(g.sections.length, g.key).toBeLessThanOrEqual(4);
-      if (g.sections.length === 4) {
-        for (const s of g.sections) expect(s.label.length, `${g.key} › ${s.label}`).toBeLessThanOrEqual(8);
-      }
-    }
+  it("los grupos mantienen un número acotado de secciones", () => {
+    // The subsection navigation now wraps; full labels no longer shrink into 64px.
+    for (const g of NAV) expect(g.sections.length, g.key).toBeLessThanOrEqual(4);
   });
 
   it("un grupo sólo puede llamarse como la sección en la que aterriza", () => {
@@ -114,3 +102,4 @@ describe("lo que ve un editor", () => {
     for (const s of EDITOR_SECTIONS) expect(SECCIONES, s).toContain(s);
   });
 });
+

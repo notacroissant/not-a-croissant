@@ -5,6 +5,26 @@
 // Keys are namespaced by screen: nav.*, common.*, account.*, etc. More keys are
 // added per screen as each is translated (see the i18n plan).
 export const es = {
+  "shop.groupAll": "Todas",
+  "shop.groupBake": "Horneadas",
+  "shop.groupFrozen": "Congeladas",
+  "shop.groupOther": "Más productos",
+  "shop.categories": "Tipos de producto",
+  "shop.bakeNote": "Clásicas y rellenas, listas para disfrutar.",
+  "shop.frozenNote": "Para guardar congeladas y hornear en casa.",
+  "shop.otherNote": "Otros productos del catálogo.",
+  "shop.summary": "Tu pedido",
+  "shop.emptySummary": "Añade productos para ver aquí el detalle de tu pedido.",
+  "shop.review": "Ver mi pedido",
+  "shop.remove": "Quitar {name}",
+  "shop.units": "{n} unidades",
+  "shop.halfHint": "Si eliges ½ docena, combina hasta completar una docena.",
+  "shop.edit": "Editar cantidades",
+  "shop.stepProducts": "1 · Elige tus medialunas",
+  "shop.stepDelivery": "2 · Fecha y entrega",
+  "shop.stepContinue": "3 · Revisa y continúa",
+  "shop.subtotal": "Subtotal de productos",
+
   // Navegación (TabBar)
   // Ordering conditions follow the live purchase flow and are not editable marketing copy.
   "ordering.cta": "Pedir medialunas",

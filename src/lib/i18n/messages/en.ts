@@ -3,6 +3,26 @@ import type { Messages } from "../index";
 // English messages — mirror of es.ts. TypeScript enforces the same keys via the
 // `Messages` type, so a missing/extra key is a compile error.
 export const en: Messages = {
+  "shop.groupAll": "All",
+  "shop.groupBake": "Baked",
+  "shop.groupFrozen": "Frozen",
+  "shop.groupOther": "More products",
+  "shop.categories": "Product types",
+  "shop.bakeNote": "Classic and filled, ready to enjoy.",
+  "shop.frozenNote": "Keep frozen and bake at home.",
+  "shop.otherNote": "More from our catalog.",
+  "shop.summary": "Your order",
+  "shop.emptySummary": "Add products to see your order details here.",
+  "shop.review": "View my order",
+  "shop.remove": "Remove {name}",
+  "shop.units": "{n} units",
+  "shop.halfHint": "If you choose ½ dozen, mix products to make a full dozen.",
+  "shop.edit": "Edit quantities",
+  "shop.stepProducts": "1 · Choose your medialunas",
+  "shop.stepDelivery": "2 · Date and delivery",
+  "shop.stepContinue": "3 · Review and continue",
+  "shop.subtotal": "Product subtotal",
+
   // Ordering conditions follow the live purchase flow and are not editable marketing copy.
   "ordering.cta": "Order medialunas",
   "ordering.catalog": "View the menu",

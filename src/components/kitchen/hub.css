@@ -42,18 +42,6 @@
 .kitchen-date-picker { gap: 8px; }
 .kitchen-date-picker label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: #705c4d; }
 .kitchen-quickdates { gap: 6px; flex-wrap: wrap; }
-.kitchen-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.kitchen-stat { padding: clamp(16px, 2vw, 26px); border-radius: 16px; border: 1px solid #d7b78f; background: #f6ddbe; }
-.kitchen-stat > div { text-transform: uppercase; letter-spacing: 1px; font-size: 13px; font-weight: 700; }
-.kitchen-stat > strong { font-size: clamp(42px, 5.8vw, 72px); line-height: 1.2; display: block; font-variant-numeric: tabular-nums; letter-spacing: -2px; color: #490000; }
-.kitchen-stat strong > span { font-size: 20px; font-weight: 500; margin-left: 6px; letter-spacing: 0; }
-.kitchen-stat p { font-size: 13px; margin: 0 0 14px; }
-.kitchen-stat > small { display: block; padding-top: 10px; border-top: 1px solid #cdb699; font-size: 14px; }
-.kitchen-stat > small b { font-size: 19px; }
-.kitchen-stat.frozen { background: #e1edf0; border-color: #b3cbd0; }
-.kitchen-stat.frozen > strong { color: #245763; }
-.kitchen-stat.frozen > small { border-color: #b3cbd0; }
-.kitchen-stat.filled { background: #fffaf4; border-color: var(--hub-line); }
 .kitchen-reviewbar { display: flex; gap: 10px; margin: 14px 0 22px; flex-wrap: wrap; }
 .kitchen-reviewbar button { text-align: left; background: transparent; border-style: dashed; }
 .kitchen-reviewbar button:first-child { flex: 1; }
@@ -123,19 +111,10 @@
   .kitchen-tools { gap: 5px; }
   .kitchen-tools button, .kitchen-tools a { padding: 8px 10px; font-size: 12px; }
   .kitchen-datebar { gap: 10px; }
-  .kitchen-summary { gap: 8px; }
-  .kitchen-stat { padding: 14px; }
-  .kitchen-stat > div { font-size: 11px; letter-spacing: .4px; }
-  .kitchen-stat p, .kitchen-stat > small { font-size: 12px; }
   .kitchen-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .kitchen th, .kitchen td { padding: 14px 9px; }
 }
 @media (max-width: 500px) {
-  .kitchen-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .kitchen-stat.filled { grid-column: 1 / -1; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-  .kitchen-stat.filled > strong { font-size: 32px; }
-  .kitchen-stat.filled p { margin: 0; flex: 1; }
-  .kitchen-stat.filled > small { border: 0; padding: 0; }
   .kitchen-cards { grid-template-columns: 1fr; }
   .kitchen-datebar > button { display: none; }
   .kitchen-sectiontitle { flex-wrap: wrap; }
@@ -149,3 +128,11 @@
   .kitchen { padding: 0; font-size: 12px; }
   .kitchen-header { margin-bottom: 15px; }
 }
+
+.kitchen-options { position: relative; }
+.kitchen-options summary { min-height: 46px; padding: 10px 14px; border: 1px solid var(--hub-line); border-radius: 10px; background: #fffaf4; color: #490000; font-size: 14px; font-weight: 600; cursor: pointer; }
+.kitchen-options > div { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; display: grid; gap: 8px; width: min(290px, calc(100vw - 32px)); padding: 12px; border: 1px solid var(--hub-line); border-radius: 12px; background: #fffaf4; box-shadow: 0 8px 30px #30251e25; }
+.kitchen-options > div button { text-align: left; }
+.kitchen .production-stat h3 { font-size: 14px; line-height: 1.4; }
+.kitchen .production-stat p { margin: 4px 0 12px; }
+.kitchen .production-filled { margin-top: 2px; }

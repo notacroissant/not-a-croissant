@@ -1,0 +1,26 @@
+.shop-cart-button { display: inline-flex; gap: 8px; align-items: center; padding: 8px 12px; min-height: 46px; font-size: 12px; text-align: left; border: 1px solid var(--line); }
+.shop-cart-button small { display: block; color: var(--terracotta); margin-top: 2px; }
+.shop-step { display: block; font-size: 12px; font-weight: 750; letter-spacing: .03em; margin: 4px 0 8px; color: var(--text-faint); flex: none; }
+.shop-categories { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; flex: none; }
+.shop-categories button { border: 1px solid var(--line); background: var(--cream); color: var(--ink); border-radius: 999px; padding: 10px 15px; min-height: 44px; cursor: pointer; font: inherit; font-size: 13px; font-weight: 650; }
+.shop-categories button[aria-pressed=true] { background: var(--ink); color: var(--cream); border-color: var(--ink); }
+.shop-group { flex: none; margin: 6px 0 14px; }
+.shop-group h2, .shop-summary h2 { font-family: inherit; font-size: 21px; font-weight: 750; margin: 0; }
+.shop-group > p { font-size: 13px; color: var(--text-faint); margin: 4px 0 12px; }
+.shop-half-hint { font-size: 11px; line-height: 1.45; color: var(--text-faint); margin-top: 4px; }
+.shop-summary { padding: 16px; flex: none; scroll-margin-top: 20px; }
+.shop-summary > p { font-size: 13px; color: var(--text-faint); line-height: 1.5; margin-top: 8px; }
+.shop-summary ul { list-style: none; padding: 0; margin: 8px 0; max-height: 360px; overflow-y: auto; }
+.shop-summary li { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.shop-summary li > div:first-child { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; }
+.shop-summary li > div:first-child span { white-space: nowrap; }
+.shop-summary li > small { font-size: 12px; display: block; margin: 3px 0 8px; color: var(--text-faint); }
+.shop-summary-edit { display: flex; gap: 12px; align-items: center; }
+.shop-summary-edit > div { flex: 1; }
+.shop-summary-edit > button { background: transparent; border: 1px solid var(--line); border-radius: 10px; min-width: 44px; min-height: 44px; font-size: 23px; color: var(--terracotta); cursor: pointer; }
+.shop-subtotal { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; padding-top: 10px; font-size: 14px; }
+.shop-dock { flex: none; padding: 9px 16px; border-top: 1px solid var(--line); background: var(--cream); }
+.shop-dock > button { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 11px 16px; min-height: 52px; font-size: 14px; text-align: left; }
+.shop-dock small { display: block; margin-top: 3px; font-weight: 400; font-size: 11px; }
+@media (min-width: 768px) and (max-width: 899px) { .shop-dock { position: sticky; bottom: 0; z-index: 20; } }
+@media (min-width: 900px) { .shop-dock { display: none; } }

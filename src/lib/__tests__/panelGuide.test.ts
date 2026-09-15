@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GROUP_OF } from "../panelNav";
 import { TOUR, HELP, GLOSSARY, ROLE_TITLE, ROLE_TAGLINE, type GuideRole } from "../panelGuide";
 
-const ROLES: GuideRole[] = ["admin", "editor", "driver"];
+const ROLES: GuideRole[] = ["admin", "editor", "driver", "kitchen"];
 
 describe("panelGuide", () => {
   it("cada rol tiene recorrido, ayuda, título y lema", () => {
@@ -114,3 +114,4 @@ describe("panelGuide", () => {
     expect(pasos.length).toBeGreaterThanOrEqual(10);
   });
 });
+

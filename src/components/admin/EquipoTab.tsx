@@ -201,7 +201,7 @@ export default function EquipoTab({ actions, meUid }: { actions: TeamActions; me
       <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ fontWeight: 700, fontSize: 14, display: "inline-flex", alignItems: "center", gap: 6 }}>
           <IconLabel name="plus" size={14}>Sumar a alguien al equipo</IconLabel>
-          <HelpTip align="left" text="Busca por email a alguien que ya usó la app y asignale un rol. Si todavía no tiene cuenta, no aparece aquí: usa “Invitar por email” más abajo y le llega un link para que se registre solo." />
+          <HelpTip align="left" text="Busca el email completo de una cuenta y asigna un rol. Si le falta el perfil, se completa al guardar. Si aún no tiene cuenta, usa “Invitar por email”." />
         </div>
         <input
           className="field"

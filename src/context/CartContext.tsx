@@ -11,6 +11,7 @@ import {
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { allowsHalfDozen, buildCatalog, lineTotalCents, snapQty } from "@/lib/catalog";
+import { isPreparation, type Preparation } from "@/lib/kitchen";
 import type { OrderItem, Product } from "@/lib/types";
 
 /** Quantities keyed by product id. */
@@ -35,6 +36,7 @@ interface CartContextValue {
   lines: OrderItem[];
   /** Effective catalog = code catalog + live admin overrides (price/active/sub). */
   catalog: Product[];
+  preparations: Record<string, Preparation>;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -45,6 +47,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [qty, setQtyState] = useState<CartQty>(EMPTY);
   const [hydrated, setHydrated] = useState(false);
   const [productDocs, setProductDocs] = useState<Record<string, Record<string, unknown>>>({});
+  const [preparations, setPreparations] = useState<Record<string, Preparation>>({});
 
   // Load persisted cart once on mount.
   useEffect(() => {
@@ -82,16 +85,22 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let vivo = true;
+    let fetching = false;
     async function red() {
+      if (fetching) return;
+      fetching = true;
       try {
         const res = await fetch("/api/catalog");
         if (!res.ok) return;
-        const data = (await res.json()) as { productos?: Product[] };
+        const data = (await res.json()) as { productos?: Product[]; preparations?: Record<string, unknown> };
         if (vivo && Array.isArray(data.productos) && data.productos.length) setDelServidor(data.productos);
+        if (vivo && data.preparations) setPreparations(Object.fromEntries(Object.entries(data.preparations).filter((entry): entry is [string, Preparation] => isPreparation(entry[1]))));
       } catch {
         // Sin red no hay nada que hacer: queda el catálogo del código.
-      }
+      } finally { fetching = false; }
     }
+    // The public projection also supplies the same classification as the obrador.
+    void red();
     const unsub = onSnapshot(
       collection(db, "products"),
       (snap) => {
@@ -203,6 +212,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     hasItems: count > 0,
     lines,
     catalog,
+    preparations,
   };
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
@@ -213,4 +223,3 @@ export function useCart(): CartContextValue {
   if (!ctx) throw new Error("useCart must be used within <CartProvider>");
   return ctx;
 }
-

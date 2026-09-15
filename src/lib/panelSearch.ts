@@ -1,0 +1,36 @@
+import { ALIAS_DE_SECCION, EDITOR_SECTIONS, GROUP_OF, NAV, SECTION_INFO, type Section } from "./panelNav";
+
+const words = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const TASKS: { section: Section; label: string; keywords: string; hash?: string }[] = [
+  { section: "hoy", label: "Abrir o cerrar la tienda", keywords: "abrir cerrar tienda abierta cerrada pausar ventas horarios calendario disponibilidad", hash: "disponibilidad" },
+  { section: "productos", label: "Cambiar precios y productos", keywords: "cambiar precio precios catalogo foto stock agotado minimo mayorista" },
+  { section: "equipo", label: "Invitar o dar acceso al equipo", keywords: "equipo acceso usuario invitar invitacion email correo rol permisos obrador" },
+  { section: "negocio", label: "Configurar entregas y capacidad", keywords: "envio entrega retiro direccion capacidad limite produccion zelle negocio" },
+  { section: "pagina", label: "Editar textos y fotos de la web", keywords: "pagina portada texto foto imagen galeria idioma contenido web" },
+  { section: "pagos", label: "Verificar un pago por Zelle", keywords: "pago pagar cobro cobrar zelle comprobante transferencia verificar" },
+  { section: "pedidos", label: "Gestionar pedidos y facturas", keywords: "pedido nuevo manual factura facturar cancelar reembolso confirmar fecha" },
+  { section: "correos", label: "Configurar correos automáticos", keywords: "correo email automatico avisos notificaciones destinatarios" },
+  { section: "promos", label: "Crear cupones y promociones", keywords: "cupon descuento promocion promo anuncio newsletter suscriptores" },
+];
+
+export function panelSearch(query: string, editor: boolean) {
+  const terms = words(query).trim().split(/\s+/).filter(Boolean);
+  if (!terms.length) return [];
+  const match = (value: string) => terms.every(term => words(value).includes(term));
+  const tasks = TASKS.map(t => editor && t.section === "productos" ? { ...t, label: "Editar productos y fotos", keywords: "producto productos catalogo foto stock disponibilidad" } : t).filter(t => (!editor || EDITOR_SECTIONS.has(t.section)) && match(`${t.label} ${t.keywords}`));
+  const covered = new Set(tasks.map(t => t.section));
+  const sections = (Object.keys(SECTION_INFO) as Section[])
+    .filter(s => !covered.has(s) && (!editor || EDITOR_SECTIONS.has(s)) && match(`${SECTION_INFO[s].title} ${SECTION_INFO[s].desc}`))
+    .map(section => ({ section, label: SECTION_INFO[section].title, hash: undefined }));
+  return [...tasks, ...sections].slice(0, 5).map(t => ({
+    ...t,
+    description: `${NAV.find(g => g.key === GROUP_OF[t.section])!.label} › ${SECTION_INFO[t.section].title}`,
+  }));
+}
+
+/** Invalid or unauthorized bookmarks always resolve to a permitted section. */
+export function resolvePanelSection(value: string | null, editor: boolean): Section {
+  const candidate = (value && (ALIAS_DE_SECCION[value] ?? value)) as Section;
+  if (!Object.hasOwn(GROUP_OF, candidate) || (editor && !EDITOR_SECTIONS.has(candidate))) return editor ? "productos" : "hoy";
+  return candidate;
+}

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
 import { buildCatalog } from "@/lib/catalog";
+import { kitchenConfig, preparationFor } from "@/lib/kitchen";
 
 export const runtime = "nodejs";
 /**
@@ -35,7 +36,10 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   try {
-    const snap = await adminDb().collection("products").get();
+    const db = adminDb();
+    const [snap, preparationSnap] = await Promise.all([
+      db.collection("products").get(), db.doc("kitchenConfig/settings").get(),
+    ]);
     const docs: Record<string, Record<string, unknown>> = {};
     snap.forEach((d) => (docs[d.id] = d.data() as Record<string, unknown>));
     const productos = buildCatalog(docs).map((p) => ({
@@ -44,7 +48,10 @@ export async function GET() {
       wholesaleDozenPriceCents: null,
     }));
     // Un minuto: la tienda no cambia cada segundo, y esto ahorra lecturas.
-    return NextResponse.json({ productos }, { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" } });
+    // Public classification only; kitchen orders, settings and staff data stay private.
+    const config = kitchenConfig(preparationSnap.data());
+    const preparations = Object.fromEntries(productos.map(p => [p.id, preparationFor(p.id, config)]));
+    return NextResponse.json({ productos, preparations }, { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" } });
   } catch (e) {
     console.error("[catalog] no se pudo leer el catálogo", e);
     return NextResponse.json({ error: "No se pudo leer el catálogo" }, { status: 502 });
