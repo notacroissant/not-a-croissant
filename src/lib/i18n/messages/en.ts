@@ -21,7 +21,7 @@ export const en: Messages = {
   "shop.stepProducts": "1 · Choose your medialunas",
   "shop.stepDelivery": "2 · Date and delivery",
   "shop.stepContinue": "3 · Review and continue",
-  "shop.subtotal": "Product subtotal",
+  "shop.subtotal": "Subtotal",
 
   // Ordering conditions follow the live purchase flow and are not editable marketing copy.
   "ordering.cta": "Order medialunas",
@@ -57,8 +57,8 @@ export const en: Messages = {
   "ordering.step3Body": "Sign in and review your total. Pickup is paid when ordering; delivery is paid after we confirm it.",
   "ordering.storeBadge": "Made to order",
   "ordering.storeTagline": "Choose your medialunas and check when to receive them.",
-  "ordering.continue": "Continue with your order",
-  "ordering.subtotal": "Product subtotal; delivery and any surcharge are shown before payment.",
+  "ordering.continue": "Continue",
+  "ordering.subtotal": "Delivery and any surcharge are shown before payment.",
   "ordering.badgeOpen": "Orders open",
   "ordering.badgeClosed": "Orders paused",
   "ordering.badgeUnknown": "Check availability",
