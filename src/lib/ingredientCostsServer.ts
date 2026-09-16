@@ -1,4 +1,5 @@
 import "server-only";
+import { validateCostRecipe, type CostRecipe } from "./costRecipes";
 import { createHash } from "node:crypto";
 import { adminDb } from "./firebase/admin";
 import { CONTENT_UNITS, ingredientCost, type BaseUnit, type IngredientData, type Ingredient, type IngredientLink } from "./ingredientCosts";
@@ -8,10 +9,25 @@ export class IngredientError extends Error { constructor(message: string, public
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 const validId = (v: unknown): v is string => typeof v === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(v);
 export async function ingredientData(db = adminDb()): Promise<IngredientData> {
-  const [ingredients, links] = await Promise.all([db.collection("costIngredients").limit(1001).get(), db.collection("costIngredientLinks").limit(10001).get()]);
-  return { ingredients: ingredients.docs.slice(0, 1000).map(d => ({ id: d.id, name: d.data().name, baseUnit: d.data().baseUnit } as Ingredient)).sort((a, b) => a.name.localeCompare(b.name)), links: links.docs.slice(0, 10000).map(d => ({ ...d.data(), id: d.id } as IngredientLink)), complete: ingredients.size <= 1000 && links.size <= 10000 };
+  const [ingredients, links, recipes] = await Promise.all([db.collection("costIngredients").limit(1001).get(), db.collection("costIngredientLinks").limit(10001).get(), db.collection("costRecipes").limit(101).get()]);
+  return { recipes: recipes.docs.slice(0, 100).map(d => ({ ...d.data(), id: d.id } as CostRecipe)), ingredients: ingredients.docs.slice(0, 1000).map(d => ({ id: d.id, name: d.data().name, baseUnit: d.data().baseUnit } as Ingredient)).sort((a, b) => a.name.localeCompare(b.name)), links: links.docs.slice(0, 10000).map(d => ({ ...d.data(), id: d.id } as IngredientLink)), complete: ingredients.size <= 1000 && links.size <= 10000 && recipes.size <= 100 };
 }
 export async function mutateIngredient(body: Record<string, unknown>, actor: { uid: string; email?: string }, db = adminDb()) {
+  if (body.action === "recipe") {
+    if (!validId(body.id) || !Number.isInteger(body.version) || Number(body.version) < 0) throw new IngredientError("Identificador o versión de receta inválidos.");
+    let recipe; try { recipe = validateCostRecipe(body); } catch (e) { throw new IngredientError((e as Error).message); }
+    await db.runTransaction(async tx => {
+      const ref = db.doc(`costRecipes/${body.id}`), ids = [...new Set(recipe.lines.map(l => l.ingredientId))];
+      const [old, ...ingredients] = await tx.getAll(ref, ...ids.map(id => db.doc(`costIngredients/${id}`)));
+      if (ingredients.some(i => !i.exists)) throw new IngredientError("Un ingrediente ya no está disponible.", 409);
+      const previous = old.data();
+      if (previous && JSON.stringify([previous.name, previous.yieldUnits, previous.lines]) === JSON.stringify([recipe.name, recipe.yieldUnits, recipe.lines])) return;
+      if ((previous?.version || 0) !== body.version) throw new IngredientError("La receta cambió. Cierra y vuelve a abrir el apartado antes de editar.", 409);
+      tx.set(ref, { ...recipe, version: (previous?.version || 0) + 1, updatedAt: Date.now(), updatedBy: actor.uid });
+    });
+    await auditLog({ action: "accounting.change", actor: { uid: actor.uid, email: actor.email || actor.uid }, summary: "Guardó una receta y su rendimiento" });
+    return { id: body.id };
+  }
   if (body.action === "create") {
     if (typeof body.name !== "string" || !body.name.trim() || body.name.trim().length > 100 || !["g", "ml", "unit"].includes(String(body.baseUnit))) throw new IngredientError("Indica el nombre del ingrediente y su unidad base.");
     const name = body.name.trim().replace(/\s+/g, " "), id = hash(name.normalize("NFKC").toLowerCase());

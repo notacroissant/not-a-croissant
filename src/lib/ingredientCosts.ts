@@ -1,3 +1,4 @@
+import type { CostRecipe } from "./costRecipes";
 import type { AccountingData } from "./accounting";
 import type { PurchaseInvoice } from "./purchaseInvoice";
 export type BaseUnit = "g" | "ml" | "unit";
@@ -9,7 +10,7 @@ export const CONTENT_UNITS = {
 export type ContentUnit = keyof typeof CONTENT_UNITS;
 export interface Ingredient { id: string; name: string; baseUnit: BaseUnit }
 export interface IngredientLink { id: string; sourceType: "entry" | "bill"; sourceId: string; lineIndex: number; ingredientId: string | null; content: number; contentUnit: ContentUnit; version: number }
-export interface IngredientData { ingredients: Ingredient[]; links: IngredientLink[]; complete: boolean }
+export interface IngredientData { recipes?: CostRecipe[]; ingredients: Ingredient[]; links: IngredientLink[]; complete: boolean }
 export interface CostSource { sourceType: "entry" | "bill"; sourceId: string; invoice: PurchaseInvoice; receiptUrl?: string | null }
 export function invoiceCostSources(data: Pick<AccountingData, "entries" | "bills">): CostSource[] {
   return [
