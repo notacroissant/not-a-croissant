@@ -1,16 +1,30 @@
 import "server-only";
 import { googleVisionToken, lecturaActiva } from "./vision";
 import { hasVisionError, InvoiceReadError, visionFailure } from "./invoiceReadError";
+import { prepareInvoicePdf } from "./invoicePdf";
 
 export interface TextAnnotation { text?: string; pages?: { blocks?: { paragraphs?: { words?: { symbols?: { text?: string }[]; boundingBox?: { vertices?: { x?: number; y?: number }[] } }[] }[] }[] }[] }
 /** Rebuild table rows from word positions; plain OCR text often lists each column separately. */
 export function invoiceText(annotation: TextAnnotation): string {
   const pages: string[] = [];
   for (const page of annotation.pages || []) {
-    const words = (page.blocks || []).flatMap(b => (b.paragraphs || []).flatMap(p => p.words || [])).flatMap(w => {
+    const sourceWords = (page.blocks || []).flatMap(b => (b.paragraphs || []).flatMap(p => p.words || []));
+    const orientations = [0, 0, 0, 0];
+    for (const word of sourceWords) {
+      const v = word.boundingBox?.vertices;
+      if (!v || v.length < 2) continue;
+      const dx = (v[1].x || 0) - (v[0].x || 0), dy = (v[1].y || 0) - (v[0].y || 0);
+      if (dx || dy) orientations[(Math.round(Math.atan2(dy, dx) / (Math.PI / 2)) + 4) % 4]++;
+    }
+    const turn = orientations.indexOf(Math.max(...orientations));
+    const words = sourceWords.flatMap(w => {
       const points = w.boundingBox?.vertices, value = w.symbols?.map(s => s.text || "").join("") || "";
       if (!points?.length || !value) return [];
-      const ys = points.map(p => p.y || 0), xs = points.map(p => p.x || 0);
+      const upright = points.map(p => {
+        const x = p.x || 0, y = p.y || 0;
+        return turn === 1 ? { x: y, y: -x } : turn === 2 ? { x: -x, y: -y } : turn === 3 ? { x: -y, y: x } : { x, y };
+      });
+      const ys = upright.map(p => p.y), xs = upright.map(p => p.x);
       return [{ value, x: Math.min(...xs), y: (Math.min(...ys) + Math.max(...ys)) / 2, height: Math.max(1, Math.max(...ys) - Math.min(...ys)) }];
     }).sort((a, b) => a.y - b.y || a.x - b.x);
     const rows: { y: number; height: number; words: typeof words }[] = [];
@@ -28,8 +42,9 @@ export async function readInvoiceDocument(bytes: Buffer, mimeType: string): Prom
   const token = await googleVisionToken();
   if (!token) throw new InvoiceReadError("credentials", "El lector no pudo autenticarse con Google Cloud. Hay que revisar la configuración del servicio; el original está guardado.");
   const pdf = mimeType === "application/pdf";
+  const prepared = pdf ? await prepareInvoicePdf(bytes) : null;
   const feature = [{ type: "DOCUMENT_TEXT_DETECTION" }];
-  const request = pdf ? { inputConfig: { content: bytes.toString("base64"), mimeType }, features: feature } : { image: { content: bytes.toString("base64") }, features: feature };
+  const request = pdf ? { inputConfig: { content: prepared!.bytes.toString("base64"), mimeType }, features: feature } : { image: { content: bytes.toString("base64") }, features: feature };
   let res: Response;
   try { res = await fetch(`https://vision.googleapis.com/v1/${pdf ? "files" : "images"}:annotate`, {
     method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -52,7 +67,7 @@ export async function readInvoiceDocument(bytes: Buffer, mimeType: string): Prom
   if (!Array.isArray(pages) || !pages.length || pages.some(p => !p || typeof p !== "object")) throw visionFailure(null);
   const failedPage = pages.find(p => hasVisionError(p.error));
   if (failedPage) throw visionFailure(failedPage.error);
-  if (pdf && (!file?.totalPages || file.totalPages > 5 || pages.length !== file.totalPages)) throw new InvoiceReadError("pdf_incomplete", "La lectura automática admite PDF completos de hasta 5 páginas. El original completo está guardado; completa sus datos manualmente o sube una versión de hasta 5 páginas.");
+  if (pdf && (!file?.totalPages || file.totalPages !== prepared!.pageCount || pages.length !== file.totalPages)) throw new InvoiceReadError("pdf_incomplete", "La lectura automática admite PDF completos de hasta 5 páginas. El original completo está guardado; completa sus datos manualmente o sube una versión de hasta 5 páginas.");
   const text = pages.map(p => invoiceText(p.fullTextAnnotation || {}) || p.textAnnotations?.[0]?.description || "").join("\n").trim();
   if (!text) throw new InvoiceReadError("no_text", "El lector recibió el documento, pero no detectó texto. Prueba una foto de frente, con la factura completa y el texto enfocado.");
   return text.slice(0, 80_000);
