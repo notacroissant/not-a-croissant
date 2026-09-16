@@ -1,5 +1,6 @@
 import "server-only";
 import { googleVisionToken, lecturaActiva } from "./vision";
+import { hasVisionError, InvoiceReadError, visionFailure } from "./invoiceReadError";
 
 export interface TextAnnotation { text?: string; pages?: { blocks?: { paragraphs?: { words?: { symbols?: { text?: string }[]; boundingBox?: { vertices?: { x?: number; y?: number }[] } }[] }[] }[] }[] }
 /** Rebuild table rows from word positions; plain OCR text often lists each column separately. */
@@ -23,23 +24,36 @@ export function invoiceText(annotation: TextAnnotation): string {
   return (pages.join("\n") || annotation.text || "").trim();
 }
 export async function readInvoiceDocument(bytes: Buffer, mimeType: string): Promise<string> {
-  if (!lecturaActiva()) throw new Error("La lectura automática está desactivada. El original está guardado; puedes completar los datos manualmente.");
+  if (!lecturaActiva()) throw new InvoiceReadError("disabled", "La lectura automática está desactivada. El original está guardado; puedes completar los datos manualmente.");
   const token = await googleVisionToken();
-  if (!token) throw new Error("No se pudo iniciar la lectura automática. El original está guardado.");
+  if (!token) throw new InvoiceReadError("credentials", "El lector no pudo autenticarse con Google Cloud. Hay que revisar la configuración del servicio; el original está guardado.");
   const pdf = mimeType === "application/pdf";
   const feature = [{ type: "DOCUMENT_TEXT_DETECTION" }];
   const request = pdf ? { inputConfig: { content: bytes.toString("base64"), mimeType }, features: feature } : { image: { content: bytes.toString("base64") }, features: feature };
-  const res = await fetch(`https://vision.googleapis.com/v1/${pdf ? "files" : "images"}:annotate`, {
+  let res: Response;
+  try { res = await fetch(`https://vision.googleapis.com/v1/${pdf ? "files" : "images"}:annotate`, {
     method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ requests: [request] }), signal: AbortSignal.timeout(35_000), cache: "no-store",
-  });
-  if (!res.ok) throw new Error(res.status === 403 ? "La lectura automática necesita habilitar Google Cloud Vision en el proyecto. Puedes completar la factura manualmente mientras tanto." : "No se pudo leer el documento. Puedes reintentar o completar los datos manualmente.");
-  type Page = { fullTextAnnotation?: TextAnnotation; error?: unknown; context?: { pageNumber?: number } };
-  const data = await res.json() as { responses?: (Page & { responses?: Page[]; totalPages?: number })[] };
+  }); } catch (e) {
+    if (e instanceof Error && ["AbortError", "TimeoutError"].includes(e.name)) throw visionFailure({ code: 4 });
+    throw new InvoiceReadError("unavailable", "No se pudo conectar con el servicio de lectura. Puedes reintentar con el mismo documento.");
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw visionFailure(body?.error, res.status);
+  }
+  type Page = { fullTextAnnotation?: TextAnnotation; textAnnotations?: { description?: string }[]; error?: unknown; context?: { pageNumber?: number } };
+  const data = await res.json().catch(() => { throw visionFailure(null); }) as { error?: unknown; responses?: (Page & { responses?: Page[]; totalPages?: number })[] };
+  if (!data || typeof data !== "object") throw visionFailure(null);
+  if (hasVisionError(data.error)) throw visionFailure(data.error);
+  if (!Array.isArray(data.responses)) throw visionFailure(null);
   const file = data.responses?.[0], pages = pdf ? file?.responses || [] : data.responses || [];
-  if (file?.error || !pages.length || pages.some(p => p.error)) throw new Error("No se pudieron leer todas las páginas. Revisa el original o sube un archivo más claro.");
-  if (pdf && (!file?.totalPages || file.totalPages > 5 || pages.length !== file.totalPages)) throw new Error("La lectura automática admite PDF de hasta 5 páginas. El original completo está guardado; completa sus datos manualmente.");
-  const text = pages.map(p => invoiceText(p.fullTextAnnotation || {})).join("\n").trim();
-  if (!text) throw new Error("No se encontró texto legible. Prueba con una foto más clara o completa los datos.");
+  if (hasVisionError(file?.error)) throw visionFailure(file?.error);
+  if (!Array.isArray(pages) || !pages.length || pages.some(p => !p || typeof p !== "object")) throw visionFailure(null);
+  const failedPage = pages.find(p => hasVisionError(p.error));
+  if (failedPage) throw visionFailure(failedPage.error);
+  if (pdf && (!file?.totalPages || file.totalPages > 5 || pages.length !== file.totalPages)) throw new InvoiceReadError("pdf_incomplete", "La lectura automática admite PDF completos de hasta 5 páginas. El original completo está guardado; completa sus datos manualmente o sube una versión de hasta 5 páginas.");
+  const text = pages.map(p => invoiceText(p.fullTextAnnotation || {}) || p.textAnnotations?.[0]?.description || "").join("\n").trim();
+  if (!text) throw new InvoiceReadError("no_text", "El lector recibió el documento, pero no detectó texto. Prueba una foto de frente, con la factura completa y el texto enfocado.");
   return text.slice(0, 80_000);
 }

@@ -3,6 +3,7 @@ vi.mock("server-only", () => ({}));
 const auth = vi.hoisted(() => ({ token: vi.fn(), enabled: vi.fn() }));
 vi.mock("../vision", () => ({ googleVisionToken: auth.token, lecturaActiva: auth.enabled }));
 import { invoiceText, readInvoiceDocument } from "../invoiceOcr";
+import { invoiceFailureDiagnostic, visionFailure } from "../invoiceReadError";
 const fetchMock = vi.fn(), bytes = Buffer.from("synthetic invoice document");
 const page = (text: string) => ({ fullTextAnnotation: { text } });
 beforeEach(() => { vi.clearAllMocks(); auth.token.mockResolvedValue("test-token"); auth.enabled.mockReturnValue(true); vi.stubGlobal("fetch", fetchMock); });
@@ -28,8 +29,54 @@ describe("private invoice OCR adapter", () => {
     fetchMock.mockResolvedValue(Response.json(data)); await expect(readInvoiceDocument(bytes, "image/png")).rejects.toThrow();
   });
   it("explains a disabled provider without dropping the saved original", async () => {
-    fetchMock.mockResolvedValue(new Response("", { status: 403 })); await expect(readInvoiceDocument(bytes, "image/png")).rejects.toThrow("habilitar Google Cloud Vision");
+    fetchMock.mockResolvedValue(Response.json({ error: { code: 403, details: [{ reason: "SERVICE_DISABLED" }] } }, { status: 403 })); await expect(readInvoiceDocument(bytes, "image/png")).rejects.toThrow("habilitar Google Cloud Vision");
     auth.enabled.mockReturnValue(false); await expect(readInvoiceDocument(bytes, "image/png")).rejects.toThrow("original está guardado"); expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    [7, "permission"], [16, "credentials"], [8, "quota"], [4, "timeout"], [14, "unavailable"], [13, "unavailable"], [3, "invalid_file"],
+  ])("preserves the actual provider failure inside a successful HTTP response (%s)", async (code, expected) => {
+    fetchMock.mockResolvedValue(Response.json({ responses: [{ error: { code, message: "PRIVATE invoice contents https://example.com/?token=SECRET" } }] }));
+    await expect(readInvoiceDocument(bytes, "image/png")).rejects.toMatchObject({ code: expected, providerStatus: code });
+    const failure = visionFailure({ code, message: "PRIVATE invoice contents https://example.com/?token=SECRET" });
+    expect(failure.message).not.toMatch(/PRIVATE|SECRET|example.com|texto enfocado/);
+    expect(JSON.stringify(invoiceFailureDiagnostic(failure))).not.toMatch(/PRIVATE|SECRET|example.com/);
+  });
+  it("reports PDF file and page errors before asking for a clearer photo", async () => {
+    const error = { code: 7, details: [{ reason: "SERVICE_DISABLED" }] };
+    fetchMock.mockResolvedValueOnce(Response.json({ responses: [{ error }] })).mockResolvedValueOnce(Response.json({ responses: [{ totalPages: 1, responses: [{ error }] }] }));
+    for (let i = 0; i < 2; i++) await expect(readInvoiceDocument(bytes, "application/pdf")).rejects.toMatchObject({ code: "service_disabled" });
+  });
+  it("distinguishes missing permissions, billing and quota from a disabled API", async () => {
+    fetchMock.mockResolvedValue(new Response("", { status: 403 }));
+    await expect(readInvoiceDocument(bytes, "image/jpeg")).rejects.toMatchObject({ code: "permission" });
+    expect(visionFailure({ code: 403, details: [{ reason: "BILLING_DISABLED" }] }).code).toBe("billing_disabled");
+    expect(visionFailure({ code: 403, details: [{ reason: "QUOTA_EXCEEDED" }] }).code).toBe("quota");
+  });
+  it.each([{}, { code: 0 }])("accepts successful status metadata and the alternate text annotation (%j)", async error => {
+    fetchMock.mockResolvedValue(Response.json({ responses: [{ error, textAnnotations: [{ description: "Vendor: Example\nTotal $70.00" }] }] }));
+    expect(await readInvoiceDocument(bytes, "image/jpeg")).toContain("$70.00");
+  });
+  it.each([null, { responses: null }, { responses: [null] }, { responses: {} }])("treats malformed responses as service failures (%j)", async data => {
+    fetchMock.mockResolvedValue(Response.json(data));
+    await expect(readInvoiceDocument(bytes, "image/jpeg")).rejects.toMatchObject({ code: "provider_response" });
+  });
+  it("asks for a clearer image only when a successful response contains no text", async () => {
+    fetchMock.mockResolvedValue(Response.json({ responses: [{}] }));
+    await expect(readInvoiceDocument(bytes, "image/jpeg")).rejects.toMatchObject({ code: "no_text" });
+  });
+  it("identifies authentication and network failures without blaming image quality", async () => {
+    auth.token.mockResolvedValueOnce(null);
+    await expect(readInvoiceDocument(bytes, "image/jpeg")).rejects.toMatchObject({ code: "credentials" });
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockRejectedValueOnce(new DOMException("private request URL", "TimeoutError")).mockRejectedValueOnce(new Error("secret network details"));
+    await expect(readInvoiceDocument(bytes, "image/jpeg")).rejects.toMatchObject({ code: "timeout" });
+    await expect(readInvoiceDocument(bytes, "image/jpeg")).rejects.toMatchObject({ code: "unavailable" });
+  });
+  it("keeps raw SDK errors and unknown provider reasons out of diagnostics", () => {
+    expect(invoiceFailureDiagnostic(Object.assign(new Error("secret invoice URL"), { code: "PRIVATE" }))).toEqual({ code: "unexpected", providerStatus: 0, providerReason: "" });
+    expect(invoiceFailureDiagnostic({ code: 403 })).toEqual({ code: "unexpected", providerStatus: 403, providerReason: "" });
+    expect(invoiceFailureDiagnostic({ code: "CONTENT_DOWNLOAD_MISMATCH" }).code).toBe("CONTENT_DOWNLOAD_MISMATCH");
+    expect(invoiceFailureDiagnostic(visionFailure({ code: 7, details: [{ reason: "PRIVATE" }] })).providerReason).toBe("");
   });
   it("reconstructs invoice rows when OCR returns columns in separate blocks", () => {
     const word = (value: string, x: number, y: number) => ({ symbols: [...value].map(text => ({ text })), boundingBox: { vertices: [{ x, y }, { x: x + 40, y }, { x: x + 40, y: y + 12 }, { x, y: y + 12 }] } });
