@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import dynamic from "next/dynamic";
+import type { AccountingView } from "@/components/admin/accounting/AccountingWorkspace";
 import { collection, doc, limit, onSnapshot, orderBy, query } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
@@ -74,6 +76,10 @@ import type { TeamMember } from "@/app/api/admin/team/route";
 import type { AuditRow } from "@/app/api/admin/audit/route";
 import type { PayoutRow, PayoutsResponse } from "@/app/api/admin/payouts/route";
 import type { InviteRow } from "@/app/api/admin/invites/route";
+
+const AccountingWorkspace = dynamic(() => import("@/components/admin/accounting/AccountingWorkspace"), { loading: () => <p>Cargando contabilidad…</p> });
+const ACCOUNTING_VIEWS: Partial<Record<Section, AccountingView>> = { contabilidad: "summary", gastos: "movements", pagos: "pending", ventas: "reports" };
+const ACCOUNTING_SECTIONS: Record<AccountingView, Section> = { summary: "contabilidad", movements: "gastos", pending: "pagos", reports: "ventas" };
 
 const PAY_LABEL: Record<string, string> = {
   apple: "Apple Pay",
@@ -192,12 +198,16 @@ export default function AdminPage() {
   const [error, setError] = useState("");
   // Editors land on the only domain they have: the catalog.
   const [section, setSection, navigationReady] = usePanelNavigation(isEditor, profile ? user?.uid : undefined);
-  const invoiceSync = useInvoiceSync(ordersRaw, isAdmin && ["hoy", "pedidos", "pagos", "ventas"].includes(section));
+  const invoiceSync = useInvoiceSync(ordersRaw, isAdmin && ["hoy", "pedidos", "contabilidad", "pagos", "ventas", "gastos"].includes(section));
   // Global search (jump to an order/customer from anywhere) + seeds that pre-fill
   // the per-tab search boxes when a result is picked. `n` is a nonce so picking
   // the same result twice still re-triggers the effect.
   const [gq, setGq] = useState("");
   const [orderSeed, setOrderSeed] = useState<{ q: string; n: number; filter?: StatusFilter } | null>(null);
+  useEffect(() => {
+    const url = new URL(window.location.href), q = url.searchParams.get("q");
+    if (q && url.searchParams.get("s") === "pedidos") { setOrderSeed({ q: q.slice(0, 120), n: Date.now() }); url.searchParams.delete("q"); window.history.replaceState(null, "", url); }
+  }, []);
   const [customerSeed, setCustomerSeed] = useState<{ q: string; n: number } | null>(null);
   // Bumped by the floating "＋" button to jump to Pedidos with the manual form open.
   const [manualOpenNonce, setManualOpenNonce] = useState(0);
@@ -803,12 +813,8 @@ export default function AdminPage() {
                 <NuevoPedidoForm onCreate={createManualOrder} autoOpen={manualOpenNonce} orders={orders} />
                 <OrderWorkflowProvider><HorneadaTab orders={orders} actions={orderActions} seed={orderSeed} /></OrderWorkflowProvider>
               </>
-            ) : section === "solicitudes" ? null : section === "pagos" ? (
-              <PendingPayments orders={operationalOrders} onVerify={verifyPayment} onOpen={o => { setSection("pedidos"); setOrderSeed({ q: o.orderNum, n: Date.now() }); }} />
-            ) : section === "ventas" ? (
-              <VentasTab orders={orders} loadPayouts={listPayouts} />
-            ) : section === "gastos" ? (
-              <GastosTab orders={orders} actions={expenseActions} />
+            ) : section === "solicitudes" ? null : ACCOUNTING_VIEWS[section] ? (
+              <AccountingWorkspace view={ACCOUNTING_VIEWS[section]} onView={v => setSection(ACCOUNTING_SECTIONS[v])} salesAnalytics={<VentasTab orders={operationalOrders} loadPayouts={listPayouts} />} legacyExpenses={onChanged => <GastosTab orders={operationalOrders} actions={expenseActions} importedOnly onChanged={onChanged} />} paymentQueue={<PendingPayments orders={operationalOrders} onVerify={verifyPayment} onOpen={o => { setSection("pedidos"); setOrderSeed({ q: o.orderNum, n: Date.now() }); }} />} />
             ) : section === "disponibilidad" ? (
               <>
                 <div id="disponibilidad" className="today-availability"><LaSemana orders={orders} onSave={saveConfig} /></div>
@@ -1838,7 +1844,7 @@ function PayoutLine({ p, first }: { p: PayoutRow; first: boolean }) {
   );
 }
 
-function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActions }) {
+function GastosTab({ orders, actions, importedOnly = false, onChanged }: { orders: Order[]; actions: ExpenseActions; importedOnly?: boolean; onChanged?: () => void }) {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [loading, setLoading] = useState(true);
   const [amount, setAmount] = useState("");
@@ -1914,11 +1920,12 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
 
   async function remove(e: Expense) {
     if (!confirm(`¿Borrar el gasto de ${fmtCents(e.amountCents)} (${e.category})?`)) return;
-    if (await actions.remove(e.id)) await reload();
+    if (await actions.remove(e.id)) { await reload(); onChanged?.(); }
   }
 
   return (
     <>
+      {!importedOnly && <>
       {/* Monthly net summary */}
       <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 8 }}>
         <SectionLabel>Este mes</SectionLabel>
@@ -1982,6 +1989,7 @@ function GastosTab({ orders, actions }: { orders: Order[]; actions: ExpenseActio
         </div>
       </div>
 
+      </>}
       {/* List */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none" }}>
         <SectionLabel>Gastos recientes</SectionLabel>

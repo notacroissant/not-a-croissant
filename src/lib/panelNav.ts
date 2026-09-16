@@ -16,6 +16,7 @@ export type Section =
   | "pedidos"
   | "solicitudes"
   | "clientes"
+  | "contabilidad"
   | "pagos"
   | "ventas"
   | "gastos"
@@ -43,12 +44,13 @@ export const NAV: { key: string; label: string; icon: IconName; sections: { key:
   },
   {
     key: "cuentas",
-    label: "Cobros",
+    label: "Contabilidad",
     icon: "card",
     sections: [
-      { key: "pagos", label: "Pagos pendientes" },
-      { key: "ventas", label: "Ingresos y depósitos" },
-      { key: "gastos", label: "Gastos" },
+      { key: "contabilidad", label: "Resumen" },
+      { key: "gastos", label: "Movimientos" },
+      { key: "pagos", label: "Por cobrar y pagar" },
+      { key: "ventas", label: "Informes" },
     ],
   },
   {
@@ -113,6 +115,11 @@ export function navFor(editor: boolean) {
 // Orientation shown at the top of each section: a one-line "what this is" plus a
 // "?" with a fuller explanation. Keeps the panel self-explanatory for the team.
 export const SECTION_INFO: Record<Section, { title: string; desc: string; help: string }> = {
+  contabilidad: {
+    title: "Contabilidad · Resumen",
+    desc: "Ingresos, gastos, cuentas y saldos pendientes del negocio.",
+    help: "Empieza por la fecha de inicio y los saldos de apertura de tus cuentas. Importar cobros lee los pagos de Stripe, los pedidos cobrados fuera de Stripe y los gastos existentes sin duplicarlos. Los avisos muestran datos que faltan revisar. El resultado usa base de caja: cuenta al cobrar o pagar. Los préstamos, aportes y transferencias se registran aparte de las ventas.",
+  },
   hoy: {
     title: "Hoy",
     desc: "Tus tareas pendientes y la producción de hoy, en un vistazo.",
@@ -139,19 +146,19 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     help: "Cada ficha muestra cuánto compró, sus badges y su historial. Los badges “Nuevo” y “Frecuente” se asignan solos; el resto los pones tú con un toque. Puedes dejar notas internas, corregir sus datos a mano y escribirle por WhatsApp. Está junto a Pedidos porque casi siempre se abre por lo mismo: alguien llamó por su encargo.",
   },
   pagos: {
-    title: "Pagos pendientes",
-    desc: "Zelle por confirmar en el banco y facturas de Stripe pendientes de cobro.",
-    help: "La lectura de una captura compara importes y puede detectar señales para revisar, pero no prueba que el dinero haya llegado. Comprueba remitente, importe y fecha en tu banco antes de confirmar un Zelle. Las facturas de Stripe se consultan automáticamente. Usa Ver pedido para gestionar una factura o resolver una diferencia.",
+    title: "Por cobrar y pagar",
+    desc: "Pedidos por cobrar, proveedores, vencimientos y pagos parciales.",
+    help: "Los pedidos pendientes aparecen solos. Añade las facturas de proveedores y otros cobros; registra los pagos parciales cuando sucedan. Cada pago actualiza el saldo y el libro juntos. En Revisar comprobantes se confirman los Zelle después de comprobarlos en el banco: una captura no demuestra que el dinero llegó.",
   },
   ventas: {
-    title: "Ingresos y depósitos",
-    desc: "Cuánto entró, qué se vende más y el detalle por período.",
-    help: "Los cuadros muestran los ingresos por período (hoy, 7 y 30 días, total). La analítica te da el ticket promedio, los más vendidos y el desglose por método de pago. En “Depósitos” ves cuánto dinero te está por depositar Stripe en el banco y cuándo. Puedes descargar todo en CSV para tu contabilidad.",
+    title: "Informes contables",
+    desc: "Resultado, balance, efectivo y libro exportable por período.",
+    help: "Consulta ingresos y gastos con las comisiones reales, el balance y el movimiento de efectivo. Abre una cuenta para ver su mayor o exporta el diario en CSV. Puedes cerrar un período después de sincronizar y revisar los avisos; las correcciones quedan en el historial. Los informes reflejan lo registrado y no calculan declaraciones fiscales ni depreciaciones.",
   },
   gastos: {
-    title: "Gastos",
-    desc: "Carga los gastos para ver tu ganancia neta real.",
-    help: "Ingresos menos gastos = ganancia neta. Registra cada gasto con su categoría (y una foto de la factura si quieres). El cuadro “Este mes” te muestra la ganancia neta al instante. También exportas en CSV.",
+    title: "Movimientos",
+    desc: "Libro de ingresos, gastos, transferencias y conciliación bancaria.",
+    help: "Filtra por cuenta, origen, concepto y fechas. Registra gastos, ingresos fuera de la tienda, transferencias, préstamos, aportes y retiros. Adjunta foto o PDF del comprobante. Importa un extracto CSV para conciliar cada fila con su asiento; importar el extracto no vuelve a crear ingresos. Las correcciones agregan una anulación y conservan el original.",
   },
   productos: {
     title: "Productos",
