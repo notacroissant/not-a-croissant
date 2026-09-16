@@ -2,6 +2,8 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { getDownloadURL } from "firebase-admin/storage";
 import { adminBucket, adminDb } from "./firebase/admin";
+import { readStructuredInvoice } from "./documentInvoiceServer";
+import { recallInvoiceItems } from "./invoiceMemory";
 import { readInvoiceDocument } from "./invoiceOcr";
 import { invoiceFailureDiagnostic, InvoiceReadError } from "./invoiceReadError";
 import { blankInvoice, invoiceIdentity, invoiceWarnings, parsePurchaseInvoice, type InvoiceDraft } from "./purchaseInvoice";
@@ -18,7 +20,7 @@ export async function scanPurchaseInvoice(id: string, path: string, actorUid: st
   const reserved = await db.runTransaction(async tx => {
     const snap = await tx.get(ref), old = snap.data() as InvoiceDraft | undefined;
     if (old && old.storagePath !== path) throw new InvoiceCaptureError("El archivo no corresponde a este borrador.", 409);
-    if (old && (old.status === "posted" || old.status === "dismissed" || old.status === "review" || (old.status === "failed" && !retry) || (old.leaseUntil || 0) > Date.now())) return { draft: old, read: false };
+    if (old && (old.status === "posted" || old.status === "dismissed" || (old.status === "review" && !retry) || (old.status === "failed" && !retry) || (old.leaseUntil || 0) > Date.now())) return { draft: old, read: false };
     const draft: InvoiceDraft = { ...(old || { id, storagePath: path, receiptUrl: "", sha256: "", createdAt: Date.now(), invoice: blankInvoice(), warnings: [] }), status: "reading", leaseUntil: Date.now() + 90_000, error: null };
     tx.set(ref, { ...draft, attempt, actorUid }); return { draft, read: true };
   });
@@ -68,9 +70,13 @@ export async function scanPurchaseInvoice(id: string, path: string, actorUid: st
     if (duplicate.exists) draft = { ...draft, status: "review", duplicateKind: "file", duplicateId: duplicate.data()?.recordId, warnings: ["Este archivo ya está registrado en la contabilidad."] };
     else {
       stage = "read_document";
-      const text = await readInvoiceDocument(bytes, mime);
-      stage = "extract_fields";
-      const invoice = parsePurchaseInvoice(text), identity = invoiceIdentity(invoice);
+      const config = (await db.doc("accountingInvoiceReader/main").get()).data();
+      const specialized = config?.enabled === true;
+      const extraction = specialized ? await readStructuredInvoice(bytes, mime, config.processor) : { invoice: parsePurchaseInvoice(await readInvoiceDocument(bytes, mime)), notes: ["Lectura básica: el lector especializado todavía no está conectado."] };
+      stage = "remember_fields";
+      const remembered = await recallInvoiceItems(db, extraction.invoice);
+      const invoice = remembered.invoice, identity = invoiceIdentity(invoice);
+      draft = { ...draft, ...remembered, reader: specialized ? "document_ai" : "vision", reviewNotes: extraction.notes };
       stage = "check_number";
       const numberMatch = identity ? await db.doc(`accountingInvoiceKeys/${hash(`number:${identity}`)}`).get() : null;
       draft = { ...draft, invoice, status: "review", warnings: ["Comprueba proveedor, fechas e importes con el original. Las fechas numéricas se leen como mes/día/año.", ...invoiceWarnings(invoice)], duplicateKind: "number", duplicateId: numberMatch?.data()?.recordId || null };

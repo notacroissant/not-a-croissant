@@ -1,6 +1,6 @@
 import { expenseCategory, moneyCents, validLedgerDate } from "./accounting";
 
-export interface InvoiceItem { description: string; quantity: number | null; unit: string; unitPriceCents: number | null; amountCents: number | null }
+export interface InvoiceItem { description: string; quantity: number | null; unit: string; unitPriceCents: number | null; amountCents: number | null; sourceId?: string; productCode?: string; packageSize?: string; kind?: "product" | "charge" }
 export interface PurchaseInvoice {
   supplier: string; number: string; date: string; dueDate: string; currency: string;
   subtotalCents: number | null; taxCents: number | null; shippingCents: number | null;
@@ -11,6 +11,8 @@ export interface InvoiceDraft {
   receiptUrl: string; storagePath: string; sha256: string; createdAt: number;
   invoice: PurchaseInvoice; warnings: string[]; error?: string | null;
   duplicateId?: string | null; duplicateKind?: "file" | "number"; postedId?: string; leaseUntil?: number;
+  reader?: "vision" | "document_ai"; reviewNotes?: string[]; sourceSupplier?: string; rememberedItems?: number;
+  sourceItems?: InvoiceItem[];
 }
 export const blankInvoice = (): PurchaseInvoice => ({ supplier: "", number: "", date: "", dueDate: "", currency: "USD", subtotalCents: null, taxCents: null, shippingCents: null, discountCents: null, totalCents: null, items: [] });
 export const invoiceNameKey = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -31,7 +33,10 @@ export function validatePurchaseInvoice(raw: unknown): PurchaseInvoice {
     const item = raw as Record<string, unknown>, quantity = item.quantity;
     if (quantity !== null && (typeof quantity !== "number" || !Number.isFinite(quantity) || quantity <= 0 || quantity > 1_000_000)) throw new Error("Revisa la cantidad del producto.");
     const description = text(item.description, 180); if (!description) throw new Error("Cada producto necesita una descripción.");
-    return { description, quantity: quantity as number | null, unit: text(item.unit, 30), unitPriceCents: cents(item.unitPriceCents), amountCents: cents(item.amountCents, true) };
+    if (item.kind !== undefined && !["product", "charge"].includes(String(item.kind))) throw new Error("Revisa el tipo de línea.");
+    return { description, quantity: quantity as number | null, unit: text(item.unit, 30), unitPriceCents: cents(item.unitPriceCents), amountCents: cents(item.amountCents, true),
+      ...(item.sourceId ? { sourceId: text(item.sourceId, 64) } : {}), ...(item.productCode ? { productCode: text(item.productCode, 80) } : {}),
+      ...(item.packageSize ? { packageSize: text(item.packageSize, 60) } : {}), ...(item.kind ? { kind: item.kind as "product" | "charge" } : {}) };
   });
   return invoice;
 }
@@ -45,7 +50,7 @@ export function invoiceWarnings(v: PurchaseInvoice): string[] {
   if (!v.items.length) warnings.push("No se pudieron separar los productos. Puedes añadirlos o guardar únicamente los datos principales.");
   const allAmounts = v.items.length > 0 && v.items.every(i => i.amountCents !== null);
   const sum = v.items.reduce((s, i) => s + (i.amountCents ?? 0), 0);
-  if (v.items.some(i => i.amountCents === null || i.quantity === null || i.unitPriceCents === null)) warnings.push("Algunos productos necesitan revisar cantidad, precio o importe.");
+  if (v.items.some(i => i.amountCents === null || (i.kind !== "charge" && (i.quantity === null || i.unitPriceCents === null)))) warnings.push("Algunos productos necesitan revisar cantidad, precio o importe.");
   if (v.items.some(i => i.quantity !== null && i.unitPriceCents !== null && i.amountCents !== null && Math.abs(Math.round(i.quantity * i.unitPriceCents) - i.amountCents) > 1)) warnings.push("Hay cantidades y precios que no explican el importe de su línea. Comprueba descuentos y presentaciones.");
   if (allAmounts && v.subtotalCents !== null && sum !== v.subtotalCents) warnings.push("La suma de productos no coincide con el subtotal. Revisa si faltan líneas o descuentos.");
   if (v.subtotalCents !== null && v.totalCents !== null && v.subtotalCents + (v.taxCents ?? 0) + (v.shippingCents ?? 0) - (v.discountCents ?? 0) !== v.totalCents) warnings.push("Subtotal, impuestos, envío y descuentos no coinciden con el total.");

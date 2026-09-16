@@ -5,7 +5,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { visionFailure } from "../invoiceReadError";
 vi.mock("server-only", () => ({}));
 const enabled = !!process.env.FIRESTORE_EMULATOR_HOST;
-const mocks = vi.hoisted(() => ({ read: vi.fn(), file: vi.fn(), url: vi.fn() }));
+const mocks = vi.hoisted(() => ({ read: vi.fn(), structured: vi.fn(), file: vi.fn(), url: vi.fn() }));
+vi.mock("../documentInvoiceServer", () => ({ readStructuredInvoice: mocks.structured }));
 vi.mock("../invoiceOcr", () => ({ readInvoiceDocument: mocks.read }));
 vi.mock("firebase-admin/storage", () => ({ getDownloadURL: mocks.url }));
 vi.mock("@/lib/firebase/admin", () => ({
@@ -27,11 +28,29 @@ beforeEach(async () => {
 });
 afterEach(() => vi.restoreAllMocks());
 describe.skipIf(!enabled)("durable invoice capture", () => {
+  it("uses the configured specialist and only rereads a finished draft on explicit retry", async () => {
+    const processor = "projects/example-project/locations/us/processors/test";
+    await db.doc("accountingInvoiceReader/main").set({ enabled: true, processor });
+    mocks.structured.mockResolvedValue({ invoice: (await import("../purchaseInvoice")).parsePurchaseInvoice(text), notes: ["Check quantity"] });
+    const id = randomUUID(), first = await scan(id, path(id), "admin", false, db);
+    expect(first.reader).toBe("document_ai"); expect(first.reviewNotes).toEqual(["Check quantity"]);
+    expect(first.sourceItems?.[0].sourceId).toBeTruthy(); expect(mocks.read).not.toHaveBeenCalled();
+    await scan(id, path(id), "admin", false, db); expect(mocks.structured).toHaveBeenCalledTimes(1);
+    await scan(id, path(id), "admin", true, db); expect(mocks.structured).toHaveBeenCalledTimes(2);
+    expect(mocks.structured).toHaveBeenCalledWith(bytes, "image/jpeg", processor);
+  });
+  it("does not silently buy a second provider read if the specialist fails", async () => {
+    await db.doc("accountingInvoiceReader/main").set({ enabled: true, processor: "projects/example-project/locations/us/processors/test" });
+    mocks.structured.mockRejectedValue(new Error("provider failure"));
+    const id = randomUUID(), draft = await scan(id, path(id), "admin", false, db);
+    expect(draft.status).toBe("failed"); expect(draft.receiptUrl).toBeTruthy(); expect(mocks.read).not.toHaveBeenCalled();
+  });
+
   it("archives the exact inspected upload before OCR and reuses a finished draft without a second read", async () => {
     const id = randomUUID(), draft = await scan(id, path(id), "admin", false, db);
     expect(draft.status).toBe("review"); expect(draft.invoice.totalCents).toBe(4000); expect(draft.sha256).toBe(sha256); expect(draft.receiptUrl).toContain("immutable-original");
     expect(mocks.file).toHaveBeenCalledWith(path(id), { generation: "7" }); expect(snapshot.save.mock.calls[0][1].preconditionOpts).toEqual({ ifGenerationMatch: 0 });
-    expect(mocks.read).toHaveBeenCalledWith(bytes, "image/jpeg"); await scan(id, path(id), "admin", true, db); expect(mocks.read).toHaveBeenCalledTimes(1);
+    expect(mocks.read).toHaveBeenCalledWith(bytes, "image/jpeg"); await scan(id, path(id), "admin", false, db); expect(mocks.read).toHaveBeenCalledTimes(1);
   });
   it("keeps the original when OCR fails and retries from the immutable copy", async () => {
     const id = randomUUID(); mocks.read.mockRejectedValueOnce(new Error("No se encontró texto legible."));
@@ -59,7 +78,7 @@ describe.skipIf(!enabled)("durable invoice capture", () => {
     expect((await scan(id, path(id), "admin", true, db)).status).toBe("review");
   });
   it("leases a single provider read for simultaneous retries", async () => {
-    const id = randomUUID(); const drafts = await Promise.all([scan(id, path(id), "a", false, db), scan(id, path(id), "b", true, db)]);
+    const id = randomUUID(); const drafts = await Promise.all([scan(id, path(id), "a", false, db), scan(id, path(id), "b", false, db)]);
     expect(drafts.some(d => d.status === "review")).toBe(true); expect(mocks.read).toHaveBeenCalledTimes(1); expect((await db.doc(`accountingInvoiceDrafts/${id}`).get()).data()?.status).toBe("review");
   });
   it("recognizes an already posted file without purchasing another OCR read", async () => {

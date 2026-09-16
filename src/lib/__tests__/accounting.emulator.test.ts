@@ -33,6 +33,28 @@ describe.skipIf(!enabled)("captured supplier invoices", () => {
     const id = randomUUID(); await db.doc(`accountingInvoiceDrafts/${id}`).set({ id, status: "review", storagePath: `expense-receipts/invoice-${id}.jpg`, sha256: "a".repeat(64), receiptUrl: "https://example.com/saved-original", createdAt: Date.now(), warnings: [], invoice: invoice(), ...patch }); return id;
   }
   const capture = (draftId: string, patch: Record<string, unknown> = {}) => entry({ action: "invoice", draftId, invoice: invoice(), reviewed: true, mode: "payable", paymentDate: date, ...patch });
+
+  it("learns confirmed presentation only after an atomic valid posting", async () => {
+    const { recallInvoiceItems } = await import("../invoiceMemory");
+    const original = invoice(), extracted = await recallInvoiceItems(db, original);
+    const id = await draft(extracted);
+    const reviewedInvoice = { ...extracted.invoice, items: extracted.invoice.items.map(i => ({ ...i, description: "Harina de pan", packageSize: "50 lb", unit: "bolsa" })) };
+    await expect(mutate(capture(id, { invoice: { ...reviewedInvoice, totalCents: 1 }, rememberItems: true }))).rejects.toThrow("total");
+    expect((await db.collection("accountingInvoiceMemory").get()).empty).toBe(true);
+    await mutate(capture(id, { invoice: reviewedInvoice, rememberItems: true }));
+    const next = { ...original, items: original.items.map(i => ({ ...i, quantity: 1, unitPriceCents: 4500, amountCents: 4500 })) };
+    const recalled = await recallInvoiceItems(db, next);
+    expect(recalled.rememberedItems).toBe(1);
+    expect(recalled.invoice.items[0]).toMatchObject({ description: "Harina de pan", packageSize: "50 lb", unit: "bolsa", quantity: 1, unitPriceCents: 4500, amountCents: 4500 });
+    expect((await recallInvoiceItems(db, { ...next, supplier: "Other Vendor" })).rememberedItems).toBe(0);
+  });
+  it.each([false, true])("does not learn unselected or forged source corrections (remember=%s)", async rememberItems => {
+    const { recallInvoiceItems } = await import("../invoiceMemory"), extracted = await recallInvoiceItems(db, invoice());
+    const id = await draft(extracted);
+    const edited = { ...extracted.invoice, items: extracted.invoice.items.map(i => ({ ...i, ...(rememberItems ? { sourceId: "forged" } : {}), description: "Correction" })) };
+    await mutate(capture(id, { invoice: edited, rememberItems }));
+    expect((await db.collection("accountingInvoiceMemory").get()).empty).toBe(true);
+  });
   it("records an unpaid invoice without spending money, then retains detail on partial payment", async () => {
     const id = await draft(), body = capture(id); await Promise.all([mutate(body), mutate(body)]);
     const d = await server.accountingData(db); expect(d.invoiceDrafts).toHaveLength(0); expect(d.bills).toHaveLength(1); expect(d.bills[0].invoice).toEqual(invoice()); expect((await report()).expenses).toBe(0);
