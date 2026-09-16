@@ -1,3 +1,4 @@
+import { PDFDocument } from "pdf-lib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const auth = vi.hoisted(() => ({ token: vi.fn(), enabled: vi.fn() }));
@@ -5,8 +6,9 @@ vi.mock("../vision", () => ({ googleVisionToken: auth.token, lecturaActiva: auth
 import { invoiceText, readInvoiceDocument } from "../invoiceOcr";
 import { invoiceFailureDiagnostic, visionFailure } from "../invoiceReadError";
 const fetchMock = vi.fn(), bytes = Buffer.from("synthetic invoice document");
+let pdfBytes: Buffer;
 const page = (text: string) => ({ fullTextAnnotation: { text } });
-beforeEach(() => { vi.clearAllMocks(); auth.token.mockResolvedValue("test-token"); auth.enabled.mockReturnValue(true); vi.stubGlobal("fetch", fetchMock); });
+beforeEach(async () => { const doc = await PDFDocument.create(); doc.addPage(); doc.addPage(); pdfBytes = Buffer.from(await doc.save()); vi.clearAllMocks(); auth.token.mockResolvedValue("test-token"); auth.enabled.mockReturnValue(true); vi.stubGlobal("fetch", fetchMock); });
 afterEach(() => vi.unstubAllGlobals());
 describe("private invoice OCR adapter", () => {
   it("sends the captured bytes directly instead of letting the provider fetch an arbitrary URL", async () => {
@@ -17,13 +19,13 @@ describe("private invoice OCR adapter", () => {
   });
   it("reads every page of a supported PDF", async () => {
     fetchMock.mockResolvedValue(Response.json({ responses: [{ totalPages: 2, responses: [page("Supplier"), page("Total $70.00")] }] }));
-    expect(await readInvoiceDocument(bytes, "application/pdf")).toBe("Supplier\nTotal $70.00");
+    expect(await readInvoiceDocument(pdfBytes, "application/pdf")).toBe("Supplier\nTotal $70.00");
     expect(fetchMock.mock.calls[0][0]).toBe("https://vision.googleapis.com/v1/files:annotate");
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).requests[0].inputConfig.mimeType).toBe("application/pdf");
   });
   it.each([6, 3, undefined])("refuses a partial PDF instead of treating it as complete (%s pages)", async totalPages => {
     fetchMock.mockResolvedValue(Response.json({ responses: [{ totalPages, responses: [page("Supplier"), page("Total $1.00")] }] }));
-    await expect(readInvoiceDocument(bytes, "application/pdf")).rejects.toThrow("original completo");
+    await expect(readInvoiceDocument(pdfBytes, "application/pdf")).rejects.toThrow("original completo");
   });
   it.each([{ responses: [] }, { responses: [{ error: { code: 3 } }] }, { responses: [page("")] }])("reports an unreadable document without inventing values", async data => {
     fetchMock.mockResolvedValue(Response.json(data)); await expect(readInvoiceDocument(bytes, "image/png")).rejects.toThrow();
@@ -44,7 +46,7 @@ describe("private invoice OCR adapter", () => {
   it("reports PDF file and page errors before asking for a clearer photo", async () => {
     const error = { code: 7, details: [{ reason: "SERVICE_DISABLED" }] };
     fetchMock.mockResolvedValueOnce(Response.json({ responses: [{ error }] })).mockResolvedValueOnce(Response.json({ responses: [{ totalPages: 1, responses: [{ error }] }] }));
-    for (let i = 0; i < 2; i++) await expect(readInvoiceDocument(bytes, "application/pdf")).rejects.toMatchObject({ code: "service_disabled" });
+    for (let i = 0; i < 2; i++) await expect(readInvoiceDocument(pdfBytes, "application/pdf")).rejects.toMatchObject({ code: "service_disabled" });
   });
   it("distinguishes missing permissions, billing and quota from a disabled API", async () => {
     fetchMock.mockResolvedValue(new Response("", { status: 403 }));
@@ -82,5 +84,20 @@ describe("private invoice OCR adapter", () => {
     const word = (value: string, x: number, y: number) => ({ symbols: [...value].map(text => ({ text })), boundingBox: { vertices: [{ x, y }, { x: x + 40, y }, { x: x + 40, y: y + 12 }, { x, y: y + 12 }] } });
     const annotation = { text: "Butter\nFlour\n2\n3\n$19.00\n$30.00", pages: [{ blocks: [{ paragraphs: [{ words: [word("Butter", 0, 10), word("Flour", 0, 30)] }] }, { paragraphs: [{ words: [word("2", 100, 11), word("3", 100, 30)] }] }, { paragraphs: [{ words: [word("$19.00", 200, 10), word("$30.00", 200, 30)] }] }] }] };
     expect(invoiceText(annotation)).toBe("Butter 2 $19.00\nFlour 3 $30.00");
+  });
+  it.each([90, 180, 270])("keeps descriptions, quantities and amounts on the same row when rotated %s degrees", angle => {
+    const radians = angle * Math.PI / 180;
+    const word = (text: string, x: number, y: number) => ({ symbols: [...text].map(text => ({ text })), boundingBox: { vertices: [[x, y], [x + 40, y], [x + 40, y + 12], [x, y + 12]].map(([x, y]) => ({ x: Math.round(500 + x * Math.cos(radians) - y * Math.sin(radians)), y: Math.round(500 + x * Math.sin(radians) + y * Math.cos(radians)) })) } });
+    const words = [word("Flour", 0, 10), word("Butter", 0, 40), word("1", 100, 10), word("2", 100, 40), word("$20.00", 200, 10), word("$40.00", 200, 40)];
+    expect(invoiceText({ pages: [{ blocks: [{ paragraphs: [{ words }] }] }] })).toBe("Flour 1 $20.00\nButter 2 $40.00");
+  });
+  it("sends a bounded copy of an oversized PDF while retaining the original", async () => {
+    const doc = await PDFDocument.create(); doc.addPage([2130, 2656]).drawText("SYNTHETIC");
+    const original = Buffer.from(await doc.save());
+    fetchMock.mockResolvedValue(Response.json({ responses: [{ totalPages: 1, responses: [page("Total $29.00")] }] }));
+    expect(await readInvoiceDocument(original, "application/pdf")).toBe("Total $29.00");
+    const sent = JSON.parse(fetchMock.mock.calls[0][1].body).requests[0].inputConfig.content;
+    expect((await PDFDocument.load(Buffer.from(sent, "base64"))).getPage(0).getHeight()).toBeCloseTo(842);
+    expect((await PDFDocument.load(original)).getPage(0).getHeight()).toBe(2656);
   });
 });
