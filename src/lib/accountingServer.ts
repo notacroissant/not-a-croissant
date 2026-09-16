@@ -1,3 +1,5 @@
+import { invoiceMathErrors } from "./invoiceChecks";
+import { rememberInvoiceItems } from "./invoiceMemory";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
@@ -195,6 +197,7 @@ export async function mutateLedger(body: Body, actor: Actor, db = adminDb()) {
         if (body.reviewed !== true) fail("Revisa los datos contra el original antes de guardar.");
         if (!draft.receiptUrl || !/^[a-f0-9]{64}$/.test(draft.sha256)) fail("Primero termina de subir el documento original.");
         let invoice; try { invoice = validatePurchaseInvoice(body.invoice); } catch (e) { fail((e as Error).message); }
+        const mathErrors = invoiceMathErrors(invoice); if (mathErrors.length) fail(mathErrors.join(" "));
         if (invoice.date > ledgerToday()) fail("La factura no puede tener una fecha futura.");
         const category = accounts.find(a => a.id === body.categoryId && a.type === "expense" && !a.archived);
         if (!category || !["paid", "payable"].includes(String(body.mode))) fail("Selecciona categoría y estado de pago.");
@@ -217,6 +220,7 @@ export async function mutateLedger(body: Body, actor: Actor, db = adminDb()) {
           const bill: Bill = { id: requestId, direction: "payable", contact: invoice.supplier, reference: invoice.number, description: `Factura de ${invoice.supplier}`, date: invoice.date, dueDate: invoice.dueDate, amountCents: invoice.totalCents!, paidCents: 0, categoryId: category.id, receiptUrl: draft.receiptUrl, invoice };
           writes.push(() => tx.create(db.doc(`accountingBills/${requestId}`), { ...bill, createdAt: Date.now(), createdBy: actor.uid })); out = { id: requestId };
         }
+        if (body.rememberItems === true) writes.push(() => rememberInvoiceItems(tx, db, draft, invoice, actor.uid));
         writes.push(() => { for (const ref of refs) tx.create(ref, { recordId: requestId, draftId: draft.id, mode: body.mode }); tx.update(draftRef, { status: "posted", postedId: requestId, invoice, postedAt: Date.now(), postedBy: actor.uid }); });
       }
     } else if (action === "entry") {
