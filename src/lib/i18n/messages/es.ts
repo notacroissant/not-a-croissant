@@ -23,7 +23,7 @@ export const es = {
   "shop.stepProducts": "1 · Elige tus medialunas",
   "shop.stepDelivery": "2 · Fecha y entrega",
   "shop.stepContinue": "3 · Revisa y continúa",
-  "shop.subtotal": "Subtotal de productos",
+  "shop.subtotal": "Subtotal",
 
   // Navegación (TabBar)
   // Ordering conditions follow the live purchase flow and are not editable marketing copy.
@@ -60,8 +60,8 @@ export const es = {
   "ordering.step3Body": "Inicia sesión y revisa el total. El retiro se paga al pedir; el reparto se paga después de confirmar la entrega.",
   "ordering.storeBadge": "Hechas por encargo",
   "ordering.storeTagline": "Elige tus medialunas y consulta cuándo recibirlas.",
-  "ordering.continue": "Continuar con el pedido",
-  "ordering.subtotal": "Subtotal de productos; envío y posibles recargos se muestran antes de pagar.",
+  "ordering.continue": "Continuar",
+  "ordering.subtotal": "Envío y posibles recargos se muestran antes de pagar.",
   "ordering.badgeOpen": "Pedidos abiertos",
   "ordering.badgeClosed": "Pedidos en pausa",
   "ordering.badgeUnknown": "Consulta disponibilidad",
