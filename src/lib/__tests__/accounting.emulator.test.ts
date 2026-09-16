@@ -1,0 +1,138 @@
+import { initializeApp, getApps } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
+import { randomUUID } from "node:crypto";
+import { beforeAll, beforeEach, afterAll, describe, expect, it, vi } from "vitest";
+import { entryMovement, ledgerReport, type LedgerEntry } from "../accounting";
+vi.mock("server-only", () => ({}));
+const enabled = !!process.env.FIRESTORE_EMULATOR_HOST;
+const processor = vi.hoisted(() => ({ list: vi.fn(async (_args?: unknown): Promise<{ data: Record<string, unknown>[]; has_more: boolean }> => ({ data: [], has_more: false })) }));
+vi.mock("@/lib/stripe", () => ({ stripe: { balanceTransactions: processor } }));
+vi.mock("@/lib/firebase/admin", () => ({
+  adminDb: () => { if (!enabled) throw new Error("Emulator required"); return getFirestore(getApps().find(a => a.name === "accounting") ?? initializeApp({ projectId: "demo-nac-accounting" }, "accounting")); },
+  verifyAdmin: async (header: string) => header === "Bearer admin" ? { uid: "admin", email: "admin@example.com" } : null,
+}));
+let db: FirebaseFirestore.Firestore, server: typeof import("../accountingServer"), api: typeof import("@/app/api/admin/accounting/route");
+const actor = { uid: "admin", email: "admin@example.com" }, date = "2026-01-10";
+const entry = (patch: Record<string, unknown> = {}) => ({ requestId: randomUUID(), action: "entry", kind: "expense", accountId: "bank", categoryId: "ingredients", amountCents: 1000, description: "Flour", date, ...patch });
+const mutate = (body: Record<string, unknown>) => server.mutateLedger(body, actor, db);
+const report = async () => { const d = await server.accountingData(db); return ledgerReport(d.accounts, d.entries, "2026-01-01", "2026-12-31"); };
+const req = (who: string, body?: unknown) => new Request("https://example.com/api/admin/accounting", { method: body ? "POST" : "GET", headers: { Authorization: `Bearer ${who}`, "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+const tx = (patch: Record<string, unknown> = {}) => ({ id: "txn_invoice", currency: "usd", reporting_category: "charge", amount: 6000, fee: 204, net: 5796, created: Date.parse(`${date}T17:00Z`) / 1000, source: { payment_intent: "pi_invoice" }, ...patch });
+beforeAll(async () => { if (!enabled) return; db = (await import("../firebase/admin")).adminDb(); server = await import("../accountingServer"); api = await import("@/app/api/admin/accounting/route"); });
+beforeEach(async () => {
+  if (!enabled) return; for (const col of await db.listCollections()) await db.recursiveDelete(col);
+  vi.clearAllMocks(); vi.stubEnv("STRIPE_SECRET_KEY", "test-placeholder"); processor.list.mockResolvedValue({ data: [], has_more: false });
+  await server.initializeLedger(db); await db.doc("accountingConfig/main").update({ startDate: "2026-01-01" });
+});
+afterAll(() => vi.unstubAllEnvs());
+
+describe.skipIf(!enabled)("accounting access, atomic postings and corrections", () => {
+  it("denies customers, kitchen users and editors both reads and writes", async () => { for (const role of ["customer", "kitchen", "editor", ""]) { expect((await api.GET(req(role))).status).toBe(403); expect((await api.POST(req(role, entry()))).status).toBe(403); } });
+  it("rejects malformed, unbalanced, foreign-account and future postings", async () => {
+    for (const body of [entry({ amountCents: 0 }), entry({ date: "2026-02-30" }), entry({ date: "2099-01-01" }), entry({ accountId: "missing" }), entry({ categoryId: "capital" }), entry({ kind: "journal", lines: [{ accountId: "bank", debit: 1000, credit: 0 }, { accountId: "sales", debit: 0, credit: 999 }] })]) expect((await api.POST(req("admin", body))).status).toBe(400);
+    expect((await db.collection("accountingEntries").get()).size).toBe(0);
+  });
+  it("posts once when the same payment is submitted concurrently or retried", async () => { const body = entry(); await Promise.all([mutate(body), mutate(body), mutate(body)]); expect((await report()).expenses).toBe(1000); expect((await db.collection("accountingEntries").get()).size).toBe(1); await expect(mutate({ ...body, amountCents: 2000 })).rejects.toThrow("identificador"); });
+  it("records a reversal, keeps the original and cannot reverse twice", async () => { const e = await mutate(entry()); await mutate(entry({ action: "reverse", id: e.id, date, reason: "Duplicate" })); const d = await server.accountingData(db); expect(d.entries).toHaveLength(2); expect((await report()).expenses).toBe(0); expect(d.entries.find(r => r.id === e.id)?.reversedBy).toBeTruthy(); await expect(mutate(entry({ action: "reverse", id: e.id, date, reason: "Again" }))).rejects.toThrow(); });
+  it("records opening balances once without creating revenue", async () => { await mutate(entry({ action: "opening", accountId: "bank", amountCents: 50000 })); await mutate(entry({ action: "opening", accountId: "credit-card", amountCents: 20000 })); const r = await report(); expect(r.income).toBe(0); expect(r.assets).toBe(50000); expect(r.liabilities).toBe(20000); expect(r.equity).toBe(30000); expect(r.balanced).toBe(true); await expect(mutate(entry({ action: "opening", accountId: "bank", amountCents: 1 }))).rejects.toThrow("apertura"); });
+  it("keeps period close and historical corrections serialized", async () => {
+    await mutate(entry()); await server.syncLedger(actor, db); await mutate(entry({ action: "close", date: "2026-01-31" }));
+    await expect(mutate(entry())).rejects.toThrow("cerrado"); await expect(mutate(entry({ action: "opening", accountId: "bank", amountCents: 500 }))).rejects.toThrow("cerrado");
+    await expect(mutate(entry({ action: "reopen", reason: "" }))).rejects.toThrow("motivo"); await mutate(entry({ action: "reopen", reason: "Correct original receipt" })); await mutate(entry()); expect((await report()).expenses).toBe(2000);
+  });
+});
+describe.skipIf(!enabled)("provider bills and other receivables", () => {
+  async function bill(direction = "payable") { return mutate(entry({ action: "bill", direction, contact: "Supplier", reference: "INV-123", dueDate: "2026-01-20", amountCents: 10000, categoryId: direction === "payable" ? "ingredients" : "other-income" })); }
+  it("does not post an unpaid bill and accepts partial payments once", async () => {
+    const b = await bill(); expect((await report()).expenses).toBe(0);
+    const body = entry({ action: "settle", id: b.id, amountCents: 3000 }); await Promise.all([mutate(body), mutate(body)]);
+    const d = await server.accountingData(db); expect(d.bills[0].paidCents).toBe(3000); expect((await report()).expenses).toBe(3000);
+  });
+  it("prevents concurrent overpayment of a supplier", async () => {
+    const b = await bill(); const results = await Promise.allSettled([mutate(entry({ action: "settle", id: b.id, amountCents: 7000 })), mutate(entry({ action: "settle", id: b.id, amountCents: 7000 }))]);
+    expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1); expect((await server.accountingData(db)).bills[0].paidCents).toBe(7000); expect((await report()).expenses).toBe(7000);
+  });
+  it("reversing an incorrect recorded bill payment restores the open balance", async () => { const b = await bill(); const paid = await mutate(entry({ action: "settle", id: b.id, amountCents: 3000 })); await mutate(entry({ action: "reverse", id: paid.id, reason: "Wrong supplier", date })); expect((await server.accountingData(db)).bills[0].paidCents).toBe(0); expect((await report()).expenses).toBe(0); });
+  it("other receivable settlement increases cash and income atomically", async () => { const b = await bill("receivable"); await mutate(entry({ action: "settle", id: b.id, amountCents: 10000 })); const r = await report(); expect(r.income).toBe(10000); expect(r.assets).toBe(10000); expect((await server.accountingData(db)).bills[0].paidCents).toBe(10000); });
+});
+describe.skipIf(!enabled)("bank reconciliation", () => {
+  async function importRow(n = -1000, key = "file-1") { await mutate(entry({ action: "import", accountId: "bank", rows: [{ importKey: key, date, description: "Flour", amountCents: n }] })); return (await server.accountingData(db)).statements.find(r => r.id === server.ledgerHash(`bank:${key}`))!; }
+  it("importing a statement does not create revenue and the same file is deduplicated", async () => { await importRow(); await importRow(); expect((await server.accountingData(db)).statements).toHaveLength(1); expect((await db.collection("accountingEntries").get()).size).toBe(0); });
+  it("keeps legitimate identical rows but flags overlap for review", async () => { await importRow(); const second = await importRow(-1000, "file-2"); expect(second.duplicate).toBe(true); expect((await server.accountingData(db)).statements).toHaveLength(2); });
+  it("requires the same signed amount and account, and prevents double matching", async () => {
+    const first = await importRow(), second = await importRow(-1000, "file-2"), posted = await mutate(entry());
+    const wrong = await mutate(entry({ accountId: "cash" })); await expect(mutate(entry({ action: "match", id: first.id, entryId: wrong.id }))).rejects.toThrow("importe");
+    const results = await Promise.allSettled([mutate(entry({ action: "match", id: first.id, entryId: posted.id })), mutate(entry({ action: "match", id: second.id, entryId: posted.id }))]); expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    await expect(mutate(entry({ action: "reverse", id: posted.id, date, reason: "Wrong" }))).rejects.toThrow("conciliación");
+  });
+  it("registering a missing bank movement and its match is atomic", async () => { const r = await importRow(); await expect(mutate(entry({ amountCents: 999, statementId: r.id }))).rejects.toThrow("importe"); expect((await db.collection("accountingEntries").get()).size).toBe(0); await mutate(entry({ statementId: r.id })); expect((await server.accountingData(db)).statements[0].status).toBe("matched"); expect((await report()).expenses).toBe(1000); });
+  it("preserves closed reconciliations and allows safe retries of an existing extract", async () => {
+    const row = await importRow(), posted = await mutate(entry());
+    await mutate(entry({ action: "match", id: row.id, entryId: posted.id }));
+    await server.syncLedger(actor, db); await mutate(entry({ action: "close", date: "2026-01-31" }));
+    await expect(mutate(entry({ action: "unmatch", id: row.id }))).rejects.toThrow("cerrado");
+    await expect(mutate(entry({ action: "ignore", id: row.id, reason: "Wrong" }))).rejects.toThrow("cerrado");
+    await expect(importRow(-1000, "new-file")).rejects.toThrow("cerrado");
+    await importRow();
+    const data = await server.accountingData(db);
+    expect(data.statements).toHaveLength(1); expect(data.statements[0].status).toBe("matched");
+    await mutate(entry({ action: "reopen", reason: "Review extract" }));
+    await mutate(entry({ action: "unmatch", id: row.id }));
+    expect((await server.accountingData(db)).statements[0].status).toBe("pending");
+  });
+});
+describe.skipIf(!enabled)("automatic sources and immutable history", () => {
+  async function seedOrder(patch: Record<string, unknown> = {}) { await db.doc("orders/o1").set({ orderNum: "NOT-001", customerName: "Example", totalCents: 6000, paidAt: Date.parse(`${date}T17:00Z`), paymentMethod: "zelle", paymentStatus: "paid", ...patch }); }
+  it("books Stripe invoice income once despite the paid order and repeat syncs", async () => {
+    await seedOrder({ paymentMethod: "card", stripePaymentIntentId: "pi_invoice", stripeInvoiceId: "in_test", stripeInvoiceStatus: "paid" }); processor.list.mockResolvedValue({ data: [tx()], has_more: false });
+    await server.syncLedger(actor, db); await server.syncLedger(actor, db); const r = await report(); expect(r.income).toBe(6000); expect(r.expenses).toBe(204); expect(r.balances.find(a => a.id === "stripe")?.balance).toBe(5796); expect(r.period).toHaveLength(1);
+  });
+  it("flags a paid card order until its processor receipt is actually found", async () => {
+    await seedOrder({ paymentMethod: "card", stripePaymentIntentId: "pi_invoice" });
+    await server.syncLedger(actor, db);
+    expect((await server.accountingData(db)).issues.some(i => i.sourceKey === "card-receipt:o1")).toBe(true);
+    await expect(mutate(entry({ action: "close", date: "2026-01-31" }))).rejects.toThrow("revisar");
+    processor.list.mockResolvedValueOnce({ data: [tx()], has_more: false });
+    await server.syncLedger(actor, db);
+    await server.syncLedger(actor, db); // Receipt remains known outside the incremental response.
+    expect((await server.accountingData(db)).issues).toHaveLength(0);
+    expect((await report()).income).toBe(6000);
+  });
+  it("a deleted expense is reversed and its trail survives", async () => {
+    await db.doc("expenses/e1").set({ date, category: "Ingredientes", note: "Flour", amountCents: 1000 }); await server.syncLedger(actor, db); await db.doc("expenses/e1").delete(); await server.syncLedger(actor, db); expect((await report()).expenses).toBe(0); expect((await server.accountingData(db)).entries).toHaveLength(2);
+  });
+  it("reclassification fixes the unknown account once and remains stable through sync", async () => {
+    await db.doc("expenses/e1").set({ date, category: "Ingredientes", note: "Flour", amountCents: 1000 }); await server.syncLedger(actor, db); expect((await server.accountingData(db)).issues).toHaveLength(1);
+    await expect(mutate(entry({ action: "classify", sourceKey: "expense:e1", accountId: "sales" }))).rejects.toThrow("cuenta");
+    await mutate(entry({ action: "classify", sourceKey: "expense:e1", accountId: "bank" })); await server.syncLedger(actor, db); await server.syncLedger(actor, db);
+    const d = await server.accountingData(db); expect(d.issues).toHaveLength(0); expect(d.entries).toHaveLength(3); expect((await report()).expenses).toBe(1000); expect((await report()).balances.find(a => a.id === "bank")?.balance).toBe(-1000);
+  });
+  it("source corrections invalidate old bank matches and preserve the original journal", async () => {
+    await seedOrder(); await server.syncLedger(actor, db); const first = (await server.accountingData(db)).entries[0];
+    await mutate(entry({ action: "import", accountId: "bank", rows: [{ importKey: "f1", date, description: "Zelle", amountCents: 6000 }] })); const s = (await server.accountingData(db)).statements[0]; await mutate(entry({ action: "match", id: s.id, entryId: first.id }));
+    await db.doc("orders/o1").update({ tipCents: 500 }); await server.syncLedger(actor, db); const d = await server.accountingData(db); expect(d.entries).toHaveLength(3); expect(d.statements[0].status).toBe("pending"); expect((await report()).income).toBe(6500);
+  });
+  it("closed-month source edits become visible issues without rewriting the closed books", async () => {
+    await seedOrder(); await server.syncLedger(actor, db); await mutate(entry({ action: "close", date: "2026-01-31" })); await db.doc("orders/o1").update({ tipCents: 500 });
+    await server.syncLedger(actor, db); expect((await report()).income).toBe(6000); expect((await server.accountingData(db)).issues[0].message).toContain("cerrado");
+    await mutate(entry({ action: "reopen", reason: "Correct tip" })); await server.syncLedger(actor, db); expect((await report()).income).toBe(6500); expect((await server.accountingData(db)).issues).toHaveLength(0);
+  });
+  it("preserves uncertainty for missing payment dates and missing refund history", async () => {
+    await seedOrder({ paidAt: null, refundedCents: 1000 }); await server.syncLedger(actor, db); const d = await server.accountingData(db); expect(d.issues).toHaveLength(2); expect(d.entries).toHaveLength(0); await expect(mutate(entry({ action: "close", date: "2026-01-31" }))).rejects.toThrow("revisar");
+  });
+  it("never claims a full report or imports partial Stripe pages when Stripe fails", async () => {
+    processor.list.mockResolvedValueOnce({ data: [tx()], has_more: true }).mockRejectedValueOnce(new Error("unavailable")); await server.syncLedger(actor, db); const d = await server.accountingData(db); expect(d.complete).toBe(false); expect(d.config.lastSyncError).toContain("Stripe"); expect(d.entries).toHaveLength(0); await expect(mutate(entry({ action: "close", date: "2026-01-31" }))).rejects.toThrow("Actualiza");
+  });
+  it("reads later Stripe pages instead of silently dropping older receipts", async () => {
+    processor.list.mockResolvedValueOnce({ data: [tx({ id: "txn_first" })], has_more: true }).mockResolvedValueOnce({ data: [tx({ id: "txn_second" })], has_more: false }); await server.syncLedger(actor, db); expect((await report()).income).toBe(12000); expect(processor.list.mock.calls[1][0]).toMatchObject({ starting_after: "txn_first" });
+  });
+  it("reads the earlier Stripe history after changing the start of an empty ledger", async () => {
+    await db.doc("accountingConfig/main").update({ startDate: "2026-08-01" });
+    await server.syncLedger(actor, db);
+    await mutate(entry({ action: "config", startDate: "2026-01-01" }));
+    processor.list.mockResolvedValue({ data: [tx()], has_more: false });
+    await server.syncLedger(actor, db);
+    expect(processor.list.mock.lastCall?.[0]).toMatchObject({ created: { gte: Date.parse("2026-01-01T05:00Z") / 1000 } });
+    expect((await report()).income).toBe(6000);
+  });
+});

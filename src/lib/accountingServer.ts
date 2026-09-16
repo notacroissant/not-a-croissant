@@ -1,0 +1,308 @@
+import "server-only";
+import { createHash, randomUUID } from "node:crypto";
+import type { Firestore, Transaction } from "firebase-admin/firestore";
+import { adminDb } from "./firebase/admin";
+import { stripe } from "./stripe";
+import { auditLog } from "./audit";
+import { ACCOUNT_TYPES, DEFAULT_ACCOUNTS, defaultLedgerConfig, dayStart, entryMovement, ledgerToday, makeSimpleLines, orderReceivable, reverseLines, signedLine, validLedgerDate, validLines, validateSimpleAccounts, type AccountingData, type Bill, type EntryKind, type LedgerAccount, type LedgerConfig, type LedgerEntry, type LedgerIssue, type StatementRow } from "./accounting";
+import { onlineOrder, projectExpense, projectOrder, projectRefund, projectStripe, type Projection, type SourceEntry } from "./accountingSources";
+import type { Expense, Order } from "./types";
+import { newYorkDateTime, paymentDate } from "./paymentDate";
+
+type Actor = { uid: string; email?: string };
+type Config = LedgerConfig & { syncToken?: string | null; syncUntil?: number; complete?: boolean; stripeReadAt?: number };
+type Body = Record<string, unknown>;
+const LIMIT = 20_000;
+export class AccountingError extends Error { constructor(message: string, public status = 400) { super(message); } }
+function fail(message: string, status = 400): never { throw new AccountingError(message, status); }
+export const ledgerHash = (v: string) => createHash("sha256").update(v).digest("hex");
+const sourceFingerprint = (e: SourceEntry | null) => ledgerHash(JSON.stringify(e ? { date: e.date, description: e.description, kind: e.kind, origin: e.origin, sourceKey: e.sourceKey || "", reference: e.reference || "", contact: e.contact || "", receiptUrl: e.receiptUrl || null, lines: e.lines.map(l => [l.accountId, l.debit, l.credit]) } : null));
+const clean = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+const configRef = (db: Firestore) => db.doc("accountingConfig/main");
+const short = (v: unknown, max = 300) => typeof v === "string" ? v.trim().slice(0, max) : "";
+const amount = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v > 0 && v <= 1_000_000_000 ? v : fail("Indica un importe mayor que cero, con hasta dos decimales.");
+const idOf = (v: unknown) => typeof v === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(v) ? v : fail("Identificador inválido.");
+function receipt(v: unknown) {
+  if (!v) return null;
+  try { const u = new URL(String(v)); if (u.protocol === "https:" && ["firebasestorage.googleapis.com", "storage.googleapis.com"].includes(u.hostname) && u.href.length < 3000) return u.href; } catch { /* invalid */ }
+  return fail("Sube el comprobante desde la aplicación.");
+}
+function openDate(v: unknown, c: Config): string {
+  if (!validLedgerDate(v) || v > ledgerToday()) return fail("La fecha debe ser válida y no estar en el futuro.");
+  if (v < c.startDate) return fail(`El libro comienza el ${c.startDate}.`);
+  if (c.closedThrough && v <= c.closedThrough) return fail(`El período está cerrado hasta el ${c.closedThrough}. Reábrelo para corregirlo.`, 409);
+  return v;
+}
+function unlocked(c: Config) { if ((c.syncUntil || 0) > Date.now()) fail("Se están sincronizando los cobros. Espera a que termine e inténtalo de nuevo.", 409); }
+async function rows<T>(db: Firestore, name: string): Promise<{ data: T[]; complete: boolean }> {
+  const snap = await db.collection(name).limit(LIMIT + 1).get();
+  return { data: snap.docs.slice(0, LIMIT).map(d => ({ ...d.data(), id: d.id }) as T), complete: snap.size <= LIMIT };
+}
+export async function initializeLedger(db = adminDb()) {
+  await db.runTransaction(async tx => {
+    const ref = configRef(db), snap = await tx.get(ref); if (snap.exists) return;
+    for (const a of DEFAULT_ACCOUNTS) tx.create(db.doc(`accountingAccounts/${a.id}`), a);
+    tx.create(ref, { ...defaultLedgerConfig(), complete: false });
+  });
+}
+export async function accountingData(db = adminDb()): Promise<AccountingData> {
+  await initializeLedger(db);
+  const [c, accounts, entries, bills, statements, issues, orders] = await Promise.all([
+    configRef(db).get(), rows<LedgerAccount>(db, "accountingAccounts"), rows<LedgerEntry>(db, "accountingEntries"), rows<Bill>(db, "accountingBills"), rows<StatementRow>(db, "accountingStatements"), rows<LedgerIssue>(db, "accountingIssues"), rows<Order>(db, "orders"),
+  ]);
+  const config = c.data() as Config;
+  return { config: { startDate: config.startDate, closedThrough: config.closedThrough, revision: config.revision, lastSyncAt: config.lastSyncAt || 0, lastSyncError: config.lastSyncError || null, bankAccount: config.bankAccount, cashAccount: config.cashAccount, stripeAccount: config.stripeAccount }, accounts: accounts.data.sort((a, b) => a.code.localeCompare(b.code)), entries: entries.data.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt), bills: bills.data, statements: statements.data.sort((a, b) => b.date.localeCompare(a.date)), issues: issues.data, receivables: orders.data.map(orderReceivable).filter((r): r is NonNullable<typeof r> => r !== null), complete: config.complete === true && [accounts, entries, bills, statements, issues, orders].every(r => r.complete) };
+}
+
+/** Monetary rows are immutable. A correction appends a reversing row, preserving
+ * both the original evidence and the author, rather than rewriting history. */
+async function applySource(db: Firestore, projection: Projection, accounts: LedgerAccount[], token: string) {
+  const headRef = db.doc(`accountingSources/${ledgerHash(projection.key)}`), issueRef = db.doc(`accountingIssues/${ledgerHash(projection.key)}`);
+  await db.runTransaction(async tx => {
+    const [cfg, hs] = await Promise.all([tx.get(configRef(db)), tx.get(headRef)]), c = cfg.data() as Config, head = hs.data();
+    if (c.syncToken !== token) fail("La sincronización cambió; vuelve a actualizar.", 409);
+    const oldRef = head?.entryId ? db.doc(`accountingEntries/${head.entryId}`) : null;
+    const old = oldRef ? (await tx.get(oldRef)).data() as LedgerEntry | undefined : undefined;
+    let entry = projection.entry;
+    const classification = head?.classification as string | undefined;
+    if (entry && classification) entry = { ...entry, lines: entry.lines.map(l => l.accountId === "unassigned" ? { ...l, accountId: classification } : l) };
+    const issues = classification && entry ? projection.issues.filter(i => !i.message.includes("cuenta") && !i.message.includes("contrapartida")) : projection.issues;
+    const setIssue = (message: string) => tx.set(issueRef, clean({ id: issueRef.id, message, sourceKey: projection.key, orderId: projection.issues[0]?.orderId, blocking: true }));
+    if (projection.preserve) { setIssue(issues.map(i => i.message).join(" ")); return; }
+    if (entry && !validLines(entry.lines, accounts)) { setIssue(`Revisa ${projection.key}: el movimiento no cuadra o usa una cuenta inexistente.`); return; }
+    const fingerprint = sourceFingerprint(entry);
+    if (fingerprint !== head?.fingerprint) {
+      if (c.closedThrough && ((old && old.date <= c.closedThrough) || (entry && entry.date <= c.closedThrough))) { setIssue(`Cambió ${projection.key} dentro de un período cerrado. Reabre el período para incorporar la corrección.`); return; }
+      const revision = (Number(head?.revision) || 0) + 1;
+      const newId = `${ledgerHash(projection.key)}-${revision}`;
+      const matches = old ? await tx.get(db.collection("accountingMatches").where("entryId", "==", old.id)) : null;
+      if (old && oldRef) {
+        const reverseId = `${newId}-reverse`;
+        tx.create(db.doc(`accountingEntries/${reverseId}`), clean({ ...old, id: reverseId, kind: "reversal", origin: "system", description: `Corrección · ${old.description}`, lines: reverseLines(old.lines), reversalOf: old.id, reversedBy: null, createdAt: Date.now(), createdBy: "sync" }));
+        tx.update(oldRef, { reversedBy: reverseId });
+        for (const match of matches?.docs || []) { tx.delete(match.ref); tx.update(db.doc(`accountingStatements/${match.data().rowId}`), { status: "pending", entryId: null, reason: "El asiento cambió en su origen. Vuelve a conciliarlo." }); }
+      }
+      if (entry) tx.create(db.doc(`accountingEntries/${newId}`), clean({ ...entry, id: newId, createdAt: Date.now(), createdBy: "sync", fingerprint }));
+      tx.set(headRef, { key: projection.key, fingerprint, entryId: entry ? newId : null, revision, ...(classification ? { classification } : {}), ...(projection.receiptId ? { receiptId: projection.receiptId } : {}) });
+      tx.update(configRef(db), { revision: c.revision + 1 });
+    }
+    if (issues.length) setIssue(issues.map(i => i.message).join(" ")); else tx.delete(issueRef);
+  });
+}
+
+export async function syncLedger(actor: Actor, db = adminDb()) {
+  await initializeLedger(db);
+  const token = randomUUID();
+  const c = await db.runTransaction(async tx => {
+    const snap = await tx.get(configRef(db)), cfg = snap.data() as Config; unlocked(cfg);
+    tx.update(configRef(db), { syncToken: token, syncUntil: Date.now() + 300_000, complete: false }); return cfg;
+  });
+  let syncError: string | null = null;
+  const startedAt = Date.now();
+  try {
+    const [orders, expenses, accounts, heads, refundSnap] = await Promise.all([rows<Order>(db, "orders"), rows<Expense>(db, "expenses"), rows<LedgerAccount>(db, "accountingAccounts"), rows<{ key: string; receiptId?: string; entryId?: string }>(db, "accountingSources"), db.collection("auditLog").where("action", "==", "order.refund").limit(LIMIT + 1).get()]);
+    if (![orders, expenses, accounts, heads].every(r => r.complete) || refundSnap.size > LIMIT) fail("Hay más movimientos de los que caben en esta lectura. La sincronización quedó incompleta; no cierres el período.");
+    const byId = new Map(orders.data.map(o => [o.id, o])), byPi = new Map(orders.data.filter(o => o.stripePaymentIntentId).map(o => [o.stripePaymentIntentId, o]));
+    const projections = [...orders.data.map(o => projectOrder(o, c)), ...expenses.data.map(e => projectExpense(e, c))];
+    const expenseKeys = new Set(expenses.data.map(e => `expense:${e.id}`));
+    for (const head of heads.data) {
+      if (head.key.startsWith("expense:") && !expenseKeys.has(head.key)) projections.push({ key: head.key, entry: null, issues: [] });
+      if (head.key.startsWith("order:") && !byId.has(head.key.slice(6))) projections.push({ key: head.key, entry: null, preserve: true, issues: [{ id: head.key, sourceKey: head.key, blocking: true, message: `El origen ${head.key} ya no está disponible. Su cobro se conserva en el libro; revisa el historial.` }] });
+    }
+    const refunded = new Map<string, number>();
+    for (const doc of refundSnap.docs) {
+      const record = doc.data(), order = byId.get(record.meta?.orderId); if (!order) continue;
+      refunded.set(order.id, (refunded.get(order.id) || 0) + (record.meta?.amountCents || 0));
+      projections.push(projectRefund(doc.id, record, order, c));
+    }
+    for (const o of orders.data) if (!onlineOrder(o)) {
+      const key = `refund-total:${o.id}`;
+      projections.push({ key, entry: null, issues: (o.refundedCents || 0) === (refunded.get(o.id) || 0) ? [] : [{ id: key, sourceKey: key, orderId: o.id, message: `Pedido ${o.orderNum}: la devolución acumulada no coincide con su historial. Revísala antes de cerrar las cuentas.`, blocking: true }] });
+    }
+    // Read all requested pages before writing any Stripe rows. A failed page must
+    // not masquerade as a complete income statement.
+    if (!process.env.STRIPE_SECRET_KEY) syncError = "Stripe no está configurado. Los cobros con tarjeta aún no están incluidos.";
+    else {
+      try {
+        let cursor: string | undefined, count = 0;
+        do {
+          const page = await stripe.balanceTransactions.list({ created: { gte: Math.floor(Math.max(dayStart(c.startDate), (c.stripeReadAt || 0) - 7 * 86400000) / 1000) }, limit: 100, ...(cursor ? { starting_after: cursor } : {}), expand: ["data.source"] });
+          for (const bt of page.data) {
+            const source = bt.source, pi = source && typeof source === "object" && "payment_intent" in source ? source.payment_intent : null;
+            projections.push(projectStripe(bt, c, typeof pi === "string" ? byPi.get(pi) : undefined));
+          }
+          count += page.data.length; if (page.has_more && (count >= 5000 || !page.data.length)) fail("Stripe supera 5.000 movimientos. La importación requiere continuar por períodos.");
+          cursor = page.has_more ? page.data.at(-1)?.id : undefined;
+        } while (cursor);
+      } catch { syncError = "No se pudo completar la lectura de Stripe. Vuelve a sincronizar; los informes están incompletos."; }
+    }
+    const cardReceipts = new Set(heads.data.filter(h => h.entryId && h.receiptId).map(h => h.receiptId));
+    if (!syncError) for (const p of projections) if (p.entry && p.receiptId) cardReceipts.add(p.receiptId);
+    for (const o of orders.data) {
+      const key = `card-receipt:${o.id}`, paidAt = paymentDate(o);
+      const expected = onlineOrder(o) && ["paid", "refunded"].includes(o.paymentStatus) && (o.stripePaymentIntentId || o.stripeInvoiceId) && (!paidAt || newYorkDateTime(paidAt).slice(0, 10) >= c.startDate);
+      projections.push({ key, entry: null, issues: expected && !cardReceipts.has(o.stripePaymentIntentId!) ? [{ id: key, sourceKey: key, orderId: o.id, blocking: true, message: `Pedido ${o.orderNum}: todavía no se ha encontrado su cobro en los movimientos de Stripe. Actualiza y comprueba el pago antes de cerrar las cuentas.` }] : [] });
+    }
+    for (const p of projections) if (!(syncError && p.key.startsWith("stripe:"))) await applySource(db, p, accounts.data, token);
+  } catch (e) { syncError = e instanceof AccountingError ? e.message : "No se pudo completar la sincronización. Los movimientos ya guardados se conservan."; }
+  finally {
+    await db.runTransaction(async tx => {
+      const snap = await tx.get(configRef(db)); if (snap.data()?.syncToken !== token) return;
+      tx.update(configRef(db), { syncToken: null, syncUntil: 0, lastSyncAt: Date.now(), lastSyncError: syncError, complete: !syncError, ...(!syncError ? { stripeReadAt: startedAt } : {}) });
+    });
+  }
+  await auditLog({ action: "accounting.sync", actor: { uid: actor.uid, email: actor.email || actor.uid }, summary: syncError ? "Sincronización contable incompleta" : "Sincronizó el libro contable", flagged: !!syncError });
+  return accountingData(db);
+}
+
+async function matchInTransaction(tx: Transaction, db: Firestore, rowId: string, entry: LedgerEntry, config: Config) {
+  const ref = db.doc(`accountingStatements/${idOf(rowId)}`), row = (await tx.get(ref)).data() as StatementRow | undefined;
+  if (!row || row.status !== "pending") fail("El movimiento bancario ya fue conciliado o no existe.", 409);
+  openDate(row.date, config);
+  if (entry.reversedBy || entry.kind === "reversal" || entryMovement(entry, row.accountId) !== row.amountCents) fail("El importe y la cuenta del asiento deben coincidir con el extracto.");
+  const matchRef = db.doc(`accountingMatches/${ledgerHash(`${entry.id}:${row.accountId}`)}`);
+  if ((await tx.get(matchRef)).exists) fail("Ese asiento ya está conciliado con otro movimiento.", 409);
+  return () => { tx.create(matchRef, { rowId: row.id, entryId: entry.id, accountId: row.accountId }); tx.update(ref, { status: "matched", entryId: entry.id }); };
+}
+
+/** Every administrative mutation uses the same config revision transaction,
+ * serializing period closing, partial payments and idempotency checks. */
+export async function mutateLedger(body: Body, actor: Actor, db = adminDb()) {
+  await initializeLedger(db);
+  const action = short(body.action), requestId = idOf(body.requestId), fingerprint = ledgerHash(JSON.stringify(body));
+  const result = await db.runTransaction(async tx => {
+    const reqRef = db.doc(`accountingRequests/${requestId}`);
+    const [saved, cfg, accountSnap] = await Promise.all([tx.get(reqRef), tx.get(configRef(db)), tx.get(db.collection("accountingAccounts"))]);
+    if (saved.exists) { if (saved.data()?.fingerprint !== fingerprint) fail("Ese identificador ya se usó para otro movimiento.", 409); return saved.data()?.result as { id?: string }; }
+    const c = cfg.data() as Config; unlocked(c);
+    const accounts = accountSnap.docs.map(d => ({ ...d.data(), id: d.id }) as LedgerAccount);
+    let out: { id?: string } = {};
+    const writes: (() => void)[] = [];
+    const post = (entry: SourceEntry, id = requestId) => {
+      if (!validLines(entry.lines, accounts)) fail("El asiento debe cuadrar: el total del debe y del haber tiene que ser igual.");
+      const complete: LedgerEntry = clean({ ...entry, id, createdAt: Date.now(), createdBy: actor.email || actor.uid });
+      writes.push(() => tx.create(db.doc(`accountingEntries/${id}`), complete)); out = { id }; return complete;
+    };
+    if (action === "entry") {
+      const kind = short(body.kind) as EntryKind, date = openDate(body.date, c), description = short(body.description);
+      if (!description) fail("Escribe el concepto del movimiento.");
+      if (!["income", "expense", "transfer", "contribution", "withdrawal", "loan", "repayment", "asset", "journal"].includes(kind)) fail("Tipo de movimiento inválido.");
+      const lines = kind === "journal" ? body.lines : makeSimpleLines(kind, amount(body.amountCents), idOf(body.accountId), short(body.categoryId), short(body.otherAccountId));
+      if (!validLines(lines, accounts) || !validateSimpleAccounts(kind, lines, accounts)) fail("Selecciona cuentas válidas para este movimiento.");
+      const entry = post({ date, description, kind, lines, origin: "manual", reference: short(body.reference, 100), contact: short(body.contact, 120), receiptUrl: receipt(body.receiptUrl) });
+      if (body.statementId) writes.push(await matchInTransaction(tx, db, idOf(body.statementId), entry, c));
+    } else if (action === "reverse") {
+      const ref = db.doc(`accountingEntries/${idOf(body.id)}`), entry = (await tx.get(ref)).data() as LedgerEntry | undefined;
+      if (!entry || !["manual", "bill"].includes(entry.origin) || entry.kind === "opening" || entry.reversedBy || entry.reversalOf) fail("Solo puedes anular movimientos manuales o pagos registrados activos. Corrige los automáticos en su origen.");
+      openDate(entry.date, c); const date = openDate(body.date, c), reason = short(body.reason);
+      if (!reason || date < entry.date) fail("Indica el motivo y una fecha igual o posterior al movimiento.");
+      const matched = await tx.get(db.collection("accountingMatches").where("entryId", "==", entry.id).limit(1));
+      if (!matched.empty) fail("Deshaz la conciliación de este movimiento antes de anularlo.");
+      if (entry.origin === "bill") {
+        const billRef = db.doc(`accountingBills/${idOf(entry.sourceKey?.replace(/^bill:/, ""))}`), bill = (await tx.get(billRef)).data() as Bill | undefined;
+        const value = entry.lines[0].debit + entry.lines[0].credit;
+        if (!bill || bill.paidCents < value) fail("El saldo del documento no permite anular este pago.", 409);
+        writes.push(() => tx.update(billRef, { paidCents: bill.paidCents - value }));
+      }
+      const reverse = post({ date, kind: "reversal", origin: "manual", description: `Anulación: ${reason}`, lines: reverseLines(entry.lines), reversalOf: entry.id });
+      writes.push(() => tx.update(ref, { reversedBy: reverse.id }));
+    } else if (action === "account") {
+      const name = short(body.name, 70), code = short(body.code, 12), type = short(body.type) as LedgerAccount["type"];
+      if (!name || !/^[0-9A-Za-z.-]{1,12}$/.test(code) || !ACCOUNT_TYPES[type] || accounts.some(a => a.code === code)) fail("Indica nombre, tipo y un código de cuenta que no esté utilizado.");
+      const id = `custom-${requestId}`;
+      writes.push(() => tx.create(db.doc(`accountingAccounts/${id}`), { id, name, code, type, money: body.money === true && ["asset", "liability"].includes(type), system: false })); out = { id };
+    } else if (action === "opening") {
+      const account = accounts.find(a => a.id === body.accountId);
+      if (!account || !["asset", "liability"].includes(account.type) || account.openingRecorded) fail("Esta cuenta ya tiene apertura o no admite saldo inicial.");
+      openDate(c.startDate, c);
+      const value = body.amountCents;
+      if (typeof value !== "number" || !Number.isSafeInteger(value) || Math.abs(value) > 1_000_000_000) fail("Saldo inválido.");
+      if (value) { const n = account.type === "asset" ? value : -value; post({ date: c.startDate, kind: "opening", origin: "manual", description: `Saldo inicial · ${account.name}`, lines: [signedLine(account.id, n), signedLine("opening", -n)] }); }
+      writes.push(() => tx.update(db.doc(`accountingAccounts/${account.id}`), { openingRecorded: true }));
+    } else if (action === "config") {
+      const existing = await tx.get(db.collection("accountingEntries").limit(1));
+      if (!existing.empty || c.closedThrough) fail("La fecha de inicio solo se cambia antes de registrar movimientos.");
+      if (!validLedgerDate(body.startDate) || body.startDate > ledgerToday()) fail("Fecha de inicio inválida.");
+      // An empty first import may have advanced the Stripe cursor. Moving the
+      // opening date back must read that earlier history on the next import.
+      writes.push(() => tx.update(configRef(db), { startDate: body.startDate, stripeReadAt: 0, complete: false }));
+    } else if (action === "bill") {
+      const direction = body.direction, date = short(body.date), dueDate = short(body.dueDate), category = accounts.find(a => a.id === body.categoryId);
+      if (!["payable", "receivable"].includes(String(direction)) || !validLedgerDate(date) || !validLedgerDate(dueDate) || dueDate < date || !short(body.contact) || !short(body.description)) fail("Completa contacto, concepto, fecha y vencimiento.");
+      if (category?.type !== (direction === "payable" ? "expense" : "income")) fail("Selecciona la categoría de ingreso o gasto.");
+      const bill: Bill = { id: requestId, direction: direction as Bill["direction"], date, dueDate, categoryId: category.id, contact: short(body.contact, 120), description: short(body.description), reference: short(body.reference, 100), amountCents: amount(body.amountCents), paidCents: 0, receiptUrl: receipt(body.receiptUrl) };
+      writes.push(() => tx.create(db.doc(`accountingBills/${requestId}`), { ...bill, createdAt: Date.now(), createdBy: actor.uid })); out = { id: requestId };
+    } else if (action === "settle") {
+      const ref = db.doc(`accountingBills/${idOf(body.id)}`), bill = (await tx.get(ref)).data() as Bill | undefined;
+      if (!bill || bill.cancelledAt) fail("La cuenta pendiente ya no está disponible.");
+      const n = amount(body.amountCents); if (n > bill.amountCents - bill.paidCents) fail("El pago supera el saldo pendiente.", 409);
+      const account = accounts.find(a => a.id === body.accountId); if (!account?.money) fail("Selecciona la cuenta del pago.");
+      const date = openDate(body.date, c); if (date < bill.date) fail("El pago no puede ser anterior al documento.");
+      const lines = makeSimpleLines(bill.direction === "payable" ? "expense" : "income", n, account.id, bill.categoryId);
+      post({ date, description: `${bill.direction === "payable" ? "Pago" : "Cobro"} · ${bill.description}`, kind: bill.direction === "payable" ? "expense" : "income", origin: "bill", sourceKey: `bill:${bill.id}`, lines, reference: bill.reference, contact: bill.contact, receiptUrl: bill.receiptUrl || null });
+      writes.push(() => tx.update(ref, { paidCents: bill.paidCents + n }));
+    } else if (action === "cancel-bill") {
+      const ref = db.doc(`accountingBills/${idOf(body.id)}`), bill = (await tx.get(ref)).data() as Bill | undefined;
+      if (!bill || bill.paidCents || bill.cancelledAt) fail("Solo se puede anular una cuenta sin pagos registrados.");
+      if (!short(body.reason)) fail("Indica el motivo de la anulación.");
+      writes.push(() => tx.update(ref, { cancelledAt: Date.now(), reason: short(body.reason) }));
+    } else if (action === "classify") {
+      const ref = db.doc(`accountingSources/${ledgerHash(short(body.sourceKey))}`), head = (await tx.get(ref)).data();
+      const account = accounts.find(a => a.id === body.accountId);
+      if (!head?.entryId || !account || account.id === "unassigned") fail("Selecciona una cuenta válida.");
+      const oldRef = db.doc(`accountingEntries/${head.entryId}`), old = (await tx.get(oldRef)).data() as LedgerEntry;
+      openDate(old.date, c); if (!old.lines.some(l => l.accountId === "unassigned")) fail("Este movimiento ya está clasificado.");
+      if (["expense", "order"].includes(old.origin) && !account.money) fail("Selecciona la cuenta desde la que se pagó o recibió el dinero.");
+      const matches = await tx.get(db.collection("accountingMatches").where("entryId", "==", old.id));
+      const reverse = post({ date: old.date, description: `Clasificación · ${old.description}`, kind: "reversal", origin: "system", lines: reverseLines(old.lines), reversalOf: old.id }, `${requestId}-reverse`);
+      const updated = post({ ...old, lines: old.lines.map(l => l.accountId === "unassigned" ? { ...l, accountId: account.id } : l) });
+      writes.push(() => { tx.update(oldRef, { reversedBy: reverse.id }); tx.update(ref, { classification: account.id, entryId: updated.id, fingerprint: sourceFingerprint(updated) }); tx.delete(db.doc(`accountingIssues/${ledgerHash(short(body.sourceKey))}`)); for (const match of matches.docs) { tx.delete(match.ref); tx.update(db.doc(`accountingStatements/${match.data().rowId}`), { status: "pending", entryId: null, reason: "La clasificación cambió. Vuelve a conciliar el movimiento." }); } });
+    } else if (action === "import") {
+      const account = accounts.find(a => a.id === body.accountId);
+      if (!account?.money || !Array.isArray(body.rows) || !body.rows.length || body.rows.length > 100) fail("Selecciona una cuenta e importa entre 1 y 100 filas por lote.");
+      const imports: StatementRow[] = body.rows.map((raw: Body) => {
+        if (!raw || !validLedgerDate(raw.date) || typeof raw.amountCents !== "number" || !Number.isSafeInteger(raw.amountCents) || !raw.amountCents || Math.abs(raw.amountCents) > 1_000_000_000 || !short(raw.description)) fail("El extracto contiene fechas, importes o conceptos inválidos.");
+        const key = idOf(raw.importKey);
+        return { id: ledgerHash(`${account.id}:${key}`), accountId: account.id, date: raw.date, amountCents: raw.amountCents, description: short(raw.description), reference: short(raw.reference, 100), status: "pending" };
+      });
+      if (new Set(imports.map(r => r.id)).size !== imports.length) fail("El archivo contiene identificadores duplicados.");
+      const existing = await tx.get(db.collection("accountingStatements").where("accountId", "==", account.id).limit(LIMIT + 1));
+      if (existing.size > LIMIT) fail("Esta cuenta necesita importar el extracto por períodos más cortos.");
+      const saved = new Map(existing.docs.map(d => [d.id, d.data() as StatementRow]));
+      for (const row of imports) {
+        const prev = saved.get(row.id);
+        if (prev) { if (prev.date !== row.date || prev.amountCents !== row.amountCents || prev.description !== row.description) fail("Este extracto ya fue importado con datos diferentes.", 409); continue; }
+        openDate(row.date, c);
+        row.duplicate = [...saved.values()].some(r => r.date === row.date && r.amountCents === row.amountCents && r.description === row.description);
+        saved.set(row.id, row); writes.push(() => tx.create(db.doc(`accountingStatements/${row.id}`), row));
+      }
+    } else if (action === "match") {
+      const entry = (await tx.get(db.doc(`accountingEntries/${idOf(body.entryId)}`))).data() as LedgerEntry | undefined;
+      if (!entry) fail("El asiento no existe.");
+      writes.push(await matchInTransaction(tx, db, idOf(body.id), entry, c));
+    } else if (action === "unmatch" || action === "ignore") {
+      const ref = db.doc(`accountingStatements/${idOf(body.id)}`), row = (await tx.get(ref)).data() as StatementRow | undefined;
+      if (!row) fail("El movimiento no existe.");
+      openDate(row.date, c);
+      if (action === "ignore" && (row.status !== "pending" || !short(body.reason))) fail("Indica el motivo para excluir una fila pendiente.");
+      writes.push(() => { if (row.entryId) tx.delete(db.doc(`accountingMatches/${ledgerHash(`${row.entryId}:${row.accountId}`)}`)); tx.update(ref, { status: action === "ignore" ? "ignored" : "pending", entryId: null, reason: short(body.reason) }); });
+    } else if (action === "close") {
+      const through = short(body.date);
+      if (!validLedgerDate(through) || through >= ledgerToday() || through < c.startDate || (c.closedThrough && through <= c.closedThrough)) fail("Selecciona el último día de un período anterior a hoy.");
+      if (!c.complete || !c.lastSyncAt || Date.now() - c.lastSyncAt > 300_000) fail("Actualiza los cobros antes de cerrar el período.");
+      const [issues, statements] = await Promise.all([tx.get(db.collection("accountingIssues").where("blocking", "==", true).limit(1)), tx.get(db.collection("accountingStatements").where("status", "==", "pending").limit(LIMIT + 1))]);
+      if (!issues.empty || statements.size > LIMIT || statements.docs.some(d => d.data().date <= through)) fail("Resuelve los movimientos por revisar y concilia los extractos del período antes de cerrarlo.");
+      writes.push(() => tx.update(configRef(db), { closedThrough: through }));
+    } else if (action === "reopen") {
+      if (!c.closedThrough || !short(body.reason)) fail("Indica el motivo para reabrir los períodos.");
+      writes.push(() => tx.update(configRef(db), { closedThrough: null }));
+    } else fail("Acción contable desconocida.");
+    // All reads above; Firestore requires every read before the first write.
+    for (const write of writes) write();
+    tx.update(configRef(db), { revision: c.revision + 1 });
+    tx.create(reqRef, { fingerprint, result: out, action, actorUid: actor.uid, actorEmail: actor.email || "", createdAt: Date.now(), reason: short(body.reason) });
+    return out;
+  });
+  await auditLog({ action: "accounting.change", actor: { uid: actor.uid, email: actor.email || actor.uid }, summary: `Contabilidad · ${action}`, meta: { requestId, ...result }, flagged: ["reverse", "reopen", "opening", "close"].includes(action) });
+  return result;
+}

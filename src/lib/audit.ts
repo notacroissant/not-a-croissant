@@ -11,6 +11,8 @@ import { adminDb } from "./firebase/admin";
  */
 
 export type AuditAction =
+  | "accounting.sync"
+  | "accounting.change"
   | "kitchen.change"
   | "kitchen.config"
   // Payments / money

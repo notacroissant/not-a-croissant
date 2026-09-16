@@ -80,7 +80,7 @@ export const TOUR: Record<GuideRole, TourStep[]> = {
     { title: "Este es tu panel", body: "Te enseño lo básico en unos toques. Puedes saltártelo y volver a verlo cuando quieras desde Ayuda." },
     { anchor: "hoy", title: "Hoy", body: "Tu resumen del día: tareas pendientes, solicitudes web y producción. El calendario y la apertura se gestionan desde Tienda." },
     { anchor: "pedidos", title: "Pedidos", body: "Todos los pedidos y las fichas de tus clientes. Avanzas el estado con el botón grande, confirmas fechas y cargas los de Instagram o boca a boca con “+ Pedido manual”." },
-    { anchor: "cuentas", title: "Cobros", body: "Pagos pendientes por Zelle y facturas de Stripe, ingresos, depósitos y gastos. Cada uno tiene su sección." },
+    { anchor: "cuentas", title: "Contabilidad", body: "Resumen de cuentas, libro de movimientos, saldos por cobrar y pagar, e informes. Los cobros se importan y los extractos se concilian sin duplicar ingresos." },
     { anchor: "tienda", title: "Tienda", body: "Lo que ve el cliente: tus productos y sus precios, los textos y las fotos de la página, y los cupones y anuncios." },
     { anchor: "ajustes", title: "Ajustes", body: "Lo que se toca una vez: los datos del negocio, quién puede entrar al panel, y el registro de quién hizo qué." },
     { title: "Eso es todo", body: "Cuando dudes de algo, en Ayuda tienes esta guía completa. A hornear 🥐" },
@@ -293,8 +293,8 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
     },
     {
       id: "pagos",
-      heading: "Pagos pendientes",
-      lead: "Zelle es una transferencia a mano, así que la confirmas tú. La tarjeta se confirma sola.",
+      heading: "Por cobrar y pagar",
+      lead: "Pedidos por cobrar, facturas de proveedores y vencimientos, con sus pagos parciales.",
       diagram: "dinero",
       can: [
         "Ves el comprobante que subió el cliente y, si el dinero llegó, marcas el pedido como pagado.",
@@ -304,7 +304,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Cobrar un pago por Zelle",
           steps: [
-            "Entra en Cobros › Pagos pendientes y elige la vista de Zelle. Los recibos con avisos tienen su propio filtro.",
+            "Entra en Contabilidad › Por cobrar y pagar y abre Revisar comprobantes Zelle y facturas de Stripe.",
             "Abre el comprobante y compruébalo contra tu cuenta de Zelle de verdad.",
             "Comprueba remitente, importe y fecha en tu banco, y toca “Confirmar ingreso en el banco”. El cliente recibe la confirmación.",
           ],
@@ -332,30 +332,30 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
     },
     {
       id: "ventas",
-      heading: "Ingresos y depósitos",
-      lead: "Cuánto entró, qué se vende y cuándo te lo deposita el banco.",
+      heading: "Informes contables",
+      lead: "Resultado, balance y movimiento de efectivo de los asientos registrados, en USD.",
       can: [
-        "Los ingresos por período: hoy, 7 días, 30 días y total.",
-        "El ticket promedio, los más vendidos y el desglose por método de pago.",
-        "En “Depósitos”, cuánto te está por depositar Stripe y qué día.",
-        "Todo se descarga en CSV para tu contabilidad.",
+        "El resultado por fechas: cobros netos de devoluciones menos gastos y comisiones reales.",
+        "Balance de activos, deudas y capital, con el resultado acumulado.",
+        "Mayor por cuenta, balance de comprobación y movimiento de efectivo.",
+        "Exportas el diario en CSV y cierras períodos después de revisar los avisos y conciliar.",
       ],
     },
     {
       id: "gastos",
-      heading: "Gastos",
-      lead: "Ingresos menos gastos es la ganancia de verdad. Sin esto, sólo sabes lo que entró.",
+      heading: "Movimientos",
+      lead: "El libro de ingresos, gastos, transferencias, préstamos y aportes, con sus comprobantes.",
       can: [
-        "Registras cada gasto con su categoría, y una foto de la factura si quieres.",
-        "El cuadro “Este mes” te da la ganancia neta al instante.",
-        "También se exporta en CSV.",
+        "Registras cada movimiento con fecha, cuenta, categoría, contacto y comprobante opcional.",
+        "Los cobros de Stripe y los pedidos pagados fuera de Stripe se importan sin contarlos dos veces.",
+        "Importas el extracto CSV del banco y concilias sus filas contra el libro. Una importación no crea cobros.",
       ],
       howTo: [
         {
           goal: "Cargar un gasto",
           steps: [
-            "Entra en Gastos y toca añadir.",
-            "Pon el monto, elige la categoría y la fecha.",
+            "Entra en Contabilidad › Movimientos y toca Registrar movimiento.",
+            "Elige Gasto, introduce el importe en USD, la cuenta de pago, categoría y fecha.",
             "Si tienes la factura a mano, súbele la foto: dentro de tres meses no vas a acordarte.",
           ],
         },
@@ -722,4 +722,3 @@ export const GLOSSARY: GlossaryEntry[] = [
   { term: "Registro", def: "El historial de quién hizo qué en el panel. No se edita ni se borra." },
   { term: "Señalado", def: "Una acción del Registro que conviene mirar dos veces. No significa que esté mal: significa que importa." },
 ];
-
