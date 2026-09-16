@@ -96,3 +96,4 @@
 .invoiceBanner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding: 18px; border: 1px solid #d8d0be; border-radius: 14px; background: #eee9db; }
 .invoiceItem { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; border-top: 1px solid #ded8cb; padding: 18px 0; }
 .invoiceItem > strong, .invoiceItem > label:first-of-type, .invoiceItem > button { grid-column: 1 / -1; }
+@media (max-width: 480px) { .form .twoFields { grid-template-columns: minmax(0, 1fr); } }
