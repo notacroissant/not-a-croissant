@@ -173,9 +173,12 @@ export async function mutateLedger(body: Body, actor: Actor, db = adminDb()) {
   const action = short(body.action), requestId = idOf(body.requestId), fingerprint = ledgerHash(JSON.stringify(body));
   const result = await db.runTransaction(async tx => {
     const reqRef = db.doc(`accountingRequests/${requestId}`);
-    const [saved, cfg, accountSnap] = await Promise.all([tx.get(reqRef), tx.get(configRef(db)), tx.get(db.collection("accountingAccounts"))]);
+    // Keep one transaction's reads in order. A failed concurrent query must not
+    // keep running against a transaction that the SDK has already rolled back.
+    const [saved, cfg] = await tx.getAll(reqRef, configRef(db));
     if (saved.exists) { if (saved.data()?.fingerprint !== fingerprint) fail("Ese identificador ya se usó para otro movimiento.", 409); return saved.data()?.result as { id?: string }; }
     const c = cfg.data() as Config; unlocked(c);
+    const accountSnap = await tx.get(db.collection("accountingAccounts"));
     const accounts = accountSnap.docs.map(d => ({ ...d.data(), id: d.id }) as LedgerAccount);
     let out: { id?: string } = {};
     const writes: (() => void)[] = [];
@@ -198,11 +201,12 @@ export async function mutateLedger(body: Body, actor: Actor, db = adminDb()) {
         if (body.mode === "payable" && !invoice.dueDate) fail("Indica el vencimiento de la factura por pagar.");
         const identity = invoiceIdentity(invoice), keys = [`file:${draft.sha256}`, ...(identity ? [`number:${identity}`] : [])];
         const refs = keys.map(key => db.doc(`accountingInvoiceKeys/${ledgerHash(key)}`));
-        const existing = await Promise.all(refs.map(ref => tx.get(ref)));
+        const existing = await tx.getAll(...refs);
         if (existing.some(s => s.exists)) fail("Esta factura ya está registrada. Revisa el libro o las cuentas pendientes.", 409);
         // Also recognize invoices entered manually before document capture existed.
         if (invoice.number) {
-          const [bills, entries] = await Promise.all([tx.get(db.collection("accountingBills").where("reference", "==", invoice.number).limit(101)), tx.get(db.collection("accountingEntries").where("reference", "==", invoice.number).limit(101))]);
+          const bills = await tx.get(db.collection("accountingBills").where("reference", "==", invoice.number).limit(101));
+          const entries = await tx.get(db.collection("accountingEntries").where("reference", "==", invoice.number).limit(101));
           if (bills.size > 100 || entries.size > 100 || [...bills.docs, ...entries.docs].some(d => invoiceIdentity({ ...invoice, supplier: d.data().contact || "" }) === identity && !d.data().cancelledAt && !d.data().reversedBy && !d.data().reversalOf)) fail("Ya existe una factura con ese proveedor y número. Revisa la cuenta existente.", 409);
         }
         if (body.mode === "paid") {
@@ -322,7 +326,9 @@ export async function mutateLedger(body: Body, actor: Actor, db = adminDb()) {
       const through = short(body.date);
       if (!validLedgerDate(through) || through >= ledgerToday() || through < c.startDate || (c.closedThrough && through <= c.closedThrough)) fail("Selecciona el último día de un período anterior a hoy.");
       if (!c.complete || !c.lastSyncAt || Date.now() - c.lastSyncAt > 300_000) fail("Actualiza los cobros antes de cerrar el período.");
-      const [issues, statements, invoiceDrafts] = await Promise.all([tx.get(db.collection("accountingIssues").where("blocking", "==", true).limit(1)), tx.get(db.collection("accountingStatements").where("status", "==", "pending").limit(LIMIT + 1)), tx.get(db.collection("accountingInvoiceDrafts").where("status", "in", ["reading", "review", "failed"]).limit(LIMIT + 1))]);
+      const issues = await tx.get(db.collection("accountingIssues").where("blocking", "==", true).limit(1));
+      const statements = await tx.get(db.collection("accountingStatements").where("status", "==", "pending").limit(LIMIT + 1));
+      const invoiceDrafts = await tx.get(db.collection("accountingInvoiceDrafts").where("status", "in", ["reading", "review", "failed"]).limit(LIMIT + 1));
       if (!issues.empty || statements.size > LIMIT || statements.docs.some(d => d.data().date <= through)) fail("Resuelve los movimientos por revisar y concilia los extractos del período antes de cerrarlo.");
       if (invoiceDrafts.size > LIMIT || invoiceDrafts.docs.some(d => !validLedgerDate(d.data().invoice?.date) || d.data().invoice.date <= through)) fail("Revisa o descarta las facturas pendientes del período antes de cerrarlo.");
       writes.push(() => tx.update(configRef(db), { closedThrough: through }));
