@@ -34,7 +34,7 @@ export function lecturaActiva(): boolean {
 }
 
 /** Un token de acceso de la cuenta de servicio que ya usa la aplicación. */
-async function token(): Promise<string | null> {
+export async function googleVisionToken(): Promise<string | null> {
   try {
     // adminDb() fuerza la inicialización perezosa del SDK; después de eso la
     // app existe y su credencial puede emitir el token.
@@ -78,7 +78,7 @@ async function bytes(url: string, expectedSha256?: string | null): Promise<strin
 export async function textoDeImagen(url: string, expectedSha256?: string | null): Promise<string | null> {
   if (!lecturaActiva()) return null;
 
-  const [tk, contenido] = await Promise.all([token(), bytes(url, expectedSha256)]);
+  const [tk, contenido] = await Promise.all([googleVisionToken(), bytes(url, expectedSha256)]);
   if (!tk || !contenido) return null;
 
   try {

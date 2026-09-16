@@ -1,3 +1,4 @@
+import type { InvoiceDraft, PurchaseInvoice } from "./purchaseInvoice";
 import { newYorkDateTime, parseNewYorkDateTime } from "./paymentDate";
 import type { Expense, Order } from "./types";
 
@@ -5,13 +6,13 @@ export type AccountType = "asset" | "liability" | "equity" | "income" | "expense
 export interface LedgerAccount { id: string; code: string; name: string; type: AccountType; money: boolean; system?: boolean; archived?: boolean; openingRecorded?: boolean }
 export interface LedgerLine { accountId: string; debit: number; credit: number }
 export type EntryKind = "income" | "expense" | "transfer" | "contribution" | "withdrawal" | "loan" | "repayment" | "asset" | "journal" | "opening" | "refund" | "reversal";
-export interface LedgerEntry { id: string; date: string; description: string; kind: EntryKind; lines: LedgerLine[]; origin: "manual" | "order" | "expense" | "stripe" | "bill" | "system"; sourceKey?: string; reference?: string; contact?: string; receiptUrl?: string | null; createdAt: number; createdBy: string; reversalOf?: string; reversedBy?: string; fingerprint?: string }
+export interface LedgerEntry { invoice?: PurchaseInvoice; id: string; date: string; description: string; kind: EntryKind; lines: LedgerLine[]; origin: "manual" | "order" | "expense" | "stripe" | "bill" | "system"; sourceKey?: string; reference?: string; contact?: string; receiptUrl?: string | null; createdAt: number; createdBy: string; reversalOf?: string; reversedBy?: string; fingerprint?: string }
 export interface LedgerIssue { id: string; message: string; sourceKey?: string; orderId?: string; blocking: boolean }
 export interface LedgerConfig { startDate: string; closedThrough: string | null; revision: number; lastSyncAt?: number; lastSyncError?: string | null; bankAccount: string; cashAccount: string; stripeAccount: string }
-export interface Bill { id: string; direction: "payable" | "receivable"; contact: string; reference: string; description: string; date: string; dueDate: string; amountCents: number; paidCents: number; categoryId: string; cancelledAt?: number | null; receiptUrl?: string | null }
+export interface Bill { invoice?: PurchaseInvoice; id: string; direction: "payable" | "receivable"; contact: string; reference: string; description: string; date: string; dueDate: string; amountCents: number; paidCents: number; categoryId: string; cancelledAt?: number | null; receiptUrl?: string | null }
 export interface StatementRow { id: string; accountId: string; date: string; description: string; amountCents: number; reference: string; status: "pending" | "matched" | "ignored"; entryId?: string | null; duplicate?: boolean }
 export interface Receivable { id: string; orderNum: string; customer: string; amountCents: number; date: string | null; status: string }
-export interface AccountingData { config: LedgerConfig; accounts: LedgerAccount[]; entries: LedgerEntry[]; bills: Bill[]; statements: StatementRow[]; issues: LedgerIssue[]; receivables: Receivable[]; complete: boolean }
+export interface AccountingData { invoiceDrafts?: InvoiceDraft[]; config: LedgerConfig; accounts: LedgerAccount[]; entries: LedgerEntry[]; bills: Bill[]; statements: StatementRow[]; issues: LedgerIssue[]; receivables: Receivable[]; complete: boolean }
 export const ACCOUNT_TYPES: Record<AccountType, string> = { asset: "Activo", liability: "Deuda / pasivo", equity: "Capital", income: "Ingreso", expense: "Gasto" };
 export const KIND_LABEL: Record<EntryKind, string> = { income: "Ingreso", expense: "Gasto", transfer: "Transferencia", contribution: "Aporte del dueño", withdrawal: "Retiro del dueño", loan: "Préstamo recibido", repayment: "Devolución de préstamo", asset: "Compra de equipo", journal: "Asiento manual", opening: "Saldo inicial", refund: "Devolución", reversal: "Anulación" };
 const account = (id: string, code: string, name: string, type: AccountType, money = false): LedgerAccount => ({ id, code, name, type, money, system: true });

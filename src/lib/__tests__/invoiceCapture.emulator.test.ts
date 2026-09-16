@@ -1,0 +1,60 @@
+import { initializeApp, getApps } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
+import { createHash, randomUUID } from "node:crypto";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+const enabled = !!process.env.FIRESTORE_EMULATOR_HOST;
+const mocks = vi.hoisted(() => ({ read: vi.fn(), file: vi.fn(), url: vi.fn() }));
+vi.mock("../invoiceOcr", () => ({ readInvoiceDocument: mocks.read }));
+vi.mock("firebase-admin/storage", () => ({ getDownloadURL: mocks.url }));
+vi.mock("@/lib/firebase/admin", () => ({
+  adminDb: () => { if (!enabled) throw new Error("Emulator required"); return getFirestore(getApps().find(a => a.name === "invoice-capture") ?? initializeApp({ projectId: "demo-nac-invoice-capture" }, "invoice-capture")); },
+  adminBucket: () => ({ file: mocks.file }),
+}));
+let db: FirebaseFirestore.Firestore, scan: typeof import("../invoiceCaptureServer").scanPurchaseInvoice;
+const bytes = Buffer.from("synthetic original file"), sha256 = createHash("sha256").update(bytes).digest("hex");
+const source = { getMetadata: vi.fn(), download: vi.fn() }, snapshot = { getMetadata: vi.fn(), download: vi.fn(), save: vi.fn() };
+const text = "Supplier: Bakery Supply\nInvoice # INV-1\nDate 01/10/2026\nButter 2 $20.00 $40.00\nTotal $40.00";
+const path = (id: string) => `expense-receipts/invoice-${id}.jpg`;
+beforeAll(async () => { if (!enabled) return; db = (await import("../firebase/admin")).adminDb(); scan = (await import("../invoiceCaptureServer")).scanPurchaseInvoice; });
+beforeEach(async () => {
+  if (!enabled) return; for (const col of await db.listCollections()) await db.recursiveDelete(col); vi.clearAllMocks();
+  mocks.read.mockResolvedValue(text); mocks.url.mockResolvedValue("https://example.com/immutable-original"); mocks.file.mockImplementation((name: string) => name.startsWith("accounting-invoices/") ? snapshot : source);
+  source.getMetadata.mockResolvedValue([{ contentType: "image/jpeg", size: bytes.length, generation: "7" }]); source.download.mockResolvedValue([bytes]);
+  snapshot.save.mockResolvedValue(undefined); snapshot.download.mockResolvedValue([bytes]); snapshot.getMetadata.mockResolvedValue([{ contentType: "image/jpeg", size: bytes.length, metadata: { sha256 } }]);
+});
+describe.skipIf(!enabled)("durable invoice capture", () => {
+  it("archives the exact inspected upload before OCR and reuses a finished draft without a second read", async () => {
+    const id = randomUUID(), draft = await scan(id, path(id), "admin", false, db);
+    expect(draft.status).toBe("review"); expect(draft.invoice.totalCents).toBe(4000); expect(draft.sha256).toBe(sha256); expect(draft.receiptUrl).toContain("immutable-original");
+    expect(mocks.file).toHaveBeenCalledWith(path(id), { generation: "7" }); expect(snapshot.save.mock.calls[0][1].preconditionOpts).toEqual({ ifGenerationMatch: 0 });
+    expect(mocks.read).toHaveBeenCalledWith(bytes, "image/jpeg"); await scan(id, path(id), "admin", true, db); expect(mocks.read).toHaveBeenCalledTimes(1);
+  });
+  it("keeps the original when OCR fails and retries from the immutable copy", async () => {
+    const id = randomUUID(); mocks.read.mockRejectedValueOnce(new Error("No se encontró texto legible."));
+    const failed = await scan(id, path(id), "admin", false, db); expect(failed.status).toBe("failed"); expect(failed.receiptUrl).toContain("immutable-original");
+    await scan(id, path(id), "admin", false, db); expect(mocks.read).toHaveBeenCalledTimes(1);
+    source.download.mockResolvedValue([Buffer.from("a replaced upload")]);
+    expect((await scan(id, path(id), "admin", true, db)).status).toBe("review"); expect(source.download).toHaveBeenCalledTimes(1); expect(snapshot.download).toHaveBeenCalledTimes(1);
+  });
+  it("leases a single provider read for simultaneous retries", async () => {
+    const id = randomUUID(); const drafts = await Promise.all([scan(id, path(id), "a", false, db), scan(id, path(id), "b", true, db)]);
+    expect(drafts.some(d => d.status === "review")).toBe(true); expect(mocks.read).toHaveBeenCalledTimes(1); expect((await db.doc(`accountingInvoiceDrafts/${id}`).get()).data()?.status).toBe("review");
+  });
+  it("recognizes an already posted file without purchasing another OCR read", async () => {
+    await db.doc(`accountingInvoiceKeys/${createHash("sha256").update(`file:${sha256}`).digest("hex")}`).set({ recordId: "existing-entry" });
+    const id = randomUUID(), draft = await scan(id, path(id), "admin", false, db); expect(draft.duplicateId).toBe("existing-entry"); expect(draft.duplicateKind).toBe("file"); expect(mocks.read).not.toHaveBeenCalled();
+  });
+  it("refuses unsupported, oversized or changed originals before reading them", async () => {
+    source.getMetadata.mockResolvedValue([{ contentType: "text/html", size: 42 }]); const id = randomUUID(); expect((await scan(id, path(id), "admin", false, db)).status).toBe("failed"); expect(mocks.read).not.toHaveBeenCalled();
+    source.getMetadata.mockResolvedValue([{ contentType: "application/pdf", size: 20 * 1024 * 1024 }]); expect((await scan(id, path(id), "admin", true, db)).status).toBe("failed"); expect(mocks.read).not.toHaveBeenCalled();
+  });
+  it("never overwrites a protected original when a staging upload is replaced", async () => {
+    snapshot.save.mockRejectedValue({ code: 412 }); snapshot.getMetadata.mockResolvedValue([{ metadata: { sha256: "b".repeat(64) } }]);
+    const id = randomUUID(), d = await scan(id, path(id), "admin", false, db); expect(d.status).toBe("failed"); expect(d.error).toContain("archivo cambió"); expect(mocks.read).not.toHaveBeenCalled();
+  });
+  it("rejects altered archived bytes before retrying OCR", async () => {
+    const id = randomUUID(); mocks.read.mockRejectedValueOnce(new Error("No se pudo leer.")); await scan(id, path(id), "admin", false, db); snapshot.download.mockResolvedValue([Buffer.from("tampered")]);
+    const d = await scan(id, path(id), "admin", true, db); expect(d.error).toContain("original guardado cambió"); expect(mocks.read).toHaveBeenCalledTimes(1);
+  });
+});

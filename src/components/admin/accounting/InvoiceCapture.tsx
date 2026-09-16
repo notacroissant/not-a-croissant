@@ -1,0 +1,80 @@
+"use client";
+import { useState } from "react";
+import { useAuth } from "@/context/AuthContext";
+import { uploadInvoice } from "@/lib/uploadImage";
+import { ledgerToday, moneyCents, type AccountingData } from "@/lib/accounting";
+import { blankInvoice, invoiceIdentity, invoiceWarnings, suggestedInvoiceCategory, validatePurchaseInvoice, type InvoiceDraft, type PurchaseInvoice } from "@/lib/purchaseInvoice";
+import { fmtCents } from "@/lib/format";
+import styles from "./accounting.module.css";
+
+const decimal = (n: number | null) => n === null ? "" : (n / 100).toFixed(2);
+function editor(v: PurchaseInvoice) {
+  return { supplier: v.supplier, number: v.number, date: v.date, dueDate: v.dueDate, currency: v.currency, total: decimal(v.totalCents), subtotal: decimal(v.subtotalCents), tax: decimal(v.taxCents), shipping: decimal(v.shippingCents), discount: decimal(v.discountCents), items: v.items.map(i => ({ description: i.description, quantity: i.quantity === null ? "" : String(i.quantity), unit: i.unit, price: decimal(i.unitPriceCents), amount: decimal(i.amountCents) })) };
+}
+export function InvoiceItems({ invoice }: { invoice: PurchaseInvoice }) {
+  return <details className={styles.details}><summary>Detalle de la factura · {invoice.items.length} productos</summary><p>{invoice.supplier} · {invoice.number || "Sin número"} · {invoice.date}</p><div className={styles.tableWrap}><table><thead><tr><th>Producto</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th></tr></thead><tbody>{invoice.items.map((i, n) => <tr key={n}><td>{i.description}</td><td>{i.quantity ?? "—"} {i.unit}</td><td>{i.unitPriceCents === null ? "—" : fmtCents(i.unitPriceCents)}</td><td>{i.amountCents === null ? "—" : fmtCents(i.amountCents)}</td></tr>)}</tbody></table></div><p>Subtotal: {invoice.subtotalCents === null ? "—" : fmtCents(invoice.subtotalCents)} · Impuestos: {invoice.taxCents === null ? "—" : fmtCents(invoice.taxCents)} · Envío: {invoice.shippingCents === null ? "—" : fmtCents(invoice.shippingCents)} · Descuento: {invoice.discountCents === null ? "—" : fmtCents(invoice.discountCents)}</p><strong>Total: {fmtCents(invoice.totalCents || 0)}</strong></details>;
+}
+
+export default function InvoiceCapture({ data, initialDraft, demo, run, onDone, onRefresh }: { data: AccountingData; initialDraft?: InvoiceDraft; demo: boolean; run: (body: Record<string, unknown>) => Promise<boolean>; onDone: () => void; onRefresh: () => void }) {
+  const { user } = useAuth();
+  const [draft, setDraft] = useState(initialDraft), [fields, setFields] = useState(() => editor(initialDraft?.invoice || blankInvoice()));
+  const [busy, setBusy] = useState(false), [progress, setProgress] = useState(""), [error, setError] = useState(""), [reviewed, setReviewed] = useState(false);
+  const [mode, setMode] = useState("payable"), [account, setAccount] = useState("bank"), [category, setCategory] = useState(initialDraft ? suggestedInvoiceCategory(initialDraft.invoice) : "ingredients"), [paymentDate, setPaymentDate] = useState(ledgerToday());
+  const change = (key: keyof Omit<typeof fields, "items">, value: string) => { setFields(f => ({ ...f, [key]: value })); setReviewed(false); };
+  const invoice: PurchaseInvoice = { supplier: fields.supplier, number: fields.number, date: fields.date, dueDate: fields.dueDate, currency: fields.currency, totalCents: moneyCents(fields.total), subtotalCents: moneyCents(fields.subtotal), taxCents: moneyCents(fields.tax), shippingCents: moneyCents(fields.shipping), discountCents: moneyCents(fields.discount), items: fields.items.map(i => ({ description: i.description, quantity: i.quantity.trim() ? Number(i.quantity) : null, unit: i.unit, unitPriceCents: moneyCents(i.price), amountCents: moneyCents(i.amount) })) };
+  const warnings = invoiceWarnings(invoice);
+  const duplicate = !!draft?.duplicateId && (draft.duplicateKind !== "number" || invoiceIdentity(invoice) === invoiceIdentity(draft.invoice));
+  async function scan(id: string, storagePath: string, retry = false) {
+    if (!user || demo) throw new Error("Inicia sesión en tu panel para leer una factura real.");
+    const res = await fetch("/api/admin/accounting/invoices", { method: "POST", headers: { Authorization: `Bearer ${await user.getIdToken()}`, "Content-Type": "application/json" }, body: JSON.stringify({ id, storagePath, retry }) });
+    const next = await res.json(); if (!res.ok) throw new Error(next.error || "No se pudo leer la factura.");
+    const d = next as InvoiceDraft; setDraft(d); setFields(editor(d.invoice)); setCategory(suggestedInvoiceCategory(d.invoice)); setReviewed(false); onRefresh();
+  }
+  async function takeFile(file?: File) {
+    if (!file || busy || demo) return;
+    setBusy(true); setError(""); setProgress("Subiendo el original…");
+    const id = crypto.randomUUID();
+    try {
+      const storagePath = await uploadInvoice(id, file);
+      // Keep the identity so a lost response can retry the same upload.
+      setDraft({ id, storagePath, receiptUrl: "", sha256: "", createdAt: Date.now(), status: "reading", invoice: blankInvoice(), warnings: [] });
+      setProgress("Leyendo proveedor, importes y productos…"); await scan(id, storagePath);
+    } catch (e) { setError(e instanceof Error ? e.message : "No se pudo subir la factura."); }
+    finally { setBusy(false); setProgress(""); }
+  }
+  async function retry() {
+    if (!draft || busy) return; setBusy(true); setError(""); setProgress("Volviendo a leer el original…");
+    try { await scan(draft.id, draft.storagePath, true); } catch (e) { setError(e instanceof Error ? e.message : "No se pudo leer."); } finally { setBusy(false); setProgress(""); }
+  }
+  if (!draft) return <div className={styles.form}><p>Fotografía la factura completa o selecciona un archivo. El original se adjunta y se rellenan los datos que se puedan leer.</p><div className={styles.twoFields}><label>Tomar foto<input type="file" accept="image/*" capture="environment" disabled={busy || demo} onChange={e => void takeFile(e.target.files?.[0])} /></label><label>Foto o PDF<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={busy || demo} onChange={e => void takeFile(e.target.files?.[0])} /></label></div><p className={styles.caption}>Una factura por archivo · hasta 10 MB · PDF de hasta 5 páginas para lectura automática. Puedes completar cualquier dato que no se detecte.</p>{progress && <p role="status">{progress}</p>}{error && <p role="alert" className={styles.warning}>{error}</p>}{demo && <p>Abre la factura de ejemplo en Resumen para probar la revisión.</p>}</div>;
+  return <form className={styles.form} onSubmit={async e => {
+    e.preventDefault(); if (busy || !reviewed || duplicate) return;
+    if ([fields.total, fields.subtotal, fields.tax, fields.shipping, fields.discount, ...fields.items.flatMap(i => [i.price, i.amount])].some(s => s.trim() && moneyCents(s) === null)) { setError("Revisa los importes: usa punto decimal y hasta dos decimales."); return; }
+    try { validatePurchaseInvoice(invoice); } catch (e) { setError((e as Error).message); return; }
+    setBusy(true); setError("");
+    try { if (await run({ action: "invoice", draftId: draft.id, invoice, categoryId: category, accountId: account, mode, paymentDate, reviewed })) onDone(); }
+    finally { setBusy(false); }
+  }}><fieldset disabled={busy}>
+    {demo && <p className={styles.demo}>Factura ficticia para probar la revisión. No se guarda en las cuentas del negocio.</p>}
+    <div className={styles.toolbar}>{draft.receiptUrl && <a href={draft.receiptUrl} target="_blank" rel="noopener noreferrer">Ver original ↗</a>}<span className={styles.badge}>{draft.status === "reading" ? "Lectura en curso" : "Por revisar"}</span></div>
+    {progress && <p role="status">{progress}</p>}
+    {(error || draft.error) && <p role="alert" className={styles.warning}>{error || draft.error}</p>}
+    {(draft.status === "reading" || draft.status === "failed") && <button type="button" className="btn" disabled={busy || demo} onClick={() => void retry()}>{draft.status === "reading" ? "Actualizar lectura" : "Reintentar lectura"}</button>}
+    {duplicate && <p role="alert" className={styles.warning}>{draft.duplicateKind === "number" ? "Ya existe una factura con ese proveedor y número. Comprueba esos datos con el original y corrige cualquier error de lectura." : "Este archivo ya está registrado. Revisa el libro o las cuentas pendientes; no se volverá a cargar."}</p>}
+    <p className={styles.caption}>Revisa los datos con el original. Las fechas numéricas se leen como mes/día/año; el estado de pago lo eliges tú.</p>
+    <label>Proveedor<input value={fields.supplier} onChange={e => change("supplier", e.target.value)} required maxLength={120} /></label>
+    <label>Número de factura o recibo<input value={fields.number} onChange={e => change("number", e.target.value)} maxLength={100} /></label>
+    <div className={styles.twoFields}><label>Fecha de factura<input type="date" value={fields.date} max={ledgerToday()} onChange={e => change("date", e.target.value)} required /></label><label>Moneda<select value={fields.currency} onChange={e => change("currency", e.target.value)}>{fields.currency !== "USD" && <option>{fields.currency}</option>}<option value="USD">USD</option></select></label></div>
+    <details className={styles.details} open><summary>Productos detectados · {fields.items.length}</summary><p className={styles.caption}>Conservamos cantidades y precios para consultar esta compra. No modifica automáticamente las existencias.</p>{fields.items.map((item, i) => <div className={styles.invoiceItem} key={i}><strong>Producto {i + 1}</strong>{([{ key: "description", label: "Producto", decimal: false }, { key: "quantity", label: "Cantidad", decimal: true }, { key: "unit", label: "Unidad / presentación", decimal: false }, { key: "price", label: "Precio unitario · USD", decimal: true }, { key: "amount", label: "Importe de línea · USD", decimal: true }] as const).map(f => <label key={f.key}>{f.label}<input value={item[f.key]} inputMode={f.decimal ? "decimal" : "text"} maxLength={f.key === "description" ? 180 : 30} onChange={e => { setFields(prev => ({ ...prev, items: prev.items.map((row, n) => n === i ? { ...row, [f.key]: e.target.value } : row) })); setReviewed(false); }} /></label>)}<button type="button" className={styles.link} onClick={() => { setFields(f => ({ ...f, items: f.items.filter((_, n) => n !== i) })); setReviewed(false); }}>Quitar producto {i + 1}</button></div>)}<button type="button" className="btn" disabled={fields.items.length >= 150} onClick={() => { setFields(f => ({ ...f, items: [...f.items, { description: "", quantity: "", unit: "", price: "", amount: "" }] })); setReviewed(false); }}>+ Añadir producto</button></details>
+    <div className={styles.twoFields}>{([{ key: "subtotal", label: "Subtotal · USD" }, { key: "tax", label: "Impuestos · USD" }, { key: "shipping", label: "Envío · USD" }, { key: "discount", label: "Descuento · USD" }] as const).map(f => <label key={f.key}>{f.label}<input inputMode="decimal" value={fields[f.key]} onChange={e => change(f.key, e.target.value)} /></label>)}</div>
+    <label>Total de la factura · USD<input inputMode="decimal" value={fields.total} onChange={e => change("total", e.target.value)} required /></label>
+    <label>Categoría del gasto<select value={category} onChange={e => { setCategory(e.target.value); setReviewed(false); }}>{data.accounts.filter(a => a.type === "expense" && !a.archived).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+    <label>Estado de esta factura<select value={mode} onChange={e => { setMode(e.target.value); setReviewed(false); }}><option value="payable">Por pagar</option><option value="paid">Ya pagada</option></select></label>
+    {mode === "payable" ? <label>Fecha de vencimiento<input type="date" value={fields.dueDate} min={fields.date} onChange={e => change("dueDate", e.target.value)} required /></label> : <div className={styles.twoFields}><label>Cuenta utilizada<select value={account} onChange={e => setAccount(e.target.value)}>{data.accounts.filter(a => a.money && !a.archived).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label><label>Fecha del pago<input type="date" value={paymentDate} min={fields.date > data.config.startDate ? fields.date : data.config.startDate} max={ledgerToday()} onChange={e => setPaymentDate(e.target.value)} required /></label></div>}
+    {warnings.length > 0 && <div className={styles.warning}><strong>Por comprobar</strong><ul>{warnings.map(w => <li key={w}>{w}</li>)}</ul></div>}
+    <label className={styles.check}><input type="checkbox" checked={reviewed} onChange={e => setReviewed(e.target.checked)} required />Revisé los datos contra el original</label>
+    <button className="btn btn-primary" disabled={busy || !reviewed || duplicate || !draft.receiptUrl || draft.status === "reading"}>{busy ? progress || "Guardando…" : mode === "paid" ? "Guardar gasto pagado" : "Guardar factura por pagar"}</button>
+    <button type="button" className={styles.link} disabled={busy || draft.status === "reading"} onClick={async () => { if (await run({ action: "dismiss-invoice", draftId: draft.id })) onDone(); }}>Descartar este borrador</button>
+    <p className={styles.caption}>El original y el detalle se conservan con la factura. Guardar no realiza pagos ni transferencias.</p>
+  </fieldset></form>;
+}

@@ -32,3 +32,14 @@ export async function uploadReceipt(path: string, file: File): Promise<string> {
   const snap = await uploadBytes(storageRef(storage, path), small, { contentType: small.type });
   return getDownloadURL(snap.ref);
 }
+
+/** Invoice capture reads via the admin API. Client Storage reads remain denied. */
+export async function uploadInvoice(id: string, file: File): Promise<string> {
+  const small = await compressImage(file, DOC_OPTS);
+  const ext = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" } as Record<string, string>)[small.type];
+  if (!ext) throw new Error("Usa una foto JPG, PNG o WebP, o un PDF.");
+  if (!small.size || small.size >= MAX_RECEIPT) throw new Error("El documento debe ocupar menos de 10 MB.");
+  const path = `expense-receipts/invoice-${id}.${ext}`;
+  await uploadBytes(storageRef(storage, path), small, { contentType: small.type });
+  return path;
+}

@@ -3,6 +3,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import { randomUUID } from "node:crypto";
 import { beforeAll, beforeEach, afterAll, describe, expect, it, vi } from "vitest";
 import { entryMovement, ledgerReport, type LedgerEntry } from "../accounting";
+import { blankInvoice, type PurchaseInvoice } from "../purchaseInvoice";
 vi.mock("server-only", () => ({}));
 const enabled = !!process.env.FIRESTORE_EMULATOR_HOST;
 const processor = vi.hoisted(() => ({ list: vi.fn(async (_args?: unknown): Promise<{ data: Record<string, unknown>[]; has_more: boolean }> => ({ data: [], has_more: false })) }));
@@ -25,6 +26,52 @@ beforeEach(async () => {
   await server.initializeLedger(db); await db.doc("accountingConfig/main").update({ startDate: "2026-01-01" });
 });
 afterAll(() => vi.unstubAllEnvs());
+
+describe.skipIf(!enabled)("captured supplier invoices", () => {
+  const invoice = (): PurchaseInvoice => ({ ...blankInvoice(), supplier: "Bakery Supply", number: "F-123", date, dueDate: "2026-01-20", subtotalCents: 9000, shippingCents: 1000, totalCents: 10000, items: [{ description: "Flour", quantity: 3, unit: "bag", unitPriceCents: 3000, amountCents: 9000 }] });
+  async function draft(patch: Record<string, unknown> = {}) {
+    const id = randomUUID(); await db.doc(`accountingInvoiceDrafts/${id}`).set({ id, status: "review", storagePath: `expense-receipts/invoice-${id}.jpg`, sha256: "a".repeat(64), receiptUrl: "https://example.com/saved-original", createdAt: Date.now(), warnings: [], invoice: invoice(), ...patch }); return id;
+  }
+  const capture = (draftId: string, patch: Record<string, unknown> = {}) => entry({ action: "invoice", draftId, invoice: invoice(), reviewed: true, mode: "payable", paymentDate: date, ...patch });
+  it("records an unpaid invoice without spending money, then retains detail on partial payment", async () => {
+    const id = await draft(), body = capture(id); await Promise.all([mutate(body), mutate(body)]);
+    const d = await server.accountingData(db); expect(d.invoiceDrafts).toHaveLength(0); expect(d.bills).toHaveLength(1); expect(d.bills[0].invoice).toEqual(invoice()); expect((await report()).expenses).toBe(0);
+    await mutate(entry({ action: "settle", id: d.bills[0].id, amountCents: 3000 }));
+    const paid = await server.accountingData(db); expect(paid.entries[0].invoice?.items[0].description).toBe("Flour"); expect(paid.entries[0].receiptUrl).toContain("saved-original"); expect(paid.bills[0].paidCents).toBe(3000); expect((await report()).expenses).toBe(3000);
+  });
+  it("records the full reviewed paid invoice once in the selected account", async () => {
+    await mutate(capture(await draft(), { mode: "paid", accountId: "cash" })); const d = await server.accountingData(db);
+    expect(d.bills).toHaveLength(0); expect(d.entries).toHaveLength(1); expect(entryMovement(d.entries[0], "cash")).toBe(-10000); expect(d.entries[0].invoice).toEqual(invoice()); expect((await report()).expenses).toBe(10000);
+  });
+  it("protects against two simultaneous captures of the same file", async () => {
+    const first = await draft(), second = await draft();
+    const results = await Promise.allSettled([mutate(capture(first, { mode: "paid" })), mutate(capture(second, { mode: "paid", invoice: { ...invoice(), number: "different" } }))]);
+    expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1); expect((await report()).expenses).toBe(10000); expect((await server.accountingData(db)).invoiceDrafts).toHaveLength(1);
+  });
+  it("recognizes another photo of the same supplier invoice despite punctuation", async () => {
+    await mutate(capture(await draft())); const second = await draft({ sha256: "b".repeat(64) });
+    await expect(mutate(capture(second, { invoice: { ...invoice(), supplier: "BAKERY SUPPLY", number: "f 123" } }))).rejects.toThrow("ya está registrada");
+  });
+  it("recognizes a previously entered manual payable", async () => {
+    await mutate(entry({ action: "bill", direction: "payable", contact: invoice().supplier, reference: invoice().number, dueDate: "2026-01-20" }));
+    await expect(mutate(capture(await draft()))).rejects.toThrow("Ya existe");
+  });
+  it("requires review and a saved original, and validates invoice dates, money and categories", async () => {
+    const id = await draft();
+    for (const patch of [{ reviewed: false }, { invoice: { ...invoice(), currency: "CAD" } }, { invoice: { ...invoice(), totalCents: 0 } }, { invoice: { ...invoice(), date: "2099-01-01", dueDate: "" } }, { categoryId: "capital" }, { mode: "paid", paymentDate: "2026-01-09" }]) await expect(mutate(capture(id, patch))).rejects.toThrow();
+    await db.doc(`accountingInvoiceDrafts/${id}`).update({ receiptUrl: "" }); await expect(mutate(capture(id))).rejects.toThrow("original"); expect((await report()).expenses).toBe(0);
+  });
+  it("resumes a failed OCR draft with manually reviewed values and a preserved original", async () => {
+    const id = await draft({ status: "failed", invoice: blankInvoice(), error: "Unreadable" }); expect((await server.accountingData(db)).invoiceDrafts?.[0].status).toBe("failed");
+    await mutate(capture(id)); expect((await server.accountingData(db)).bills[0].amountCents).toBe(10000);
+  });
+  it("requires reviewing historical drafts before close and rejects paid entries into closed periods", async () => {
+    const id = await draft(); await server.syncLedger(actor, db); await expect(mutate(entry({ action: "close", date: "2026-01-31" }))).rejects.toThrow("facturas pendientes");
+    await mutate(entry({ action: "dismiss-invoice", draftId: id })); expect((await server.accountingData(db)).invoiceDrafts).toHaveLength(0);
+    await mutate(entry({ action: "close", date: "2026-01-31" })); const next = await draft(); await expect(mutate(capture(next, { mode: "paid" }))).rejects.toThrow("cerrado");
+    expect((await db.doc(`accountingInvoiceDrafts/${id}`).get()).data()?.receiptUrl).toContain("saved-original");
+  });
+});
 
 describe.skipIf(!enabled)("accounting access, atomic postings and corrections", () => {
   it("denies customers, kitchen users and editors both reads and writes", async () => { for (const role of ["customer", "kitchen", "editor", ""]) { expect((await api.GET(req(role))).status).toBe(403); expect((await api.POST(req(role, entry()))).status).toBe(403); } });
