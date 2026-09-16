@@ -239,3 +239,18 @@ describe.skipIf(!enabled)("ingredient cost linking transactions", () => {
     await expect(mutateIngredient(input, actor, db)).rejects.toThrow("producto");
   });
 });
+
+describe.skipIf(!enabled)("persistent cost recipes", () => {
+  it("saves exact quantities and yield once, validates ingredient references and rejects concurrent edits", async () => {
+    const { mutateIngredient, ingredientData } = await import("../ingredientCostsServer");
+    const made = await mutateIngredient({ action: "create", name: "Example Butter", baseUnit: "g" }, actor, db);
+    const input = { action: "recipe", id: "recipe-test", name: "Example batch", yieldUnits: 32, version: 0, lines: [{ ingredientId: made.id, quantity: 120, unit: "g", note: "Dough" }, { ingredientId: made.id, quantity: 350, unit: "g", note: "Lamination" }] };
+    await mutateIngredient(input, actor, db); await mutateIngredient(input, actor, db);
+    const saved = (await ingredientData(db)).recipes!;
+    expect(saved).toHaveLength(1); expect(saved[0]).toMatchObject({ yieldUnits: 32, version: 1, lines: input.lines });
+    await expect(mutateIngredient({ ...input, yieldUnits: 33 }, actor, db)).rejects.toThrow("cambió");
+    await expect(mutateIngredient({ ...input, id: "missing", lines: [{ ...input.lines[0], ingredientId: "missing" }] }, actor, db)).rejects.toThrow("ingrediente");
+    await mutateIngredient({ ...input, version: 1, yieldUnits: 30 }, actor, db);
+    expect((await ingredientData(db)).recipes![0].yieldUnits).toBe(30);
+  });
+});

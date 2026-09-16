@@ -1,4 +1,5 @@
 "use client";
+import CostRecipes from "./CostRecipes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import type { AccountingData } from "@/lib/accounting";
@@ -24,7 +25,7 @@ export default function IngredientCosts({ data, demo }: { data: AccountingData; 
   useEffect(() => { if (demo) return; let cancelled = false; void api().then(result => { if (!cancelled) setCatalog(result); }).catch(e => { if (!cancelled) setError(e.message); }).finally(() => { if (!cancelled) setLoading(false); }); return () => { cancelled = true; }; }, [api, demo]);
   async function save(body: Record<string, unknown>) {
     if (lock.current || demo) return false; lock.current = true; setBusy(true); setError(""); setNotice("");
-    try { await api(body); setNotice("Guardado. El costo conserva la referencia a la factura."); setConfirmed(false); try { setCatalog(await api()); } catch { setError("Se guardó el cambio, pero falta actualizar la lista. Cierra y vuelve a abrir Ingredientes y costos."); } return true; }
+    try { await api(body); setNotice(body.action === "recipe" ? "Receta y rendimiento guardados." : body.action === "create" ? "Ingrediente guardado." : "Guardado. El costo conserva la referencia a la factura."); setConfirmed(false); try { setCatalog(await api()); } catch { setError("Se guardó el cambio, pero falta actualizar la lista. Cierra y vuelve a abrir Ingredientes y costos."); } return true; }
     catch (e) { setError(e instanceof Error ? e.message : "No se pudo guardar."); return false; }
     finally { lock.current = false; setBusy(false); }
   }
@@ -58,6 +59,7 @@ export default function IngredientCosts({ data, demo }: { data: AccountingData; 
       <button className="btn btn-primary" disabled={disabled || demo || !preview || !confirmed}>{busy ? "Guardando…" : link?.ingredientId ? "Actualizar vínculo y costo" : "Vincular compra"}</button>
       {link?.ingredientId && <button type="button" className={styles.link} disabled={disabled} onClick={() => void save({ action: "link", sourceType: current.source.sourceType, sourceId: current.source.sourceId, lineIndex: current.lineIndex, ingredientId: null, version: link.version })}>Quitar vínculo de esta compra</button>}</>}
     </fieldset></form>}</section>
+    <CostRecipes ingredients={catalog.ingredients} recipes={catalog.recipes || []} disabled={disabled || demo} save={save} />
     <section><h3>Costos por ingrediente</h3>{!catalog.ingredients.length && <p>Crea tu primer ingrediente para empezar.</p>}{catalog.ingredients.map(i => { const history = ingredientHistory(i, catalog.links, sources), latest = history[0], sameDay = latest && history.filter(h => h.source.invoice.date === latest.source.invoice.date); return <details className={styles.details} key={i.id}><summary>{i.name} · {latest ? `${dollars(latest.centsPerBase, 6)} / ${i.baseUnit}` : "Sin compra vinculada"}</summary>{latest && <p>Costo de la última fecha de compra vinculada: {latest.source.invoice.date}.{sameDay && sameDay.length > 1 ? " Hay varias compras ese día; consulta sus precios abajo." : ""}</p>}{history.map(h => <div className={styles.issue} key={h.link.id}><div><strong>{dollars(h.centsPerBase, 6)} / {i.baseUnit}</strong><small>{h.source.invoice.date} · {h.source.invoice.supplier} · {h.source.invoice.number || "Sin número"}<br />{h.source.invoice.items[h.link.lineIndex].quantity} × {h.link.content} {CONTENT_UNITS[h.link.contentUnit].label} · {dollars(h.amountCents)}</small></div><button className={styles.link} onClick={() => choose(`${h.source.sourceType}:${h.source.sourceId}:${h.link.lineIndex}`)}>Editar vínculo</button></div>)}</details>; })}</section>
   </div>;
 }
