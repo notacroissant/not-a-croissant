@@ -66,6 +66,24 @@ export default function ShopPage() {
   // Products in the cart below their own minimum (the pastry cream goes in threes).
   const short = belowMinimum(products, qty);
   const canCheckout = ruleOk && short.length === 0;
+  const checkoutDisabled = !canCheckout || !store.preordersOpen || store.loading || store.error;
+  const checkoutAction = (
+    <>
+      <div className="shop-checkout-total">
+        <span>{t("shop.subtotal")}</span>
+        <strong><AnimatedCents cents={totalCents} /></strong>
+      </div>
+      <button
+        type="button"
+        onClick={() => router.push("/app/checkout")}
+        className="btn btn-primary nac-press shop-checkout-button"
+        disabled={checkoutDisabled}
+      >
+        {t("ordering.continue")}
+        <Icon name="arrowRight" size={18} />
+      </button>
+    </>
+  );
 
   // The notices now close at their own height instead of disappearing, which
   // means they stay mounted while empty — so hold on to the last thing they
@@ -98,7 +116,8 @@ export default function ShopPage() {
         right={
           <button type="button" className="btn shop-cart-button" onClick={reviewOrder} aria-label={t("shop.review")}>
             <Icon name="box" size={20} />
-            <span>{t("shop.summary")}{hasItems && <small>{fmtCents(totalCents)}</small>}</span>
+            <span className="shop-cart-label">{t("shop.summary")}</span>
+            {hasItems && <span className="shop-cart-count">{fmtQty(units)}</span>}
           </button>
         }
       />
@@ -107,7 +126,7 @@ export default function ShopPage() {
           la izquierda y el carrito fijo a la derecha (ver .pane-2col en
           globals.css). El corte lo hace el CSS, no una condición en JS, para
           que no haya un primer pintado con la maqueta equivocada. */}
-      <div className="pane-2col" style={{ padding: "18px 20px 0", flex: 1, overflowY: "auto" }}>
+      <div className="pane-2col shop-content">
         <div className="pane-main">
         {!store.loading && !store.error && !store.preordersOpen && (
           <div
@@ -186,16 +205,21 @@ export default function ShopPage() {
             se quedan fijos a la derecha, a la vista todo el rato. */}
         <div className="pane-side">
         <section ref={summary} id="shop-summary" tabIndex={-1} className="card shop-summary" aria-label={t("shop.summary")}>
-          <h2>{t("shop.summary")}</h2>
+          <div className="shop-summary-heading">
+            <h2>{t("shop.summary")}</h2>
+            {hasItems && <span>{t("shop.units", { n: fmtQty(units) })}</span>}
+          </div>
           {!hasItems ? <p>{t("shop.emptySummary")}</p> : <>
-            <p className="shop-summary-units">{t("shop.units", { n: fmtQty(units) })}</p>
             <ul>{lines.map(line => {
               const product = catalog.find(p => p.id === line.productId)!;
               const name = productText(product, locale).name;
               return <li key={line.productId}>
-                <div><strong>{name}</strong><span>{fmtCents(line.lineTotalCents)}</span></div>
-                <small>{fmtQtyUnit(line.unit, line.qty, locale)}</small>
-                <div className="shop-summary-edit"><QtyStepper product={product} qty={line.qty} setQty={n => setQty(product.id, n)} /><button type="button" aria-label={t("shop.remove", { name })} onClick={() => setQty(product.id, 0)}>×</button></div>
+                <div className="shop-summary-line"><strong>{name}</strong><span>{fmtCents(line.lineTotalCents)}</span></div>
+                <div className="shop-summary-edit">
+                  <small>{fmtQtyUnit(line.unit, line.qty, locale)}</small>
+                  <div className="shop-summary-stepper"><QtyStepper product={product} qty={line.qty} setQty={n => setQty(product.id, n)} compact /></div>
+                  <button type="button" aria-label={t("shop.remove", { name })} onClick={() => setQty(product.id, 0)}><Icon name="x" size={18} /></button>
+                </div>
               </li>;
             })}</ul>
             <div className="shop-subtotal"><span>{t("shop.subtotal")}</span><strong>{fmtCents(totalCents)}</strong></div>
@@ -269,47 +293,14 @@ export default function ShopPage() {
           </div>
         </Collapse>
 
-        {/* Sticky checkout bar */}
+        {/* Desktop action stays in the document flow. Mobile has one action
+            outside the scrolling pane, so it never covers dates or cart rows. */}
         {hasItems && (
-          <div
-            className="nac-bar-up"
-            style={{
-              position: "sticky",
-              bottom: 0,
-              marginTop: "auto",
-              paddingTop: 12,
-              paddingBottom: 14,
-              background: "linear-gradient(to top, var(--cream) 62%, transparent)",
-              flex: "none",
-            }}
-          >
-            <span className="shop-step">{t("shop.stepContinue")}</span>
-            <button
-              // Sin sesión, derecho al login con la vuelta puesta: entrar por
-              // /app/checkout enseñaría medio segundo una pantalla vacía antes
-              // de rebotar. Al volver, el carrito sigue donde estaba.
-              onClick={() => router.push("/app/checkout")}
-              className="btn btn-primary nac-press"
-              disabled={!canCheckout || !store.preordersOpen || store.loading || store.error}
-              style={{ width: "100%", padding: "16px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 15, opacity: canCheckout ? 1 : 0.5 }}
-            >
-              <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span style={{ background: "rgb(var(--cream-rgb) / .18)", borderRadius: 999, padding: "2px 9px", fontSize: 13 }}>
-                  {t("shop.units", { n: fmtQty(units) })}
-                </span>
-                {t("ordering.continue")}
-              </span>
-              <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <AnimatedCents cents={totalCents} />
-                <Icon name="arrowRight" size={18} />
-              </span>
-            </button>
-            <p className="order-info-note" style={{ textAlign: "center", marginTop: 8 }}>{t("ordering.subtotal")}</p>
-          </div>
+          <div className="shop-checkout-desktop">{checkoutAction}</div>
         )}
         </div>
       </div>
-      {hasItems && <div className="shop-dock"><button className="btn btn-primary" onClick={reviewOrder}><span>{t("shop.review")}<small>{t("shop.units", { n: fmtQty(units) })}</small></span><strong>{fmtCents(totalCents)} →</strong></button></div>}
+      {hasItems && <div className="shop-dock">{checkoutAction}</div>}
     </>
   );
 }
@@ -515,8 +506,8 @@ function ProductCard({
  * vive en components/ui/QtyStepper, compartida con el mostrador; lo que cambia
  * aquí son las reglas del CLIENTE: el mínimo del producto y el stock.
  */
-function QtyStepper({ product: p, qty, setQty }: { product: Product; qty: number; setQty: (qty: number) => void }) {
-  const { t } = useI18n();
+function QtyStepper({ product: p, qty, setQty, compact = false }: { product: Product; qty: number; setQty: (qty: number) => void; compact?: boolean }) {
+  const { locale, t } = useI18n();
   const stock = typeof p.stock === "number" ? p.stock : null;
   return (
     <SharedQtyStepper
@@ -527,6 +518,8 @@ function QtyStepper({ product: p, qty, setQty }: { product: Product; qty: number
       snap={(n) => snapQty(p, n)}
       stepDown={(q, st) => stepDown(p, q, st)}
       firstStep={minQtyOf(p)}
+      size={compact ? 36 : 30}
+      name={compact ? productText(p, locale).name : undefined}
       rolling
       labels={{
         add: t("common.add"),
@@ -537,4 +530,3 @@ function QtyStepper({ product: p, qty, setQty }: { product: Product; qty: number
     />
   );
 }
-
