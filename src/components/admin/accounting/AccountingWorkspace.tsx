@@ -6,12 +6,13 @@ import { fmtCents } from "@/lib/format";
 import { uploadReceipt } from "@/lib/uploadImage";
 import { ACCOUNT_TYPES, KIND_LABEL, entryAmount, entryMovement, ledgerCsv, ledgerReport, ledgerToday, moneyCents, parseStatementCsv, statementCandidates, validLedgerDate, type AccountingData, type Bill, type EntryKind, type LedgerAccount, type LedgerEntry, type StatementRow } from "@/lib/accounting";
 import styles from "./accounting.module.css";
+import IngredientCosts from "./IngredientCosts";
 import InvoiceCapture, { InvoiceItems } from "./InvoiceCapture";
 import type { InvoiceDraft } from "@/lib/purchaseInvoice";
 
 export type AccountingView = "summary" | "movements" | "pending" | "reports";
 type Mutation = (body: Record<string, unknown>) => Promise<boolean>;
-type Dialog = { type: "invoice"; draft?: InvoiceDraft } | { type: "entry"; seed?: StatementRow; kind?: EntryKind } | { type: "account" } | { type: "opening"; account: LedgerAccount } | { type: "bill" } | { type: "settle"; bill: Bill } | { type: "detail"; entry: LedgerEntry } | { type: "import" } | { type: "close" };
+type Dialog = { type: "ingredients" } | { type: "invoice"; draft?: InvoiceDraft } | { type: "entry"; seed?: StatementRow; kind?: EntryKind } | { type: "account" } | { type: "opening"; account: LedgerAccount } | { type: "bill" } | { type: "settle"; bill: Bill } | { type: "detail"; entry: LedgerEntry } | { type: "import" } | { type: "close" };
 const views: { id: AccountingView; title: string }[] = [{ id: "summary", title: "Resumen" }, { id: "movements", title: "Movimientos" }, { id: "pending", title: "Por cobrar y pagar" }, { id: "reports", title: "Informes" }];
 const dateLabel = (s: string) => new Date(`${s}T12:00:00Z`).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const normalized = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -71,6 +72,7 @@ export default function AccountingWorkspace({ view = "summary", onView, paymentQ
     <div role="status" className={styles.caption}>{initialized ? `Última sincronización: ${new Date(data.config.lastSyncAt!).toLocaleString("es", { timeZone: "America/New_York", dateStyle: "short", timeStyle: "short" })}.` : "Configura la fecha de inicio y los saldos de apertura en Cuentas. Después importa los cobros y gastos existentes."} {data.config.closedThrough && `Cerrado hasta ${dateLabel(data.config.closedThrough)}.`}</div>
     {(!data.complete || data.config.lastSyncError) && <div className={styles.warning}>{data.config.lastSyncError || (initialized ? "La lectura está incompleta. Actualiza antes de usar estos totales para cerrar tus cuentas." : "El libro todavía no ha importado los cobros de la tienda.")}</div>}
     {data.issues.length > 0 && <div className={styles.warning}>Hay {data.issues.length} movimientos por revisar. Los saldos necesitan comprobación. <button className={styles.link} onClick={() => go("summary")}>Ver avisos →</button></div>}
+    <button className="btn" onClick={() => setDialog({ type: "ingredients" })}>Ingredientes y costos</button>
     <section className={styles.invoiceBanner}><div><strong>Facturas de proveedores</strong><p className={styles.caption}>Sube una foto o PDF y revisa los datos detectados antes de registrarlo.</p></div><button className="btn btn-primary" onClick={() => setDialog({ type: "invoice" })}>Subir factura</button></section>
     {!!data.invoiceDrafts?.length && <details className={styles.details} open><summary>Facturas pendientes de revisar · {data.invoiceDrafts.length}{data.invoiceDrafts.length === 100 ? " o más" : ""}</summary>{data.invoiceDrafts.map(d => <div className={styles.issue} key={d.id}><div><strong>{d.invoice.supplier || "Factura subida"}</strong><small>{d.invoice.number || "Sin número"} · {d.status === "reading" ? "Lectura en curso" : d.status === "failed" ? "Necesita revisión" : "Lista para revisar"}</small></div><button className="btn" onClick={() => setDialog({ type: "invoice", draft: d })}>Revisar factura</button></div>)}</details>}
     {error && <div role="alert" className={styles.warning}>{error}</div>}{notice && <div role="status" className={styles.success}>{notice}</div>}
@@ -103,7 +105,7 @@ export default function AccountingWorkspace({ view = "summary", onView, paymentQ
       {salesAnalytics && <details className={styles.details}><summary>Análisis de pedidos y depósitos de Stripe</summary><p className={styles.caption}>Estadísticas de la tienda y seguimiento de depósitos. Los informes contables de arriba incluyen también los demás movimientos registrados.</p><div className={styles.queue}>{salesAnalytics}</div></details>}
       <section className={styles.card}><div className={styles.cardTitle}><h3>Cierre de períodos</h3><button className="btn" onClick={() => setDialog({ type: "close" })}>{data.config.closedThrough ? "Gestionar cierre" : "Cerrar un período"}</button></div><p className={styles.caption}>Un período cerrado bloquea cambios en sus asientos. Si después cambia un cobro de ese período, aparecerá un aviso para revisarlo. El libro registra movimientos; no calcula declaraciones fiscales, depreciaciones ni nóminas.</p></section>
     </>}
-    <Sheet open={!!dialog} onClose={() => { if (!busy) { setDialog(null); setError(""); } }} title={dialog?.type === "invoice" ? "Leer y registrar factura" : dialog?.type === "detail" ? "Detalle del movimiento" : dialog?.type === "entry" ? "Registrar movimiento" : dialog?.type === "import" ? "Importar extracto CSV" : dialog?.type === "bill" ? "Nueva cuenta pendiente" : dialog?.type === "settle" ? "Registrar pago o cobro" : dialog?.type === "opening" ? "Saldo inicial" : dialog?.type === "close" ? "Cerrar o reabrir períodos" : "Añadir cuenta"}>
+    <Sheet open={!!dialog} onClose={() => { if (!busy) { setDialog(null); setError(""); } }} title={dialog?.type === "ingredients" ? "Ingredientes y costos" : dialog?.type === "invoice" ? "Leer y registrar factura" : dialog?.type === "detail" ? "Detalle del movimiento" : dialog?.type === "entry" ? "Registrar movimiento" : dialog?.type === "import" ? "Importar extracto CSV" : dialog?.type === "bill" ? "Nueva cuenta pendiente" : dialog?.type === "settle" ? "Registrar pago o cobro" : dialog?.type === "opening" ? "Saldo inicial" : dialog?.type === "close" ? "Cerrar o reabrir períodos" : "Añadir cuenta"}>
       <div className={styles.workspace}>{error && <p role="alert" className={styles.warning}>{error}</p>}{dialog && <DialogContent key={dialog.type + ("entry" in dialog ? dialog.entry.id : "bill" in dialog ? dialog.bill.id : "account" in dialog ? dialog.account.id : "")} dialog={dialog} data={data} run={run} busy={busy} demo={!!demoData} onRefresh={() => void load()} onDone={() => setDialog(null)} />}</div>
     </Sheet>
   </div>;
@@ -131,6 +133,7 @@ function Statement({ row, candidates, run, busy, onCreate }: { row: StatementRow
 }
 
 function DialogContent({ dialog, data, run, busy, demo, onDone, onRefresh }: { dialog: Dialog; data: AccountingData; run: Mutation; busy: boolean; demo: boolean; onDone: () => void; onRefresh: () => void }) {
+  if (dialog.type === "ingredients") return <IngredientCosts data={data} demo={demo} />;
   if (dialog.type === "invoice") return <InvoiceCapture data={data} initialDraft={dialog.draft} demo={demo} run={run} onDone={onDone} onRefresh={onRefresh} />;
   if (dialog.type === "entry") return <EntryForm data={data} run={run} busy={busy} demo={demo} onDone={onDone} seed={dialog.seed} initialKind={dialog.kind || "expense"} />;
   if (dialog.type === "bill" || dialog.type === "settle") return <BillForm data={data} run={run} busy={busy} demo={demo} onDone={onDone} bill={dialog.type === "settle" ? dialog.bill : undefined} />;

@@ -1,0 +1,36 @@
+import type { AccountingData } from "./accounting";
+import type { PurchaseInvoice } from "./purchaseInvoice";
+export type BaseUnit = "g" | "ml" | "unit";
+export const CONTENT_UNITS = {
+  g: { label: "gramos", base: "g", factor: 1 }, kg: { label: "kilogramos", base: "g", factor: 1000 }, lb: { label: "libras", base: "g", factor: 453.59237 }, oz: { label: "onzas de peso", base: "g", factor: 28.349523125 },
+  ml: { label: "mililitros", base: "ml", factor: 1 }, l: { label: "litros", base: "ml", factor: 1000 }, gal: { label: "galones US", base: "ml", factor: 3785.411784 }, floz: { label: "onzas líquidas US", base: "ml", factor: 29.5735295625 },
+  unit: { label: "unidades", base: "unit", factor: 1 }, dozen: { label: "docenas", base: "unit", factor: 12 },
+} as const;
+export type ContentUnit = keyof typeof CONTENT_UNITS;
+export interface Ingredient { id: string; name: string; baseUnit: BaseUnit }
+export interface IngredientLink { id: string; sourceType: "entry" | "bill"; sourceId: string; lineIndex: number; ingredientId: string | null; content: number; contentUnit: ContentUnit; version: number }
+export interface IngredientData { ingredients: Ingredient[]; links: IngredientLink[]; complete: boolean }
+export interface CostSource { sourceType: "entry" | "bill"; sourceId: string; invoice: PurchaseInvoice; receiptUrl?: string | null }
+export function invoiceCostSources(data: Pick<AccountingData, "entries" | "bills">): CostSource[] {
+  return [
+    ...data.entries.filter(e => e.invoice && e.kind === "expense" && e.origin === "manual" && !e.reversedBy && !e.reversalOf).map(e => ({ sourceType: "entry" as const, sourceId: e.id, invoice: e.invoice!, receiptUrl: e.receiptUrl })),
+    ...data.bills.filter(b => b.invoice && b.direction === "payable" && !b.cancelledAt).map(b => ({ sourceType: "bill" as const, sourceId: b.id, invoice: b.invoice!, receiptUrl: b.receiptUrl })),
+  ].filter(s => s.invoice.currency === "USD").sort((a, b) => b.invoice.date.localeCompare(a.invoice.date) || a.sourceId.localeCompare(b.sourceId));
+}
+export function ingredientCost(invoice: PurchaseInvoice, lineIndex: number, content: number, contentUnit: ContentUnit, baseUnit: BaseUnit) {
+  const line = invoice.items[lineIndex], unit = CONTENT_UNITS[contentUnit];
+  if (!unit || unit.base !== baseUnit) throw new Error("La presentación y el ingrediente deben usar la misma medida: peso, volumen o unidades.");
+  if (!Number.isFinite(content) || content <= 0 || content > 1_000_000) throw new Error("Indica cuánto contiene cada unidad comprada.");
+  if (invoice.currency !== "USD" || !line || line.kind === "charge" || !Number.isFinite(line.quantity) || !line.quantity || line.quantity <= 0 || !Number.isSafeInteger(line.amountCents) || line.amountCents! <= 0) throw new Error("Elige un producto con cantidad e importe positivos confirmados en la factura.");
+  const totalBase = line.quantity * content * unit.factor;
+  if (!Number.isFinite(totalBase) || totalBase < 0.000001 || totalBase > 1e15) throw new Error("Revisa la cantidad total de la presentación.");
+  return { totalBase, centsPerBase: line.amountCents! / totalBase, amountCents: line.amountCents! };
+}
+export function ingredientHistory(ingredient: Ingredient, links: IngredientLink[], sources: CostSource[]) {
+  const byId = new Map(sources.map(s => [s.sourceType + ":" + s.sourceId, s]));
+  return links.flatMap(link => {
+    if (link.ingredientId !== ingredient.id) return [];
+    const source = byId.get(link.sourceType + ":" + link.sourceId); if (!source) return [];
+    try { return [{ ...ingredientCost(source.invoice, link.lineIndex, link.content, link.contentUnit, ingredient.baseUnit), link, source }]; } catch { return []; }
+  }).sort((a, b) => b.source.invoice.date.localeCompare(a.source.invoice.date) || a.link.id.localeCompare(b.link.id));
+}

@@ -1,0 +1,45 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import { adminDb } from "./firebase/admin";
+import { CONTENT_UNITS, ingredientCost, type BaseUnit, type IngredientData, type Ingredient, type IngredientLink } from "./ingredientCosts";
+import { auditLog } from "./audit";
+import type { PurchaseInvoice } from "./purchaseInvoice";
+export class IngredientError extends Error { constructor(message: string, public status = 400) { super(message); } }
+const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+const validId = (v: unknown): v is string => typeof v === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(v);
+export async function ingredientData(db = adminDb()): Promise<IngredientData> {
+  const [ingredients, links] = await Promise.all([db.collection("costIngredients").limit(1001).get(), db.collection("costIngredientLinks").limit(10001).get()]);
+  return { ingredients: ingredients.docs.slice(0, 1000).map(d => ({ id: d.id, name: d.data().name, baseUnit: d.data().baseUnit } as Ingredient)).sort((a, b) => a.name.localeCompare(b.name)), links: links.docs.slice(0, 10000).map(d => ({ ...d.data(), id: d.id } as IngredientLink)), complete: ingredients.size <= 1000 && links.size <= 10000 };
+}
+export async function mutateIngredient(body: Record<string, unknown>, actor: { uid: string; email?: string }, db = adminDb()) {
+  if (body.action === "create") {
+    if (typeof body.name !== "string" || !body.name.trim() || body.name.trim().length > 100 || !["g", "ml", "unit"].includes(String(body.baseUnit))) throw new IngredientError("Indica el nombre del ingrediente y su unidad base.");
+    const name = body.name.trim().replace(/\s+/g, " "), id = hash(name.normalize("NFKC").toLowerCase());
+    await db.runTransaction(async tx => {
+      const ref = db.doc(`costIngredients/${id}`), existing = await tx.get(ref);
+      if (existing.exists) { if (existing.data()?.baseUnit !== body.baseUnit) throw new IngredientError("Ese ingrediente ya existe con otra unidad base.", 409); return; }
+      tx.create(ref, { name, baseUnit: body.baseUnit, createdAt: Date.now(), createdBy: actor.uid });
+    });
+    await auditLog({ action: "accounting.change", actor: { uid: actor.uid, email: actor.email || actor.uid }, summary: "Creó un ingrediente para cálculo de costos" });
+    return { id };
+  }
+  if (body.action !== "link" || !["entry", "bill"].includes(String(body.sourceType)) || !validId(body.sourceId) || !Number.isInteger(body.lineIndex) || Number(body.lineIndex) < 0 || Number(body.lineIndex) >= 150 || !Number.isInteger(body.version) || Number(body.version) < 0 || (body.ingredientId !== null && !validId(body.ingredientId))) throw new IngredientError("Vínculo de ingrediente inválido.");
+  if (body.ingredientId !== null && (typeof body.content !== "number" || typeof body.contentUnit !== "string" || !Object.hasOwn(CONTENT_UNITS, body.contentUnit))) throw new IngredientError("Revisa el contenido y la unidad de la presentación.");
+  const id = hash(JSON.stringify([body.sourceType, body.sourceId, body.lineIndex]));
+  await db.runTransaction(async tx => {
+    const linkRef = db.doc(`costIngredientLinks/${id}`), sourceRef = db.doc(`${body.sourceType === "entry" ? "accountingEntries" : "accountingBills"}/${body.sourceId}`);
+    const snapshots = await tx.getAll(linkRef, sourceRef, ...(body.ingredientId ? [db.doc(`costIngredients/${body.ingredientId}`)] : []));
+    const old = snapshots[0].data(), source = snapshots[1].data(), ingredient = snapshots[2]?.data();
+    if (old && old.ingredientId === body.ingredientId && (body.ingredientId === null || (old.content === body.content && old.contentUnit === body.contentUnit))) return;
+    if ((old?.version || 0) !== body.version) throw new IngredientError("Este vínculo cambió. Actualiza antes de volver a guardarlo.", 409);
+    if (body.ingredientId !== null) {
+      const active = source && (body.sourceType === "entry" ? source.kind === "expense" && source.origin === "manual" && !source.reversedBy && !source.reversalOf : source.direction === "payable" && !source.cancelledAt);
+      if (!active || !source.invoice || !ingredient) throw new IngredientError("La factura o el ingrediente ya no están disponibles.", 409);
+      try { ingredientCost(source.invoice as PurchaseInvoice, Number(body.lineIndex), body.content as number, body.contentUnit as keyof typeof CONTENT_UNITS, ingredient.baseUnit as BaseUnit); }
+      catch (e) { throw new IngredientError((e as Error).message); }
+    }
+    tx.set(linkRef, { sourceType: body.sourceType, sourceId: body.sourceId, lineIndex: body.lineIndex, ingredientId: body.ingredientId, content: body.ingredientId ? body.content : 0, contentUnit: body.ingredientId ? body.contentUnit : "unit", version: (old?.version || 0) + 1, updatedAt: Date.now(), updatedBy: actor.uid });
+  });
+  await auditLog({ action: "accounting.change", actor: { uid: actor.uid, email: actor.email || actor.uid }, summary: body.ingredientId ? "Vinculó una compra con un ingrediente y su presentación" : "Quitó el vínculo de costo de una compra" });
+  return { id };
+}

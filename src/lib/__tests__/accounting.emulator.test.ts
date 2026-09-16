@@ -205,3 +205,37 @@ describe.skipIf(!enabled)("automatic sources and immutable history", () => {
     expect((await report()).income).toBe(6000);
   });
 });
+
+
+describe.skipIf(!enabled)("ingredient cost linking transactions", () => {
+  it("uses recorded invoice values, rejects stale edits and allows safe retry and unlink", async () => {
+    const { mutateIngredient, ingredientData } = await import("../ingredientCostsServer");
+    const { ingredientHistory, invoiceCostSources } = await import("../ingredientCosts");
+    const made = await mutateIngredient({ action: "create", name: "Flour", baseUnit: "g" }, actor, db);
+    expect(await mutateIngredient({ action: "create", name: "Flour", baseUnit: "g" }, actor, db)).toEqual(made);
+    await expect(mutateIngredient({ action: "create", name: "Flour", baseUnit: "ml" }, actor, db)).rejects.toThrow("otra unidad");
+    const inv = { ...blankInvoice(), supplier: "Test", date, totalCents: 2300, items: [{ description: "Flour", quantity: 1, unit: "bag", unitPriceCents: 2300, amountCents: 2300 }] };
+    await db.doc("accountingBills/cost-test").set({ id: "cost-test", direction: "payable", invoice: inv });
+    const input = { action: "link", sourceType: "bill", sourceId: "cost-test", lineIndex: 0, ingredientId: made.id, content: 50, contentUnit: "lb", version: 0, amountCents: 1 };
+    await mutateIngredient(input, actor, db); await mutateIngredient(input, actor, db);
+    const catalog = await ingredientData(db); expect(catalog.links).toHaveLength(1); expect(catalog.links[0].version).toBe(1);
+    expect(ingredientHistory(catalog.ingredients[0], catalog.links, [{ sourceType: "bill", sourceId: "cost-test", invoice: inv }])[0].amountCents).toBe(2300);
+    await expect(mutateIngredient({ ...input, content: 10 }, actor, db)).rejects.toThrow("cambió");
+    await expect(mutateIngredient({ ...input, contentUnit: "l", version: 1 }, actor, db)).rejects.toThrow("misma medida");
+    await db.doc("accountingBills/cost-test").update({ cancelledAt: 1 });
+    await expect(mutateIngredient({ ...input, content: 10, version: 1 }, actor, db)).rejects.toThrow("no están disponibles");
+    expect(invoiceCostSources({ entries: [], bills: [{ ...(await db.doc("accountingBills/cost-test").get()).data(), id: "cost-test" } as never] })).toEqual([]);
+    await mutateIngredient({ ...input, ingredientId: null, version: 1 }, actor, db);
+    expect((await ingredientData(db)).links[0].ingredientId).toBeNull();
+  });
+  it("does not link unpaid drafts, payment copies or a charge to an ingredient", async () => {
+    const { mutateIngredient } = await import("../ingredientCostsServer");
+    const made = await mutateIngredient({ action: "create", name: "Milk", baseUnit: "ml" }, actor, db);
+    const input = { action: "link", sourceType: "entry", sourceId: "missing", lineIndex: 0, ingredientId: made.id, content: 1, contentUnit: "gal", version: 0 };
+    await expect(mutateIngredient(input, actor, db)).rejects.toThrow();
+    await db.doc("accountingEntries/missing").set({ kind: "expense", origin: "bill", invoice: { ...blankInvoice(), items: [{ quantity: 1, amountCents: 300 }] } });
+    await expect(mutateIngredient(input, actor, db)).rejects.toThrow();
+    await db.doc("accountingEntries/missing").update({ origin: "manual", "invoice.items": [{ quantity: 1, amountCents: 300, kind: "charge" }] });
+    await expect(mutateIngredient(input, actor, db)).rejects.toThrow("producto");
+  });
+});
