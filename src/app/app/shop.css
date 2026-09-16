@@ -43,7 +43,11 @@
 @media (min-width: 768px) and (max-width: 899px) {
   .shop-dock { position: sticky; bottom: 0; z-index: 20; box-shadow: 0 -4px 16px rgb(var(--ink-rgb) / .04); }
 }
+@media (min-width: 768px) {
+  .shop-summary { scroll-margin-top: 88px; }
+}
 @media (min-width: 900px) {
   .shop-dock { display: none; }
+  .shop-content > .pane-side { top: 80px; }
   .shop-checkout-desktop { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 8px 20px; }
 }
