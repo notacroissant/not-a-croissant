@@ -116,7 +116,7 @@ export default function Hub({ demo = false }: { demo?: boolean }) {
       <nav className="kitchen-viewbar" aria-label="Vista del obrador"><div><button aria-pressed={view === "production"} onClick={() => setView("production")}>Producción</button><button aria-pressed={view === "orders"} onClick={() => setView("orders")}>Pedidos · {dayOrders.filter(o => o.stage !== "excluded").length}</button></div></nav>
       <div className="kitchen-tools">
         <span className={`kitchen-connection ${!demo && real.stale ? "is-stale" : ""}`} role="status">{demo ? "Datos de ejemplo" : !real.online ? "Sin conexión" : real.stale ? "Actualizando conexión" : "Conectado"}{data && !demo && <small>Actualizado {new Date(data.syncedAt).toLocaleTimeString("es-US", { hour: "2-digit", minute: "2-digit", timeZone: "America/New_York" })}</small>}</span>
-        <details className="kitchen-options" onKeyDown={e => { if (e.key === "Escape") { e.currentTarget.open = false; e.currentTarget.querySelector("summary")?.focus(); } }}><summary>Opciones<Icon name="chevronDown" size={15} /></summary><div>
+        <details className="kitchen-options" onKeyDown={e => { if (e.key === "Escape") { e.currentTarget.open = false; e.currentTarget.querySelector("summary")?.focus(); } }}><summary aria-label="Opciones del obrador"><span className="kitchen-options-label">Opciones</span><Icon name="dots" size={18} /></summary><div>
         {!demo && <button onClick={real.refresh} disabled={real.refreshing}>Actualizar pedidos</button>}
         <button onClick={() => void device.toggleSound()} aria-pressed={device.sound}>{device.sound ? "Sonido activo" : "Activar sonido"}</button>
         <button onClick={device.toggleAwake} aria-pressed={device.wantAwake}>{device.awake ? "Pantalla encendida" : device.wantAwake ? "Revisar pantalla" : "Mantener pantalla"}</button>
@@ -124,6 +124,7 @@ export default function Hub({ demo = false }: { demo?: boolean }) {
           <button onClick={e => { const menu = e.currentTarget.closest("details"); if (menu) menu.open = false; window.print(); }}>Imprimir</button>
           {data?.role === "admin" && <button onClick={() => { setConfigOpen(v => !v); setTrayInput(String(data.config.trayCapacity || "")); }} aria-expanded={configOpen}>Configurar producción</button>}
           <button onClick={() => setHelp(v => !v)} aria-expanded={help}>Ayuda del obrador</button>
+          {data?.role === "admin" && <Link className="kitchen-panel-mobile" href="/app/admin"><Icon name="arrowRight" size={16} />Abrir panel</Link>}
         </div></details>
         {data?.role === "admin" && <Link href="/app/admin">Panel ↗</Link>}
       </div>

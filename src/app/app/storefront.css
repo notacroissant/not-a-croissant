@@ -59,3 +59,10 @@
   .portal-storefront .storefront-header-nav svg { display: none; }
 }
 @media (max-width: 767px) { .portal-storefront .storefront-header-nav { display: none !important; } }
+
+.portal-storefront:not(.portal-storefront-catalog) .portal-frame { background: var(--surface); }
+.checkout-heading { display: flex; align-items: center; gap: 14px; padding: 24px 20px 20px; flex: none; }
+.checkout-form { padding: 0 20px 32px; flex: 1; overflow-y: auto; gap: 20px; }
+.checkout-form .pane-main { gap: 18px; }
+.checkout-form .pane-main > section > label { display: grid; gap: 6px; margin-top: 14px; font-size: 13px; font-weight: 600; }
+@media (max-width: 767px) { .checkout-heading { padding-top: 18px; } }
