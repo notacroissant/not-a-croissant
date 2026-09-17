@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: actor }) }));
 const actor = { getIdToken: async () => 'test-admin' };
-vi.mock('@/components/ui/Sheet', () => ({ default: ({ open, children }: { open: boolean; children: React.ReactNode }) => open ? <div role="dialog">{children}</div> : null }));
+vi.mock('@/components/ui/Sheet', () => ({ default: ({ open, children, footer }: { open: boolean; children: React.ReactNode; footer?: React.ReactNode }) => open ? <div role="dialog">{children}{footer}</div> : null }));
 import BusinessAssistant from '@/components/admin/BusinessAssistant';
 let container: HTMLDivElement, root: Root;
 const meta = { configured: true, accounts: [{ id: 'bank', name: 'Banco', type: 'asset', money: true }, { id: 'packaging', name: 'Empaque', type: 'expense', money: false }], products: [], recipes: [] };
@@ -20,8 +20,8 @@ async function open() { await act(async () => root.render(<BusinessAssistant />)
 async function change(select: HTMLSelectElement, value: string) { await act(async () => { select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); }); }
 it('does not generate on open and makes expense posting a separate explicit reviewed action', async () => {
   await open(); expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
-  await change(document.querySelector('select')!, 'expense');
-  await act(async () => button('Usar ejemplo').click());
+  expect(document.querySelector('select')).toBeNull();
+  await act(async () => button('Prepara un gasto de 35 dólares por cajas. Lo pagué hoy.').click());
   await act(async () => document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
   expect(document.body.textContent).toContain('Borrador de gasto');
   expect(vi.mocked(fetch).mock.calls.some(([url]) => url === '/api/admin/accounting')).toBe(false);
@@ -31,13 +31,25 @@ it('does not generate on open and makes expense posting a separate explicit revi
   expect(save.disabled).toBe(true);
   await act(async () => (document.querySelector('input[type="checkbox"]') as HTMLInputElement).click());
   expect(save.disabled).toBe(false);
-  await act(async () => document.querySelectorAll('form')[1].dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  await act(async () => document.querySelectorAll('form')[0].dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
   const call = vi.mocked(fetch).mock.calls.find(([url]) => url === '/api/admin/accounting')!;
   expect(JSON.parse(call[1]!.body as string)).toMatchObject({ requestId: `ai_${answer.id}`, amountCents: 3500, accountId: 'bank', kind: 'expense' });
-  expect(document.body.textContent).toContain('Gasto guardado en el libro');
+  expect(document.body.textContent).toContain('Este gasto ya se registró');
 });
 it('shows a truthful disabled state when there is no configured model connection', async () => {
   vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ ...meta, configured: false })));
   await open(); expect(document.body.textContent).toContain('Falta activar la conexión con OpenAI');
-  await act(async () => button('Usar ejemplo').click()); expect(button('Consultar').disabled).toBe(true);
+  await act(async () => button('¿Cómo van las cuentas este mes?').click()); expect(button('Enviar').disabled).toBe(true);
+});
+it('sends follow-ups with a server-owned parent and resets context for a new conversation', async () => {
+  vi.mocked(fetch).mockImplementation(async (_url, init) => new Response(JSON.stringify(init?.method === 'POST' ? { ...answer, id: JSON.parse(init.body as string).question.includes('pasada') ? 'b'.repeat(64) : answer.id, draft: null, question: JSON.parse(init.body as string).question } : meta)));
+  await open(); await act(async () => button('¿Cómo van las cuentas este mes?').click());
+  await act(async () => document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  const textarea = document.querySelector('textarea')!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, '¿Y la semana pasada?'); textarea.dispatchEvent(new Event('input', { bubbles: true })); });
+  await act(async () => document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  const calls = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST');
+  expect(JSON.parse(calls[1][1]!.body as string)).toMatchObject({ mode: 'auto', question: '¿Y la semana pasada?', parentId: answer.id });
+  await act(async () => button('Nueva conversación').click());
+  expect(document.body.textContent).not.toContain('Borrador para revisar.'); expect(location.search).not.toContain('assistant=');
 });

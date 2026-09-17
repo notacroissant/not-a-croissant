@@ -9,9 +9,10 @@ vi.mock('@/lib/firebase/admin', () => {
 vi.mock('../accountingServer', () => ({ accountingData: state.ledger }));
 vi.mock('../ingredientCostsServer', () => ({ ingredientData: vi.fn() }));
 vi.mock('../kitchenServer', () => ({ loadKitchen: vi.fn() }));
-import { runAssistant, savedAssistantResult } from '../businessAssistantServer';
+import { runAssistant, savedAssistantResult, assistantThread } from '../businessAssistantServer';
 import { defaultLedgerConfig, DEFAULT_ACCOUNTS, ledgerToday } from '../accounting';
 const request = { requestId: 'one', mode: 'query' as const, question: 'Gastos', from: '2026-09-01', to: '2026-09-17', recipeId: '', productId: '' };
+const providerReply = (value: unknown) => new Response(JSON.stringify({ id: 'provider-chat', status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify(value) }] }], usage: { input_tokens: 100, output_tokens: 30 } }));
 beforeEach(() => {
   state.docs.clear(); vi.stubEnv('OPENAI_API_KEY', 'test-secret'); vi.stubEnv('OPENAI_MODEL', 'gpt-4.1-mini');
   state.ledger.mockResolvedValue({ config: defaultLedgerConfig(), accounts: DEFAULT_ACCOUNTS, entries: [], bills: [], statements: [], issues: [], receivables: [], complete: false });
@@ -48,5 +49,41 @@ describe('real provider contract and persistence', () => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response('PRIVATE ERROR', { status: 401 }));
     await expect(runAssistant(request, 'admin')).rejects.toThrow('clave o permisos');
     await expect(runAssistant(request, 'admin')).rejects.toMatchObject({ status: 409 }); expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it('resolves follow-ups with owned server history, fresh facts and two bounded model calls', async () => {
+    const first = await runAssistant(request, 'admin');
+    vi.mocked(fetch).mockResolvedValueOnce(providerReply({ mode: 'query', from: '2026-09-07', to: '2026-09-13', needsBatches: false, recipeName: '', productName: '', clarification: null }));
+    const next = await runAssistant({ ...request, requestId: 'two', mode: 'auto', parentId: first.id, question: '¿Y la semana pasada?' }, 'admin');
+    expect(next.context).toEqual({ mode: 'query', from: '2026-09-07', to: '2026-09-13' });
+    expect(next.question).toBe('¿Y la semana pasada?');
+    const calls = vi.mocked(fetch).mock.calls;
+    expect(calls).toHaveLength(3);
+    const planning = JSON.parse(calls[1][1]!.body as string), answering = JSON.parse(calls[2][1]!.body as string);
+    expect(JSON.parse(planning.input).history[0].question).toBe('Gastos');
+    expect(JSON.parse(answering.input).facts.find((f: { id: string }) => f.id === 'period').value).toBe('2026-09-07 a 2026-09-13');
+    expect((await assistantThread(next.id, 'admin')).turns.map(t => t.id)).toEqual([first.id, next.id]);
+    await runAssistant({ ...request, requestId: 'two', mode: 'auto', parentId: first.id, question: '¿Y la semana pasada?' }, 'admin');
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(state.docs.get(`businessAssistantRuns/${next.id}`)?.planning.usage.output_tokens).toBe(30);
+  });
+  it('does not send another admin conversation to the model', async () => {
+    const first = await runAssistant(request, 'admin');
+    await expect(runAssistant({ ...request, requestId: 'two', mode: 'auto', parentId: first.id }, 'other-admin')).rejects.toMatchObject({ status: 404 });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it('answers clarification turns without consulting the ledger or making a second model call', async () => {
+    state.ledger.mockClear();
+    vi.mocked(fetch).mockResolvedValueOnce(providerReply({ mode: 'clarify', from: request.from, to: request.to, needsBatches: false, recipeName: '', productName: '', clarification: '¿Qué fecha quieres consultar?' }));
+    const answer = await runAssistant({ ...request, mode: 'auto' }, 'admin');
+    expect(answer.answer).toBe('¿Qué fecha quieres consultar?'); expect(answer.draft).toBeNull(); expect(answer.facts).toEqual([]);
+    expect(fetch).toHaveBeenCalledTimes(1); expect(state.ledger).not.toHaveBeenCalled();
+  });
+  it('checks canonical expense writes instead of trusting conversation text', async () => {
+    const categoryId = DEFAULT_ACCOUNTS.find(a => a.type === 'expense')!.id;
+    vi.mocked(fetch).mockResolvedValueOnce(providerReply({ answer: 'Borrador', factIds: [], draft: { description: 'Cajas', amountCents: 3500, date: request.to, categoryId } }));
+    const answer = await runAssistant({ ...request, mode: 'expense' }, 'admin');
+    expect((await savedAssistantResult(answer.id, 'admin')).expenseRecorded).toBe(false);
+    state.docs.set(`accountingRequests/ai_${answer.id}`, { result: { id: 'entry' } });
+    expect((await savedAssistantResult(answer.id, 'admin')).expenseRecorded).toBe(true);
   });
 });

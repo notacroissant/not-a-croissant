@@ -1,21 +1,24 @@
-import { ledgerReport, validLedgerDate, type AccountingData, type LedgerAccount } from './accounting';
+import { ledgerReport, ledgerToday, validLedgerDate, type AccountingData, type LedgerAccount } from './accounting';
 import { productionFor, type KitchenData } from './kitchen';
 import type { IngredientData } from './ingredientCosts';
 
 export type AssistantMode = 'query' | 'expense' | 'production';
-export interface AssistantRequest { requestId: string; mode: AssistantMode; question: string; from: string; to: string; recipeId: string; productId: string }
+export interface AssistantRequest { requestId: string; mode: AssistantMode | 'auto'; question: string; from: string; to: string; recipeId: string; productId: string; parentId?: string }
 export interface AssistantFact { id: string; label: string; value: string; href: string }
 export interface ExpenseProposal { description: string; amountCents: number | null; date: string | null; categoryId: string | null }
 export interface AssistantAnswer { answer: string; factIds: string[]; draft: ExpenseProposal | null }
-export interface AssistantResult extends AssistantAnswer { id: string; facts: AssistantFact[]; warnings: string[]; createdAt: number }
+export interface AssistantResult extends AssistantAnswer { id: string; facts: AssistantFact[]; warnings: string[]; createdAt: number; question?: string; parentId?: string; context?: { mode: AssistantMode | 'clarify'; from: string; to: string }; expenseRecorded?: boolean }
+export interface AssistantThread { turns: AssistantResult[]; hasOlder: boolean }
 export interface AssistantMeta { configured: boolean; accounts: LedgerAccount[]; recipes: { id: string; name: string; yieldUnits: number }[]; products: { id: string; name: string }[] }
 export const money = (cents: number) => new Intl.NumberFormat('es-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
 export function validateAssistantRequest(raw: unknown): AssistantRequest {
   if (!raw || typeof raw !== 'object') throw new Error('Consulta inválida.');
   const v = raw as Record<string, unknown>;
-  if (typeof v.requestId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(v.requestId) || !['query', 'expense', 'production'].includes(String(v.mode)) || typeof v.question !== 'string' || !v.question.trim() || v.question.length > 2000 || !validLedgerDate(v.from) || !validLedgerDate(v.to) || v.from > v.to || Date.parse(v.to) - Date.parse(v.from) > 366 * 86400000) throw new Error('Escribe una consulta y elige un período válido de hasta un año.');
+  const from = v.mode === 'auto' ? `${ledgerToday().slice(0, 7)}-01` : v.from, to = v.mode === 'auto' ? ledgerToday() : v.to;
+  if (typeof v.requestId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(v.requestId) || !['auto', 'query', 'expense', 'production'].includes(String(v.mode)) || typeof v.question !== 'string' || !v.question.trim() || v.question.length > 2000 || !validLedgerDate(from) || !validLedgerDate(to) || from > to || Date.parse(to) - Date.parse(from) > 366 * 86400000) throw new Error('Escribe una consulta y elige un período válido de hasta un año.');
+  if (v.parentId !== undefined && (typeof v.parentId !== 'string' || !/^[a-f0-9]{64}$/.test(v.parentId))) throw new Error('Conversación inválida.');
   for (const key of ['recipeId', 'productId']) if (v[key] !== undefined && (typeof v[key] !== 'string' || !/^[a-zA-Z0-9_:-]{0,160}$/.test(v[key] as string))) throw new Error('Selección inválida.');
-  return { requestId: v.requestId, mode: v.mode as AssistantMode, question: v.question.trim(), from: v.from, to: v.to, recipeId: String(v.recipeId || ''), productId: String(v.productId || '') };
+  return { requestId: v.requestId, mode: v.mode as AssistantRequest['mode'], question: v.question.trim(), from, to, recipeId: String(v.recipeId || ''), productId: String(v.productId || ''), ...(v.parentId ? { parentId: v.parentId as string } : {}) };
 }
 
 export function accountingFacts(data: AccountingData, from: string, to: string) {
