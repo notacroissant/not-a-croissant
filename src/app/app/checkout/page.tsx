@@ -281,7 +281,7 @@ export default function CheckoutPage() {
 
   return (
     <>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 20px 6px" }}>
+      <div className="checkout-heading">
         <button
           onClick={() =>
             phase === "pay"
@@ -292,23 +292,26 @@ export default function CheckoutPage() {
           }
           className="btn"
           style={{
-            width: 36,
-            height: 36,
+            width: 44,
+            height: 44,
+            flex: "none",
+            display: "grid",
+            placeItems: "center",
             border: "1px solid rgb(var(--ink-rgb) / .25)",
             background: "transparent",
-            borderRadius: "50%",
+            borderRadius: "var(--radius-control)",
             fontSize: 16,
           }}
           aria-label={t("common.back")}
         >
-          ←
+          <Icon name="arrowLeft" size={18} />
         </button>
-        <div className="display" style={{ fontSize: 20 }}>
+        <h1 className="display" style={{ fontSize: 24, margin: 0, letterSpacing: "-.03em" }}>
           {phase === "pay" ? t("checkout.titlePay") : phase === "zelle" ? t("checkout.titleZelle") : t("checkout.title")}
-        </div>
+        </h1>
       </div>
 
-      <div className="pane-2col" style={{ padding: "6px 20px 20px", flex: 1, overflowY: "auto" }}>
+      <div className="pane-2col checkout-form">
         {/* El resumen del pedido. Va primero en el HTML porque en un teléfono
             es lo que hay que ver al llegar; en un monitor el CSS lo manda a la
             columna de la derecha y lo deja fijo mientras se rellena el resto. */}
@@ -317,7 +320,7 @@ export default function CheckoutPage() {
           {lines.map((l) => (
             <div key={l.productId} style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
               <span>
-                {l.emoji} {nameFor(l.productId, l.name)} × {fmtQtyUnit(l.unit, l.qty, locale)}
+                {nameFor(l.productId, l.name)} × {fmtQtyUnit(l.unit, l.qty, locale)}
               </span>
               <span style={{ fontWeight: 700 }}>{fmtCents(l.lineTotalCents)}</span>
             </div>

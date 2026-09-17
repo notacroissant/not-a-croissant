@@ -322,3 +322,11 @@
   .kitchen .kitchen-header { background: white; color: black; }
   .kitchen .kitchen-brand img { filter: brightness(0); }
 }
+
+.kitchen .kitchen-panel-mobile { display: none; }
+@media (max-width: 650px) {
+  .kitchen .kitchen-header .kitchen-tools { flex-basis: auto; }
+  .kitchen .kitchen-tools > a, .kitchen-options-label { display: none; }
+  .kitchen .kitchen-options > summary { min-width: 44px; justify-content: center; }
+  .kitchen .kitchen-panel-mobile { display: flex; gap: 8px; color: var(--ink); }
+}
