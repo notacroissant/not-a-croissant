@@ -241,6 +241,21 @@ describe.skipIf(!enabled)("ingredient cost linking transactions", () => {
 });
 
 describe.skipIf(!enabled)("persistent cost recipes", () => {
+  it("loads purchase sources completely even before sales synchronization", async () => {
+    const data = await server.accountingData(db);
+    expect(data.complete).toBe(false);
+    expect(data.purchaseSourcesComplete).toBe(true);
+    await db.doc("accountingConfig/main").update({ lastSyncError: "Stripe unavailable", complete: false });
+    expect((await server.accountingData(db)).purchaseSourcesComplete).toBe(true);
+  });
+  it("persists explicit conversions and rejects a mismatched purchase unit", async () => {
+    const { mutateIngredient, ingredientData } = await import("../ingredientCostsServer");
+    const made = await mutateIngredient({ action: "create", name: "Example Milk", baseUnit: "ml" }, actor, db);
+    const input = { action: "recipe", id: "conversion-test", name: "Example", yieldUnits: 32, version: 0, lines: [{ ingredientId: made.id, quantity: 450, unit: "g", note: "", conversion: { baseUnit: "ml", recipeUnitsPerBaseUnit: 1.03 } }] };
+    await mutateIngredient(input, actor, db);
+    expect((await ingredientData(db)).recipes![0].lines).toEqual(input.lines);
+    await expect(mutateIngredient({ ...input, version: 1, lines: [{ ...input.lines[0], conversion: { baseUnit: "unit", recipeUnitsPerBaseUnit: 50 } }] }, actor, db)).rejects.toThrow("equivalencia");
+  });
   it("saves exact quantities and yield once, validates ingredient references and rejects concurrent edits", async () => {
     const { mutateIngredient, ingredientData } = await import("../ingredientCostsServer");
     const made = await mutateIngredient({ action: "create", name: "Example Butter", baseUnit: "g" }, actor, db);
