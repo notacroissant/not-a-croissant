@@ -55,7 +55,7 @@ export default function InvoiceCapture({ data, initialDraft, demo, run, onDone, 
   return <form className={styles.form} onSubmit={async e => {
     e.preventDefault(); if (busy || !reviewed || duplicate) return;
     if (mathErrors.length) { setError(mathErrors.join(" ")); return; }
-    if ([fields.total, fields.subtotal, fields.tax, fields.shipping, fields.discount, ...fields.items.flatMap(i => [i.price, i.amount])].some(s => s.trim() && moneyCents(s) === null)) { setError("Revisa los importes: usa punto decimal y hasta dos decimales."); return; }
+    if ([fields.total, fields.subtotal, fields.tax, fields.shipping, fields.discount, ...fields.items.flatMap(i => [i.price, i.amount])].some(s => s.trim() && moneyCents(s) === null)) { setError("Revisa los importes: usa punto decimal y hasta seis decimales."); return; }
     try { validatePurchaseInvoice(invoice); } catch (e) { setError((e as Error).message); return; }
     setBusy(true); setError("");
     try { if (await run({ action: "invoice", draftId: draft.id, invoice, categoryId: category, accountId: account, mode, paymentDate, reviewed, rememberItems })) onDone(); }

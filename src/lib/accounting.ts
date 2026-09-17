@@ -33,7 +33,7 @@ export function validLedgerDate(value: unknown): value is string {
 export function dayStart(date: string) { return parseNewYorkDateTime(`${date}T00:00`)!; }
 export function moneyCents(value: string): number | null {
   const raw = value.trim().replace(/[$\s]/g, "");
-  if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(\.\d{1,2})?$/.test(raw)) return null;
+  if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(\.\d{1,6})?$/.test(raw)) return null;
   const n = Math.round(Number(raw.replace(/,/g, "")) * 100);
   return Number.isSafeInteger(n) && Math.abs(n) <= 1_000_000_000 ? n : null;
 }
