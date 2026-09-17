@@ -735,26 +735,25 @@ export default function AdminPage() {
       <div className="admin-main">
       <header className="admin-header">
         <div>
-          <SectionLabel>Panel · {groupMeta.label}</SectionLabel>
-          <h1 className="display" style={{ fontSize: 25, lineHeight: 1.1, margin: "4px 0 0" }}>
+          <span className="admin-eyebrow">NOT. / {groupMeta.label}</span>
+          <h1 className="admin-title">
             {SECTION_INFO[section].title}
           </h1>
         </div>
         <div className="admin-header-actions">
           {isAdmin && <BusinessAssistant />}
           {isAdmin && <button className="btn btn-terracotta" onClick={() => { setSection("pedidos"); setManualOpenNonce(Date.now()); }}>＋ Pedido</button>}
-          {isAdmin && <Link href="/app/obrador" className="btn btn-primary" style={{ padding: "10px 14px", fontSize: 14 }}>Abrir obrador</Link>}
-          <Link href="/app/ayuda" style={{ fontSize: 13, fontWeight: 700, color: "var(--text-faint)", textDecoration: "none" }}>
-            ? Ayuda
-          </Link>
-          <Link href="/app" className="serif-italic" style={{ fontSize: 14.5, color: "var(--terracotta)" }}>
-            ver tienda →
-          </Link>
+          {isAdmin && <Link href="/app/obrador" className="btn admin-open-kitchen"><Icon name="flame" size={16} /> Obrador</Link>}
+          <details className="admin-utilities" onKeyDown={e => { if (e.key === "Escape") { e.currentTarget.open = false; e.currentTarget.querySelector("summary")?.focus(); } }}>
+            <summary aria-label="Ayuda y tienda"><Icon name="dots" size={20} /></summary>
+            <div><Link href="/app/ayuda"><Icon name="chat" size={16} /> Ayuda del panel</Link><Link href="/app"><Icon name="store" size={16} /> Ver tienda</Link></div>
+          </details>
         </div>
       </header>
 
       {/* Find a task or a record; each role sees only its allowed destinations. */}
-      <div style={{ position: "relative", margin: "0 20px 10px", flex: "none" }}>
+      <div className="admin-search">
+        <Icon name="search" size={18} />
         <input
           className="field"
           type="search"
@@ -788,7 +787,7 @@ export default function AdminPage() {
       {/* Las secciones del grupo abierto. */}
       <AdminPills sections={groupMeta.sections} section={section} badgeOf={sectionBadge} onPick={setSection} />
 
-      <div className="admin-scroll" style={{ padding: "12px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
+      <div className="admin-scroll">
         {ready && <TabIntro section={section} />}
         <PreorderInbox
           visible={section === "solicitudes"}
