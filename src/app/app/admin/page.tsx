@@ -78,6 +78,7 @@ import type { PayoutRow, PayoutsResponse } from "@/app/api/admin/payouts/route";
 import type { InviteRow } from "@/app/api/admin/invites/route";
 
 const AccountingWorkspace = dynamic(() => import("@/components/admin/accounting/AccountingWorkspace"), { loading: () => <p>Cargando contabilidad…</p> });
+const BusinessAssistant = dynamic(() => import("@/components/admin/BusinessAssistant"));
 const ACCOUNTING_VIEWS: Partial<Record<Section, AccountingView>> = { contabilidad: "summary", gastos: "movements", pagos: "pending", ventas: "reports" };
 const ACCOUNTING_SECTIONS: Record<AccountingView, Section> = { summary: "contabilidad", movements: "gastos", pending: "pagos", reports: "ventas" };
 
@@ -740,6 +741,7 @@ export default function AdminPage() {
           </h1>
         </div>
         <div className="admin-header-actions">
+          {isAdmin && <BusinessAssistant />}
           {isAdmin && <button className="btn btn-terracotta" onClick={() => { setSection("pedidos"); setManualOpenNonce(Date.now()); }}>＋ Pedido</button>}
           {isAdmin && <Link href="/app/obrador" className="btn btn-primary" style={{ padding: "10px 14px", fontSize: 14 }}>Abrir obrador</Link>}
           <Link href="/app/ayuda" style={{ fontSize: 13, fontWeight: 700, color: "var(--text-faint)", textDecoration: "none" }}>
