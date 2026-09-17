@@ -161,13 +161,12 @@ export default function ShopPage() {
             <Icon name="chevronRight" size={18} color="var(--terracotta)" />
           </Link>
         )}
-        <div className="shop-intro">
+        <div id="shop-products" className="shop-intro">
           <SectionLabel>{t("ordering.storeBadge")}</SectionLabel>
           <h1>{t("ordering.menuTitle")}</h1>
           <p>{t("ordering.storeTagline")}</p>
           {firstName && <span className="shop-greeting">{t("store.hello")}, {firstName}.</span>}
         </div>
-        <span id="shop-products" className="shop-step">{t("shop.stepProducts")}</span>
 
         {products.length === 0 ? (
           /* Every product deactivated from the panel. Until now this was a blank
@@ -222,7 +221,6 @@ export default function ShopPage() {
             <p className="order-info-note">{t("ordering.subtotal")}</p>
           </>}
         </section>
-        <span className="shop-step">{t("shop.stepDelivery")}</span>
         <OrderInformation store={store} locale={locale} choose />
         {/* Some products aren't worth making one of. Say it here, with the fix
             one tap away, instead of letting the server refuse at checkout. */}

@@ -1,6 +1,6 @@
 .shop-layout { padding: 24px 20px 28px; flex: 1; overflow-y: auto; gap: 28px; }
 .shop-layout > .pane-main, .shop-layout > .pane-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.shop-intro { padding: 8px 0 18px; }
+.shop-intro { padding: 4px 0 12px; }
 .shop-intro h1 { font-family: var(--font-display), sans-serif; font-size: clamp(30px, 3.4vw, 46px); line-height: 1.08; letter-spacing: -.045em; max-width: 650px; margin: 12px 0; }
 .shop-intro > p { font-size: 15px; line-height: 1.6; margin: 0; color: var(--text-muted); max-width: 440px; }
 .shop-greeting { display: block; font-size: 13px; margin-top: 12px; color: var(--text-faint); }
@@ -14,7 +14,7 @@
 .shop-group .portal-grid { gap: 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .shop-product { border-radius: 10px; background: #fffaf3; box-shadow: none; }
 .shop-product.is-on { outline: 1px solid #490000; outline-offset: -1px; }
-.shop-product-photo { position: relative; aspect-ratio: 4 / 3; background: #f9e9d5; overflow: hidden; border-bottom: 1px solid var(--line); }
+.shop-product-photo { position: relative; aspect-ratio: 16 / 9; background: #f9e9d5; overflow: hidden; border-bottom: 1px solid var(--line); }
 .shop-photo-placeholder { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: #f3d5b0; }
 .shop-photo-placeholder > img { width: 44%; max-width: 130px; height: auto; }
 .shop-photo-placeholder > span { font-size: 10px; font-weight: 750; letter-spacing: .12em; color: #490000; }

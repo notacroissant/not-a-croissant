@@ -57,4 +57,3 @@ export default function AppHeader({ right, border = true }: { right?: ReactNode;
     </header>
   );
 }
-
