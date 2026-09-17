@@ -28,7 +28,7 @@ const TABS_SIN_SESION: Tab[] = [
   { href: "/login?next=%2Fapp", labelKey: "login.signIn", icon: "user", exact: false },
 ];
 
-export default function TabBar() {
+export default function TabBar({ placement = "tabs" }: { placement?: "tabs" | "header" }) {
   const pathname = usePathname();
   const { t, locale } = useI18n();
   const { user, isGuest, loading } = useAuth();
@@ -40,7 +40,7 @@ export default function TabBar() {
 
   return (
     <nav
-      className="portal-nav"
+      className={placement === "header" ? "storefront-header-nav" : "portal-nav"}
       style={{
         display: "flex",
         justifyContent: "space-around",
@@ -79,4 +79,3 @@ export default function TabBar() {
     </nav>
   );
 }
-

@@ -3,6 +3,12 @@ import type { Messages } from "../index";
 // English messages — mirror of es.ts. TypeScript enforces the same keys via the
 // `Messages` type, so a missing/extra key is a compile error.
 export const en: Messages = {
+  "shop.heroTagline": "Same passion. A different shape.",
+  "shop.choose": "Choose yours",
+  "shop.readNotice": "Read notice",
+  "shop.deliveryHint": "Explore the options for receiving your order.",
+  "shop.footerLine": "Made by hand in New York.",
+  "shop.add": "Add",
   "shop.groupAll": "All",
   "shop.groupBake": "Baked",
   "shop.groupFrozen": "Frozen",
