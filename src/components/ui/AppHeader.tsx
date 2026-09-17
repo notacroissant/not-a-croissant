@@ -14,7 +14,7 @@ import { useI18n } from "@/context/I18nContext";
 export default function AppHeader({ right, border = true }: { right?: ReactNode; border?: boolean }) {
   const { t } = useI18n();
   return (
-    <header
+    <header className="app-header"
       style={{
         display: "flex",
         alignItems: "center",
@@ -34,6 +34,7 @@ export default function AppHeader({ right, border = true }: { right?: ReactNode;
           <Image src="/logo-wordmark.png" alt="Not a Croissant" width={101} height={34} priority style={{ display: "block" }} />
         </Link>
         <Link
+          className="app-header-site"
           href="/"
           style={{
             display: "inline-flex",
