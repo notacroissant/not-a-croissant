@@ -31,7 +31,7 @@ export default function AppHeader({ right, center, border = true, tone = "defaul
             square original wastes ~80% of its height, which is why the mark used
             to render tiny). Natural ratio ≈ 2.98:1. */}
         <Link href="/app" aria-label="Not a Croissant · Tienda" style={{ display: "flex", alignItems: "center", flex: "none" }}>
-          <Image src={tone === "brand" ? "/logo-wordmark-cream.png" : "/logo-wordmark.png"} alt="Not a Croissant" width={101} height={34} priority style={{ display: "block" }} />
+          <Image src={tone === "brand" ? "/logo-wordmark-cream.png" : "/logo-wordmark.png"} alt="Not a Croissant" width={tone === "brand" ? 176 : 101} height={tone === "brand" ? 59 : 34} priority style={{ display: "block" }} />
         </Link>
         <Link
           className="app-header-site"
