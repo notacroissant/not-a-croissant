@@ -1,0 +1,17 @@
+.workspace { display: grid; gap: 18px; font-size: 16px; line-height: 1.5; }
+.workspace p { margin: 0; }
+.workspace fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 14px; min-width: 0; }
+.workspace label { display: grid; gap: 6px; font-weight: 600; }
+.workspace input, .workspace select, .workspace textarea { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--cream); font: inherit; }
+.workspace textarea { resize: vertical; }
+.dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.notice { padding: 12px; border: 1px solid var(--line); border-left: 3px solid var(--terracotta); border-radius: 8px; font-size: 14px; }
+.caption { font-size: 14px; color: var(--text-faint); }
+.link { border: 0; background: none; color: var(--terracotta); cursor: pointer; padding: 8px 0; text-align: left; font: inherit; text-decoration: underline; }
+.response { border-top: 2px solid var(--line); padding-top: 18px; display: grid; gap: 16px; }
+.answer { white-space: pre-wrap; overflow-wrap: anywhere; }
+.fact { display: grid; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.fact a { font-size: 14px; }
+.workspace .check { display: flex; align-items: flex-start; gap: 10px; margin: 16px 0; font-size: 14px; }
+.workspace .check input { width: 20px; flex: 0 0 20px; margin-top: 3px; }
+@media (max-width: 400px) { .dates { grid-template-columns: 1fr; } }
