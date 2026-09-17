@@ -1,4 +1,11 @@
 import { DEFAULT_ACCOUNTS, defaultLedgerConfig, ledgerToday, signedLine, type AccountingData, type LedgerEntry } from "@/lib/accounting";
+import type { IngredientData } from "@/lib/ingredientCosts";
+export function demoIngredientCatalog(): IngredientData {
+  return { complete: true, ingredients: [{ id: "demo-flour", name: "Harina · ejemplo", baseUnit: "g" }, { id: "demo-butter", name: "Mantequilla · ejemplo", baseUnit: "g" }], links: [
+    { id: "demo-flour-link", sourceType: "bill", sourceId: "demo-invoice", lineIndex: 0, ingredientId: "demo-flour", content: 50, contentUnit: "lb", version: 1 },
+    { id: "demo-butter-link", sourceType: "bill", sourceId: "demo-invoice", lineIndex: 1, ingredientId: "demo-butter", content: 4, contentUnit: "lb", version: 1 },
+  ], recipes: [{ id: "demo-recipe", version: 1, name: "Masa de ejemplo · solo 2 ingredientes", yieldUnits: 32, lines: [{ ingredientId: "demo-flour", quantity: 1000, unit: "g", note: "Ejemplo de cálculo, no es la receta de NOT" }, { ingredientId: "demo-butter", quantity: 470, unit: "g", note: "Masa y laminado" }] }] };
+}
 /** Public fixture only: never reads or writes business accounts. */
 export function demoAccounting(): AccountingData {
   const today = ledgerToday(), month = today.slice(0, 7), config = defaultLedgerConfig();

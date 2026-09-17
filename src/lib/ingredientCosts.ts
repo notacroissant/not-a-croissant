@@ -12,6 +12,11 @@ export interface Ingredient { id: string; name: string; baseUnit: BaseUnit }
 export interface IngredientLink { id: string; sourceType: "entry" | "bill"; sourceId: string; lineIndex: number; ingredientId: string | null; content: number; contentUnit: ContentUnit; version: number }
 export interface IngredientData { recipes?: CostRecipe[]; ingredients: Ingredient[]; links: IngredientLink[]; complete: boolean }
 export interface CostSource { sourceType: "entry" | "bill"; sourceId: string; invoice: PurchaseInvoice; receiptUrl?: string | null }
+// Cost sources are reviewed manual invoices, not Stripe/imported sales. A failed
+// sales sync must not invalidate a fully loaded set of purchase invoices.
+export function purchaseCostsComplete(data: Pick<AccountingData, "complete" | "purchaseSourcesComplete">) {
+  return data.purchaseSourcesComplete ?? data.complete;
+}
 export function invoiceCostSources(data: Pick<AccountingData, "entries" | "bills">): CostSource[] {
   return [
     ...data.entries.filter(e => e.invoice && e.kind === "expense" && e.origin === "manual" && !e.reversedBy && !e.reversalOf).map(e => ({ sourceType: "entry" as const, sourceId: e.id, invoice: e.invoice!, receiptUrl: e.receiptUrl })),
@@ -34,4 +39,12 @@ export function ingredientHistory(ingredient: Ingredient, links: IngredientLink[
     const source = byId.get(link.sourceType + ":" + link.sourceId); if (!source) return [];
     try { return [{ ...ingredientCost(source.invoice, link.lineIndex, link.content, link.contentUnit, ingredient.baseUnit), link, source }]; } catch { return []; }
   }).sort((a, b) => b.source.invoice.date.localeCompare(a.source.invoice.date) || a.link.id.localeCompare(b.link.id));
+}
+export function latestIngredientCost(history: ReturnType<typeof ingredientHistory>) {
+  if (!history.length) return null;
+  const date = history[0].source.invoice.date;
+  const purchases = history.filter(h => h.source.invoice.date === date);
+  // Weight by actual purchased content when there is more than one price that day.
+  const totalBase = purchases.reduce((sum, h) => sum + h.totalBase, 0);
+  return { date, purchases, centsPerBase: purchases.reduce((sum, h) => sum + h.amountCents, 0) / totalBase };
 }

@@ -20,6 +20,10 @@ export async function mutateIngredient(body: Record<string, unknown>, actor: { u
       const ref = db.doc(`costRecipes/${body.id}`), ids = [...new Set(recipe.lines.map(l => l.ingredientId))];
       const [old, ...ingredients] = await tx.getAll(ref, ...ids.map(id => db.doc(`costIngredients/${id}`)));
       if (ingredients.some(i => !i.exists)) throw new IngredientError("Un ingrediente ya no está disponible.", 409);
+      for (const line of recipe.lines) {
+        const ingredient = ingredients.find(i => i.id === line.ingredientId)?.data();
+        if (line.conversion && line.conversion.baseUnit !== ingredient?.baseUnit) throw new IngredientError("La equivalencia no coincide con la medida del ingrediente. Revisa la receta.", 409);
+      }
       const previous = old.data();
       if (previous && JSON.stringify([previous.name, previous.yieldUnits, previous.lines]) === JSON.stringify([recipe.name, recipe.yieldUnits, recipe.lines])) return;
       if ((previous?.version || 0) !== body.version) throw new IngredientError("La receta cambió. Cierra y vuelve a abrir el apartado antes de editar.", 409);

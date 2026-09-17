@@ -1,16 +1,18 @@
 "use client";
 import CostRecipes from "./CostRecipes";
+import { demoIngredientCatalog } from "./demo";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import type { AccountingData } from "@/lib/accounting";
-import { CONTENT_UNITS, ingredientCost, ingredientHistory, invoiceCostSources, type BaseUnit, type ContentUnit, type IngredientData } from "@/lib/ingredientCosts";
+import { CONTENT_UNITS, ingredientCost, ingredientHistory, invoiceCostSources, latestIngredientCost, purchaseCostsComplete, type BaseUnit, type ContentUnit, type IngredientData } from "@/lib/ingredientCosts";
 import styles from "./accounting.module.css";
 const baseLabels = { g: "Peso · gramos", ml: "Volumen · mililitros", unit: "Unidades" };
 const dollars = (cents: number, digits = 2) => new Intl.NumberFormat("es-US", { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits }).format(cents / 100);
 export default function IngredientCosts({ data, demo }: { data: AccountingData; demo: boolean }) {
   const { user } = useAuth();
-  const [catalog, setCatalog] = useState<IngredientData>({ ingredients: demo ? [{ id: "demo-flour", name: "Harina panadera · ejemplo", baseUnit: "g" }] : [], links: [], complete: true });
+  const [catalog, setCatalog] = useState<IngredientData>(() => demo ? demoIngredientCatalog() : { ingredients: [], links: [], complete: true });
   const [loading, setLoading] = useState(!demo), [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
+  const [catalogReady, setCatalogReady] = useState(demo);
   const [name, setName] = useState(""), [baseUnit, setBaseUnit] = useState<BaseUnit>("g"), [selected, setSelected] = useState(""), [ingredientId, setIngredientId] = useState(""), [content, setContent] = useState(""), [contentUnit, setContentUnit] = useState<ContentUnit>("lb"), [confirmed, setConfirmed] = useState(false);
   const lock = useRef(false);
   const sources = useMemo(() => demo && data.invoiceDrafts?.[0] ? [{ sourceType: "bill" as const, sourceId: "demo-invoice", invoice: data.invoiceDrafts[0].invoice }] : invoiceCostSources(data), [data, demo]);
@@ -22,10 +24,10 @@ export default function IngredientCosts({ data, demo }: { data: AccountingData; 
     const res = await fetch("/api/admin/accounting/ingredients", { method: body ? "POST" : "GET", headers: { Authorization: `Bearer ${await user.getIdToken()}`, ...(body ? { "Content-Type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     const result = await res.json(); if (!res.ok) throw new Error(result.error || "No se pudo completar la operación."); return result;
   }, [user]);
-  useEffect(() => { if (demo) return; let cancelled = false; void api().then(result => { if (!cancelled) setCatalog(result); }).catch(e => { if (!cancelled) setError(e.message); }).finally(() => { if (!cancelled) setLoading(false); }); return () => { cancelled = true; }; }, [api, demo]);
+  useEffect(() => { if (demo) return; let cancelled = false; void api().then(result => { if (!cancelled) { setCatalog(result); setCatalogReady(true); } }).catch(e => { if (!cancelled) { setError(e.message); setCatalogReady(false); } }).finally(() => { if (!cancelled) setLoading(false); }); return () => { cancelled = true; }; }, [api, demo]);
   async function save(body: Record<string, unknown>) {
     if (lock.current || demo) return false; lock.current = true; setBusy(true); setError(""); setNotice("");
-    try { await api(body); setNotice(body.action === "recipe" ? "Receta y rendimiento guardados." : body.action === "create" ? "Ingrediente guardado." : "Guardado. El costo conserva la referencia a la factura."); setConfirmed(false); try { setCatalog(await api()); } catch { setError("Se guardó el cambio, pero falta actualizar la lista. Cierra y vuelve a abrir Ingredientes y costos."); } return true; }
+    try { await api(body); setNotice(body.action === "recipe" ? "Receta y rendimiento guardados." : body.action === "create" ? "Ingrediente guardado." : "Guardado. El costo conserva la referencia a la factura."); setConfirmed(false); try { setCatalog(await api()); setCatalogReady(true); } catch { setCatalogReady(false); setError("Se guardó el cambio, pero falta actualizar la lista. Cierra y vuelve a abrir Ingredientes y costos."); } return true; }
     catch (e) { setError(e instanceof Error ? e.message : "No se pudo guardar."); return false; }
     finally { lock.current = false; setBusy(false); }
   }
@@ -42,7 +44,9 @@ export default function IngredientCosts({ data, demo }: { data: AccountingData; 
     <p className={styles.caption}>Costo de compra en USD. No reparte impuestos, envío ni descuentos generales de la factura. No incluye merma, mano de obra ni otros gastos de producción.</p>
     {demo && <p className={styles.demo}>Demostración con una factura ficticia: puedes probar las conversiones. Los cambios se guardan únicamente desde tu panel privado.</p>}
     {loading && <p role="status">Cargando ingredientes…</p>}{error && <p role="alert" className={styles.warning}>{error}</p>}{notice && <p role="status" className={styles.success}>{notice}</p>}
-    {(!catalog.complete || !data.complete) && <p className={styles.warning}>La lista está incompleta. Los costos mostrados pueden no incluir todas las compras.</p>}
+    {catalogReady && !catalog.complete && <p className={styles.warning}>El catálogo supera el límite de esta vista y no se cargó completo. No se pueden confirmar los costos totales. Esto no significa que tu receta no esté guardada.</p>}
+    {!purchaseCostsComplete(data) && <p className={styles.warning}>No se ha confirmado la lectura de todas las compras registradas. Actualiza Contabilidad y vuelve a abrir este apartado. No tienes que introducir otra vez la receta.</p>}
+    <CostRecipes ingredients={catalog.ingredients} recipes={catalog.recipes || []} links={catalog.links} sources={sources} costsAvailable={catalogReady && catalog.complete && purchaseCostsComplete(data)} disabled={disabled || demo} save={save} />
     <details className={styles.details} open={!catalog.ingredients.length}><summary>Crear ingrediente</summary><form className={styles.form} onSubmit={async e => { e.preventDefault(); if (await save({ action: "create", name, baseUnit })) setName(""); }}><fieldset disabled={disabled}>
       <label>Nombre del ingrediente<input value={name} maxLength={100} required placeholder="Ej.: Harina panadera" onChange={e => setName(e.target.value)} /></label>
       <label>Medida para calcular costos<select value={baseUnit} onChange={e => setBaseUnit(e.target.value as BaseUnit)}>{Object.entries(baseLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
@@ -59,7 +63,6 @@ export default function IngredientCosts({ data, demo }: { data: AccountingData; 
       <button className="btn btn-primary" disabled={disabled || demo || !preview || !confirmed}>{busy ? "Guardando…" : link?.ingredientId ? "Actualizar vínculo y costo" : "Vincular compra"}</button>
       {link?.ingredientId && <button type="button" className={styles.link} disabled={disabled} onClick={() => void save({ action: "link", sourceType: current.source.sourceType, sourceId: current.source.sourceId, lineIndex: current.lineIndex, ingredientId: null, version: link.version })}>Quitar vínculo de esta compra</button>}</>}
     </fieldset></form>}</section>
-    <CostRecipes ingredients={catalog.ingredients} recipes={catalog.recipes || []} disabled={disabled || demo} save={save} />
-    <section><h3>Costos por ingrediente</h3>{!catalog.ingredients.length && <p>Crea tu primer ingrediente para empezar.</p>}{catalog.ingredients.map(i => { const history = ingredientHistory(i, catalog.links, sources), latest = history[0], sameDay = latest && history.filter(h => h.source.invoice.date === latest.source.invoice.date); return <details className={styles.details} key={i.id}><summary>{i.name} · {latest ? `${dollars(latest.centsPerBase, 6)} / ${i.baseUnit}` : "Sin compra vinculada"}</summary>{latest && <p>Costo de la última fecha de compra vinculada: {latest.source.invoice.date}.{sameDay && sameDay.length > 1 ? " Hay varias compras ese día; consulta sus precios abajo." : ""}</p>}{history.map(h => <div className={styles.issue} key={h.link.id}><div><strong>{dollars(h.centsPerBase, 6)} / {i.baseUnit}</strong><small>{h.source.invoice.date} · {h.source.invoice.supplier} · {h.source.invoice.number || "Sin número"}<br />{h.source.invoice.items[h.link.lineIndex].quantity} × {h.link.content} {CONTENT_UNITS[h.link.contentUnit].label} · {dollars(h.amountCents)}</small></div><button className={styles.link} onClick={() => choose(`${h.source.sourceType}:${h.source.sourceId}:${h.link.lineIndex}`)}>Editar vínculo</button></div>)}</details>; })}</section>
+    <section><h3>Costos por ingrediente</h3>{!catalog.ingredients.length && <p>Crea tu primer ingrediente para empezar.</p>}{catalog.ingredients.map(i => { const history = ingredientHistory(i, catalog.links, sources), latest = latestIngredientCost(history); return <details className={styles.details} key={i.id}><summary>{i.name} · {latest ? `${dollars(latest.centsPerBase, 6)} / ${i.baseUnit}` : "Sin compra vinculada"}</summary>{latest && <p>Costo de la última fecha de compra vinculada: {latest.date}.{latest.purchases.length > 1 ? " Promedio ponderado de las compras de ese día." : ""}</p>}{history.map(h => <div className={styles.issue} key={h.link.id}><div><strong>{dollars(h.centsPerBase, 6)} / {i.baseUnit}</strong><small>{h.source.invoice.date} · {h.source.invoice.supplier} · {h.source.invoice.number || "Sin número"}<br />{h.source.invoice.items[h.link.lineIndex].quantity} × {h.link.content} {CONTENT_UNITS[h.link.contentUnit].label} · {dollars(h.amountCents)}</small></div><button className={styles.link} onClick={() => choose(`${h.source.sourceType}:${h.source.sourceId}:${h.link.lineIndex}`)}>Editar vínculo</button></div>)}</details>; })}</section>
   </div>;
 }
