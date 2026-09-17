@@ -1,0 +1,44 @@
+name: Fix invoice decimal precision
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/fix-invoice-decimals.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Allow up to six decimals and update validation copy
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          accounting = Path('src/lib/accounting.ts')
+          text = accounting.read_text()
+          old = r'(\.\d{1,2})?'
+          new = r'(\.\d{1,6})?'
+          if old not in text:
+              raise SystemExit('Expected money precision pattern not found')
+          accounting.write_text(text.replace(old, new, 1))
+
+          capture = Path('src/components/admin/accounting/InvoiceCapture.tsx')
+          text = capture.read_text()
+          text = text.replace('usa punto decimal y hasta dos decimales.', 'usa punto decimal y hasta seis decimales.')
+          capture.write_text(text)
+          PY
+      - name: Commit fix
+        run: |
+          git config user.name "notacroissant-bot"
+          git config user.email "hi.notacroissant@gmail.com"
+          git add src/lib/accounting.ts src/components/admin/accounting/InvoiceCapture.tsx
+          git diff --cached --quiet && exit 0
+          git commit -m "Allow invoice amounts with up to six decimals"
+          git push origin main
