@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+import Link from "next/link";
 import Icon, { type IconName } from "@/components/ui/Icon";
 
 /** Mobile groups and desktop destinations share the same navigation model. */
@@ -60,7 +62,7 @@ export function AdminSidebar<S extends string>({ nav, section, badgeOf, onPick }
   badgeOf: (section: S) => number;
   onPick: (section: S) => void;
 }) {
-  return <aside className="admin-sidebar"><strong className="admin-sidebar-brand">NOT.<span>Espacio de trabajo</span></strong>
+  return <aside className="admin-sidebar"><Link href="/app" className="admin-sidebar-brand" aria-label="NOT · Ver tienda"><Image src="/logo-wordmark-cream.png" alt="Not a Croissant" width={144} height={48} /><span>Espacio de trabajo</span></Link>
     <nav aria-label="Menú completo del panel">{nav.map(group => <div key={group.key} data-tour={group.key} className="admin-sidebar-group">
       <div><Icon name={group.icon} size={15} />{group.label}</div>
       {group.sections.map(item => <button type="button" key={item.key} aria-current={section === item.key ? "page" : undefined} onClick={() => onPick(item.key)}>

@@ -18,13 +18,13 @@ export default function PageHeader({
   right?: ReactNode;
 }) {
   return (
-    <div style={{ padding: "16px 20px 8px", flex: "none" }}>
+    <div className="page-header">
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
         <div>
           <SectionLabel>{eyebrow}</SectionLabel>
-          <div className="display" style={{ fontSize: 24, lineHeight: 1, marginTop: 3 }}>
+          <h1 className="display page-header-title">
             {title}
-          </div>
+          </h1>
         </div>
         {/* La acción no se parte en dos líneas: es corta y su sitio es el
             borde. Sin esto, en un teléfono «← Al panel» caía en dos renglones
@@ -32,7 +32,7 @@ export default function PageHeader({
         {right && <div style={{ flex: "none" }}>{right}</div>}
       </div>
       {subtitle && (
-        <div className="serif-italic" style={{ fontSize: 15, color: "var(--terracotta)", marginTop: 5 }}>
+        <div className="page-header-subtitle">
           {subtitle}
         </div>
       )}

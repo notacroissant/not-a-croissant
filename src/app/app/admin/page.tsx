@@ -742,7 +742,7 @@ export default function AdminPage() {
         </div>
         <div className="admin-header-actions">
           {isAdmin && <BusinessAssistant />}
-          {isAdmin && <button className="btn btn-terracotta" onClick={() => { setSection("pedidos"); setManualOpenNonce(Date.now()); }}>＋ Pedido</button>}
+          {isAdmin && <button className="btn btn-terracotta" onClick={() => { setSection("pedidos"); setManualOpenNonce(Date.now()); }}><Icon name="plus" size={16} /> Pedido</button>}
           {isAdmin && <Link href="/app/obrador" className="btn admin-open-kitchen"><Icon name="flame" size={16} /> Obrador</Link>}
           <details className="admin-utilities" onKeyDown={e => { if (e.key === "Escape") { e.currentTarget.open = false; e.currentTarget.querySelector("summary")?.focus(); } }}>
             <summary aria-label="Ayuda y tienda"><Icon name="dots" size={20} /></summary>

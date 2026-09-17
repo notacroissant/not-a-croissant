@@ -1,0 +1,76 @@
+/* Shared controls and page chrome. Route styles own layout, not a new palette. */
+button, input, select, textarea { font-family: inherit; }
+button, select { color: var(--ink); }
+button, [role=button], summary { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+input, textarea, select { accent-color: var(--brand-mahogany); }
+button { -webkit-appearance: none; appearance: none; }
+:focus-visible { outline: 2px solid var(--brand-mahogany); outline-offset: 3px; }
+.btn { line-height: 1.35; }
+.btn-secondary { background: transparent; border: 1px solid var(--line-strong); }
+.btn-cream { background: var(--brand-champagne); color: var(--brand-mahogany); }
+.btn-cream:hover { background: var(--brand-paper); color: var(--brand-mahogany); }
+.btn-link { border: 0; background: transparent; color: var(--brand-mahogany); font: inherit; font-weight: 600; cursor: pointer; padding: 10px 4px; text-decoration: underline; text-underline-offset: 4px; }
+.language-toggle { display: inline-flex; gap: 2px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); padding: 2px; }
+.language-toggle button { min-width: 40px; min-height: 40px; border: 0; border-radius: 3px; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 700; cursor: pointer; }
+.language-toggle button[aria-pressed=true] { background: var(--brand-mahogany); color: var(--brand-champagne); }
+.brand-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .13em; line-height: 1.5; text-transform: uppercase; }
+.page-header { flex: none; padding: 24px 20px 16px; }
+.page-header-title { font-size: clamp(25px, 3vw, 34px); line-height: 1.1; letter-spacing: -.04em; margin: 6px 0 0; }
+.page-header-subtitle { font-size: 14px; line-height: 1.5; color: var(--text-muted); margin-top: 10px; }
+.app-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 24px; flex: none; border-bottom: 1px solid var(--line); background: var(--brand-paper); }
+.app-header-brand { display: flex; align-items: center; gap: 18px; min-width: 0; }
+.app-header-logo { display: flex; flex: none; }
+.app-header-logo img { width: 136px; height: auto; display: block; }
+.app-header-site { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; padding: 8px 0; color: var(--text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.app-header.shop-brand-header { background: var(--brand-mahogany); color: var(--brand-champagne); border-bottom-color: rgb(246 221 190 / .22); }
+.shop-brand-header .app-header-site { color: var(--brand-champagne); }
+.shop-brand-header :focus-visible { outline-color: var(--brand-champagne); }
+.sheet-panel { background: var(--brand-paper); }
+.sheet-panel .field { background: var(--white); }
+.nac-seg, .nac-seg-thumb, .nac-seg-item { border-radius: var(--radius-control); }
+.field[type=date], .field[type=time] { -webkit-appearance: none; appearance: none; }
+.auth-page { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); background: var(--brand-paper); }
+.auth-brand { display: flex; flex-direction: column; justify-content: space-between; gap: 48px; padding: clamp(32px, 5vw, 80px); background: var(--brand-mahogany); color: var(--brand-champagne); }
+.auth-brand a { width: fit-content; color: inherit; }
+.auth-brand img { width: 180px; height: auto; }
+.auth-brand h2 { font-family: var(--font-display); font-size: clamp(44px, 4.8vw, 74px); line-height: .98; letter-spacing: -.05em; margin: 18px 0 22px; }
+.auth-brand p { font-size: 14px; line-height: 1.6; max-width: 300px; }
+.auth-brand :focus-visible { outline-color: var(--brand-champagne); }
+.auth-content { display: grid; align-items: center; padding: 48px 28px; }
+.auth-form { width: 100%; max-width: 380px; margin: auto; display: flex; flex-direction: column; gap: 16px; }
+.auth-form h1 { font-family: var(--font-display); font-size: clamp(30px, 3vw, 38px); letter-spacing: -.04em; line-height: 1.06; margin: 0; }
+.auth-subtitle { font-size: 14px; color: var(--text-muted); line-height: 1.6; margin: 0 0 12px; }
+.auth-form form { display: flex; flex-direction: column; gap: 16px; }
+.auth-form label { display: grid; gap: 7px; font-size: 13px; font-weight: 600; }
+.auth-form .field { min-height: 48px; }
+.auth-switch { font-size: 13px; text-align: center; color: var(--text-muted); }
+.auth-switch .btn-link { font-size: 13px; }
+.legal-page { min-height: 100dvh; background: var(--brand-paper); }
+.legal-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 24px max(20px, calc((100% - 1120px) / 2)); background: var(--brand-mahogany); color: var(--brand-champagne); }
+.legal-header a { display: flex; align-items: center; gap: 8px; min-height: 44px; color: inherit; font-size: 13px; }
+.legal-header img { width: 144px; height: auto; }
+.legal-content { max-width: 760px; margin: auto; padding: 64px 24px 80px; }
+.legal-content > h1 { font-size: clamp(32px, 5vw, 48px); letter-spacing: -.04em; line-height: 1.1; margin: 0; }
+.guest-page { max-width: 540px; margin: 48px auto; padding: 28px; background: var(--brand-paper); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.guest-page h1 { font-family: var(--font-display); letter-spacing: -.04em; }
+.guest-page p { font-size: 15px; line-height: 1.6; }
+.guest-page .btn { padding: 13px 18px; margin: 8px 0; width: 100%; }
+@media (max-width: 767px) {
+  .field, .sheet-panel input:not([type=checkbox]):not([type=radio]), .sheet-panel select, .sheet-panel textarea { font-size: 16px; }
+  .auth-page { grid-template-columns: 1fr; }
+  .auth-brand { padding: 24px; gap: 28px; }
+  .auth-brand img { width: 124px; }
+  .auth-brand h2 { font-size: clamp(32px, 8vw, 46px); margin: 0; }
+  .auth-brand .brand-eyebrow, .auth-brand p, .auth-brand > span { display: none; }
+  .auth-content { padding: 32px 24px; }
+  .auth-form { max-width: 420px; }
+  .app-header { padding: 14px 16px; gap: 10px; }
+  .app-header-brand { gap: 12px; }
+  .app-header-logo img { width: 116px; }
+  .page-header { padding-top: 20px; }
+  .legal-header { padding: 16px 20px; gap: 16px; }
+  .legal-header img { width: 112px; }
+  .legal-content { padding: 40px 20px 64px; }
+  .guest-page { margin: 24px 16px; padding: 24px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

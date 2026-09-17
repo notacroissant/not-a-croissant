@@ -1,15 +1,15 @@
-.landing-nav { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px max(clamp(16px, 4vw, 56px), calc((100% - var(--page-max)) / 2)); background: rgb(var(--cream-rgb) / .97); backdrop-filter: blur(8px); border-bottom: 1px solid rgb(var(--ink-rgb) / .15); }
+.landing-nav { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px max(clamp(16px, 4vw, 56px), calc((100% - var(--page-max)) / 2)); background: var(--brand-mahogany); color: var(--brand-champagne); border-bottom: 1px solid rgb(var(--cream-rgb) / .24); }
 .landing-nav .nav-logo { display: flex; align-items: center; flex-shrink: 0; }
 .landing-desktop-links, .landing-actions { display: flex; align-items: center; gap: 22px; }
 .landing-desktop-links { font-size: 14px; font-weight: 600; }
 .landing-actions { gap: 12px; }
-.landing-nav .btn-primary { padding: 12px 22px; font-size: 14px; text-align: center; }
+.landing-nav .btn-cream { padding: 12px 22px; font-size: 14px; text-align: center; }
 .landing-nav button { min-height: 44px; min-width: 44px; }
 .landing-menu { position: relative; }
-.landing-menu summary { cursor: pointer; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid rgb(var(--ink-rgb) / .2); border-radius: 12px; font-size: 23px; list-style: none; }
+.landing-menu summary { cursor: pointer; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid rgb(var(--cream-rgb) / .35); border-radius: var(--radius-control); font-size: 23px; list-style: none; }
 .landing-menu summary::-webkit-details-marker { display: none; }
-.landing-menu[open] summary { background: var(--ink); color: var(--cream); }
-.landing-menu-panel { position: absolute; right: 0; top: calc(100% + 14px); width: min(310px, calc(100vw - 32px)); max-height: calc(100dvh - 100px); overflow-y: auto; background: var(--cream); border: 1px solid var(--line); border-radius: 14px; padding: 10px; box-shadow: 0 14px 40px rgb(var(--ink-rgb) / .18); }
+.landing-menu[open] summary { background: var(--brand-champagne); color: var(--brand-mahogany); }
+.landing-menu-panel { position: absolute; right: 0; top: calc(100% + 14px); width: min(310px, calc(100vw - 32px)); max-height: calc(100dvh - 100px); overflow-y: auto; background: var(--brand-paper); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-card); padding: 10px; box-shadow: 0 14px 40px rgb(var(--ink-rgb) / .18); }
 .landing-menu-panel > a { display: block; padding: 13px 14px; min-height: 46px; border-radius: 8px; font-size: 15px; font-weight: 600; color: var(--ink); text-decoration: none; }
 .landing-menu-panel > a:hover { background: rgb(var(--ink-rgb) / .06); }
 .landing-menu-panel .landing-orders-link { border-top: 1px solid var(--line); margin-top: 6px; border-radius: 0; }
@@ -24,5 +24,16 @@
   .landing-desktop-language { display: none; }
   .landing-nav .landing-actions { gap: 8px !important; }
   .landing-nav .nav-logo { height: 26px; }
-  .landing-nav .btn-primary { padding: 10px 12px !important; font-size: 12px !important; min-height: 44px; }
+  .landing-nav .btn-cream { padding: 10px 12px !important; font-size: 12px !important; min-height: 44px; }
 }
+
+.landing-desktop-links .nav-link { color: var(--brand-champagne); min-height: 44px; display: inline-flex; align-items: center; }
+.landing-desktop-links .nav-link::after { background: var(--brand-champagne); }
+.landing-nav :focus-visible { outline-color: var(--brand-champagne); }
+.landing-menu-panel :focus-visible { outline-color: var(--brand-mahogany); }
+.landing-desktop-language .language-toggle { border-color: rgb(var(--cream-rgb) / .35); }
+.landing-desktop-language .language-toggle button { color: var(--brand-champagne); }
+.landing-desktop-language .language-toggle button[aria-pressed=true] { background: var(--brand-champagne); color: var(--brand-mahogany); }
+@media (min-width: 1101px) { .landing-menu { display: none; } }
+@media (max-width: 640px) { .landing-nav .nav-logo { height: 34px; } }
+@media (max-width: 359px) { .landing-nav { padding-inline: 12px; } .landing-nav .nav-logo { height: 29px; } .landing-nav .btn-cream { padding-inline: 9px !important; } }

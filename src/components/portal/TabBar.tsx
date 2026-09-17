@@ -36,10 +36,11 @@ export default function TabBar({ placement = "tabs" }: { placement?: "tabs" | "h
   // cambiar un segundo después es peor que esperar.
   const tabs = loading || user ? TABS : TABS_SIN_SESION;
   const active = "var(--terracotta)";
-  const inactive = "rgb(var(--ink-rgb) / .42)";
+  const inactive = "var(--text-faint)";
 
   return (
     <nav
+      aria-label={locale === "es" ? "Navegación de la tienda" : "Store navigation"}
       className={placement === "header" ? "storefront-header-nav" : "portal-nav"}
       style={{
         display: "flex",

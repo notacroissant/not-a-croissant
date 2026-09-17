@@ -156,7 +156,7 @@ export default function InstalarApp() {
             type="button"
             onClick={() => void instalar()}
             className="btn btn-terracotta"
-            style={{ minHeight: 40, padding: "0 16px", fontSize: 13, borderRadius: 999 }}
+            style={{ minHeight: 40, padding: "0 16px", fontSize: 13, borderRadius: "var(--radius-control)" }}
           >
             {t("install.android")}
           </button>

@@ -50,9 +50,15 @@ export type IconName =
   | "mobile"
   | "megaphone"
   | "home"
-  | "globe";
+  | "globe"
+  | "menu"
+  | "chevronDown"
+  | "fullscreen";
 
 const PATHS: Record<IconName, ReactElement> = {
+  menu: <><path d="M4 6h16M4 12h16M4 18h16" /></>,
+  chevronDown: <path d="m6 9 6 6 6-6" />,
+  fullscreen: <path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5" />,
   dots: (
     <>
       <circle cx="5" cy="12" r="1" />

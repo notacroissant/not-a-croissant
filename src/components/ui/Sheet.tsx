@@ -143,7 +143,7 @@ export default function Sheet({
         position: "fixed",
         inset: 0,
         zIndex: 1000,
-        background: "var(--text-faint)",
+        background: "rgb(var(--ink-rgb) / .45)",
         display: "flex",
         alignItems: "flex-end",
         justifyContent: "center",
@@ -158,7 +158,7 @@ export default function Sheet({
         tabIndex={-1}
         className="sheet-panel"
         style={{
-          background: "var(--cream)",
+          background: "var(--brand-paper)",
           width: "100%",
           maxWidth: 520,
           maxHeight: "100dvh",
@@ -180,7 +180,7 @@ export default function Sheet({
           }}
         >
           <div style={{ minWidth: 0 }}>
-            <h2 id={titleId} style={{ margin: 0, fontSize: 16, fontWeight: 800, color: "var(--ink)" }}>
+            <h2 id={titleId} style={{ margin: 0, fontSize: 19, fontWeight: 700, color: "var(--ink)" }}>
               {title}
             </h2>
             {subtitle && (
@@ -194,7 +194,9 @@ export default function Sheet({
             style={{
               background: "none",
               border: 0,
-              padding: 6,
+              padding: 10,
+              minWidth: 44,
+              minHeight: 44,
               margin: -6,
               cursor: "pointer",
               color: "var(--text-faint)",
@@ -221,7 +223,7 @@ export default function Sheet({
               flex: "none",
               padding: "12px 18px calc(12px + env(safe-area-inset-bottom))",
               borderTop: "1px solid rgb(var(--ink-rgb) / .1)",
-              background: "var(--cream)",
+              background: "var(--brand-paper)",
             }}
           >
             {footer}
