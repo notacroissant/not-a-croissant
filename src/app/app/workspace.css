@@ -28,6 +28,9 @@ body:has(.portal-admin, .portal-kitchen, .workspace-preview) .sheet-panel {
 .portal-admin .btn,
 body:has(.portal-admin, .portal-kitchen, .workspace-preview) .sheet-panel .btn { border-radius: 8px; box-shadow: none; min-height: 44px; }
 .portal-admin .btn:active { transform: none; }
+.portal-admin .btn:not(.btn-primary):not(.btn-terracotta),
+body:has(.portal-admin, .portal-kitchen, .workspace-preview) .sheet-panel .btn:not(.btn-primary):not(.btn-terracotta) { color: var(--ink); }
+.portal-admin .admin-header-actions .btn:not(.btn-terracotta):not(.admin-open-kitchen) { background: #f3f4f6; border: 1px solid var(--line); }
 .portal-admin .field,
 body:has(.portal-admin, .portal-kitchen, .workspace-preview) .sheet-panel .field { border-radius: 8px; padding: 11px 12px; min-height: 44px; }
 .portal-admin .display { font-family: var(--font-sans), sans-serif; font-weight: 700; letter-spacing: -.035em; }
