@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo, Archivo_Black, Instrument_Serif } from "next/font/google";
 import "./globals.css";
+import "./brand.css";
 import { Analytics } from "@vercel/analytics/react";
 import { AuthProvider } from "@/context/AuthContext";
 import { I18nProvider } from "@/context/I18nContext";
@@ -48,7 +49,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#1c1816",
+  themeColor: "#490000",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

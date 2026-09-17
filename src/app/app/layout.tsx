@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import AppHeader from "@/components/ui/AppHeader";
 import TabBar from "@/components/portal/TabBar";
 import InstalarApp from "@/components/portal/InstalarApp";
 import "./workspace.css";
@@ -56,7 +57,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
     }
   }, [loading, user, router, pathname, esPublica]);
 
-  const storefront = ["/app", "/app/checkout", "/app/confirm", "/app/pay"].includes(pathname.replace(/\/+$/, "") || "/app");
+  const storefront = !["/app/admin", "/app/obrador", "/app/driver", "/app/ayuda"].some(p => pathname.startsWith(p));
   const showTabs = !NO_TABS.some((p) => pathname.startsWith(p));
   // La tienda se pinta aunque no haya sesión; lo demás espera a saber quién es.
   const puedePintar = esPublica ? !loading || seCansoDeEsperar : !loading && !!user;
@@ -70,6 +71,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
           </div>
         ) : (
           <>
+            {storefront && pathname.replace(/\/+$/, "") !== "/app" && <AppHeader tone="brand" center={showTabs ? <TabBar placement="header" /> : undefined} />}
             <div className="portal-content">{children}</div>
             {/* Entre el contenido y la barra: así el aviso de instalar nunca
                 tapa el botón de pedir. Aparece solo donde hay barra — en el

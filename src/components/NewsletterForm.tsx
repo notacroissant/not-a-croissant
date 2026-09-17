@@ -38,6 +38,9 @@ export default function NewsletterForm({ text }: { text: SiteTextData }) {
   return (
     <form onSubmit={submit} style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
       <input
+        className="field"
+        aria-label={t("common.emailPlaceholder")}
+        autoComplete="email"
         type="email"
         required
         value={email}
@@ -46,9 +49,9 @@ export default function NewsletterForm({ text }: { text: SiteTextData }) {
         style={{
           width: 320,
           maxWidth: "100%",
-          background: "#fff",
+          background: "var(--white)",
           border: "1px solid rgb(var(--ink-rgb) / .25)",
-          borderRadius: 999,
+          borderRadius: "var(--radius-control)",
           padding: "15px 22px",
           fontSize: 14,
           fontFamily: "inherit",

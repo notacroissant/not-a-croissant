@@ -63,62 +63,48 @@ function LoginInner() {
   };
 
   return (
-    <div style={{ minHeight: "100dvh", display: "grid", placeItems: "center", background: "var(--surface)", padding: 20 }}>
-      <div
-        style={{
-          width: "100%",
-          maxWidth: 400,
-          background: "var(--cream)",
-          borderRadius: 28,
-          padding: "36px 28px",
-          boxShadow: "0 10px 40px rgb(var(--ink-rgb) / .1)",
-          display: "flex",
-          flexDirection: "column",
-          gap: 14,
-        }}
-      >
-        {/* The trimmed wordmark: the square logo.png is 80% empty, so a 64px
-            box only ever showed a 13px mark. */}
-        <Image src="/logo-wordmark.png" alt="Not a Croissant" width={137} height={46} priority style={{ alignSelf: "center", marginBottom: 6 }} />
-        <div className="display" style={{ fontSize: 26, textAlign: "center", lineHeight: 1.05 }}>
-          {mode === "login" ? (
-            <>{t("login.welcomeBack1")}<br />{t("login.welcomeBack2")}</>
-          ) : (
-            <>{t("login.createTitle1")}<br />{t("login.createTitle2")}</>
-          )}
-        </div>
-        <div style={{ fontSize: 13.5, color: "rgb(var(--ink-rgb) / .65)", textAlign: "center", marginBottom: 10 }}>
-          {mode === "login" ? t("login.subtitleLogin") : t("login.subtitleSignup")}
-        </div>
+    <main className="auth-page">
+      <aside className="auth-brand">
+        <Link href="/" aria-label="Not a Croissant"><Image src="/logo-wordmark-cream.png" alt="Not a Croissant" width={180} height={60} priority /></Link>
+        <div><span className="brand-eyebrow">NOT A CROISSANT · NEW YORK</span><h2>IT’S A<br />MEDIALUNA.</h2><p>{t("shop.heroTagline")}</p></div>
+        <span className="brand-eyebrow">72H · HANDMADE IN NYC</span>
+      </aside>
+      <div className="auth-content">
+      <div className="auth-form">
+        <h1>{mode === "login" ? <>{t("login.welcomeBack1")}<br />{t("login.welcomeBack2")}</> : <>{t("login.createTitle1")}<br />{t("login.createTitle2")}</>}</h1>
+        <p className="auth-subtitle">{mode === "login" ? t("login.subtitleLogin") : t("login.subtitleSignup")}</p>
 
         <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           {mode === "signup" && (
-            <input
+            <label>{t("login.namePlaceholder")}<input
+              autoComplete="name"
               className="field"
               type="text"
               placeholder={t("login.namePlaceholder")}
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
-            />
+            /></label>
           )}
-          <input
+          <label>{t("common.emailPlaceholder")}<input
+            autoComplete="email"
             className="field"
             type="email"
             placeholder={t("common.emailPlaceholder")}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-          />
-          <input
+          /></label>
+          <label>{t("login.passwordPlaceholder")}<input
+            autoComplete={mode === "signup" ? "new-password" : "current-password"}
             className="field"
             type="password"
             placeholder={t("login.passwordPlaceholder")}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-          />
-          {error && <div style={{ color: "var(--terracotta)", fontSize: 13, textAlign: "center" }}>{error}</div>}
+          /></label>
+          {error && <div role="alert" style={{ color: "var(--terracotta)", fontSize: 13, textAlign: "center" }}>{error}</div>}
           <button type="submit" className="btn btn-primary" disabled={busy} style={{ padding: 16, fontSize: 15 }}>
             {busy ? "..." : mode === "login" ? t("login.signIn") : t("login.createAccount")}
           </button>
@@ -144,20 +130,20 @@ function LoginInner() {
           {t("login.continueGoogle")}
         </button>
 
-        <div style={{ textAlign: "center", fontSize: 12.5, color: "var(--text-faint)", marginTop: 6 }}>
+        <div className="auth-switch">
           {mode === "login" ? (
             <>
               {t("login.firstTime")}{" "}
-              <span onClick={() => { setMode("signup"); setError(""); }} style={{ color: "var(--terracotta)", fontWeight: 700, cursor: "pointer" }}>
+              <button type="button" className="btn-link" onClick={() => { setMode("signup"); setError(""); }}>
                 {t("login.createAccount")}
-              </span>
+              </button>
             </>
           ) : (
             <>
               {t("login.haveAccount")}{" "}
-              <span onClick={() => { setMode("login"); setError(""); }} style={{ color: "var(--terracotta)", fontWeight: 700, cursor: "pointer" }}>
+              <button type="button" className="btn-link" onClick={() => { setMode("login"); setError(""); }}>
                 {t("login.signIn")}
-              </span>
+              </button>
             </>
           )}
         </div>
@@ -165,7 +151,8 @@ function LoginInner() {
           {t("login.backToSite")}
         </Link>
       </div>
-    </div>
+      </div>
+    </main>
   );
 }
 

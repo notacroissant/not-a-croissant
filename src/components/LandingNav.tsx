@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import Icon from "@/components/ui/Icon";
 import LangToggle from "./LangToggle";
 import { ScrollSpy } from "./ui/Reveal";
 import { bindText, type SiteTextData } from "@/lib/i18n/siteText";
@@ -22,18 +23,18 @@ export default function LandingNav({ text }: { text: SiteTextData }) {
   return <>
     <a className="landing-skip" href="#hero">{es ? "Saltar al contenido" : "Skip to content"}</a>
     <nav className="landing-nav" aria-label={es ? "Navegación principal" : "Main navigation"}>
-      <a href="#hero" className="nav-logo"><Image src="/logo-wordmark.png" alt="Not a Croissant™" width={125} height={42} priority style={{ display: "block", height: "100%", width: "auto" }} /></a>
+      <a href="#hero" className="nav-logo"><Image src="/logo-wordmark-cream.png" alt="Not a Croissant™" width={125} height={42} priority style={{ display: "block", height: "100%", width: "auto" }} /></a>
       <div className="landing-desktop-links">{links.filter(l => l.href !== "#how").map(l => <a className="nav-link" key={l.href} href={l.href}>{l.label}</a>)}</div>
       <div className="landing-actions">
         <div className="landing-desktop-language"><LangToggle locale={text.locale} /></div>
-        <Link href="/app" className="btn btn-primary">{t("ordering.cta")}</Link>
+        <Link href="/app" className="btn btn-cream">{t("ordering.cta")}</Link>
         <details ref={menu} className="landing-menu" onKeyDown={e => {
           if (e.key === "Escape" && menu.current?.open) {
             menu.current.open = false;
             menu.current.querySelector("summary")?.focus();
           }
         }}>
-          <summary aria-label={es ? "Menú de navegación" : "Navigation menu"}><span aria-hidden="true">☰</span></summary>
+          <summary aria-label={es ? "Menú de navegación" : "Navigation menu"}><Icon name="menu" size={21} /></summary>
           <div className="landing-menu-panel" onClick={e => {
             if ((e.target as HTMLElement).closest("a") && menu.current) menu.current.open = false;
           }}>

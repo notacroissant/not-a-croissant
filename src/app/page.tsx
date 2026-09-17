@@ -6,8 +6,7 @@ import PreorderForm from "@/components/PreorderForm";
 import { OrderEntry } from "@/components/OrderInformation";
 import PreorderBadge from "@/components/PreorderBadge";
 import LandingNav from "@/components/LandingNav";
-import Mascot from "@/components/Mascot";
-import Reveal, { CountUp, Stagger, Words } from "@/components/ui/Reveal";
+import Reveal, { CountUp, Stagger } from "@/components/ui/Reveal";
 import { siteTextData } from "@/lib/i18n/textsServer";
 import { bindText } from "@/lib/i18n/siteText";
 import { getServerLocale } from "@/lib/i18n/server";
@@ -16,6 +15,7 @@ import { getActiveCatalog } from "@/lib/firebase/catalogServer";
 import { menuLine, priceLabel, productName } from "@/lib/catalog";
 import { canOptimize } from "@/lib/imageHost";
 import Icon from "@/components/ui/Icon";
+import "./landing.css";
 
 /**
  * A photo that fills its (positioned) parent, through next/image when the URL
@@ -69,113 +69,33 @@ export default async function HomePage() {
   // is how the landing ended up advertising last season's prices. A product the
   // owner deactivates in the panel now disappears from here on its own.
   return (
-    <main>
+    <main className="landing-page">
       <LandingNav text={text} />
 
-      {/* HERO */}
-      <section
-        id="hero"
-        tabIndex={-1}
-        style={{
-          position: "relative",
-          minHeight: 680,
-          display: "flex",
-          alignItems: "center",
-          overflow: "hidden",
-        }}
-      >
-        {HERO_VIDEO ? (
-          <video
-            autoPlay
-            muted
-            loop
-            playsInline
-            poster={media.heroUrl}
-            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
-          >
-            <source src={HERO_VIDEO} />
-          </video>
-        ) : (
-          // The biggest element on the page, and until now it was a raw <img>
-          // with no priority: the browser found it late and it painted late.
-          <Photo src={media.heroUrl} alt="Medialuna" sizes="100vw" priority />
-        )}
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            background:
-              // El lavado de izquierda a derecha, más una viñeta para que las
-              // esquinas se asienten y el titular se apoye en algo en vez de
-              // flotar.
-              //
-              // El tinte era rojizo (rgba(30,5,5)) y teñía de marrón la foto
-              // entera: sobre ese marrón, cualquier acento cálido se leía como
-              // naranja de comida rápida. Ahora es un negro cálido neutro, así
-              // que la medialuna sale del color que de verdad tiene.
-              "radial-gradient(120% 90% at 18% 50%, rgba(20,16,14,.30) 0%, rgba(20,16,14,0) 55%)," +
-              "linear-gradient(90deg,rgba(20,16,14,.86) 0%,rgba(20,16,14,.56) 45%,rgba(20,16,14,.12) 100%)," +
-              "radial-gradient(140% 120% at 50% 50%, rgba(20,16,14,0) 42%, rgba(20,16,14,.45) 100%)",
-          }}
-        />
-        {/* El texto del héroe empieza donde empieza el logotipo de la barra, en
-            vez de pegarse al borde de la pantalla en un monitor ancho. */}
-        <div style={{ position: "relative", width: "100%", padding: "80px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", color: "var(--cream)" }}>
-          <div style={{ maxWidth: 760 }}>
-          <PreorderBadge text={text} />
-          <h1 className="display" style={{ margin: 0, fontSize: "clamp(48px,9vw,92px)", lineHeight: 0.95, letterSpacing: "-.01em" }}>
-            <Words text={t("landing.hero.title")} />
-            <br />
-            {/* El titular entero en crema, de un solo color.
-                Iba en dos tonos, y con el botón principal ahora en rojo eran
-                tres colores peleando en la misma pantalla. La fuerza de esta
-                marca es la tipografía, no el contraste de dos cremas: una sola
-                frase sólida, y el único punto de color es donde hay que
-                pulsar. */}
-            <Words
-              text={t("landing.hero.better")}
-              from={t("landing.hero.title").split(" ").length}
-            />
-          </h1>
-          <p style={{ margin: "26px 0 0", fontSize: 20, lineHeight: 1.5, maxWidth: 440, color: "rgb(var(--cream-rgb) / .9)" }}>
-            {t("landing.hero.subtitle")}
-          </p>
-          <div style={{ display: "flex", gap: 14, marginTop: 36, flexWrap: "wrap" }}>
-            <Link
-              href="/app"
-              className="btn"
-              // El botón principal en el rojo de horno y no en el color claro:
-              // sobre una foto oscura, un botón claro se confunde con el texto
-              // de al lado, y el único sitio donde se quiere pulsar tiene que
-              // ser el que más grita.
-              style={{ background: "var(--terracotta)", color: "var(--cream)", padding: "17px 34px", fontSize: 15, letterSpacing: ".04em" }}
-            >
-              {t("ordering.cta")}
-            </Link>
-            <a
-              href="#how"
-              className="btn"
-              style={{
-                border: "1px solid rgb(var(--cream-rgb) / .6)",
-                background: "transparent",
-                color: "var(--cream)",
-                padding: "17px 34px",
-                fontSize: 15,
-                fontWeight: 600,
-                letterSpacing: ".04em",
-              }}
-            >
-              {t("landing.hero.howItWorks")}
-            </a>
+      <section id="hero" tabIndex={-1} className="landing-hero">
+        <div className="landing-hero-inner">
+          <div className="landing-hero-copy">
+            <span className="brand-eyebrow">NOT A CROISSANT™ · NEW YORK</span>
+            <h1 className="display">{t("landing.hero.title")}<br />{t("landing.hero.better")}</h1>
+            <p>{t("landing.hero.subtitle")}</p>
+            <div className="landing-hero-actions">
+              <Link href="/app" className="btn btn-cream">{t("ordering.cta")}<Icon name="arrowRight" size={19} /></Link>
+              <a href="#how">{t("landing.hero.howItWorks")}<Icon name="chevronDown" size={16} /></a>
+            </div>
+            <PreorderBadge text={text} />
           </div>
+          <div className="landing-hero-photo">
+            {HERO_VIDEO ? <video autoPlay muted loop playsInline poster={media.heroUrl}><source src={HERO_VIDEO} /></video> :
+              <Photo src={media.heroUrl} alt={locale === "es" ? "Medialunas de NOT, recién hechas en Nueva York" : "NOT medialunas, made in New York"} sizes="(min-width: 861px) 50vw, 100vw" priority />}
+            <span className="landing-photo-label">72H · HANDMADE IN NYC</span>
           </div>
         </div>
       </section>
 
       {/* ORDER */}
-      <section id="order" style={{ padding: "100px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", background: "var(--cream-alt)" }}>
+      <section id="order" style={{ padding: "100px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", background: "var(--cream)" }}>
         <Reveal>
-          <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 16 }}>
+          <div className="brand-eyebrow" style={{ marginBottom: 16 }}>
             {t("landing.order.eyebrow")}
           </div>
           <h2 className="display" style={{ margin: "0 0 18px", fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
@@ -186,38 +106,21 @@ export default async function HomePage() {
           </p>
         </Reveal>
         <div className="order-grid">
-          {/* The carta. This used to sell a $30 dozen with a 30px system emoji —
-              the 🥐 glyph the brand's own name exists to reject — while the real
-              photo sat unused in p.imageUrl. Now it shows the medialuna, and
-              falls back to the emoji only for a product with no photo yet. */}
           <Stagger style={{ display: "flex", flexDirection: "column", gap: 16 }} step={60}>
             {[
               ...products.map((p) => ({
                 key: p.id,
                 photo: p.imageUrl || "",
-                emoji: p.emoji,
                 title: productName(p, locale),
                 sub: priceLabel(p, locale),
               })),
-            ].map((row) => (
+            ].map((row, i) => (
               <div
                 key={row.key}
-                style={{
-                  background: "var(--cream)",
-                  borderRadius: 18,
-                  padding: 20,
-                  display: "flex",
-                  gap: 18,
-                  alignItems: "center",
-                }}
+                className="landing-menu-row"
               >
-                <div className={`nac-carta-photo ${row.photo ? "nac-zoom" : "nac-photo-empty"}`}>
-                  {row.photo ? (
-                    <Photo src={row.photo} alt={row.title} sizes="76px" />
-                  ) : (
-                    <span style={{ fontSize: 30 }}>{row.emoji}</span>
-                  )}
-                </div>
+                {row.photo ? <div className="nac-carta-photo nac-zoom"><Photo src={row.photo} alt={row.title} sizes="76px" /></div> :
+                  <span className="landing-menu-number" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>}
                 {/* minWidth 0: a flex child won't shrink past its own content
                     either, and this text is what was making the row too wide. */}
                 <div style={{ minWidth: 0 }}>
@@ -249,7 +152,7 @@ export default async function HomePage() {
             titular al saltar hasta aquí. */}
         <div id="how" style={{ marginTop: 90, scrollMarginTop: 92 }}>
           <Reveal>
-            <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 16 }}>
+            <div className="brand-eyebrow" style={{ marginBottom: 16 }}>
               {t("landing.how.eyebrow")}
             </div>
             {/* Un punto por debajo del titular de la sección: aquí es un
@@ -280,7 +183,7 @@ export default async function HomePage() {
               key={c.n}
               style={{
                 border: "1px solid rgb(var(--ink-rgb) / .2)",
-                borderRadius: 20,
+                borderRadius: "var(--radius-card)",
                 padding: 34,
                 height: "100%",
                 display: "flex",
@@ -301,7 +204,7 @@ export default async function HomePage() {
       {/* STORY */}
       <Reveal as="section" id="story" className="two-col" style={{ padding: "100px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
         <div>
-          <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 16 }}>
+          <div className="brand-eyebrow" style={{ marginBottom: 16 }}>
             {t("landing.story.eyebrow")}
           </div>
           <h2 className="display" style={{ margin: 0, fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
@@ -313,7 +216,7 @@ export default async function HomePage() {
             {t("landing.story.body")}
           </p>
         </div>
-        <div className="nac-zoom" style={{ position: "relative", width: "100%", height: 520, borderRadius: 20 }}>
+        <div className="nac-zoom landing-feature-photo">
           <Photo src={media.storyUrl} alt="Medialuna detail" sizes="(min-width: 860px) 50vw, 100vw" />
         </div>
       </Reveal>
@@ -322,7 +225,7 @@ export default async function HomePage() {
       {media.gallery.length > 0 && (
         <section id="gallery" style={{ padding: "90px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
           <Reveal>
-            <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 10 }}>
+            <div className="brand-eyebrow" style={{ marginBottom: 16 }}>
               {t("landing.gallery.eyebrow")}
             </div>
             <h2 className="display" style={{ margin: "0 0 34px", fontSize: "clamp(34px,5vw,50px)", lineHeight: 1 }}>
@@ -347,11 +250,11 @@ export default async function HomePage() {
 
       {/* PROCESS */}
       <Reveal as="section" id="process" className="two-col" style={{ padding: "100px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", background: "var(--maroon)", color: "var(--cream)" }}>
-        <div className="nac-zoom" style={{ position: "relative", width: "100%", height: 520, borderRadius: 20 }}>
+        <div className="nac-zoom landing-feature-photo">
           <Photo src={media.processUrl} alt="Dough being prepared" sizes="(min-width: 860px) 50vw, 100vw" />
         </div>
         <div>
-          <div className="serif-italic" style={{ fontSize: 19, color: "var(--gold)", marginBottom: 16 }}>
+          <div className="brand-eyebrow" style={{ marginBottom: 16 }}>
             {t("landing.process.eyebrow")}
           </div>
           <h2 className="display" style={{ margin: 0, fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
@@ -401,14 +304,7 @@ export default async function HomePage() {
 
       {/* NEWSLETTER */}
       <Reveal as="section" style={{ padding: "90px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", textAlign: "center", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
-        {/* The mascot's first appearance on the public page. The best asset the
-            brand has, and until now nobody who arrived here ever saw it. */}
-        <div style={{ display: "flex", justifyContent: "center", marginBottom: 10 }}>
-          <span className="nac-walk">
-            <Mascot size={64} />
-          </span>
-        </div>
-        <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 14 }}>
+        <div className="brand-eyebrow" style={{ marginBottom: 16 }}>
           {t("landing.news.eyebrow")}
         </div>
         <h2 className="display" style={{ margin: 0, fontSize: "clamp(34px,5vw,46px)", lineHeight: 1 }}>
@@ -426,7 +322,7 @@ export default async function HomePage() {
       {/* FAQ */}
       <section id="faq" style={{ padding: "100px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", maxWidth: 820, margin: "0 auto" }}>
         <Reveal>
-          <div className="serif-italic" style={{ fontSize: 19, color: "var(--terracotta)", marginBottom: 14 }}>
+          <div className="brand-eyebrow" style={{ marginBottom: 16 }}>
             {t("landing.faq.eyebrow")}
           </div>
           <h2 className="display" style={{ margin: "0 0 40px", fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
@@ -437,12 +333,9 @@ export default async function HomePage() {
       </section>
 
       {/* FOOTER */}
-      <footer style={{ background: "var(--maroon)", color: "var(--cream)", padding: "64px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2)) 36px" }}>
+      <footer className="landing-footer" style={{ background: "var(--maroon)", color: "var(--cream)", padding: "64px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2)) 36px" }}>
         <div className="footer-grid">
           <div>
-            {/* The cream cut. The footer is --maroon (#17120f) and the logo's
-                own ink is #490000: a contrast ratio of 1.1:1, so until now the
-                logo down here was a dark smudge on a dark background. */}
             <Image
               src="/logo-wordmark-cream.png"
               alt="Not a Croissant™"
@@ -457,7 +350,7 @@ export default async function HomePage() {
             </p>
           </div>
           <div className="tap-rows" style={{ display: "flex", flexDirection: "column", gap: 12, fontSize: 14 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color: "rgb(var(--cream-rgb) / .5)", marginBottom: 4 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color: "rgb(var(--cream-rgb) / .75)", marginBottom: 4 }}>
               {t("landing.footer.navigate")}
             </div>
             <a href="#story" style={{ color: "var(--cream)" }}>{t("landing.nav.story")}</a>
@@ -466,7 +359,7 @@ export default async function HomePage() {
             <a href="#faq" style={{ color: "var(--cream)" }}>{t("landing.nav.faq")}</a>
           </div>
           <div className="tap-rows" style={{ display: "flex", flexDirection: "column", gap: 12, fontSize: 14 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color: "rgb(var(--cream-rgb) / .5)", marginBottom: 4 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color: "rgb(var(--cream-rgb) / .75)", marginBottom: 4 }}>
               {t("landing.footer.follow")}
             </div>
             <a href="https://instagram.com/notacroissantnyc" style={{ color: "var(--cream)" }}>@notacroissantnyc</a>
@@ -481,7 +374,7 @@ export default async function HomePage() {
             paddingTop: 24,
             borderTop: "1px solid rgb(var(--cream-rgb) / .15)",
             fontSize: 13,
-            color: "rgb(var(--cream-rgb) / .5)",
+            color: "rgb(var(--cream-rgb) / .75)",
             flexWrap: "wrap",
             gap: 8,
           }}

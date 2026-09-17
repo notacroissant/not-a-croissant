@@ -10,11 +10,11 @@ import { IconLabel } from "@/components/ui/Icon";
 const appearance: Appearance = {
   theme: "flat",
   variables: {
-    colorPrimary: "#9e2c20",
-    colorBackground: "#ffffff",
-    colorText: "#1c1816",
+    colorPrimary: "#490000",
+    colorBackground: "#fffaf3",
+    colorText: "#490000",
     fontFamily: "Archivo, sans-serif",
-    borderRadius: "14px",
+    borderRadius: "6px",
   },
 };
 
