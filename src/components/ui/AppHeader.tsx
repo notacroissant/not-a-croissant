@@ -11,10 +11,10 @@ import { useI18n } from "@/context/I18nContext";
  * right. The "back to site" link matters because the portal is a closed shell:
  * without it there is no route from the shop back to notacroissant.com.
  */
-export default function AppHeader({ right, border = true }: { right?: ReactNode; border?: boolean }) {
+export default function AppHeader({ right, center, border = true, tone = "default" }: { right?: ReactNode; center?: ReactNode; border?: boolean; tone?: "default" | "brand" }) {
   const { t } = useI18n();
   return (
-    <header className="app-header"
+    <header className={`app-header${tone === "brand" ? " shop-brand-header" : ""}`}
       style={{
         display: "flex",
         alignItems: "center",
@@ -31,7 +31,7 @@ export default function AppHeader({ right, border = true }: { right?: ReactNode;
             square original wastes ~80% of its height, which is why the mark used
             to render tiny). Natural ratio ≈ 2.98:1. */}
         <Link href="/app" aria-label="Not a Croissant · Tienda" style={{ display: "flex", alignItems: "center", flex: "none" }}>
-          <Image src="/logo-wordmark.png" alt="Not a Croissant" width={101} height={34} priority style={{ display: "block" }} />
+          <Image src={tone === "brand" ? "/logo-wordmark-cream.png" : "/logo-wordmark.png"} alt="Not a Croissant" width={101} height={34} priority style={{ display: "block" }} />
         </Link>
         <Link
           className="app-header-site"
@@ -53,6 +53,7 @@ export default function AppHeader({ right, border = true }: { right?: ReactNode;
           ← {t("nav.site")}
         </Link>
       </div>
+      {center}
       {right}
     </header>
   );

@@ -5,6 +5,12 @@
 // Keys are namespaced by screen: nav.*, common.*, account.*, etc. More keys are
 // added per screen as each is translated (see the i18n plan).
 export const es = {
+  "shop.heroTagline": "Misma pasión. Otra forma.",
+  "shop.choose": "Elige las tuyas",
+  "shop.readNotice": "Ver aviso",
+  "shop.deliveryHint": "Consulta las opciones para recibir tu pedido.",
+  "shop.footerLine": "Hechas a mano en Nueva York.",
+  "shop.add": "Añadir",
   "shop.groupAll": "Todas",
   "shop.groupBake": "Horneadas",
   "shop.groupFrozen": "Congeladas",

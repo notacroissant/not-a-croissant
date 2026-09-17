@@ -62,7 +62,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
   const puedePintar = esPublica ? !loading || seCansoDeEsperar : !loading && !!user;
 
   return (
-    <div className={`portal-shell${pathname.startsWith("/app/obrador") ? " portal-kitchen" : pathname.startsWith("/app/admin") ? " portal-admin" : storefront ? " portal-storefront" : ""}`}>
+    <div className={`portal-shell${pathname.startsWith("/app/obrador") ? " portal-kitchen" : pathname.startsWith("/app/admin") ? " portal-admin" : storefront ? ` portal-storefront${pathname.replace(/\/+$/, "") === "/app" ? " portal-storefront-catalog" : ""}` : ""}`}>
       <div className="portal-frame">
         {!puedePintar ? (
           <div style={{ flex: 1, display: "grid", placeItems: "center" }}>
