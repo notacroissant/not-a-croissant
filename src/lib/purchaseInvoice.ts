@@ -1,5 +1,7 @@
 import { expenseCategory, moneyCents, validLedgerDate } from "./accounting";
+import { invoiceLineCents, parseUnitPriceCents, validUnitPriceCents } from "./invoicePrecision";
 
+// Only unitPriceCents may contain fractional cents, to four places (six in USD).
 export interface InvoiceItem { description: string; quantity: number | null; unit: string; unitPriceCents: number | null; amountCents: number | null; sourceId?: string; productCode?: string; packageSize?: string; kind?: "product" | "charge" }
 export interface PurchaseInvoice {
   supplier: string; number: string; date: string; dueDate: string; currency: string;
@@ -19,6 +21,11 @@ export const invoiceNameKey = (s: string) => s.normalize("NFKD").replace(/[\u030
 export function invoiceIdentity(invoice: PurchaseInvoice) { return invoice.number.trim() ? `${invoiceNameKey(invoice.supplier)}:${invoiceNameKey(invoice.number)}` : null; }
 const text = (v: unknown, max: number) => typeof v === "string" ? v.trim().slice(0, max) : "";
 const cents = (n: unknown, signed = false) => n === null || n === undefined ? null : typeof n === "number" && Number.isSafeInteger(n) && Math.abs(n) <= 1_000_000_000 && (signed || n >= 0) ? n : (() => { throw new Error("Hay un importe inválido en la factura."); })();
+function unitCents(n: unknown): number | null {
+  if (n === null || n === undefined) return null;
+  if (!validUnitPriceCents(n)) throw new Error("Revisa el precio unitario: admite hasta seis decimales en USD y no puede ser negativo.");
+  return n;
+}
 export function validatePurchaseInvoice(raw: unknown): PurchaseInvoice {
   if (!raw || typeof raw !== "object") throw new Error("Revisa los datos de la factura.");
   const v = raw as Record<string, unknown>;
@@ -34,7 +41,7 @@ export function validatePurchaseInvoice(raw: unknown): PurchaseInvoice {
     if (quantity !== null && (typeof quantity !== "number" || !Number.isFinite(quantity) || quantity <= 0 || quantity > 1_000_000)) throw new Error("Revisa la cantidad del producto.");
     const description = text(item.description, 180); if (!description) throw new Error("Cada producto necesita una descripción.");
     if (item.kind !== undefined && !["product", "charge"].includes(String(item.kind))) throw new Error("Revisa el tipo de línea.");
-    return { description, quantity: quantity as number | null, unit: text(item.unit, 30), unitPriceCents: cents(item.unitPriceCents), amountCents: cents(item.amountCents, true),
+    return { description, quantity: quantity as number | null, unit: text(item.unit, 30), unitPriceCents: unitCents(item.unitPriceCents), amountCents: cents(item.amountCents, true),
       ...(item.sourceId ? { sourceId: text(item.sourceId, 64) } : {}), ...(item.productCode ? { productCode: text(item.productCode, 80) } : {}),
       ...(item.packageSize ? { packageSize: text(item.packageSize, 60) } : {}), ...(item.kind ? { kind: item.kind as "product" | "charge" } : {}) };
   });
@@ -51,7 +58,7 @@ export function invoiceWarnings(v: PurchaseInvoice): string[] {
   const allAmounts = v.items.length > 0 && v.items.every(i => i.amountCents !== null);
   const sum = v.items.reduce((s, i) => s + (i.amountCents ?? 0), 0);
   if (v.items.some(i => i.amountCents === null || (i.kind !== "charge" && (i.quantity === null || i.unitPriceCents === null)))) warnings.push("Algunos productos necesitan revisar cantidad, precio o importe.");
-  if (v.items.some(i => i.quantity !== null && i.unitPriceCents !== null && i.amountCents !== null && Math.abs(Math.round(i.quantity * i.unitPriceCents) - i.amountCents) > 1)) warnings.push("Hay cantidades y precios que no explican el importe de su línea. Comprueba descuentos y presentaciones.");
+  if (v.items.some(i => { const expected = invoiceLineCents(i.quantity, i.unitPriceCents); return expected !== null && i.amountCents !== null && Math.abs(expected - i.amountCents) > 1; })) warnings.push("Hay cantidades y precios que no explican el importe de su línea. Comprueba descuentos y presentaciones.");
   if (allAmounts && v.subtotalCents !== null && sum !== v.subtotalCents) warnings.push("La suma de productos no coincide con el subtotal. Revisa si faltan líneas o descuentos.");
   if (v.subtotalCents !== null && v.totalCents !== null && v.subtotalCents + (v.taxCents ?? 0) + (v.shippingCents ?? 0) - (v.discountCents ?? 0) !== v.totalCents) warnings.push("Subtotal, impuestos, envío y descuentos no coinciden con el total.");
   if (allAmounts && v.subtotalCents === null && v.totalCents !== null && sum + (v.taxCents ?? 0) + (v.shippingCents ?? 0) - (v.discountCents ?? 0) !== v.totalCents) warnings.push("El detalle leído no explica el total. Comprueba todas las páginas del original.");
@@ -65,7 +72,7 @@ export function suggestedInvoiceCategory(v: PurchaseInvoice) {
 
 // Label-based extraction keeps ambiguous fields blank. Never infer payment from
 // an invoice's total, bank instructions or an OCR word such as "paid".
-const MONEY = /-?\$?\s*(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}(?!\d)/g;
+const MONEY = /(?<![\d.])-?\$?\s*(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2,6}(?![\d.])/g;
 function amounts(line: string) { return [...line.matchAll(MONEY)].map(m => ({ raw: m[0], index: m.index!, cents: moneyCents(m[0]) })); }
 function readDate(s: string): string {
   const iso = s.match(/\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b/);
@@ -99,7 +106,7 @@ export function parsePurchaseInvoice(ocr: string): PurchaseInvoice {
       const trailing = description.match(/^(.+?)\s+(\d{1,4}(?:\.\d{1,3})?)\s*(ea|each|cs|case|lb|kg|oz|box|pack|ud|uds)?$/i);
       if (nums.length >= 2 && leading) { quantity = Number(leading[1]); unit = leading[2] || ""; description = leading[3]; }
       else if (nums.length >= 2 && trailing) { quantity = Number(trailing[2]); unit = trailing[3] || ""; description = trailing[1]; }
-      if (description && description.length > 1) v.items.push({ description: description.slice(0, 180), quantity: quantity && quantity > 0 ? quantity : null, unit, unitPriceCents: nums.length >= 2 ? first.cents : null, amountCents: last });
+      if (description && description.length > 1) v.items.push({ description: description.slice(0, 180), quantity: quantity && quantity > 0 ? quantity : null, unit, unitPriceCents: nums.length >= 2 ? parseUnitPriceCents(first.raw) : null, amountCents: last });
     }
   }
   return v;
