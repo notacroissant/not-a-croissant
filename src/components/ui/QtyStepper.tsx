@@ -87,7 +87,7 @@ export default function QtyStepper({
 
   if (typing) {
     return (
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+      <div className="qty-stepper-entry" style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <input
           className="field"
           // decimal y no numeric: en un producto que se vende por mitades hace
@@ -111,7 +111,7 @@ export default function QtyStepper({
           // teclado numérico, que no tiene tecla de retorno.
           onMouseDown={(e) => e.preventDefault()}
           onClick={commit}
-          className="btn nac-press"
+          className="btn nac-press qty-stepper-button"
           aria-label={labels.done}
           style={{ width: size, height: size, borderRadius: 999, background: "var(--terracotta)", border: 0, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}
         >
@@ -128,7 +128,7 @@ export default function QtyStepper({
       // arriba y el botón parecería atascado.
       onClick={() => onChange(delta < 0 ? stepDown(qty, -delta) : snap(qty + delta))}
       disabled={disabled}
-      className="btn nac-press"
+      className="btn nac-press qty-stepper-button"
       style={{
         width: size,
         height: size,
@@ -148,7 +148,7 @@ export default function QtyStepper({
   );
 
   return (
-    <div
+    <div className="qty-stepper"
       style={{
         display: "flex",
         alignItems: "center",
@@ -180,3 +180,4 @@ export default function QtyStepper({
     </div>
   );
 }
+

@@ -1,0 +1,68 @@
+/* NOT storefront: Champagne Mist and Rich Mahogany from the brandboard. */
+.portal-storefront {
+  --ink-rgb: 73 0 0;
+  --accent-rgb: 73 0 0;
+  --cream-rgb: 246 221 190;
+  --ink: #490000;
+  --maroon: #490000;
+  --terracotta: #490000;
+  --cream: #f6ddbe;
+  --cream-alt: #f9e9d5;
+  --surface: #f6ddbe;
+  --white: #fffaf3;
+  --text-faint: #765346;
+  --text-muted: #69463a;
+  --line: #49000024;
+  --line-strong: #49000045;
+  --radius-card: 10px;
+  --radius-pill: 8px;
+  --card-shadow: none;
+  color: var(--ink);
+  color-scheme: light;
+}
+.portal-storefront .portal-frame { box-shadow: none; }
+.portal-storefront .btn { border-radius: 8px; box-shadow: none; }
+.portal-storefront .btn:not(.btn-primary):not(.btn-terracotta) { color: var(--ink); }
+.portal-storefront .btn-primary { background: #490000; color: #f6ddbe; }
+.portal-storefront .btn-primary:hover:not(:disabled) { background: #650e0e; }
+.portal-storefront .field { border-radius: 8px; background: #fffaf3; min-height: 44px; }
+.portal-storefront :focus-visible { outline: 2px solid #490000; outline-offset: 4px; }
+.portal-storefront .app-header { padding: 18px 20px !important; border-bottom-color: #49000030 !important; }
+.portal-storefront .app-header img { width: 122px; height: auto; }
+.portal-storefront .app-header .app-header-site { border: 0 !important; padding: 10px 6px !important; font-size: 13px !important; min-height: 44px; }
+.portal-storefront .shop-cart-button { background: transparent; border: 1px solid #49000050; min-height: 44px; padding: 9px 12px; font-size: 13px; }
+.portal-storefront .shop-cart-button small { font-size: 12px; font-variant-numeric: tabular-nums; }
+.portal-storefront .portal-nav { border-color: #49000030; background: #f6ddbe !important; }
+.portal-storefront .portal-nav a { color: #765346 !important; font-size: 12px !important; min-height: 44px; text-decoration: none; }
+.portal-storefront .portal-nav a[aria-current=page] { color: #490000 !important; }
+.portal-storefront .portal-nav a[aria-current=page] svg { stroke-width: 2.5; }
+.portal-storefront .order-info { border-radius: 10px; background: #fffaf3; padding: 20px; font-size: 14px; }
+.portal-storefront .order-info h3 { font-size: 20px; letter-spacing: -.025em; }
+.portal-storefront .order-info-note { font-size: 13px; color: var(--text-faint); }
+.portal-storefront .dia-chip { border-radius: 6px; min-height: 44px; background: #fffaf3; }
+.portal-storefront .dia-chip[aria-pressed=true] { background: #490000; color: #f6ddbe; }
+.portal-storefront .order-fulfillment button { border-radius: 6px; }
+.portal-storefront .qty-stepper { padding: 0 !important; gap: 0 !important; border: 1px solid #49000038; border-radius: 6px !important; background: #fffaf3 !important; min-height: 44px; }
+.portal-storefront .qty-stepper-button { border: 0 !important; background: transparent !important; min-width: 40px; min-height: 44px; border-radius: 5px !important; }
+.portal-storefront .qty-stepper-button:disabled { opacity: .4; }
+.portal-storefront .qty-stepper-entry { min-height: 44px; }
+.portal-storefront .qty-stepper-entry .qty-stepper-button { background: #490000 !important; color: #fffaf3 !important; }
+@media (min-width: 768px) {
+  .portal-storefront .portal-nav { padding-block: 6px !important; }
+  .portal-storefront .portal-nav a { border-radius: 0; font-size: 13px !important; border-bottom: 2px solid transparent; }
+  .portal-storefront .portal-nav a[aria-current=page] { border-bottom-color: #490000; }
+  .portal-storefront .app-header { padding-block: 24px !important; }
+  .portal-storefront .app-header img { width: 150px; }
+}
+@media (max-width: 767px) {
+  .portal-storefront .portal-frame { max-width: none; }
+  .portal-storefront .app-header { padding: 14px 16px !important; gap: 8px !important; }
+  .portal-storefront .field { font-size: 16px !important; }
+  .portal-storefront .app-header img { width: 102px; }
+  .portal-storefront .shop-cart-button { gap: 6px; padding: 8px; font-size: 12px; }
+  .portal-storefront .shop-cart-button > svg { width: 18px; }
+}
+@media (max-width: 359px) {
+  .portal-storefront .app-header { flex-wrap: wrap; }
+  .portal-storefront .shop-cart-button { margin-left: auto; }
+}

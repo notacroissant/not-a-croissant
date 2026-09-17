@@ -126,7 +126,7 @@ export default function ShopPage() {
           la izquierda y el carrito fijo a la derecha (ver .pane-2col en
           globals.css). El corte lo hace el CSS, no una condición en JS, para
           que no haya un primer pintado con la maqueta equivocada. */}
-      <div className="pane-2col shop-content">
+      <div className="pane-2col shop-layout">
         <div className="pane-main">
         {!store.loading && !store.error && !store.preordersOpen && (
           <div
@@ -161,17 +161,13 @@ export default function ShopPage() {
             <Icon name="chevronRight" size={18} color="var(--terracotta)" />
           </Link>
         )}
-        {/* Greeting */}
-        <span id="shop-products" className="shop-step">{t("shop.stepProducts")}</span>
-        <div style={{ flex: "none", marginBottom: 2 }}>
+        <div className="shop-intro">
           <SectionLabel>{t("ordering.storeBadge")}</SectionLabel>
-          <div className="display" style={{ fontSize: 28, lineHeight: 1.02, marginTop: 6 }}>
-            {t("store.hello")}{firstName ? `, ${firstName}` : ""}
-          </div>
-          <div className="serif-italic" style={{ fontSize: 16.5, color: "var(--terracotta)", marginTop: 4 }}>
-            {t("ordering.storeTagline")}
-          </div>
+          <h1>{t("ordering.menuTitle")}</h1>
+          <p>{t("ordering.storeTagline")}</p>
+          {firstName && <span className="shop-greeting">{t("store.hello")}, {firstName}.</span>}
         </div>
+        <span id="shop-products" className="shop-step">{t("shop.stepProducts")}</span>
 
         {products.length === 0 ? (
           /* Every product deactivated from the panel. Until now this was a blank
@@ -203,10 +199,10 @@ export default function ShopPage() {
         {/* La columna del carrito: los avisos que impiden pagar, el resumen y el
             botón. En el teléfono siguen debajo de los productos; en un monitor
             se quedan fijos a la derecha, a la vista todo el rato. */}
-        <div className="pane-side">
+        <div className="pane-side shop-cart">
         <section ref={summary} id="shop-summary" tabIndex={-1} className="card shop-summary" aria-label={t("shop.summary")}>
           <div className="shop-summary-heading">
-            <h2>{t("shop.summary")}</h2>
+            <h2><Icon name="bag" size={21} />{t("shop.summary")}</h2>
             {hasItems && <span>{t("shop.units", { n: fmtQty(units) })}</span>}
           </div>
           {!hasItems ? <p>{t("shop.emptySummary")}</p> : <>
@@ -324,9 +320,7 @@ function useLastNonEmpty<T>(items: T[]): T[] {
  * The product photo — the thing being sold, so it gets the tile.
  *
  * It fades in when the file has actually arrived instead of appearing raw
- * mid-decode, and a product with no photo stops being a 40px system emoji
- * adrift in a beige box: warm brand gradient with the mascot watermarked
- * behind it.
+ * mid-decode. Products without a usable photo show the official brand mascot.
  */
 function ProductPhoto({ product: p, name }: { product: Product; name: string }) {
   const [loaded, setLoaded] = useState(false);
@@ -344,16 +338,7 @@ function ProductPhoto({ product: p, name }: { product: Product; name: string }) 
   // glyph with the alt text spilling out of the tile; the brand backdrop is a
   // better answer than the browser's.
   if (!p.imageUrl || failed) {
-    // Stable per product, so a tile doesn't rearrange itself between visits.
-    const variant = [...p.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 3;
-    return (
-      <div className="nac-photo-empty" style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center" }}>
-        <span className={`nac-photo-mark${variant ? ` v${variant}` : ""}`}>
-          <Mascot size={96} title="" />
-        </span>
-        <span style={{ position: "relative", fontSize: 38 }}>{p.emoji}</span>
-      </div>
-    );
+    return <div className="shop-photo-placeholder" aria-hidden="true"><Mascot size={110} title="" /><span>NOT A CROISSANT</span></div>;
   }
 
   const cls = `nac-photo${loaded ? " is-in" : ""}`;
@@ -410,7 +395,7 @@ function ProductCard({
   const min = minQtyOf(p);
   return (
     <div
-      className={`card nac-rise nac-lift${selected ? " is-on" : ""}`}
+      className={`card shop-product nac-rise${selected ? " is-on" : ""}`}
       style={{
         padding: 0,
         overflow: "hidden",
@@ -423,17 +408,7 @@ function ProductCard({
         "--i": Math.min(index, 5),
       } as React.CSSProperties}
     >
-      <div
-        style={{
-          position: "relative",
-          aspectRatio: "3 / 2",
-          background: "var(--cream-alt)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          overflow: "hidden",
-        }}
-      >
+      <div className="shop-product-photo">
         {/* Sold out dims the photo, not the badge that says so — hence the
             wrapper. It also keeps the fade-in's opacity off an inline style,
             which would win over the class and kill it. */}
@@ -474,11 +449,11 @@ function ProductCard({
         )}
       </div>
 
-      <div style={{ padding: "10px 11px 11px", display: "flex", flexDirection: "column", gap: 2, flex: 1 }}>
-        <div style={{ fontWeight: 700, fontSize: 14, lineHeight: 1.25, opacity: soldOut ? 0.55 : 1 }}>{name}</div>
-        <div style={{ fontSize: 12, fontWeight: 600, color: "var(--terracotta)", opacity: soldOut ? 0.55 : 1 }}>{sub}</div>
+      <div className="shop-product-body">
+        <h3 style={{ opacity: soldOut ? 0.55 : 1 }}>{name}</h3>
+        <div className="shop-product-price" style={{ opacity: soldOut ? 0.55 : 1 }}>{sub}</div>
         {!soldOut && (
-          <div style={{ fontSize: 11, color: "var(--text-faint)" }}>
+          <div className="shop-product-minimum">
             {t("store.minLabel", { n: fmtQtyUnit(p.unit, min, locale) })}
           </div>
         )}
@@ -519,7 +494,7 @@ function QtyStepper({ product: p, qty, setQty, compact = false }: { product: Pro
       stepDown={(q, st) => stepDown(p, q, st)}
       firstStep={minQtyOf(p)}
       size={compact ? 36 : 30}
-      name={compact ? productText(p, locale).name : undefined}
+      name={productText(p, locale).name}
       rolling
       labels={{
         add: t("common.add"),
