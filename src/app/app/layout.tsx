@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import TabBar from "@/components/portal/TabBar";
 import InstalarApp from "@/components/portal/InstalarApp";
+import "./workspace.css";
 
 // Screens where the CUSTOMER tab bar is hidden. The admin panel is on the list
 // because it carries its own bottom bar — two of them would be one too many.
