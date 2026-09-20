@@ -25,4 +25,4 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       # Isolated demo emulator only; no production credentials or write token.
-      - run: npx --yes firebase-tools@13.35.1 emulators:exec --only firestore --project demo-nac-ci --config firebase.test.json "npx vitest run --testTimeout=20000 src/lib/__tests__/packagingCosts.emulator.test.ts"
+      - run: npx --yes firebase-tools@13.35.1 emulators:exec --only firestore --project demo-nac-ci --config firebase.test.json "npx vitest run --testTimeout=20000 src/lib/__tests__/packagingCosts.emulator.test.ts src/lib/__tests__/manualPackagingCosts.emulator.test.ts"

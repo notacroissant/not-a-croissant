@@ -1,8 +1,9 @@
 import { ingredientCost, type CostSource, type Ingredient, type IngredientLink } from './ingredientCosts';
 import { recipeCost, type CostRecipe } from './costRecipes';
 import type { PurchaseInvoice } from './purchaseInvoice';
+import { manualPackagingUnitCost, type ManualPackagingCost } from './manualPackagingCost';
 
-export interface PackagingMaterial { id: string; name: string }
+export interface PackagingMaterial { id: string; name: string; manualCost?: ManualPackagingCost | null; manualCostVersion?: number }
 export interface PackagingLink {
   id: string; sourceType: 'entry' | 'bill'; sourceId: string; lineIndex: number;
   materialId: string | null; unitsPerPurchaseUnit: number; version: number;
@@ -47,6 +48,17 @@ export function latestPackagingCost(history: ReturnType<typeof packagingHistory>
   const units = purchases.reduce((sum, h) => sum + h.units, 0);
   return { date, purchases, centsPerUnit: purchases.reduce((sum, h) => sum + h.amountCents, 0) / units };
 }
+/** Prefer real linked purchases. The manual reference is a fallback, never a
+ * synthetic invoice or an extra purchase in the weighted average. */
+export function packagingMaterialCost(material: PackagingMaterial, links: PackagingLink[], sources: CostSource[]) {
+  const price = latestPackagingCost(packagingHistory(material.id, links, sources));
+  if (price) return { ...price, source: 'invoice' as const };
+  if (!material.manualCost) return null;
+  try {
+    const manual = manualPackagingUnitCost(material.manualCost);
+    return { date: manual.cost.date, purchases: [] as ReturnType<typeof packagingHistory>, centsPerUnit: manual.centsPerUnit, source: 'manual' as const };
+  } catch { return null; }
+}
 /** Direct cost by selling presentation; does not post a second expense or set retail prices. */
 export function presentationCost(p: PackagingPresentation, catalog: PackagingData, recipes: CostRecipe[], ingredients: Ingredient[], ingredientLinks: IngredientLink[], sources: CostSource[], sourcesComplete: boolean) {
   const recipe = recipes.find(r => r.id === p.recipeId);
@@ -54,10 +66,10 @@ export function presentationCost(p: PackagingPresentation, catalog: PackagingDat
   const validPieces = Number.isSafeInteger(p.pieces) && p.pieces > 0 && p.pieces <= 1000;
   const lines = p.lines.map(line => {
     const material = catalog.materials.find(m => m.id === line.materialId);
-    const price = material ? latestPackagingCost(packagingHistory(material.id, catalog.links, sources)) : null;
+    const price = material ? packagingMaterialCost(material, catalog.links, sources) : null;
     const validUse = validPieces && Number.isFinite(line.quantity) && line.quantity >= .000001 && line.quantity <= 1000000 && ['presentation', 'piece'].includes(line.per);
     const costCents = validUse && price ? price.centsPerUnit * line.quantity * (line.per === 'piece' ? p.pieces : 1) : null;
-    const issue = !material ? 'Material no disponible.' : !validUse ? 'Revisa el consumo del material.' : !price ? 'Falta vincular una compra válida a este material.' : null;
+    const issue = !material ? 'Material no disponible.' : !validUse ? 'Revisa el consumo del material.' : !price ? 'Falta vincular una compra válida o añadir un costo manual a este material.' : null;
     return { line, name: material?.name || 'Material no disponible', price, costCents, issue };
   });
   const knownPackagingCents = lines.reduce((sum, l) => sum + (l.costCents ?? 0), 0);

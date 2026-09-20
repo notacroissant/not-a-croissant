@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { adminDb } from './firebase/admin';
 import { auditLog } from './audit';
 import { packagingPurchaseCost, validatePackagingPresentation, type PackagingData, type PackagingLink, type PackagingMaterial, type PackagingPresentation } from './packagingCosts';
+import { validateManualPackagingCost, type ManualPackagingCost } from './manualPackagingCost';
 import type { PurchaseInvoice } from './purchaseInvoice';
 export class PackagingError extends Error { constructor(message: string, public status = 400) { super(message); } }
 const validId = (v: unknown): v is string => typeof v === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(v);
@@ -13,7 +14,7 @@ export async function packagingData(db = adminDb()): Promise<PackagingData> {
     db.collection('costPackagingMaterials').limit(1001).get(), db.collection('costPackagingLinks').limit(10001).get(), db.collection('costPackagingPresentations').limit(201).get(),
   ]);
   return {
-    materials: materials.docs.slice(0, 1000).map(d => ({ id: d.id, name: d.data().name } as PackagingMaterial)).sort((a, b) => a.name.localeCompare(b.name)),
+    materials: materials.docs.slice(0, 1000).map(d => ({ id: d.id, name: d.data().name, manualCost: d.data().manualCost ?? null, manualCostVersion: d.data().manualCostVersion ?? 0 } as PackagingMaterial)).sort((a, b) => a.name.localeCompare(b.name)),
     links: links.docs.slice(0, 10000).map(d => ({ ...d.data(), id: d.id } as PackagingLink)),
     presentations: presentations.docs.slice(0, 200).map(d => ({ ...d.data(), id: d.id } as PackagingPresentation)),
     complete: materials.size <= 1000 && links.size <= 10000 && presentations.size <= 200,
@@ -21,6 +22,26 @@ export async function packagingData(db = adminDb()): Promise<PackagingData> {
 }
 export async function mutatePackaging(body: Record<string, unknown>, actor: { uid: string; email?: string }, db = adminDb()) {
   const audit = (summary: string) => auditLog({ action: 'accounting.change', actor: { uid: actor.uid, email: actor.email || actor.uid }, summary });
+  if (body.action === 'manual-cost' || body.action === 'clear-manual-cost') {
+    if (!validId(body.materialId) || !version(body.version) || Number(body.version) >= Number.MAX_SAFE_INTEGER) throw new PackagingError('Material o versión de costo manual inválidos.');
+    if (body.confirmed !== true) throw new PackagingError('Confirma que este costo es manual y no registra un gasto contable.');
+    const clearing = body.action === 'clear-manual-cost';
+    let cost: ManualPackagingCost | null = null;
+    if (!clearing) { try { cost = validateManualPackagingCost(body); } catch (e) { throw new PackagingError((e as Error).message); } }
+    const changed = await db.runTransaction(async tx => {
+      const ref = db.doc(`costPackagingMaterials/${body.materialId}`), snapshot = await tx.get(ref);
+      if (!snapshot.exists) throw new PackagingError('El material ya no está disponible. Actualiza packaging.', 409);
+      const old = snapshot.data()!, previous = old.manualCost;
+      // Compare values, not map key order: Firestore may reorder object fields.
+      if ((!previous && !cost) || (previous && cost && previous.quantity === cost.quantity && previous.amountCents === cost.amountCents && previous.date === cost.date && previous.note === cost.note)) return false;
+      if ((old.manualCostVersion ?? 0) !== body.version) throw new PackagingError('El costo manual cambió. Actualiza packaging antes de editarlo.', 409);
+      // Only the costing material is written. No accounting collection is touched.
+      tx.update(ref, { manualCost: cost, manualCostVersion: Number(body.version) + 1, manualCostUpdatedAt: Date.now(), manualCostUpdatedBy: actor.uid });
+      return true;
+    });
+    if (changed) await audit(clearing ? 'Quitó un costo manual de packaging, sin modificar gastos contables' : 'Guardó un costo manual de packaging sin factura, solo para cálculo de costos');
+    return { id: body.materialId };
+  }
   if (body.action === 'material') {
     if (typeof body.name !== 'string' || !body.name.trim() || body.name.trim().length > 100) throw new PackagingError('Indica el nombre del material de packaging.');
     const name = body.name.trim().replace(/\s+/g, ' '), id = hash(name.normalize('NFKC').toLowerCase());
