@@ -47,6 +47,8 @@ export async function mutateIngredient(body: Record<string, unknown>, actor: { u
   if (body.ingredientId !== null && (typeof body.content !== "number" || typeof body.contentUnit !== "string" || !Object.hasOwn(CONTENT_UNITS, body.contentUnit))) throw new IngredientError("Revisa el contenido y la unidad de la presentación.");
   const id = hash(JSON.stringify([body.sourceType, body.sourceId, body.lineIndex]));
   await db.runTransaction(async tx => {
+    const packagingLink = await tx.get(db.doc(`costPackagingLinks/${id}`));
+    if (body.ingredientId !== null && packagingLink.data()?.materialId) throw new IngredientError("Esta línea ya está vinculada a packaging. Quita ese vínculo antes de usarla como ingrediente.", 409);
     const linkRef = db.doc(`costIngredientLinks/${id}`), sourceRef = db.doc(`${body.sourceType === "entry" ? "accountingEntries" : "accountingBills"}/${body.sourceId}`);
     const snapshots = await tx.getAll(linkRef, sourceRef, ...(body.ingredientId ? [db.doc(`costIngredients/${body.ingredientId}`)] : []));
     const old = snapshots[0].data(), source = snapshots[1].data(), ingredient = snapshots[2]?.data();
