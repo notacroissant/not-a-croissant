@@ -1,0 +1,13 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+const mocks = vi.hoisted(() => ({ verify: vi.fn(), read: vi.fn(), write: vi.fn(), limit: vi.fn() }));
+vi.mock('@/lib/firebase/admin', () => ({ verifyAdmin: mocks.verify }));
+vi.mock('@/lib/packagingCostsServer', () => ({ PackagingError: class extends Error { constructor(message: string, public status = 400) { super(message); } }, packagingData: mocks.read, mutatePackaging: mocks.write }));
+vi.mock('@/lib/rateLimit', () => ({ rateLimit: mocks.limit, tooManyRequests: () => new Response('{}', { status: 429 }) }));
+import { GET, POST } from '@/app/api/admin/accounting/packaging/route';
+import { PackagingError } from '../packagingCostsServer';
+const request = (body: unknown = { action: 'material', name: 'Caja' }) => new Request('https://example.test/api/admin/accounting/packaging', { method: 'POST', headers: { authorization: 'Bearer test' }, body: JSON.stringify(body) });
+beforeEach(() => { vi.clearAllMocks(); mocks.verify.mockResolvedValue({ uid: 'admin' }); mocks.limit.mockResolvedValue({ ok: true }); mocks.read.mockResolvedValue({ materials: [], links: [], presentations: [], complete: true }); mocks.write.mockResolvedValue({ id: 'box' }); });
+it('requires an administrator for both reads and writes', async () => { mocks.verify.mockResolvedValue(null); expect((await GET(request())).status).toBe(403); expect((await POST(request())).status).toBe(403); expect(mocks.read).not.toHaveBeenCalled(); expect(mocks.write).not.toHaveBeenCalled(); });
+it('returns private uncached catalog and saves authenticated changes', async () => { const res = await GET(request()); expect(res.status).toBe(200); expect(res.headers.get('cache-control')).toBe('private, no-store'); expect((await POST(request())).status).toBe(200); expect(mocks.write).toHaveBeenCalledWith({ action: 'material', name: 'Caja' }, { uid: 'admin' }); });
+it('rejects malformed bodies and rate limited requests without writing', async () => { expect((await POST(request([]))).status).toBe(400); mocks.limit.mockResolvedValue({ ok: false, retryAfterSec: 30 }); expect((await POST(request())).status).toBe(429); expect(mocks.write).not.toHaveBeenCalled(); });
+it('reports conflicts and storage failure instead of claiming success', async () => { mocks.write.mockRejectedValue(new PackagingError('Changed', 409)); expect((await POST(request())).status).toBe(409); mocks.read.mockRejectedValue(new Error('offline')); expect((await GET(request())).status).toBe(503); });
