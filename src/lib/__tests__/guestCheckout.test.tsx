@@ -86,9 +86,17 @@ it("creates a Zelle-only link order as a guest without exposing card payment", a
   vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ orderId: "link-order", orderNum: "TEST-LINK", requiresPayment: false, clientSecret: null })));
   await act(async () => root.render(createElement(CheckoutPage)));
   expect(host.textContent).not.toContain("Stripe");
+  expect(submit().textContent).toContain("Continuar con mis datos");
+  await act(async () => submit().click());
+  expect(fetch).not.toHaveBeenCalled();
   await fill('input[autocomplete="name"]', "Guest customer");
   await fill('input[type="email"]', "guest@example.com");
   await fill('input[type="tel"]', "2125551234");
+  const edit = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(b => b.textContent?.includes("Editar productos"))!;
+  await act(async () => edit.click());
+  expect(fetch).not.toHaveBeenCalled();
+  await act(async () => submit().click());
+  expect(host.querySelector<HTMLInputElement>('input[type="email"]')?.value).toBe("guest@example.com");
   await act(async () => submit().click());
   const call = vi.mocked(fetch).mock.calls.find(c => c[0] === "/api/orders")!;
   expect(JSON.parse(String(call[1]?.body))).toMatchObject({ paymentMethod: "zelle", checkoutMode: "zelle-link", fulfillment: "pickup" });

@@ -1,5 +1,7 @@
 "use client";
 
+import "./quick-order.css";
+
 import QuickOrderProducts from "@/components/portal/QuickOrderProducts";
 import { FulfillmentInfo } from "@/components/OrderInformation";
 import TimeSlotPicker from '@/components/TimeSlotPicker';
@@ -57,6 +59,9 @@ type Payment = "card" | "zelle";
 export default function CheckoutPage() {
   const router = useRouter();
   const zelleOnly = usePathname() === "/app/order";
+  const [quickStep, setQuickStep] = useState(0);
+  const formPane = useRef<HTMLDivElement>(null);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
   const { lines, totalCents, hasItems, clear, catalog, preferredDate, setPreferredDate, fulfillment, setFulfillment, timeSlot, setTimeSlot } = useCart();
   const { getToken, user, profile, isGuest, beginGuest } = useAuth();
   const [guestName, setGuestName] = useState("");
@@ -125,6 +130,12 @@ export default function CheckoutPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    if (!zelleOnly) return;
+    formPane.current?.scrollTo?.({ top: 0 });
+    stepHeading.current?.focus({ preventScroll: true });
+  }, [quickStep, phase, zelleOnly]);
+
   const minDate = useMemo(() => minPickupDate(), []);
   const dateOk = isPickupDateValid(pickupDate); // preferred date applies to both now
   const phoneOk = phone.trim() !== ""; // needed to coordinate the final date
@@ -168,6 +179,13 @@ export default function CheckoutPage() {
 
   const contactOk = !!user && !isGuest || (guestName.trim().length >= 2 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.trim()));
   const canSubmit = hasItems && contactOk && dateOk && addressOk && phoneOk && store.preordersOpen && !store.loading && !store.error && ruleOk && !avisoFecha;
+  const productsReady = hasItems && ruleOk && store.preordersOpen && !store.loading && !store.error;
+  const missing = !hasItems ? (locale === "en" ? "Choose at least one product." : "Elige al menos un producto.")
+    : !ruleOk ? t("store.halfRule")
+    : !contactOk ? (locale === "en" ? "Enter your name and a valid email." : "Completa tu nombre y un correo válido.")
+    : !phoneOk ? (locale === "en" ? "Add your contact phone number." : "Añade tu teléfono de contacto.")
+    : !addressOk ? (locale === "en" ? "Complete your address and select its location." : "Completa la dirección y selecciona su ubicación.")
+    : !dateOk ? t("checkout.leadTime") : avisoFecha || (storeClosed ? store.closedMessage : store.error ? t("ordering.unavailable") : store.loading ? t("ordering.loading") : "");
   const isOnline = payment === "card";
   const deliveryFee = fulfillment === "delivery" ? store.deliveryFeeCents : 0;
   const discountCents = coupon
@@ -285,10 +303,12 @@ export default function CheckoutPage() {
 
   return (
     <>
-      <div className="checkout-heading">
+      <div className={`checkout-heading${zelleOnly ? " quick-heading" : ""}`}>
         <button
           onClick={() =>
-            phase === "pay"
+            zelleOnly && phase === "form" && quickStep > 0
+              ? setQuickStep(0)
+              : phase === "pay"
               ? setPhase("form")
               : phase === "zelle"
               ? router.push(`/app/confirm?order=${order?.orderId ?? ""}`)
@@ -310,17 +330,25 @@ export default function CheckoutPage() {
         >
           <Icon name="arrowLeft" size={18} />
         </button>
-        <h1 className="display" style={{ fontSize: 24, margin: 0, letterSpacing: "-.03em" }}>
+        <h1 ref={stepHeading} tabIndex={-1} className="display" style={{ fontSize: 24, margin: 0, letterSpacing: "-.03em" }}>
           {phase === "pay" ? t("checkout.titlePay") : phase === "zelle" ? t("checkout.titleZelle") : zelleOnly ? (locale === "en" ? "Your order" : "Tu pedido") : t("checkout.title")}
         </h1>
       </div>
 
-      <div className="pane-2col checkout-form">
+      {zelleOnly && <nav className="quick-progress" aria-label={locale === "en" ? "Order progress" : "Progreso del pedido"}>
+        {(locale === "en" ? ["Products", "Your details", "Zelle"] : ["Productos", "Tus datos", "Zelle"]).map((label, index) => {
+          const active = phase === "form" ? quickStep : 2;
+          return <span key={label} aria-current={index === active ? "step" : undefined} className={index <= active ? "is-active" : ""}><b>{index < active ? "✓" : index + 1}</b>{label}</span>;
+        })}
+      </nav>}
+      <div ref={formPane} className={`pane-2col checkout-form${zelleOnly ? " quick-order" : ""}`}>
+
         {/* El resumen del pedido. Va primero en el HTML porque en un teléfono
             es lo que hay que ver al llegar; en un monitor el CSS lo manda a la
             columna de la derecha y lo deja fijo mientras se rellena el resto. */}
         <div className="pane-side">
-        {zelleOnly && phase === "form" && <QuickOrderProducts />}
+        {zelleOnly && phase === "form" && quickStep === 0 && <QuickOrderProducts />}
+        {zelleOnly && phase === "form" && quickStep === 1 && <button type="button" className="quick-edit" onClick={() => setQuickStep(0)}>{locale === "en" ? "← Edit products" : "← Editar productos"}</button>}
         <div className="card" style={{ padding: "16px 18px", display: "flex", flexDirection: "column", gap: 9, flex: "none" }}>
           {lines.map((l) => (
             <div key={l.productId} style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
@@ -373,7 +401,12 @@ export default function CheckoutPage() {
         </div>
         </div>
 
-        <div className="pane-main">
+        {zelleOnly && phase === "form" && quickStep === 0 && <div className="quick-continue">
+          {!productsReady && <p role="status">{storeClosed ? store.closedMessage : store.error ? t("ordering.unavailable") : !hasItems ? (locale === "en" ? "Add your medialunas to get started." : "Añade tus medialunas para comenzar.") : !ruleOk ? t("store.halfRule") : t("ordering.loading")}</p>}
+          <button type="button" className="btn btn-terracotta" disabled={!productsReady} onClick={() => setQuickStep(1)}>{locale === "en" ? "Continue to my details →" : "Continuar con mis datos →"}</button>
+          <small>{locale === "en" ? "No account needed · Payment by Zelle" : "Sin crear cuenta · Pago por Zelle"}</small>
+        </div>}
+        <div className="pane-main" style={zelleOnly && phase === "form" && quickStep === 0 ? { display: "none" } : undefined}>
         {phase === "form" ? (
           <>
             {storeClosed && (
@@ -394,7 +427,7 @@ export default function CheckoutPage() {
                 {t("store.halfRule")}
               </div>
             )}
-            <FulfillmentInfo store={store} locale={locale} zelleOnly={zelleOnly} />
+            {zelleOnly ? <details className="quick-info"><summary>{locale === "en" ? "Pickup & delivery information" : "Información de retiro y delivery"}</summary><FulfillmentInfo store={store} locale={locale} zelleOnly /></details> : <FulfillmentInfo store={store} locale={locale} />}
             {/* Fulfillment — one control with a selection that slides, instead
                 of two separate boxes taking turns going dark. */}
             <div
@@ -482,6 +515,8 @@ export default function CheckoutPage() {
                 </div>
                 <input
                   type="tel"
+                  aria-label={t("checkout.phoneLabel")}
+                  autoComplete="tel"
                   className="field"
                   placeholder={t("common.phonePlaceholder")}
                   value={phone}
@@ -507,11 +542,11 @@ export default function CheckoutPage() {
               <a href={zelleOnly ? "/login?next=%2Fapp%2Forder" : "/login?next=%2Fapp%2Fcheckout"}>{locale === "en" ? "Already have an account? Sign in" : "¿Ya tienes cuenta? Inicia sesión"}</a>
             </section>}
 
-            {zelleOnly && <label style={{ display: "grid", gap: 6, fontSize: 14 }}>{locale === "en" ? "Order notes (optional)" : "Notas del pedido (opcional)"}
+            {zelleOnly && <details className="quick-info"><summary>{locale === "en" ? "Add a note (optional)" : "Añadir una nota (opcional)"}</summary><label style={{ display: "grid", gap: 6, fontSize: 14 }}>{locale === "en" ? "Order notes (optional)" : "Notas del pedido (opcional)"}
               <textarea className="field" maxLength={1000} value={notes} onChange={e => setNotes(e.target.value)} rows={2} />
-            </label>}
+            </label></details>}
             {/* Payment — pickup pays now; delivery reserves and pays after we confirm the date */}
-            {fulfillment === "pickup" ? (
+            {fulfillment === "pickup" && !zelleOnly ? (
               <>
                 <SectionLabel style={{ flex: "none" }}>{t("checkout.payment")}</SectionLabel>
                 {!zelleOnly && <PaymentRow active={payment === "card"} onClick={() => setPayment("card")} icon={<Icon name="card" size={19} />} label={t("checkout.card")} hint="Stripe" />}
@@ -527,13 +562,17 @@ export default function CheckoutPage() {
                   </div>
                 )}
               </>
+            ) : fulfillment === "pickup" ? (
+              <p className="quick-hint">{locale === "en" ? "Next: Zelle instructions and receipt upload. We confirm your order after accepting the receipt." : "Siguiente: instrucciones de Zelle y foto del comprobante. Confirmamos el pedido al aceptar el comprobante."}</p>
             ) : (
               <div className="card" style={{ padding: "12px 14px", fontSize: 12.5, lineHeight: 1.5, background: "var(--cream-alt)", flex: "none" }}>
                 <Icon name="truck" size={13} style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }} /><b>{t("checkout.reserveBold")}</b> {zelleOnly ? (locale === "en" ? "Payment by Zelle. We will send you the instructions after confirming your delivery." : "Pago por Zelle. Te enviaremos las instrucciones después de confirmar tu entrega.") : t("checkout.reserveRest")}
               </div>
             )}
 
-            {/* Discount coupon */}
+            {/* Optional fields stay available without interrupting the main flow. */}
+            <details className="quick-info" open={zelleOnly ? undefined : true}>
+            <summary>{locale === "en" ? "Have a discount code?" : "¿Tienes un código de descuento?"}</summary>
             <div style={{ flex: "none" }}>
               <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 6 }}>
                 {t("checkout.couponLabel")}
@@ -570,7 +609,9 @@ export default function CheckoutPage() {
               {couponError && <div style={{ fontSize: 11.5, color: "var(--terracotta)", marginTop: 5 }}>{couponError}</div>}
             </div>
 
-            {error && <div style={{ fontSize: 13, color: "var(--terracotta)", flex: "none" }}>{error}</div>}
+            </details>
+            {zelleOnly && !canSubmit && missing && <p className="quick-hint" role="status">{missing}</p>}
+            {error && <div role="alert" style={{ fontSize: 13, color: "var(--terracotta)", flex: "none" }}>{error}</div>}
 
             <div style={{ marginTop: "auto", paddingTop: 6, flex: "none" }}>
               <button
@@ -613,7 +654,7 @@ export default function CheckoutPage() {
             <ZelleProof
               orderId={order.orderId}
               orderNum={order.orderNum}
-              totalCents={totalCents}
+              totalCents={grandTotal}
               onDone={() => {
                 clear();
                 router.push(`/app/confirm?order=${order.orderId}`);
