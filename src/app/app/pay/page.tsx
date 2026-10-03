@@ -4,6 +4,8 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { zelleOrderConfirmed } from "@/lib/zelleConfirmation";
+import ZelleOrderStatus from "@/components/portal/ZelleOrderStatus";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
@@ -25,7 +27,7 @@ function PayInner() {
   const orderId = params.get("order");
   const router = useRouter();
   const { getToken } = useAuth();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const store = useStoreConfig();
   const uploadProof = useZelleUpload();
 
@@ -46,7 +48,11 @@ function PayInner() {
     }
     getDoc(doc(db, "orders", orderId))
       .then((snap) => {
-        if (snap.exists()) setOrder({ id: snap.id, ...(snap.data() as Omit<Order, "id">) });
+        if (snap.exists()) {
+          const found = { id: snap.id, ...(snap.data() as Omit<Order, "id">) };
+          setOrder(found);
+          if (found.checkoutMode === "zelle-link") setPhase("zelle");
+        }
       })
       .finally(() => setLoading(false));
   }, [orderId]);
@@ -102,6 +108,8 @@ function PayInner() {
   if (loading) return <div style={{ flex: 1, display: "grid", placeItems: "center" }}><div className="spinner" /></div>;
   if (!order) return wrap(<p style={{ color: "var(--text-faint)" }}>{t("pay.notFound")} <Link href="/app/orders" style={{ color: "var(--terracotta)", fontWeight: 700 }}>{t("common.myOrders")}</Link></p>);
 
+  if (order.cancelledAt || order.paymentStatus === "refunded") return wrap(<p>{locale === "en" ? "This order is closed." : "Este pedido está cerrado."}</p>);
+  if (zelleOrderConfirmed(order)) return wrap(<><ZelleOrderStatus order={order} /><Link href="/app/orders">{t("common.myOrders")}</Link></>);
   if (order.paymentStatus === "paid") {
     return wrap(
       <div style={{ textAlign: "center", padding: 20 }}>
@@ -141,7 +149,7 @@ function PayInner() {
 
       {error && <div style={{ fontSize: 13, color: "var(--terracotta)", flex: "none" }}>{error}</div>}
 
-      {phase === "choose" && (
+      {phase === "choose" && order.checkoutMode !== "zelle-link" && (
         <>
           <button onClick={() => payWith("card")} disabled={busy} className="btn btn-terracotta" style={{ padding: 16, fontSize: 15 }}>
             <IconLabel name="card" size={14}>{t("pay.payCard")}</IconLabel>
@@ -165,10 +173,11 @@ function PayInner() {
             returnUrl={(typeof window !== "undefined" ? window.location.origin : "") + `/app/confirm?order=${order.id}`}
             onSuccess={() => router.push(`/app/confirm?order=${order.id}`)}
           />
-          <ChangeMethod onClick={() => { setPhase("choose"); setError(""); }} />
+          {order.checkoutMode !== "zelle-link" && <ChangeMethod onClick={() => { setPhase("choose"); setError(""); }} />}
         </>
       )}
 
+      {order.checkoutMode === "zelle-link" && order.zelleProofUrl && <ZelleOrderStatus order={order} />}
       {phase === "zelle" && (
         <>
           <div className="card" style={{ padding: "14px 16px", background: "var(--cream-alt)", flex: "none", fontSize: 13, lineHeight: 1.6 }}>
@@ -176,6 +185,7 @@ function PayInner() {
             <div><IconLabel name="mail" size={13}><b>{store.zelleRecipient}</b></IconLabel></div>
             <div><IconLabel name="user" size={13}>{store.zelleName}</IconLabel></div>
             <div><IconLabel name="bookmark" size={13}>{t("pay.reference")} <b>{order.orderNum}</b></IconLabel></div>
+            <p style={{ fontSize: 14 }}>{locale === "en" ? "Upload the full confirmation showing the recipient, amount, date and confirmation number." : "Sube la confirmación completa: destinatario, importe, fecha y número de confirmación."}</p>
           </div>
           <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0] ?? null; setFile(f); setPreview(f ? URL.createObjectURL(f) : null); }} />
           {preview ? (
@@ -189,7 +199,7 @@ function PayInner() {
           <button onClick={sendProof} disabled={busy || !file} className="btn btn-terracotta" style={{ padding: 16, fontSize: 15 }}>
             {busy ? t("orders.uploading") : t("common.sendProof")}
           </button>
-          <ChangeMethod onClick={() => { setPhase("choose"); setError(""); }} />
+          {order.checkoutMode !== "zelle-link" && <ChangeMethod onClick={() => { setPhase("choose"); setError(""); }} />}
         </>
       )}
     </>

@@ -8,10 +8,11 @@ import CheckoutPage from "@/app/app/checkout/page";
 import GuestAccessPage from "@/app/guest/page";
 
 const mocks = vi.hoisted(() => ({
+  pathname: "/app/checkout",
   beginGuest: vi.fn(async () => "guest-id-token"), getToken: vi.fn(async () => null),
   openGuest: vi.fn(async () => {}), logout: vi.fn(async () => {}), push: vi.fn(), replace: vi.fn(), clear: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname, useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }));
 vi.mock("next/dynamic", () => ({ default: () => ({ clientSecret }: { clientSecret: string }) => createElement("div", { "data-payment": clientSecret }, "Stripe payment") }));
 vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({ user: null, profile: null, isGuest: false, ...mocks }) }));
 vi.mock("@/context/I18nContext", () => ({ useI18n: () => ({ locale: "es", t: (key: Parameters<typeof t>[1], vars?: Record<string, string | number>) => t("es", key, vars) }) }));
@@ -20,9 +21,11 @@ vi.mock("@/components/useStoreConfig", () => ({ useStoreConfig: () => ({ ...publ
 vi.mock("@/components/useAgenda", () => ({ useAgenda: () => ({ dias: [] }), avisoDeFecha: () => null, primerosLibres: () => [] }));
 vi.mock("@/lib/firebase/client", () => ({ db: {} }));
 vi.mock("@/components/ui/Animated", () => ({ default: ({ cents }: { cents: number }) => createElement("span", null, cents) }));
+vi.mock("@/components/portal/QuickOrderProducts", () => ({ default: () => createElement("div", null, "Products") }));
 vi.mock("@/components/portal/useZelleUpload", () => ({ useZelleUpload: () => vi.fn() }));
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
+  mocks.pathname = "/app/checkout";
   vi.clearAllMocks(); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ orderId: "guest-order", orderNum: "TEST-1", requiresPayment: true, clientSecret: "test-client-secret" }))));
@@ -76,4 +79,20 @@ it("keeps the recovery secret out of the address bar and exchanges it only after
   expect(fetch).toHaveBeenCalledWith("/api/guest/access", expect.objectContaining({ body: JSON.stringify({ token }) }));
   expect(mocks.openGuest).toHaveBeenCalledWith("custom-token");
   expect(mocks.replace).toHaveBeenCalledWith("/app/orders?order=guest-order");
+});
+
+it("creates a Zelle-only link order as a guest without exposing card payment", async () => {
+  mocks.pathname = "/app/order";
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ orderId: "link-order", orderNum: "TEST-LINK", requiresPayment: false, clientSecret: null })));
+  await act(async () => root.render(createElement(CheckoutPage)));
+  expect(host.textContent).not.toContain("Stripe");
+  await fill('input[autocomplete="name"]', "Guest customer");
+  await fill('input[type="email"]', "guest@example.com");
+  await fill('input[type="tel"]', "2125551234");
+  await act(async () => submit().click());
+  const call = vi.mocked(fetch).mock.calls.find(c => c[0] === "/api/orders")!;
+  expect(JSON.parse(String(call[1]?.body))).toMatchObject({ paymentMethod: "zelle", checkoutMode: "zelle-link", fulfillment: "pickup" });
+  expect(host.querySelector('[data-payment]')).toBeNull();
+  expect(host.textContent).toContain("TEST-LINK");
+  expect(host.textContent).toContain("número de confirmación");
 });

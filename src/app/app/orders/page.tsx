@@ -1,5 +1,8 @@
 "use client";
 
+import ZelleOrderStatus from "@/components/portal/ZelleOrderStatus";
+import { zelleOrderConfirmed } from "@/lib/zelleConfirmation";
+
 import { effectiveTimeSlot, timeSlotLabel } from '@/lib/serviceSchedule';
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -213,6 +216,10 @@ function ActiveOrderCard({ order: o }: { order: Order }) {
         <ChipRow><Chip dark tone="gray" icon={<Icon name="x" size={13} stroke={2.4} />}>{t("orders.cancelled")}</Chip></ChipRow>
       ) : o.paymentStatus === "paid" ? (
         <ChipRow><Chip dark tone="green" icon={<Icon name="check" size={13} stroke={2.4} />}>{t("orders.paidConfirmed")}</Chip></ChipRow>
+      ) : o.checkoutMode === "zelle-link" && o.zelleProofUrl ? (
+        <><ZelleOrderStatus order={o} />
+          {!zelleOrderConfirmed(o) && <Link href={`/app/pay?order=${o.id}`} style={{ display: "block", marginTop: 10, textDecoration: "underline", fontSize: 14 }}>{locale === "en" ? "Upload a clearer receipt" : "Subir un comprobante más claro"}</Link>}
+        </>
       ) : fulfillment === "delivery" ? (
         !o.confirmedDate ? (
           <div style={{ marginTop: 10 }}>

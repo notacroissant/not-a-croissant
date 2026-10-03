@@ -1,3 +1,4 @@
+import { zelleOrderConfirmed } from "./zelleConfirmation";
 import type { Order } from "./types";
 
 /**
@@ -11,7 +12,7 @@ import type { Order } from "./types";
  */
 export function needsAction(o: Order): boolean {
   if (o.cancelledAt) return false;
-  if (o.paymentStatus === "paid") return false;
+  if (o.paymentStatus === "paid" || o.paymentStatus === "refunded" || zelleOrderConfirmed(o)) return false;
   if (o.fulfillment === "delivery" && !o.confirmedDate) return false;
   return true;
 }

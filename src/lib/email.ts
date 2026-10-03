@@ -191,7 +191,17 @@ export const escapeHtml = (s: string) =>
 
 // ── Ready-made templates ─────────────────────────────────────────────
 
-export function orderConfirmationEmail(orderNum: string, totalCents: number, isZelle: boolean, locale: Locale = "es") {
+export function orderConfirmationEmail(orderNum: string, totalCents: number, isZelle: boolean, locale: Locale = "es", zelleLinkFulfillment?: "pickup" | "delivery") {
+  if (zelleLinkFulfillment) {
+    const en = locale === "en";
+    const next = zelleLinkFulfillment === "delivery"
+      ? (en ? "We will confirm your delivery before sending you the Zelle payment instructions. Please do not pay yet." : "Confirmaremos tu entrega antes de enviarte las instrucciones de Zelle. Todavía no envíes el pago.")
+      : (en ? "Follow the Zelle instructions in your order and upload the receipt. Your order will be confirmed after the receipt is accepted." : "Sigue las instrucciones de Zelle en tu pedido y sube el comprobante. Confirmaremos el pedido al aceptar el comprobante.");
+    return { correo: "pedido-recibido" as const, locale,
+      subject: en ? `Order ${orderNum} received — Not a Croissant` : `Pedido ${orderNum} recibido — Not a Croissant`,
+      preview: en ? "Your order was received. Check the next steps." : "Recibimos tu pedido. Revisa los próximos pasos.",
+      body: `<p>${en ? "We received order" : "Recibimos el pedido"} <b>${escapeHtml(orderNum)}</b> · <b>${money(totalCents)}</b>.</p><p>${next}</p><p>${cta(siteUrl() + "/app/orders", en ? "View my order" : "Ver mi pedido")}</p>` };
+  }
   if (locale === "en") {
     return {
     correo: "pedido-recibido" as const,
@@ -266,7 +276,7 @@ export function zelleProofReceivedEmail(orderNum: string, locale: Locale = "es")
       subject: `We received your proof — order ${orderNum}`,
       preview: `We're verifying your Zelle payment for order ${orderNum}.`,
       body: `<p style="margin:0 0 12px">Thanks! We received the proof of your <b>Zelle</b> payment for order <b>${orderNum}</b>.</p>
-      <p style="margin:0">We'll verify it shortly and confirm. Your medialuna is already on its way to its 72-hour process.</p>`,
+      <p style="margin:0">Your receipt needs review. We will contact you if anything is missing; please do not send another payment.</p>`,
     };
   }
   return {
@@ -275,7 +285,18 @@ export function zelleProofReceivedEmail(orderNum: string, locale: Locale = "es")
     subject: `Recibimos tu comprobante — pedido ${orderNum}`,
     preview: `Estamos verificando tu pago por Zelle del pedido ${orderNum}.`,
     body: `<p style="margin:0 0 12px">¡Gracias! Recibimos el comprobante de tu pago por <b>Zelle</b> para el pedido <b>${orderNum}</b>.</p>
-      <p style="margin:0">Lo verificamos a la brevedad y te confirmamos. Tu medialuna ya está en camino a su proceso de 72 horas.</p>`,
+      <p style="margin:0">Tu comprobante necesita revisión. Te contactaremos si falta algún dato; no vuelvas a enviar el pago.</p>`,
+  };
+}
+
+export function zelleOrderConfirmedEmail(orderNum: string, date: string, fulfillment: "pickup" | "delivery", locale: Locale = "es") {
+  const en = locale === "en";
+  return {
+    correo: "comprobante-recibido" as const, locale,
+    subject: en ? `Order confirmed — ${orderNum}` : `Pedido confirmado — ${orderNum}`,
+    preview: en ? "Your receipt was accepted. Your order is confirmed." : "Comprobante aceptado. Tu pedido está confirmado.",
+    body: `<p>${en ? "Your order" : "Tu pedido"} <b>${escapeHtml(orderNum)}</b> ${en ? "is confirmed for" : "está confirmado para"} <b>${escapeHtml(date)}</b> (${fulfillment}).</p>
+      <p>${en ? "We accepted your Zelle receipt. You do not need to send another payment. Bank verification is handled separately." : "Aceptamos tu comprobante de Zelle. No necesitas volver a pagar. La verificación del ingreso bancario se realiza por separado."}</p>`,
   };
 }
 
@@ -349,7 +370,8 @@ export function dateConfirmedEmail(
   needsPayment = false,
   orderId?: string,
   locale: Locale = "es",
-  timeSlot?: TimeSlot | null
+  timeSlot?: TimeSlot | null,
+  zelleOnly = false
 ) {
   const slotText = `<p style="margin:0 0 12px">${locale === 'en' ? 'Time of day' : 'Franja'}: <b>${timeSlotLabel(timeSlot, locale)}</b> · ${locale === 'en' ? 'New York time' : 'Hora de Nueva York'}</p>`;
   const payUrl = orderId ? `${siteUrl()}/app/pay?order=${encodeURIComponent(orderId)}` : `${siteUrl()}/app/orders`;
@@ -362,7 +384,7 @@ export function dateConfirmedEmail(
       body: `<p style="margin:0 0 12px">Done! We confirmed the date for your order <b>${orderNum}</b>.</p>
       <p style="margin:0 0 12px">📅 <b>${date}</b> — ${fulfillment === "delivery" ? "we'll deliver it that day" : "we'll see you for pickup"}.</p>
       ${slotText}
-      ${needsPayment ? `<p style="margin:0 0 12px">You can now <b>complete the payment</b> (card or Zelle) so your order goes into production.</p>` : ""}
+      ${needsPayment ? `<p style="margin:0 0 12px">You can now <b>complete the payment</b> ${zelleOnly ? "by Zelle" : "(card or Zelle)"} so your order goes into production.</p>` : ""}
       <p style="margin:16px 0 0">${cta(needsPayment ? payUrl : siteUrl() + "/app/orders", needsPayment ? "Pay now" : "View my order")}</p>`,
     };
   }
@@ -374,7 +396,7 @@ export function dateConfirmedEmail(
     body: `<p style="margin:0 0 12px">¡Listo! Confirmamos la fecha de tu pedido <b>${orderNum}</b>.</p>
       <p style="margin:0 0 12px">📅 <b>${date}</b> — ${fulfillment === "delivery" ? "te lo entregamos ese día" : "te esperamos para el retiro"}.</p>
       ${slotText}
-      ${needsPayment ? `<p style="margin:0 0 12px">Ya puedes <b>completar el pago</b> (tarjeta o Zelle) para que tu pedido entre a producción.</p>` : ""}
+      ${needsPayment ? `<p style="margin:0 0 12px">Ya puedes <b>completar el pago</b> ${zelleOnly ? "por Zelle" : "(tarjeta o Zelle)"} para que tu pedido entre a producción.</p>` : ""}
       <p style="margin:16px 0 0">${cta(needsPayment ? payUrl : siteUrl() + "/app/orders", needsPayment ? "Pagar ahora" : "Ver mi pedido")}</p>`,
   };
 }

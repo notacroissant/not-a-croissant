@@ -22,7 +22,7 @@ vi.mock("@/lib/vision", () => ({ textoDeImagen: (url: string, hash?: string | nu
 vi.mock("@/lib/rateLimit", () => ({ clientIp: () => "127.0.0.1", rateLimit: async () => ({ ok: true }) }));
 const email = vi.fn(async (..._args: unknown[]) => true);
 const push = vi.fn(async (..._args: unknown[]) => true);
-vi.mock("@/lib/email", () => ({ sendEmail: (...args: unknown[]) => email(...args), zelleProofReceivedEmail: () => ({ subject: "Proof received", html: "Proof received" }), paymentConfirmedEmail: () => ({ subject: "Payment confirmed", html: "Payment confirmed" }) }));
+vi.mock("@/lib/email", () => ({ sendEmail: (...args: unknown[]) => email(...args), zelleOrderConfirmedEmail: () => ({ subject: "Order confirmed", body: "Order confirmed" }), zelleProofReceivedEmail: () => ({ subject: "Proof received", html: "Proof received" }), paymentConfirmedEmail: () => ({ subject: "Payment confirmed", html: "Payment confirmed" }) }));
 vi.mock("@/lib/push", () => ({ sendAdminPush: (...args: unknown[]) => push(...args) }));
 
 let db: FirebaseFirestore.Firestore;
@@ -56,6 +56,9 @@ beforeEach(async () => {
   const orders = await db.collection("orders").get();
   await Promise.all(orders.docs.map(d => d.ref.delete()));
   await db.doc("users/admin1").set({ role: "admin" });
+  const claims = await db.collection("zelleReceiptClaims").get();
+  await Promise.all(claims.docs.map(d => d.ref.delete()));
+  await db.doc("config/store").set({ preordersOpen: true, zelleRecipient: "pay@example.com", zelleName: "Not a Croissant" });
 });
 
 describe.skipIf(!enabled)("automatic Zelle receipt processing", () => {
@@ -263,5 +266,93 @@ describe.skipIf(!enabled)("automatic Zelle receipt processing", () => {
       expect(response.status).toBe(400);
     }
     expect(OCR).not.toHaveBeenCalled();
+  });
+});
+
+const fullProof = (amount = "$30.00", reference = "R4NY912345", extra = "") => `Zelle\nYou sent ${amount}\nTo: pay@example.com\n${new Date().toISOString().slice(0, 10)}\nConfirmation number: ${reference}\n${extra}`;
+const linkSeed = (patch: Partial<Order> = {}) => seed({ checkoutMode: "zelle-link", pickupDate: "2099-10-04", confirmedDate: null, timeSlot: "morning", items: [{ productId: "cf", name: "Clásicas", unit: "dozen", qty: 1, unitPriceCents: 3000, lineTotalCents: 3000, emoji: "" }], ...patch });
+
+describe.skipIf(!enabled)("Zelle link order confirmation", () => {
+  it("confirms a pickup and releases it for preparation without settling bank payment", async () => {
+    OCR.mockResolvedValue(fullProof());
+    const id = await linkSeed();
+    const response = await upload("customer", id);
+    expect(await response.json()).toMatchObject({ confirmed: true });
+    const order = { ...await read(id), id };
+    expect(order).toMatchObject({ confirmedDate: "2099-10-04", paymentStatus: "pending" });
+    expect(order.zelleOrderConfirmedAt).toBeGreaterThan(0);
+    const { toKitchenOrder } = await import("../kitchen");
+    expect(toKitchenOrder(order, {}, { kinds: {}, trayCapacity: 24 }, "", "version", "staff", false)).toMatchObject({ stage: "queued", paid: false, approved: true });
+    expect(email).toHaveBeenCalledOnce();
+    expect(email).toHaveBeenCalledWith(expect.objectContaining({ subject: "Order confirmed" }));
+  });
+
+  it("requires staff approval before accepting delivery proof", async () => {
+    OCR.mockResolvedValue(fullProof());
+    const id = await linkSeed({ fulfillment: "delivery" });
+    expect((await upload("customer", id)).status).toBe(409);
+    expect(OCR).not.toHaveBeenCalled();
+    await db.doc(`orders/${id}`).update({ confirmedDate: "2099-10-04" });
+    expect(await (await upload("customer", id)).json()).toMatchObject({ confirmed: true });
+    expect((await read(id)).paymentStatus).toBe("pending");
+  });
+
+  it.each([
+    [fullProof("$20.00"), undefined], [fullProof("$30.00", "R4NY912345", "Pending"), "pending"],
+    [fullProof().replace("pay@example.com", "other@example.com"), "recipient"],
+    [fullProof().replace(new Date().toISOString().slice(0, 10), "2020-01-01"), "date"],
+    [fullProof().replace("Confirmation number: R4NY912345", ""), "reference"],
+  ])("keeps incorrect evidence for staff review", async (text, warning) => {
+    OCR.mockResolvedValue(text!);
+    const id = await linkSeed();
+    expect(await (await upload("customer", id)).json()).toMatchObject({ confirmed: false });
+    const order = await read(id);
+    expect(order.zelleOrderConfirmedAt).toBeNull();
+    expect(order.paymentStatus).toBe("pending");
+    if (warning) expect(order.zelleProofWarnings).toContain(warning);
+  });
+
+  it("rejects another image of a transaction already assigned to an order", async () => {
+    OCR.mockResolvedValue(fullProof());
+    const first = await linkSeed(), second = await linkSeed();
+    expect(await (await upload("customer", first)).json()).toMatchObject({ confirmed: true });
+    expect(await (await upload("customer", second, { sha256: "b".repeat(64) })).json()).toMatchObject({ confirmed: false });
+    expect((await read(second)).zelleProofWarnings).toContain("duplicate");
+  });
+
+  it("serializes concurrent claims on the same transfer", async () => {
+    OCR.mockResolvedValue(fullProof());
+    const first = await linkSeed(), second = await linkSeed();
+    const responses = await Promise.all([upload("customer", first), upload("customer", second, { sha256: "b".repeat(64) })]);
+    const results = await Promise.all(responses.map(r => r.json()));
+    expect(results.filter(r => r.confirmed)).toHaveLength(1);
+    expect(email.mock.calls.filter(args => (args[0] as { subject: string }).subject === "Order confirmed")).toHaveLength(1);
+  });
+
+  it("does not confirm a blocked pickup date", async () => {
+    OCR.mockResolvedValue(fullProof());
+    await db.doc("config/store").update({ blockedDates: ["2099-10-04"] });
+    const id = await linkSeed();
+    expect(await (await upload("customer", id)).json()).toMatchObject({ confirmed: false });
+    expect((await read(id)).zelleProofWarnings).toContain("availability");
+  });
+
+  it("does not send repeated confirmations and invalidates a replaced proof", async () => {
+    OCR.mockResolvedValue(fullProof());
+    const id = await linkSeed();
+    await upload("customer", id);
+    await upload("customer", id);
+    expect(email).toHaveBeenCalledOnce();
+    OCR.mockResolvedValue(fullProof("$20.00"));
+    await upload("customer", id, { sha256: "b".repeat(64) });
+    expect((await read(id)).zelleOrderConfirmedAt).toBeNull();
+  });
+
+  it("keeps the Zelle-only restriction at the payment API", async () => {
+    const { POST } = await import("@/app/api/orders/pay/route");
+    const id = await linkSeed({ confirmedDate: "2099-10-04" });
+    const response = await POST(request("customer", { orderId: id, method: "card" }));
+    expect(response.status).toBe(400);
+    expect((await read(id)).paymentMethod).toBe("zelle");
   });
 });

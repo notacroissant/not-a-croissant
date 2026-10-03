@@ -1,4 +1,5 @@
 import { effectiveTimeSlot, type TimeSlot } from './serviceSchedule';
+import { zelleOrderConfirmed } from "./zelleConfirmation";
 import type { Order, OrderItem, OrderStatus } from "./types";
 
 export const KITCHEN_ZONE = "America/New_York";
@@ -86,7 +87,7 @@ export function isTestOrder(o: Order, privateNote: string): boolean {
 export function toKitchenOrder(o: Order, meta: KitchenMeta, config: KitchenConfig, privateNote: string, version: string, uid: string, admin: boolean, now = Date.now()): KitchenOrder {
   const date = o.confirmedDate || o.pickupDate || null;
   const confirmed = validKitchenDate(o.confirmedDate);
-  const approved = meta.approvedSignature === productionSignature(o);
+  const approved = meta.approvedSignature === productionSignature(o) || zelleOrderConfirmed(o);
   const paid = o.paymentStatus === "paid" && !(o.balanceDueCents && o.balanceDueCents > 0);
   const lines = (o.items || []).map(l => ({ productId: l.productId, name: l.name || l.productId, units: physicalUnits(l), kind: preparationFor(l.productId, config), filled: ["dl", "jq", "cp"].includes(l.productId) || /rellena|filled/i.test(l.name) }));
   const reasons: string[] = [];

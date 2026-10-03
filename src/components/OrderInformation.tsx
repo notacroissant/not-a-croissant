@@ -11,7 +11,7 @@ import { MIN_LEAD_HOURS } from "@/lib/catalog";
 import { t as translate, type Locale } from "@/lib/i18n";
 
 /** Location and payment conditions are shared by the shop and checkout. */
-export function FulfillmentInfo({ store, locale }: { store: StoreConfig; locale: Locale }) {
+export function FulfillmentInfo({ store, locale, zelleOnly = false }: { store: StoreConfig; locale: Locale; zelleOnly?: boolean }) {
   const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string | number>) => translate(locale, key, vars);
   if (store.loading) return <p className="order-info-note" role="status">{t("ordering.loading")}</p>;
   if (store.error) return <p className="order-info-note" role="status">{t("ordering.unavailable")}</p>;
@@ -20,14 +20,14 @@ export function FulfillmentInfo({ store, locale }: { store: StoreConfig; locale:
       <div>
         <dt>{t("ordering.pickup")}</dt>
         <dd>{store.pickupPoints.length ? store.pickupPoints.join(" · ") : t("ordering.pickupCoordinate")}</dd>
-        <dd>{t("ordering.pickupPayment")}</dd>
+        <dd>{zelleOnly ? (locale === "en" ? "Pay by Zelle. Your order is confirmed after your receipt is accepted." : "Pago por Zelle. Confirmamos el pedido al aceptar el comprobante.") : t("ordering.pickupPayment")}</dd>
       </div>
       <div>
         <dt>{t("ordering.delivery", { fee: fmtCents(store.deliveryFeeCents) })}</dt>
         <dd>{locale === 'en' ? 'Regular delivery days' : 'Reparto habitual'}: {deliveryDaysLabel(store, locale)}. {locale === 'en' ? 'Additional dates may be enabled.' : 'Puede haber fechas excepcionales habilitadas.'}</dd>
         <dd>{t("ordering.deliveryCoordinate")}</dd>
       </div>
-      {store.cardFeePct > 0 && <div><dd>{t("ordering.cardFee", { pct: store.cardFeePct })}</dd></div>}
+      {!zelleOnly && store.cardFeePct > 0 && <div><dd>{t("ordering.cardFee", { pct: store.cardFeePct })}</dd></div>}
     </dl>
   );
 }

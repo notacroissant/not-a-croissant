@@ -1,5 +1,8 @@
 "use client";
 
+import ShareOrderLink from "@/components/admin/ShareOrderLink";
+import { zelleOrderConfirmed } from "@/lib/zelleConfirmation";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -1137,6 +1140,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
    */
   return (
     <>
+      <ShareOrderLink />
       <button onClick={() => setOpen(true)} className="btn btn-terracotta" style={{ flex: "none", padding: 13, fontSize: 14 }}>
         <IconLabel name="plus" size={15}>Pedido manual (IG / boca)</IconLabel>
       </button>
@@ -3761,6 +3765,7 @@ function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderAct
         </div>
         <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .65)", margin: "6px 0 10px", display: "flex", alignItems: "center", gap: 6 }}>
           <span style={{ minWidth: 0 }}>
+            {zelleOrderConfirmed(o) && <div style={{ fontWeight: 700, marginBottom: 6 }}>Pedido confirmado automáticamente · banco por verificar</div>}
             {describeItems(o.items)} · <b>{fmtCents(o.totalCents)}</b> · {PAY_LABEL[o.paymentMethod] ?? o.paymentMethod}
             {o.paymentStatus === "paid" ? " ✓" : o.paymentStatus === "pending" ? " · pendiente" : o.paymentStatus === "refunded" ? " · reembolsado" : ""}
           </span>

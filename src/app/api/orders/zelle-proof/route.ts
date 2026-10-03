@@ -7,6 +7,7 @@ import { actorFrom, auditLog } from "@/lib/audit";
 import { attachReceipt, processReceipt, receiptHash, receiptId, receiptUrl, ZelleProofError } from "@/lib/zelleProofServer";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 export async function POST(req: Request) {
   const decoded = await verifyBearer(req.headers.get("authorization"));
@@ -32,12 +33,14 @@ export async function POST(req: Request) {
       summary: `El cliente adjuntó el comprobante de Zelle del pedido ${order.orderNum}`,
       meta: { orderId, orderNum: order.orderNum, previousAutomaticTipCents: order.tipSource === "zelle-receipt" ? order.tipCents ?? 0 : 0 }, flagged: false,
     });
-    if (order.customerEmail) {
-      const mail = zelleProofReceivedEmail(order.orderNum, order.locale);
-      await sendEmail({ orderId: order.id, to: order.customerEmail, ...mail });
+    const result = read ? await processReceipt(read, actor) : { confirmed: false };
+    if (!result.confirmed) {
+      if (order.customerEmail) {
+        const mail = zelleProofReceivedEmail(order.orderNum, order.locale);
+        await sendEmail({ orderId: order.id, to: order.customerEmail, ...mail });
+      }
+      await sendAdminPush(`Zelle por revisar ${order.orderNum}`, `${order.customerName} subió el comprobante`, { url: "/app/admin", type: "zelle" });
     }
-    void sendAdminPush(`🏦 Zelle por verificar ${order.orderNum}`, `${order.customerName} subió el comprobante`, { url: "/app/admin", type: "zelle" });
-    const result = read ? await processReceipt(read, actor) : {};
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {
     if (error instanceof ZelleProofError) return NextResponse.json({ error: error.message }, { status: error.status });

@@ -70,6 +70,19 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
     if (method === "card") expect(external.create.mock.calls[0][0].receipt_email).toBe("guest@example.com");
   });
 
+  it.each(["pickup", "delivery"])("preserves Zelle-only link checkout for %s with server prices", async fulfillment => {
+    await db.doc("config/store").update({ deliveryDays: [0, 1, 2, 3, 4, 5, 6] });
+    const response = await request("link-customer", { checkoutMode: "zelle-link", paymentMethod: "card", fulfillment,
+      customerPhone: "2125551234", address: { line1: "123 Test St", city: "New York", zip: "10001" }, totalCents: 1 });
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.requiresPayment).toBe(false);
+    const order = (await db.doc(`orders/${result.orderId}`).get()).data()!;
+    expect(order).toMatchObject({ checkoutMode: "zelle-link", paymentMethod: "zelle", paymentStatus: "pending", confirmedDate: null });
+    expect(order.totalCents).toBeGreaterThanOrEqual(3000);
+    expect(external.create).not.toHaveBeenCalled();
+  });
+
   it("accepts only the remaining daily capacity under simultaneous purchases", async () => {
     const results = await Promise.all(Array.from({ length: 6 }, (_, i) => request(`u${i}`)));
     expect(results.filter((r) => r.status === 200)).toHaveLength(2);

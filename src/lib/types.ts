@@ -110,6 +110,12 @@ export interface Order {
   customerPhone: string | null; // for the driver to call
   /** "manual" = created by the obrador (IG / word of mouth); "app" = customer order. */
   source?: "app" | "manual";
+  /** Public order form restricted to Zelle, including payment after delivery approval. */
+  checkoutMode?: "zelle-link";
+  /** Receipt-based order confirmation; paymentStatus remains pending until bank verification. */
+  zelleOrderConfirmedAt?: number | null;
+  zelleOrderConfirmedSignature?: string | null;
+  zelleOrderNotifiedSignature?: string | null;
   /** True when this order was auto-created from the customer's weekly subscription. */
   subscription?: boolean;
   /**
@@ -156,7 +162,7 @@ export interface Order {
   zelleProofRevision?: string | null;
   zelleProofSha256?: string | null;
   zelleProofTipReview?: boolean;
-  zelleProofWarnings?: ("duplicate" | "pending" | "failed" | "unclear")[];
+  zelleProofWarnings?: ("duplicate" | "pending" | "failed" | "unclear" | "recipient" | "reference" | "date" | "availability")[];
   zelleProofAmountCents?: number | null;
   zelleProofCheck?: "coincide" | "de-mas" | "no-coincide" | "ilegible" | "sin-revisar" | null;
   zelleProofUrl: string | null;

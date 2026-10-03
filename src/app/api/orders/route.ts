@@ -63,6 +63,7 @@ interface PostBody {
   address?: Partial<DeliveryAddress> | null;
   customerPhone?: string | null;
   paymentMethod: PaymentMethod;
+  checkoutMode?: "zelle-link";
   notes?: string | null;
   couponCode?: string | null;
 }
@@ -115,7 +116,9 @@ export async function POST(req: Request) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return NextResponse.json({ error: "Pedido inválido" }, { status: 400 });
   }
-  const { items, fulfillment, pickupDate, paymentMethod, notes } = body;
+  const { items, fulfillment, pickupDate, notes } = body;
+  if (body.checkoutMode !== undefined && body.checkoutMode !== "zelle-link") return NextResponse.json({ error: "Formulario inválido" }, { status: 400 });
+  const paymentMethod = body.checkoutMode === "zelle-link" ? "zelle" : body.paymentMethod;
   if (body.timeSlot != null && !isTimeSlot(body.timeSlot)) return NextResponse.json({ error: 'Franja inválida' }, { status: 400 });
   const timeSlot = body.timeSlot ?? null;
 
@@ -466,6 +469,7 @@ export async function POST(req: Request) {
     totalCents,
     dozens: Math.round(dozens * 100) / 100,
     paymentMethod,
+    ...(body.checkoutMode === "zelle-link" ? { checkoutMode: "zelle-link" as const } : {}),
     paymentStatus: "pending" as const,
     stripePaymentIntentId: null as string | null,
     zelleProofUrl: null as string | null,
@@ -536,7 +540,7 @@ export async function POST(req: Request) {
    * el correo.
    */
   if (decoded.email_verified) {
-    const mail = orderConfirmationEmail(orderNum, totalCents, paymentMethod === "zelle", customerLocale);
+    const mail = orderConfirmationEmail(orderNum, totalCents, paymentMethod === "zelle", customerLocale, body.checkoutMode === "zelle-link" ? fulfillment : undefined);
     await sendEmail({ orderId: orderRef.id, to: orderData.customerEmail, ...mail });
   } else {
     console.info("[orders] sin correo de confirmación: la dirección no está verificada", orderNum);
@@ -574,4 +578,3 @@ export async function POST(req: Request) {
     requiresPayment: isOnline,
   });
 }
-

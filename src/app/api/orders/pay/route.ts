@@ -43,6 +43,7 @@ export async function POST(req: Request) {
   const order = { id: snap.id, ...(snap.data() as Omit<Order, "id">) };
 
   if (order.userId !== decoded.uid) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
+  if (order.checkoutMode === "zelle-link" && method !== "zelle") return NextResponse.json({ error: "Este pedido se paga por Zelle." }, { status: 400 });
   if (order.paymentStatus === "paid") return NextResponse.json({ ok: true, alreadyPaid: true });
   if (order.cancelledAt) return NextResponse.json({ error: "Este pedido fue cancelado." }, { status: 409 });
   // Delivery must have its date confirmed first; pickup can be paid anytime

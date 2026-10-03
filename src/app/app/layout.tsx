@@ -11,7 +11,7 @@ import "./storefront.css";
 
 // Screens where the CUSTOMER tab bar is hidden. The admin panel is on the list
 // because it carries its own bottom bar — two of them would be one too many.
-const NO_TABS = ["/app/checkout", "/app/confirm", "/app/pay", "/app/admin", "/app/obrador"];
+const NO_TABS = ["/app/order", "/app/checkout", "/app/confirm", "/app/pay", "/app/admin", "/app/obrador"];
 
 /**
  * Las pantallas que se pueden ver SIN cuenta. Hoy, la tienda.
@@ -24,7 +24,7 @@ const NO_TABS = ["/app/checkout", "/app/confirm", "/app/pay", "/app/admin", "/ap
  *
  * El resto sigue cerrado: los pedidos, la cuenta, el pago y el panel.
  */
-const PUBLICAS = ["/app", "/app/checkout"];
+const PUBLICAS = ["/app", "/app/checkout", "/app/order"];
 
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();

@@ -40,6 +40,7 @@ export type AuditAction =
   | "order.set-status"
   // Adjuntar (o quitar) el comprobante de un Zelle. Va marcada: es la prueba
   // de un cobro, y tiene que poder mirarse quién la puso y cuándo.
+  | "order.zelle-confirmed"
   | "order.zelle-proof"
   | "order.zelle-proof.revisar"
   | "order.zelle-proof.tip"

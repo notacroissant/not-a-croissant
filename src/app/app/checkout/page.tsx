@@ -1,11 +1,12 @@
 "use client";
 
+import QuickOrderProducts from "@/components/portal/QuickOrderProducts";
 import { FulfillmentInfo } from "@/components/OrderInformation";
 import TimeSlotPicker from '@/components/TimeSlotPicker';
 import { deliveryDateWarning, isDeliveryDate } from '@/lib/serviceSchedule';
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useCart } from "@/context/CartContext";
@@ -55,6 +56,7 @@ type Payment = "card" | "zelle";
 
 export default function CheckoutPage() {
   const router = useRouter();
+  const zelleOnly = usePathname() === "/app/order";
   const { lines, totalCents, hasItems, clear, catalog, preferredDate, setPreferredDate, fulfillment, setFulfillment, timeSlot, setTimeSlot } = useCart();
   const { getToken, user, profile, isGuest, beginGuest } = useAuth();
   const [guestName, setGuestName] = useState("");
@@ -72,8 +74,9 @@ export default function CheckoutPage() {
 
   const pickupDate = preferredDate || minPickupDate();
   const setPickupDate = setPreferredDate;
-  const [payment, setPayment] = useState<Payment>("card");
-  const [notes] = useState<string>("");
+  const [selectedPayment, setPayment] = useState<Payment>("card");
+  const payment: Payment = zelleOnly ? "zelle" : selectedPayment;
+  const [notes, setNotes] = useState("");
 
   // Delivery details
   const [addr, setAddr] = useState<AddrState>(EMPTY_ADDR);
@@ -164,7 +167,7 @@ export default function CheckoutPage() {
   );
 
   const contactOk = !!user && !isGuest || (guestName.trim().length >= 2 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.trim()));
-  const canSubmit = contactOk && dateOk && addressOk && phoneOk && store.preordersOpen && !store.loading && !store.error && ruleOk && !avisoFecha;
+  const canSubmit = hasItems && contactOk && dateOk && addressOk && phoneOk && store.preordersOpen && !store.loading && !store.error && ruleOk && !avisoFecha;
   const isOnline = payment === "card";
   const deliveryFee = fulfillment === "delivery" ? store.deliveryFeeCents : 0;
   const discountCents = coupon
@@ -207,7 +210,7 @@ export default function CheckoutPage() {
     setCouponError("");
   }
 
-  if (!hasItems && phase === "form") {
+  if (!hasItems && phase === "form" && !zelleOnly) {
     return (
       <EmptyCheckout onShop={() => router.push("/app")} />
     );
@@ -222,7 +225,7 @@ export default function CheckoutPage() {
         : await getToken();
       if (!token) throw new Error(locale === "en" ? "Please try again." : "Inténtalo de nuevo.");
       // Delivery reserves without paying (pay after we confirm the date).
-      const method: PaymentMethod = fulfillment === "delivery" ? "card" : payment;
+      const method: PaymentMethod = zelleOnly ? "zelle" : fulfillment === "delivery" ? "card" : payment;
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -234,6 +237,7 @@ export default function CheckoutPage() {
           address: fulfillment === "delivery" ? addr : null,
           customerPhone: phone || null,
           paymentMethod: method,
+          ...(zelleOnly ? { checkoutMode: "zelle-link" } : {}),
           notes: notes || null,
           couponCode: coupon?.code || null,
         }),
@@ -307,7 +311,7 @@ export default function CheckoutPage() {
           <Icon name="arrowLeft" size={18} />
         </button>
         <h1 className="display" style={{ fontSize: 24, margin: 0, letterSpacing: "-.03em" }}>
-          {phase === "pay" ? t("checkout.titlePay") : phase === "zelle" ? t("checkout.titleZelle") : t("checkout.title")}
+          {phase === "pay" ? t("checkout.titlePay") : phase === "zelle" ? t("checkout.titleZelle") : zelleOnly ? (locale === "en" ? "Your order" : "Tu pedido") : t("checkout.title")}
         </h1>
       </div>
 
@@ -316,6 +320,7 @@ export default function CheckoutPage() {
             es lo que hay que ver al llegar; en un monitor el CSS lo manda a la
             columna de la derecha y lo deja fijo mientras se rellena el resto. */}
         <div className="pane-side">
+        {zelleOnly && phase === "form" && <QuickOrderProducts />}
         <div className="card" style={{ padding: "16px 18px", display: "flex", flexDirection: "column", gap: 9, flex: "none" }}>
           {lines.map((l) => (
             <div key={l.productId} style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
@@ -389,7 +394,7 @@ export default function CheckoutPage() {
                 {t("store.halfRule")}
               </div>
             )}
-            <FulfillmentInfo store={store} locale={locale} />
+            <FulfillmentInfo store={store} locale={locale} zelleOnly={zelleOnly} />
             {/* Fulfillment — one control with a selection that slides, instead
                 of two separate boxes taking turns going dark. */}
             <div
@@ -411,7 +416,7 @@ export default function CheckoutPage() {
               />
             </div>
 
-            {/* Preferred date — applies to pickup and delivery; the final date is coordinated by hand */}
+            {/* Delivery is coordinated by staff; link pickups are confirmed when the receipt is accepted. */}
             <div style={{ flex: "none" }}>
               <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 6 }}>
                 {t("checkout.preferredDate")}
@@ -425,7 +430,9 @@ export default function CheckoutPage() {
                 onChange={(e) => setPickupDate(e.target.value)}
               />
               <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 6 }}>
-                {t("checkout.dateTentative")}
+                {zelleOnly && fulfillment === "pickup"
+                  ? (locale === "en" ? "We confirm this date when your receipt is accepted, subject to availability." : "Confirmamos esta fecha al aceptar el comprobante, sujeto a disponibilidad.")
+                  : t("checkout.dateTentative")}
               </div>
               {!dateOk && (
                 <div style={{ fontSize: 11.5, color: "var(--terracotta)", marginTop: 4 }}>
@@ -497,14 +504,17 @@ export default function CheckoutPage() {
               <label>{locale === "en" ? "Name" : "Nombre"}<input className="field" autoComplete="name" maxLength={100} value={guestName} onChange={e => setGuestName(e.target.value)} /></label>
               <label>{locale === "en" ? "Email" : "Correo"}<input className="field" type="email" autoComplete="email" maxLength={254} value={guestEmail} onChange={e => setGuestEmail(e.target.value)} /></label>
               <p style={{ fontSize: 12 }}>{locale === "en" ? "Check your email address carefully: it gives you access to your order." : "Revisa bien el correo: allí recibirás el acceso al pedido."}</p>
-              <a href="/login?next=%2Fapp%2Fcheckout">{locale === "en" ? "Already have an account? Sign in" : "¿Ya tienes cuenta? Inicia sesión"}</a>
+              <a href={zelleOnly ? "/login?next=%2Fapp%2Forder" : "/login?next=%2Fapp%2Fcheckout"}>{locale === "en" ? "Already have an account? Sign in" : "¿Ya tienes cuenta? Inicia sesión"}</a>
             </section>}
 
+            {zelleOnly && <label style={{ display: "grid", gap: 6, fontSize: 14 }}>{locale === "en" ? "Order notes (optional)" : "Notas del pedido (opcional)"}
+              <textarea className="field" maxLength={1000} value={notes} onChange={e => setNotes(e.target.value)} rows={2} />
+            </label>}
             {/* Payment — pickup pays now; delivery reserves and pays after we confirm the date */}
             {fulfillment === "pickup" ? (
               <>
                 <SectionLabel style={{ flex: "none" }}>{t("checkout.payment")}</SectionLabel>
-                <PaymentRow active={payment === "card"} onClick={() => setPayment("card")} icon={<Icon name="card" size={19} />} label={t("checkout.card")} hint="Stripe" />
+                {!zelleOnly && <PaymentRow active={payment === "card"} onClick={() => setPayment("card")} icon={<Icon name="card" size={19} />} label={t("checkout.card")} hint="Stripe" />}
                 <PaymentRow active={payment === "zelle"} onClick={() => setPayment("zelle")} icon={<Icon name="bank" size={19} />} label="Zelle" hint={t("checkout.zelleHint")} />
                 {payment === "zelle" && (
                   <div className="card" style={{ padding: "12px 14px", fontSize: 12.5, lineHeight: 1.5, background: "var(--cream-alt)", flex: "none" }}>
@@ -519,7 +529,7 @@ export default function CheckoutPage() {
               </>
             ) : (
               <div className="card" style={{ padding: "12px 14px", fontSize: 12.5, lineHeight: 1.5, background: "var(--cream-alt)", flex: "none" }}>
-                <Icon name="truck" size={13} style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }} /><b>{t("checkout.reserveBold")}</b> {t("checkout.reserveRest")}
+                <Icon name="truck" size={13} style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }} /><b>{t("checkout.reserveBold")}</b> {zelleOnly ? (locale === "en" ? "Payment by Zelle. We will send you the instructions after confirming your delivery." : "Pago por Zelle. Te enviaremos las instrucciones después de confirmar tu entrega.") : t("checkout.reserveRest")}
               </div>
             )}
 
@@ -580,7 +590,7 @@ export default function CheckoutPage() {
                   : t("checkout.payTotal", { total: fmtCents(grandTotal) })}
               </button>
               <div style={{ textAlign: "center", fontSize: 11, color: "var(--text-faint)", marginTop: 7 }}>
-                <IconLabel name="calendar" size={12}>{t("checkout.tentativeNote")}</IconLabel>
+                <IconLabel name="calendar" size={12}>{zelleOnly && fulfillment === "pickup" ? (locale === "en" ? "Confirmation after receipt acceptance" : "Confirmación al aceptar el comprobante") : t("checkout.tentativeNote")}</IconLabel>
               </div>
             </div>
           </>
@@ -668,7 +678,8 @@ function ZelleProof({
 }) {
   const uploadProof = useZelleUpload();
   const store = useStoreConfig();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [copied, setCopied] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -680,10 +691,6 @@ function ZelleProof({
     if (!f) return;
     if (!f.type.startsWith("image/")) {
       setError(t("checkout.zelleImageOnly"));
-      return;
-    }
-    if (f.size > 5 * 1024 * 1024) {
-      setError(t("checkout.zelleTooBig"));
       return;
     }
     setFile(f);
@@ -712,6 +719,8 @@ function ZelleProof({
           <div><IconLabel name="mail" size={13}>{t("checkout.zelleRecipient")} <b>{store.zelleRecipient}</b></IconLabel></div>
           <div><IconLabel name="user" size={13}>{t("checkout.zelleHolderLine", { name: store.zelleName })}</IconLabel></div>
           <div><IconLabel name="bookmark" size={13}>{t("pay.reference")} <b>{orderNum}</b></IconLabel></div>
+          <button type="button" className="btn" style={{ marginTop: 8, padding: 10, border: "1px solid currentColor", background: "transparent" }} onClick={async () => { try { await navigator.clipboard.writeText(store.zelleRecipient); setCopied(true); } catch { setError(locale === "en" ? "Copy the recipient shown above." : "Copia el destinatario que aparece arriba."); } }}>{copied ? (locale === "en" ? "Copied" : "Copiado") : (locale === "en" ? "Copy Zelle recipient" : "Copiar destinatario de Zelle")}</button>
+          <p style={{ fontSize: 14 }}>{locale === "en" ? "Upload the full confirmation showing the recipient, amount, date and confirmation number." : "Sube la confirmación completa: destinatario, importe, fecha y número de confirmación."}</p>
         </div>
         <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 8 }}>
           {t("checkout.zelleRefNote")}
