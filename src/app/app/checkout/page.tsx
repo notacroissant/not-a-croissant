@@ -2,6 +2,7 @@
 
 import "./quick-order.css";
 
+import GuestOrderNotice from "@/components/portal/GuestOrderNotice";
 import QuickOrderProducts from "@/components/portal/QuickOrderProducts";
 import { FulfillmentInfo } from "@/components/OrderInformation";
 import TimeSlotPicker from '@/components/TimeSlotPicker';
@@ -799,6 +800,8 @@ function ZelleProof({
       )}
 
       {error && <div style={{ fontSize: 13, color: "var(--terracotta)", flex: "none" }}>{error}</div>}
+
+      <GuestOrderNotice orderId={orderId} />
 
       <div style={{ marginTop: "auto", paddingTop: 6, flex: "none" }}>
         <button

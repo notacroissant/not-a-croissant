@@ -5,16 +5,18 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { t } from "../i18n";
 import { publicStoreConfig } from "../storeConfig";
 import CheckoutPage from "@/app/app/checkout/page";
+import GuestOrderNotice from "@/components/portal/GuestOrderNotice";
 import GuestAccessPage from "@/app/guest/page";
 
 const mocks = vi.hoisted(() => ({
+  guest: false,
   pathname: "/app/checkout",
   beginGuest: vi.fn(async () => "guest-id-token"), getToken: vi.fn(async () => null),
   openGuest: vi.fn(async () => {}), logout: vi.fn(async () => {}), push: vi.fn(), replace: vi.fn(), clear: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname, useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }));
 vi.mock("next/dynamic", () => ({ default: () => ({ clientSecret }: { clientSecret: string }) => createElement("div", { "data-payment": clientSecret }, "Stripe payment") }));
-vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({ user: null, profile: null, isGuest: false, ...mocks }) }));
+vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({ user: mocks.guest ? { getIdToken: async () => "guest-id-token" } : null, profile: mocks.guest ? { guestContactEmail: "guest@example.com" } : null, isGuest: mocks.guest, ...mocks }) }));
 vi.mock("@/context/I18nContext", () => ({ useI18n: () => ({ locale: "es", t: (key: Parameters<typeof t>[1], vars?: Record<string, string | number>) => t("es", key, vars) }) }));
 vi.mock("@/context/CartContext", () => ({ useCart: () => ({ lines: [{ productId: "classic", name: "Clásicas", unit: "docena", qty: 1, lineTotalCents: 3000 }], totalCents: 3000, hasItems: true, clear: mocks.clear, catalog: [{ id: "classic", dozenFactor: 1 }], preferredDate: "2099-09-19", setPreferredDate: vi.fn(), fulfillment: "pickup", setFulfillment: vi.fn(), timeSlot: "morning", setTimeSlot: vi.fn() }) }));
 vi.mock("@/components/useStoreConfig", () => ({ useStoreConfig: () => ({ ...publicStoreConfig(), preordersOpen: true, loading: false, error: false }) }));
@@ -25,6 +27,7 @@ vi.mock("@/components/portal/QuickOrderProducts", () => ({ default: () => create
 vi.mock("@/components/portal/useZelleUpload", () => ({ useZelleUpload: () => vi.fn() }));
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
+  mocks.guest = false;
   mocks.pathname = "/app/checkout";
   vi.clearAllMocks(); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
@@ -103,4 +106,17 @@ it("creates a Zelle-only link order as a guest without exposing card payment", a
   expect(host.querySelector('[data-payment]')).toBeNull();
   expect(host.textContent).toContain("TEST-LINK");
   expect(host.textContent).toContain("número de confirmación");
+});
+
+
+it("lets a guest save the order link and provides a fallback without clipboard access", async () => {
+  mocks.guest = true;
+  const url = "https://www.notacroissant.com/guest#" + "a".repeat(43);
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ url })));
+  await act(async () => root.render(createElement(GuestOrderNotice, { orderId: "guest-order" })));
+  expect(host.textContent).toContain("aunque cierres esta página");
+  await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
+  expect(fetch).toHaveBeenCalledWith("/api/guest/link?orderId=guest-order", expect.objectContaining({ headers: { Authorization: "Bearer guest-id-token" } }));
+  expect(host.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(url);
+  expect(host.textContent).toContain("Copia el enlace que aparece abajo");
 });

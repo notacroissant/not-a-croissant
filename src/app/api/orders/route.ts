@@ -5,6 +5,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { destinatariosDeAvisos } from "@/lib/correosServer";
 import { stripe } from "@/lib/stripe";
+import { guestHash } from "@/lib/guest";
 import { normalizeCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { describeItems, fmtQtyUnit, isPickupDateValid } from "@/lib/format";
@@ -443,6 +444,15 @@ export async function POST(req: Request) {
     await notifyError("Preparar pedido", e);
     return NextResponse.json({ error: "No se pudo preparar el pedido. Inténtalo de nuevo." }, { status: 503 });
   }
+  // Guest contact is authoritative only after the server profile check above.
+  // Cap by recipient across guest sessions so recovery mail cannot be flooded.
+  if (decoded.guest === true) {
+    const contactLimit = await rateLimit(`guest-order-mail:${guestHash(customerEmail.toLowerCase())}`, 6, 3_600_000);
+    if (!contactLimit.ok) {
+      await releaseCoupon();
+      return tooManyRequests(contactLimit.retryAfterSec);
+    }
+  }
   const orderRef = adminDb().collection("orders").doc();
 
   const orderData = {
@@ -529,17 +539,9 @@ export async function POST(req: Request) {
 
   // (El uso del cupón ya quedó reservado más arriba, en transacción.)
 
-  /**
-   * El correo de confirmación, sólo a una dirección verificada.
-   *
-   * Firebase deja registrarse con el correo de cualquiera sin comprobar que sea
-   * suyo. Sin esta línea, alguien se daba de alta con la dirección de una
-   * víctima y cada pedido le mandaba un correo desde NUESTRO dominio: acoso
-   * gratis, y la reputación de nuestro remitente quemada por el camino. El
-   * pedido se crea igual —el cliente lo ve en la aplicación—; lo que no sale es
-   * el correo.
-   */
-  if (decoded.email_verified) {
+  // Verified accounts and validated, recipient-rate-limited guest purchases
+  // receive recovery mail. Unverified regular accounts remain excluded.
+  if (decoded.email_verified || decoded.guest === true) {
     const mail = orderConfirmationEmail(orderNum, totalCents, paymentMethod === "zelle", customerLocale, body.checkoutMode === "zelle-link" ? fulfillment : undefined);
     await sendEmail({ orderId: orderRef.id, to: orderData.customerEmail, ...mail });
   } else {

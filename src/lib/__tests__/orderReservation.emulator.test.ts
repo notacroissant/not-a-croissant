@@ -15,12 +15,13 @@ vi.mock("@/lib/firebase/admin", () => ({
     ? { uid: header.slice(7), email: "test@example.com", email_verified: false, guest: header.slice(7).startsWith("guest_") } : null,
 }));
 const external = vi.hoisted(() => ({
+  mail: vi.fn(async () => true), limit: vi.fn(async (_key: string) => ({ ok: true, retryAfterSec: 60 })),
   create: vi.fn(), cancel: vi.fn(async () => ({})),
 }));
 vi.mock("@/lib/direccionServer", () => ({ comprobarDireccion: async () => null, textoDeDireccion: () => "test-address" }));
 vi.mock("@/lib/stripe", () => ({ stripe: { paymentIntents: { create: external.create, cancel: external.cancel } } }));
 vi.mock("@/lib/email", () => ({
-  sendEmail: vi.fn(async () => true),
+  sendEmail: external.mail,
   orderConfirmationEmail: () => ({ subject: "", body: "" }),
   newOrderAdminEmail: () => ({ subject: "", body: "" }),
 }));
@@ -29,7 +30,7 @@ vi.mock("@/lib/push", () => ({ sendAdminPush: vi.fn(async () => {}) }));
 vi.mock("@/lib/gcal", () => ({ sincronizarEntregaEnSegundoPlano: vi.fn() }));
 vi.mock("@/lib/notifyError", () => ({ notifyError: vi.fn(async () => {}) }));
 vi.mock("@/lib/rateLimit", () => ({
-  rateLimit: async () => ({ ok: true }), clientIp: () => "127.0.0.1", tooManyRequests: vi.fn(),
+  rateLimit: external.limit, clientIp: () => "127.0.0.1", tooManyRequests: () => new Response("Limited", { status: 429 }),
 }));
 
 let db: FirebaseFirestore.Firestore;
@@ -55,6 +56,8 @@ beforeEach(async () => {
   }
   await db.doc("config/store").set({ preordersOpen: true, maxDozensPerDay: 2, blockedDates: [] });
   await db.doc("products/cf").set({ active: true, stock: 10, priceCents: 3000 });
+  external.mail.mockClear();
+  external.limit.mockReset().mockResolvedValue({ ok: true, retryAfterSec: 60 });
   external.create.mockReset();
   external.cancel.mockClear();
 });
@@ -67,6 +70,8 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
     expect(response.status).toBe(200);
     const result = await response.json();
     expect((await db.doc(`orders/${result.orderId}`).get()).data()).toMatchObject({ userId: "guest_checkout", customerEmail: "guest@example.com", customerName: "Guest", locale: "en", totalCents: 3000, paymentStatus: "pending", guest: true });
+    expect(external.mail).toHaveBeenCalledWith(expect.objectContaining({ orderId: result.orderId, to: "guest@example.com" }));
+    expect(external.mail).not.toHaveBeenCalledWith(expect.objectContaining({ to: "forged@example.com" }));
     if (method === "card") expect(external.create.mock.calls[0][0].receipt_email).toBe("guest@example.com");
   });
 
@@ -81,6 +86,20 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
     expect(order).toMatchObject({ checkoutMode: "zelle-link", paymentMethod: "zelle", paymentStatus: "pending", confirmedDate: null });
     expect(order.totalCents).toBeGreaterThanOrEqual(3000);
     expect(external.create).not.toHaveBeenCalled();
+  });
+
+  it("blocks guest recipient flooding before creating an order or consuming stock", async () => {
+    await db.doc("users/guest_limited").set({ guest: true, role: "customer", name: "Guest", guestContactEmail: "guest@example.com" });
+    external.limit.mockImplementation(async key => ({ ok: !key.startsWith("guest-order-mail:"), retryAfterSec: 60 }));
+    expect((await request("guest_limited")).status).toBe(429);
+    expect((await db.collection("orders").get()).empty).toBe(true);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(10);
+    expect(external.mail).not.toHaveBeenCalled();
+  });
+
+  it("does not send recovery email to unverified regular accounts", async () => {
+    expect((await request("unverified")).status).toBe(200);
+    expect(external.mail).not.toHaveBeenCalled();
   });
 
   it("accepts only the remaining daily capacity under simultaneous purchases", async () => {
