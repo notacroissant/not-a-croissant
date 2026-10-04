@@ -102,6 +102,21 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
     expect(external.mail).not.toHaveBeenCalled();
   });
 
+  it("persists explicit SMS consent without trusting client evidence", async () => {
+    const response = await request("sms-customer", { customerPhone: "2125551234", smsConsent: true, smsConsentLocale: "en", checkoutMode: "zelle-link", capturedAt: 1 });
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    const consent = (await db.doc(`orders/${result.orderId}`).get()).data()?.smsConsent;
+    expect(consent).toMatchObject({ optedIn: true, phone: "+12125551234", locale: "en", source: "/app/order", purpose: "order-updates" });
+    expect(consent.capturedAt).toBeGreaterThan(1);
+    expect(consent.disclosure).toContain("STOP");
+  });
+
+  it("keeps consent absent when the checkbox is omitted", async () => {
+    const result = await (await request("no-sms", { customerPhone: "2125551234" })).json();
+    expect((await db.doc(`orders/${result.orderId}`).get()).data()?.smsConsent).toBeNull();
+  });
+
   it("accepts only the remaining daily capacity under simultaneous purchases", async () => {
     const results = await Promise.all(Array.from({ length: 6 }, (_, i) => request(`u${i}`)));
     expect(results.filter((r) => r.status === 200)).toHaveLength(2);
@@ -190,4 +205,3 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
   });
 
 });
-

@@ -108,6 +108,7 @@ export interface Order {
   dateConfirmedAt: number | null;
   address: DeliveryAddress | null; // set when fulfillment = delivery
   customerPhone: string | null; // for the driver to call
+  smsConsent?: import("./smsConsent").OrderSmsConsent | null;
   /** "manual" = created by the obrador (IG / word of mouth); "app" = customer order. */
   source?: "app" | "manual";
   /** Public order form restricted to Zelle, including payment after delivery approval. */

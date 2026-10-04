@@ -50,6 +50,9 @@ it("lets a customer without an account reach card payment with a private guest s
   await fill('input[type="email"]', "guest@example.com");
   await fill('input[type="tel"]', "2125551234");
   expect(submit().disabled).toBe(false);
+  expect(host.querySelector<HTMLInputElement>('input[name="smsConsent"]')?.checked).toBe(false);
+  expect(host.querySelector('a[href="/privacy#sms"]')).not.toBeNull();
+  expect(host.querySelector('a[href="/terms#sms"]')).not.toBeNull();
   await act(async () => submit().click());
   expect(mocks.beginGuest).toHaveBeenCalledWith({ name: "Guest customer", email: "guest@example.com", phone: "2125551234", locale: "es" });
   expect(fetch).toHaveBeenCalledWith("/api/orders", expect.objectContaining({ headers: expect.objectContaining({ Authorization: "Bearer guest-id-token" }) }));
@@ -100,9 +103,13 @@ it("creates a Zelle-only link order as a guest without exposing card payment", a
   expect(fetch).not.toHaveBeenCalled();
   await act(async () => submit().click());
   expect(host.querySelector<HTMLInputElement>('input[type="email"]')?.value).toBe("guest@example.com");
+  const sms = host.querySelector<HTMLInputElement>('input[name="smsConsent"]')!;
+  expect(sms.checked).toBe(false);
+  expect(sms.required).toBe(false);
+  await act(async () => sms.click());
   await act(async () => submit().click());
   const call = vi.mocked(fetch).mock.calls.find(c => c[0] === "/api/orders")!;
-  expect(JSON.parse(String(call[1]?.body))).toMatchObject({ paymentMethod: "zelle", checkoutMode: "zelle-link", fulfillment: "pickup" });
+  expect(JSON.parse(String(call[1]?.body))).toMatchObject({ paymentMethod: "zelle", checkoutMode: "zelle-link", fulfillment: "pickup", smsConsent: true, smsConsentLocale: "es" });
   expect(host.querySelector('[data-payment]')).toBeNull();
   expect(host.textContent).toContain("TEST-LINK");
   expect(host.textContent).toContain("número de confirmación");

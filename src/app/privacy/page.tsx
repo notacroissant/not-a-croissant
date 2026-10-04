@@ -11,8 +11,21 @@ export const metadata: Metadata = {
 export default async function PrivacyPage() {
   const locale = await getServerLocale();
   return (
-    <LegalPage locale={locale} title={t(locale, "privacy.title")} updated={t(locale, "legal.updatedDate")}>
+    <LegalPage locale={locale} title={t(locale, "privacy.title")} updated={locale === "en" ? "October 4, 2026" : "4 de octubre de 2026"}>
       <LP>{t(locale, "privacy.intro")}</LP>
+      <section id="sms">
+        <LH>{locale === "en" ? "SMS / text messaging privacy" : "Privacidad de SMS / mensajes de texto"}</LH>
+        <LP>{locale === "en"
+          ? "If you select the optional SMS checkbox during checkout, we record your phone number, your consent, the date and time, the form used, and the version and wording of the disclosure. We use this information only to manage consent and provide order-related messages: private order links, payment instructions, receipt reminders, and pickup or delivery updates. Entering a phone number alone does not authorize SMS. SMS consent is separate from email communications and is not required to purchase."
+          : "Si marcas la casilla opcional de SMS al comprar, guardamos tu número, autorización, fecha y hora, formulario utilizado y versión y texto del aviso. Usamos estos datos únicamente para gestionar el consentimiento y enviar mensajes del pedido: enlaces privados, instrucciones de pago, recordatorios del comprobante y avisos de recogida o entrega. Introducir un teléfono por sí solo no autoriza SMS. El consentimiento SMS es independiente de los correos y no es necesario para comprar."}</LP>
+        <LP>{locale === "en"
+          ? "We do not sell, rent, or share mobile information with third parties or affiliates for marketing or promotional purposes. SMS opt-in data and consent are excluded from any marketing data sharing. We may provide the minimum necessary information to service providers, such as Twilio and mobile carriers, solely to deliver messages and operate this service on our behalf, not for their own marketing."
+          : "No vendemos, alquilamos ni compartimos información móvil con terceros o afiliados para marketing o promociones. Los datos de aceptación y consentimiento SMS quedan excluidos de cualquier intercambio de datos de marketing. Podemos facilitar la información mínima necesaria a proveedores como Twilio y operadores móviles exclusivamente para entregar mensajes y prestar este servicio por nuestra cuenta, no para su propio marketing."}</LP>
+        <LP>{locale === "en"
+          ? "You may withdraw SMS consent by replying STOP to a message or contacting hola@notacroissant.com. For assistance, reply HELP or email us. We retain consent and opt-out records as needed to honor your choices, resolve disputes, and meet applicable obligations. SMS activation is pending; email remains available."
+          : "Puedes retirar el consentimiento SMS respondiendo STOP a un mensaje o escribiendo a hola@notacroissant.com. Para obtener ayuda, responde HELP o escríbenos. Conservamos los registros de consentimiento y baja según sea necesario para respetar tus preferencias, resolver incidencias y cumplir las obligaciones aplicables. La activación de SMS está pendiente; el correo sigue disponible."}</LP>
+        <LP><a href="/terms#sms">{locale === "en" ? "SMS terms and conditions" : "Términos y condiciones de SMS"}</a></LP>
+      </section>
 
       <LH>{t(locale, "privacy.collect.h")}</LH>
       <LP>

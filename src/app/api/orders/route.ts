@@ -6,6 +6,7 @@ import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { destinatariosDeAvisos } from "@/lib/correosServer";
 import { stripe } from "@/lib/stripe";
 import { guestHash } from "@/lib/guest";
+import { orderSmsConsent } from "@/lib/smsConsent";
 import { normalizeCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { describeItems, fmtQtyUnit, isPickupDateValid } from "@/lib/format";
@@ -63,6 +64,8 @@ interface PostBody {
   timeSlot?: TimeSlot | null;
   address?: Partial<DeliveryAddress> | null;
   customerPhone?: string | null;
+  smsConsent?: boolean;
+  smsConsentLocale?: "es" | "en";
   paymentMethod: PaymentMethod;
   checkoutMode?: "zelle-link";
   notes?: string | null;
@@ -150,6 +153,12 @@ export async function POST(req: Request) {
   // Validate delivery details: a full address + phone are required to deliver.
   let address: DeliveryAddress | null = null;
   let customerPhone: string | null = cleanStr(body.customerPhone) || null;
+  let smsConsent;
+  try {
+    smsConsent = orderSmsConsent(body.smsConsent, customerPhone, body.smsConsentLocale, body.checkoutMode === "zelle-link" ? "/app/order" : "/app/checkout", Date.now());
+  } catch (error) {
+    return NextResponse.json({ error: (error as Error).message }, { status: 400 });
+  }
   if (fulfillment === "delivery") {
     const line1 = cleanStr(body.address?.line1);
     const city = cleanStr(body.address?.city);
@@ -472,6 +481,7 @@ export async function POST(req: Request) {
     dateConfirmedAt: null as number | null,
     address,
     customerPhone,
+    smsConsent,
     deliveryFeeCents,
     cardFeeCents,
     couponCode,
