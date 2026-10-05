@@ -1,3 +1,5 @@
+import { withBotId } from "botid/next/config";
+
 // Firebase project used for the auth handler proxy (below).
 const FIREBASE_PROJECT_ID = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "not-acroissant";
 // El bucket de la tienda: acota qué imágenes puede optimizar next/image.
@@ -36,4 +38,4 @@ const nextConfig = {
   },
 };
 
-export default nextConfig;
+export default withBotId(nextConfig);

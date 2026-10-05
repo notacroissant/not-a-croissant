@@ -222,8 +222,21 @@ describe("qué pedido ocupa horno de verdad", () => {
     expect(ocupaHorno({ confirmedDate: "2026-09-01", createdAt: hace(10 * 24 * 3600_000) }, AHORA)).toBe(true);
   });
 
-  it("un Zelle esperando verificación ocupa: hay alguien esperando su pan", () => {
-    expect(ocupaHorno({ zelleProofUrl: "https://x/y.jpg", createdAt: hace(5 * 24 * 3600_000) }, AHORA)).toBe(true);
+  it("adjuntar una imagen no conserva el cupo de un pedido vencido", () => {
+    expect(ocupaHorno({ zelleProofUrl: "https://x/y.jpg", createdAt: hace(5 * 24 * 3600_000) }, AHORA)).toBe(false);
+  });
+
+  it("un comprobante reciente mantiene la gracia original sin renovarla", () => {
+    const order = { zelleProofUrl: "https://x/new.jpg", createdAt: hace(119 * 60_000) };
+    expect(ocupaHorno(order, AHORA)).toBe(true);
+    expect(ocupaHorno(order, AHORA + 60_000)).toBe(false);
+    expect(ocupaHorno({ ...order, zelleProofUrl: "https://x/replaced.jpg" }, AHORA + 60_000)).toBe(false);
+  });
+
+  it("un comprobante confirmado o pagado conserva su cupo después de la gracia", () => {
+    const old = { zelleProofUrl: "https://x/y.jpg", createdAt: hace(5 * 24 * 3600_000) };
+    expect(ocupaHorno({ ...old, confirmedDate: "2026-09-01" }, AHORA)).toBe(true);
+    expect(ocupaHorno({ ...old, paymentStatus: "paid" }, AHORA)).toBe(true);
   });
 
   it("un pedido recién hecho ocupa mientras la persona paga", () => {

@@ -60,16 +60,15 @@ export const GRACIA_SIN_PAGAR_MS = 2 * 60 * 60 * 1000;
 /**
  * ¿Este pedido ocupa horno de verdad?
  *
- * Ocupan: los pagados, los que el obrador ya confirmó a mano, y los que dicen
- * haber pagado por Zelle y esperan verificación (ahí hay una persona esperando
- * su pan, y el obrador lo ve en Pagos). Los demás sólo mientras están recién
- * hechos, para que a nadie se le llene el día mientras paga.
+ * Ocupan los pagados y los que ya tienen fecha confirmada. El resto tiene
+ * una reserva temporal desde su creación: adjuntar o reemplazar una imagen
+ * no demuestra un cobro ni puede renovar el cupo indefinidamente. Liberar
+ * este cupo no cancela el pedido ni borra su comprobante; sigue en revisión.
  */
 export function ocupaHorno(o: PedidoDelDia, ahora: number = Date.now()): boolean {
   if (o.cancelledAt) return false;
   if (o.paymentStatus === "paid") return true;
   if (o.confirmedDate) return true;
-  if (o.zelleProofUrl) return true;
   // Sin fecha de creación no se puede saber si caducó: se cuenta, que es el
   // lado seguro para el obrador (mejor un día que parece lleno de más que uno
   // sobrevendido).

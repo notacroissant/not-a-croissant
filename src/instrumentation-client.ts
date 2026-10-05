@@ -1,0 +1,13 @@
+import { initBotId } from "botid/client/core";
+
+// Only mutations initiated by shoppers. Payment webhooks, login redirects,
+// private order links and staff operations remain outside this challenge.
+initBotId({
+  protect: [
+    "/api/guest/session",
+    "/api/orders",
+    "/api/orders/zelle-proof",
+    "/api/preorder",
+    "/api/newsletter",
+  ].map(path => ({ path, method: "POST", advancedOptions: { checkLevel: "basic" as const } })),
+});
