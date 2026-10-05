@@ -5,6 +5,37 @@ export function normalizeCode(raw: unknown): string {
   return String(raw ?? "").trim().toUpperCase().replace(/\s+/g, "").slice(0, 40);
 }
 
+export const validCouponCode = (code: string) => /^[A-Z0-9_-]{3,40}$/.test(code);
+
+export function couponStatus(c: Coupon, now = Date.now()): string {
+  if (!c.active) return "Pausado";
+  if (c.expiresAt && now >= c.expiresAt) return "Vencido";
+  if (c.usageLimit > 0 && c.usedCount >= c.usageLimit) return "Agotado";
+  if (c.startsAt && now < c.startsAt) return "Programado";
+  return "Activo";
+}
+
+/** Date input in the shop's timezone, independent of the admin's device. */
+export function couponDate(ms?: number | null): string {
+  if (!ms) return "";
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
+}
+
+export function couponDateBoundary(day: string, end = false): number | null {
+  if (!day) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return NaN;
+  const target = Date.parse(day + (end ? "T23:59:59.999Z" : "T00:00:00.000Z"));
+  if (!Number.isFinite(target) || new Date(target).toISOString().slice(0, 10) !== day) return NaN;
+  let result = target;
+  for (let i = 0; i < 3; i++) {
+    const offset = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", timeZoneName: "longOffset" }).formatToParts(result).find(p => p.type === "timeZoneName")!.value;
+    const m = /GMT([+-])(\d{2}):(\d{2})/.exec(offset)!;
+    const minutes = (Number(m[2]) * 60 + Number(m[3])) * (m[1] === "-" ? -1 : 1);
+    result = target - minutes * 60_000;
+  }
+  return result;
+}
+
 /** Coerce a Firestore doc into a Coupon (with safe defaults). */
 export function couponFromData(code: string, d: Record<string, unknown>): Coupon {
   const type = (["percent", "fixed", "shipping"] as CouponType[]).includes(d.type as CouponType)
@@ -12,6 +43,8 @@ export function couponFromData(code: string, d: Record<string, unknown>): Coupon
     : "percent";
   return {
     code,
+    partner: typeof d.partner === "string" ? d.partner.slice(0, 80) : "",
+    startsAt: typeof d.startsAt === "number" ? d.startsAt : null,
     type,
     value: Number(d.value) || 0,
     active: d.active !== false,
@@ -34,7 +67,8 @@ export interface CouponCheck {
  */
 export function checkCoupon(c: Coupon, itemsCents: number, now: number): CouponCheck {
   if (!c.active) return { ok: false, reason: "Ese cupón no está disponible." };
-  if (c.expiresAt && now > c.expiresAt) return { ok: false, reason: "Ese cupón venció." };
+  if (c.startsAt && now < c.startsAt) return { ok: false, reason: "Ese cupón todavía no está vigente." };
+  if (c.expiresAt && now >= c.expiresAt) return { ok: false, reason: "Ese cupón venció." };
   if (c.usageLimit > 0 && c.usedCount >= c.usageLimit) return { ok: false, reason: "Ese cupón ya no tiene usos." };
   if (c.minCents > 0 && itemsCents < c.minCents) {
     return { ok: false, reason: `Necesitas un mínimo de $${(c.minCents / 100).toFixed(2)} para ese cupón.` };

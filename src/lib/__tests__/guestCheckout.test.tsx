@@ -12,6 +12,7 @@ import { minPickupDate } from "../format";
 import { isDeliveryDate } from "../serviceSchedule";
 
 const mocks = vi.hoisted(() => ({
+  total: 3000,
   guest: false,
   pathname: "/app/checkout",
   date: "2099-09-19", fulfillment: "pickup", maps: false, setPreferredDate: vi.fn(), setFulfillment: vi.fn(),
@@ -22,7 +23,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname, useRouter
 vi.mock("next/dynamic", () => ({ default: () => ({ clientSecret }: { clientSecret: string }) => createElement("div", { "data-payment": clientSecret }, "Stripe payment") }));
 vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({ user: mocks.guest ? { getIdToken: async () => "guest-id-token" } : null, profile: mocks.guest ? { guestContactEmail: "guest@example.com" } : null, isGuest: mocks.guest, ...mocks }) }));
 vi.mock("@/context/I18nContext", () => ({ useI18n: () => ({ locale: "es", t: (key: Parameters<typeof t>[1], vars?: Record<string, string | number>) => t("es", key, vars) }) }));
-vi.mock("@/context/CartContext", () => ({ useCart: () => ({ lines: [{ productId: "classic", name: "Clásicas", unit: "docena", qty: 1, lineTotalCents: 3000 }], totalCents: 3000, hasItems: true, clear: mocks.clear, catalog: [{ id: "classic", dozenFactor: 1 }], preferredDate: mocks.date, setPreferredDate: mocks.setPreferredDate, fulfillment: mocks.fulfillment, setFulfillment: mocks.setFulfillment, timeSlot: "morning", setTimeSlot: vi.fn() }) }));
+vi.mock("@/context/CartContext", () => ({ useCart: () => ({ lines: [{ productId: "classic", name: "Clásicas", unit: "docena", qty: 1, lineTotalCents: 3000 }], totalCents: mocks.total, hasItems: true, clear: mocks.clear, catalog: [{ id: "classic", dozenFactor: 1 }], preferredDate: mocks.date, setPreferredDate: mocks.setPreferredDate, fulfillment: mocks.fulfillment, setFulfillment: mocks.setFulfillment, timeSlot: "morning", setTimeSlot: vi.fn() }) }));
 vi.mock("@/lib/maps", () => ({ mapsEnabled: () => mocks.maps, ensureMaps: async () => { throw new Error("Maps SDK unavailable"); } }));
 vi.mock("@/components/useStoreConfig", () => ({ useStoreConfig: () => ({ ...publicStoreConfig(), preordersOpen: true, loading: false, error: false }) }));
 vi.mock("@/components/useAgenda", () => ({ useAgenda: () => ({ dias: [] }), avisoDeFecha: () => null, primerosLibres: () => [] }));
@@ -32,6 +33,7 @@ vi.mock("@/components/portal/QuickOrderProducts", () => ({ default: () => create
 vi.mock("@/components/portal/useZelleUpload", () => ({ useZelleUpload: () => vi.fn() }));
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
+  mocks.total = 3000;
   mocks.guest = false;
   mocks.pathname = "/app/checkout";
   mocks.date = "2099-09-19";
@@ -270,4 +272,17 @@ it("lets a guest save the order link and provides a fallback without clipboard a
   expect(fetch).toHaveBeenCalledWith("/api/guest/link?orderId=guest-order", expect.objectContaining({ headers: { Authorization: "Bearer guest-id-token" } }));
   expect(host.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(url);
   expect(host.textContent).toContain("Copia el enlace que aparece abajo");
+});
+
+
+it("requires checking the coupon again after the cart changes", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ valid: true, code: "PARTNER5", type: "fixed", value: 500, discountCents: 500 })));
+  await act(async () => root.render(createElement(CheckoutPage)));
+  await fill(`input[placeholder="${t("es", "checkout.couponPlaceholder")}"]`, "PARTNER5");
+  await act(async () => [...host.querySelectorAll('button')].find(b=>b.textContent===t('es','checkout.couponApply'))!.click());
+  expect(host.textContent).toContain(t('es','checkout.couponApplied',{code:'PARTNER5'}));
+  mocks.total = 1500;
+  await act(async () => root.render(createElement(CheckoutPage)));
+  expect(host.textContent).toContain("Tu pedido cambió");
+  expect(host.textContent).not.toContain(t('es','checkout.couponApplied',{code:'PARTNER5'}));
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { normalizeCode, checkCoupon, discountFor, couponFromData } from "../coupon";
+import { normalizeCode, checkCoupon, discountFor, couponFromData, couponDateBoundary, couponDate, couponStatus, validCouponCode } from "../coupon";
 import type { Coupon } from "../types";
 
 function mk(o: Partial<Coupon>): Coupon {
@@ -65,5 +65,30 @@ describe("couponFromData", () => {
     expect(c.type).toBe("percent");
     expect(c.active).toBe(true);
     expect(c.usedCount).toBe(0);
+  });
+});
+
+
+describe("coupon scheduling and input safety", () => {
+  it("rejects paths and accepts ordinary partner codes", () => {
+    expect(validCouponCode("SOCIO-5")).toBe(true);
+    expect(validCouponCode("ABC/DEF")).toBe(false);
+    expect(validCouponCode("A".repeat(41))).toBe(false);
+  });
+  it("starts exactly on time and expires at the boundary", () => {
+    const c = mk({ startsAt: 100, expiresAt: 200 });
+    expect(checkCoupon(c, 5000, 99).ok).toBe(false);
+    expect(checkCoupon(c, 5000, 100).ok).toBe(true);
+    expect(checkCoupon(c, 5000, 200).ok).toBe(false);
+    expect(couponStatus(c, 99)).toBe("Programado");
+    expect(couponStatus(c, 200)).toBe("Vencido");
+  });
+  it("uses New York dates in winter, summer and daylight saving transitions", () => {
+    expect(new Date(couponDateBoundary("2026-01-10")!).toISOString()).toBe("2026-01-10T05:00:00.000Z");
+    expect(new Date(couponDateBoundary("2026-07-10", true)!).toISOString()).toBe("2026-07-11T03:59:59.999Z");
+    expect(new Date(couponDateBoundary("2026-03-08")!).toISOString()).toBe("2026-03-08T05:00:00.000Z");
+    expect(new Date(couponDateBoundary("2026-03-08", true)!).toISOString()).toBe("2026-03-09T03:59:59.999Z");
+    expect(couponDate(couponDateBoundary("2026-11-01", true))).toBe("2026-11-01");
+    expect(couponDateBoundary("2026-02-30")).toBeNaN();
   });
 });
