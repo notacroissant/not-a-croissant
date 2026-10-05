@@ -63,7 +63,7 @@ export const es = {
   "ordering.step2Title": "Fecha y entrega",
   "ordering.step2Body": "Consulta el cupo, elige la fecha que prefieres y revisa retiro o reparto. Confirmaremos día y horario contigo.",
   "ordering.step3Title": "Revisa y completa",
-  "ordering.step3Body": "Inicia sesión y revisa el total. El retiro se paga al pedir; el reparto se paga después de confirmar la entrega.",
+  "ordering.step3Body": "Completa tus datos de contacto y revisa el total. No necesitas crear una cuenta. El retiro se paga al pedir; el reparto se paga después de confirmar la entrega.",
   "ordering.storeBadge": "Hechas por encargo",
   "ordering.storeTagline": "Elige tus medialunas y consulta cuándo recibirlas.",
   "ordering.continue": "Continuar",

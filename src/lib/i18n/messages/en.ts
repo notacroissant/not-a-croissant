@@ -60,7 +60,7 @@ export const en: Messages = {
   "ordering.step2Title": "Date & fulfillment",
   "ordering.step2Body": "Check capacity, choose your preferred date and review pickup or delivery. We will confirm the day and time with you.",
   "ordering.step3Title": "Review & complete",
-  "ordering.step3Body": "Sign in and review your total. Pickup is paid when ordering; delivery is paid after we confirm it.",
+  "ordering.step3Body": "Enter your contact details and review your total. No account needed. Pickup is paid when ordering; delivery is paid after we confirm it.",
   "ordering.storeBadge": "Made to order",
   "ordering.storeTagline": "Choose your medialunas and check when to receive them.",
   "ordering.continue": "Continue",
