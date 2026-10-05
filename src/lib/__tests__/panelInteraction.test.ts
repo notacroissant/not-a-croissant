@@ -19,10 +19,14 @@ const button = (text: string) => Array.from(host.querySelectorAll("button")).fin
 
 it("keeps the current subsection when its mobile group is tapped again", async () => {
   const onPick = vi.fn();
-  await act(async () => { root.render(createElement(AdminBar<Section>, { nav: NAV, activeGroup: "cuentas", badgeOf: () => 0, onPick })); });
-  await act(async () => button("Ventas").click());
+  await act(async () => { root.render(createElement(AdminBar<Section>, { nav: NAV, activeGroup: "pedidos", badgeOf: () => 0, onPick })); });
+  await act(async () => button("Pedidos").click());
   expect(onPick).not.toHaveBeenCalled();
-  await act(async () => button("Tienda").click());
+  expect(host.querySelectorAll('.admin-bar button')).toHaveLength(4);
+  await act(async () => button("Más").click());
+  const product = Array.from(document.body.querySelectorAll('[role="dialog"] button')).find(b => b.textContent === "Productos→") as HTMLButtonElement;
+  await act(async () => product.click());
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(onPick).toHaveBeenCalledWith("productos");
 });
 
@@ -30,8 +34,10 @@ it("opens requests and calendar directly from the full menu and keeps editor bou
   const onPick = vi.fn();
   const render = (editor: boolean) => root.render(createElement(AdminSidebar<Section>, { nav: navFor(editor), section: "pagos", badgeOf: () => 0, onPick }));
   await act(async () => render(false));
+  await act(async () => button("Clientes").click());
   await act(async () => button("Consultas web").click());
   expect(onPick).toHaveBeenLastCalledWith("solicitudes");
+  await act(async () => button("Operaciones").click());
   await act(async () => button("Calendario y reparto").click());
   expect(onPick).toHaveBeenLastCalledWith("disponibilidad");
   await act(async () => render(true));

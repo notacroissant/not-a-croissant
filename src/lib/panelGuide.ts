@@ -77,7 +77,7 @@ export const ROLE_TAGLINE: Record<GuideRole, string> = {
 
 export const TOUR: Record<GuideRole, TourStep[]> = {
   admin: [
-    { title: "Este es tu panel", body: "Te enseño lo básico en unos toques. Puedes saltártelo y volver a verlo cuando quieras desde Ayuda." },
+    { title: "Este es tu panel", body: "En el móvil tienes Hoy, Pedidos y Clientes a mano. Más abre todas las secciones. En ordenador, despliega el área que necesites en el menú lateral." },
     { anchor: "hoy", title: "Hoy", body: "Tu resumen del día: tareas pendientes, solicitudes web y producción. El calendario y la apertura se gestionan desde Operaciones." },
     { anchor: "pedidos", title: "Operaciones", body: "Gestiona pedidos, revisa cobros pendientes y organiza la producción y el calendario de reparto." },
     { anchor: "clientes", title: "Clientes", body: "Consulta clientes, atiende consultas web, gestiona socios y alianzas y prepara promociones." },
@@ -424,7 +424,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Cambiar una frase de la página",
           steps: [
-            "Entra en Contenido web y busca la frase escribiendo un trozo de ella.",
+            "Entra en Contenido web, elige Textos e idiomas y busca la frase escribiendo un trozo de ella.",
             "Escribe la versión nueva en Español, y en English si también la quieres cambiar ahí.",
             "Toca “Guardar”. Con “Ver la página ↗” lo compruebas en el momento.",
           ],
@@ -433,7 +433,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Cambiar la foto de la portada",
           steps: [
-            "Entra en Contenido web y abre “Fotos de la página”.",
+            "Entra en Contenido web y elige Fotos y galería.",
             "Elige la foto nueva desde el teléfono. Se sube y se aplica sola.",
             "Baja a la galería si quieres cambiar también las de abajo.",
           ],
@@ -470,7 +470,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Avisar de una horneada nueva",
           steps: [
-            "En Promos, baja hasta el anuncio y escribe el asunto y el mensaje.",
+            "En Promos, abre Enviar un anuncio a suscriptores y escribe el asunto y el mensaje.",
             "Confirma. Sale a toda la lista de suscriptores.",
           ],
           warn: "Esto no se puede deshacer: un email enviado está enviado. Léelo dos veces antes de confirmar.",
