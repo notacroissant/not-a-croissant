@@ -11,6 +11,7 @@ vi.mock("@/lib/firebase/admin", () => ({
       ?? initializeApp({ projectId: "demo-nac-reservation" }, "reservation-test");
     return getFirestore(app);
   },
+  adminAuth: () => ({ getUser: async () => ({ email: "test@example.com", emailVerified: true, providerData: [{ providerId: "password" }] }) }),
   verifyBearer: async (header: string | null) => header?.startsWith("Bearer ")
     ? { uid: header.slice(7), email: "test@example.com", email_verified: false, guest: header.slice(7).startsWith("guest_") } : null,
 }));
@@ -50,7 +51,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   if (!emulator) return;
-  for (const collection of ["orders", "counters", "products", "coupons", "orderNums", "orderRequests", "emailDeliveries"]) {
+  for (const collection of ["orders", "counters", "products", "coupons", "orderNums", "orderRequests", "emailDeliveries", "memberships"]) {
     const docs = await db.collection(collection).get();
     await Promise.all(docs.docs.map((d) => d.ref.delete()));
   }
@@ -63,6 +64,27 @@ beforeEach(async () => {
 });
 
 describe.skipIf(!emulator)("order reservation through the public order API", () => {
+  it("enforces membership when calling order creation directly and saves attribution", async () => {
+    const { membershipId } = await import("../membersServer");
+    const groupId = "a".repeat(64), id = membershipId(groupId, "test@example.com");
+    await db.doc("coupons/MEMBER5").set({ active: true, type: "fixed", value: 500, usedCount: 0, memberGroupId: groupId });
+    const payload = { couponCode: "MEMBER5" };
+    expect((await request("u1", payload)).status).toBe(400);
+    expect((await db.doc("coupons/MEMBER5").get()).data()?.usedCount).toBe(0);
+    await db.doc(`memberships/${id}`).set({ groupId, email: "test@example.com", status: "active", acceptedUid: "u1", partner: "SOCIO", team: "A", expiresAt: null });
+    expect((await request("guest_someone", payload)).status).toBe(400);
+    expect((await request("u2", payload)).status).toBe(400);
+    const valid = await request("u1", payload);
+    expect(valid.status).toBe(200);
+    const result = await valid.json();
+    expect(result.totalCents).toBe(2500);
+    const order = (await db.doc(`orders/${result.orderId}`).get()).data()!;
+    expect(order.couponMembership).toEqual({ memberId: id, groupId, partner: "SOCIO", team: "A" });
+    await db.doc(`memberships/${id}`).update({ status: "suspended" });
+    expect((await request("u1", payload)).status).toBe(400);
+    expect((await db.doc("coupons/MEMBER5").get()).data()?.usedCount).toBe(1);
+  });
+
   it("replays a completed request without another reservation, coupon or Stripe intent", async () => {
     await db.doc("coupons/ONCE").set({ code: "ONCE", active: true, type: "fixed", value: 100, usageLimit: 1, usedCount: 0 });
     external.create.mockResolvedValue({ id: "pi_once", client_secret: "secret_once" });
