@@ -637,6 +637,9 @@ export default function CheckoutPage() {
                 <div style={{ display: "flex", gap: 8 }}>
                   <input
                     className="field"
+                    aria-label={t("checkout.couponLabel")}
+                    maxLength={40}
+                    autoCapitalize="characters"
                     placeholder={t("checkout.couponPlaceholder")}
                     value={couponInput}
                     onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
@@ -653,7 +656,7 @@ export default function CheckoutPage() {
                   </button>
                 </div>
               )}
-              {couponError && <div style={{ fontSize: 11.5, color: "var(--terracotta)", marginTop: 5 }}>{couponError}</div>}
+              {couponError && <div role="alert" style={{ fontSize: 11.5, color: "var(--terracotta)", marginTop: 5 }}>{couponError}</div>}
             </div>
 
             </details>
@@ -664,7 +667,7 @@ export default function CheckoutPage() {
               <button
                 onClick={placeOrder}
                 className="btn btn-terracotta"
-                disabled={busy || !canSubmit}
+                disabled={busy || couponBusy || !canSubmit}
                 style={{ width: "100%", padding: 16, fontSize: 15 }}
               >
                 {busy
