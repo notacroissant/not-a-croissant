@@ -39,10 +39,11 @@ describe("la barra", () => {
   });
 
   it("expone las seis áreas de trabajo con acceso directo a producción y costos", () => {
-    expect(NAV.map(group => group.label)).toEqual(expect.arrayContaining(["Hoy", "Pedidos", "Producción", "Productos y costos", "Finanzas", "Configuración"]));
+    expect(NAV.map(group => group.label)).toEqual(expect.arrayContaining(["Hoy", "Operaciones", "Clientes", "Tienda", "Ventas", "Configuración"]));
     expect(NAV.length).toBe(6);
     expect(GROUP_OF.costos).toBe(GROUP_OF.productos);
-    expect(GROUP_OF.produccion).toBe("produccion");
+    expect(GROUP_OF.produccion).toBe("pedidos");
+    expect(GROUP_OF.socios).toBe(GROUP_OF.clientes);
   });
 
   it("ningún grupo se queda vacío", () => {
@@ -80,6 +81,8 @@ describe("los nombres viejos", () => {
   });
 
   it("los nombres que se renombraron siguen abriendo su sección", () => {
+    expect(ALIAS_DE_SECCION.contabilidad).toBe("ventas");
+    expect(ALIAS_DE_SECCION.gastos).toBe("ventas");
     expect(ALIAS_DE_SECCION.catalogo).toBe("productos");
     expect(ALIAS_DE_SECCION.textos).toBe("pagina");
     expect(ALIAS_DE_SECCION.cupones).toBe("promos");
@@ -96,12 +99,31 @@ describe("lo que ve un editor", () => {
   it("no hay pedidos ni dinero en su barra", () => {
     // No es sólo cosmética: las reglas de Firestore le rechazan esas lecturas,
     // así que una pestaña de más sería una pantalla rota.
-    for (const s of ["pedidos", "clientes", "pagos", "ventas", "gastos", "negocio", "equipo", "registro", "costos", "produccion"] as Section[]) {
+    for (const s of ["pedidos", "clientes", "pagos", "ventas", "socios", "negocio", "equipo", "registro", "costos", "produccion"] as Section[]) {
       expect(EDITOR_SECTIONS.has(s), s).toBe(false);
     }
   });
 
   it("cada sección suya existe en el panel completo", () => {
     for (const s of EDITOR_SECTIONS) expect(SECCIONES, s).toContain(s);
+  });
+});
+
+// Saved accounting URLs must never restore the retired bank/ledger screens.
+import { panelSearch, resolvePanelSection } from "../panelSearch";
+describe("website-only administration", () => {
+  it("redirects old accounting links while preserving editor restrictions", () => {
+    for (const old of ["contabilidad", "gastos"]) {
+      expect(resolvePanelSection(old, false)).toBe("ventas");
+      expect(resolvePanelSection(old, true)).toBe("productos");
+    }
+    expect(resolvePanelSection("socios", true)).toBe("productos");
+  });
+  it("finds members without exposing financial or membership actions to editors", () => {
+    expect(panelSearch("carnet", false)[0].section).toBe("socios");
+    expect(panelSearch("carnet", true)).toEqual([]);
+    expect(panelSearch("contabilidad", true)).toEqual([]);
+    expect(panelSearch("conciliar", false)).toEqual([]);
+    expect(panelSearch("proveedores", false)).toEqual([]);
   });
 });

@@ -17,11 +17,10 @@ export type Section =
   | "costos"
   | "pedidos"
   | "solicitudes"
+  | "socios"
   | "clientes"
-  | "contabilidad"
   | "pagos"
   | "ventas"
-  | "gastos"
   | "productos"
   | "disponibilidad"
   | "pagina"
@@ -31,58 +30,25 @@ export type Section =
   | "correos"
   | "registro";
 
-/** Six work areas. Mobile navigation scrolls without compressing the labels. */
+/** Six task-oriented work areas, without general business bookkeeping. */
 export const NAV: { key: string; label: string; icon: IconName; sections: { key: Section; label: string }[] }[] = [
   { key: "hoy", label: "Hoy", icon: "clock", sections: [{ key: "hoy", label: "Hoy" }] },
-  {
-    key: "pedidos",
-    label: "Pedidos",
-    icon: "box",
-    sections: [
-      { key: "pedidos", label: "Pedidos" },
-      { key: "solicitudes", label: "Solicitudes web" },
-      { key: "clientes", label: "Clientes" },
-    ],
-  },
-  {
-    key: "produccion",
-    label: "Producción",
-    icon: "flame",
-    sections: [{ key: "produccion", label: "Plan de producción" }, { key: "disponibilidad", label: "Calendario y reparto" }],
-  },
-  {
-    key: "tienda",
-    label: "Productos y costos",
-    icon: "store",
-    sections: [
-      { key: "productos", label: "Productos" },
-      { key: "costos", label: "Recetas, ingredientes y packaging" },
-      { key: "pagina", label: "Contenido web" },
-      { key: "promos", label: "Promos" },
-    ],
-  },
-  {
-    key: "cuentas",
-    label: "Finanzas",
-    icon: "card",
-    sections: [
-      { key: "contabilidad", label: "Resumen" },
-      { key: "gastos", label: "Movimientos" },
-      { key: "pagos", label: "Por cobrar y pagar" },
-      { key: "ventas", label: "Informes" },
-    ],
-  },
-  {
-    key: "ajustes",
-    label: "Configuración",
-    icon: "settings",
-    sections: [
-      { key: "negocio", label: "Negocio" },
-      { key: "equipo", label: "Equipo" },
-      { key: "correos", label: "Correos automáticos" },
-      { key: "registro", label: "Actividad" },
-    ],
-  },
+  { key: "pedidos", label: "Operaciones", icon: "box", sections: [
+    { key: "pedidos", label: "Pedidos" }, { key: "pagos", label: "Cobros pendientes" },
+    { key: "produccion", label: "Producción" }, { key: "disponibilidad", label: "Calendario y reparto" },
+  ] },
+  { key: "clientes", label: "Clientes", icon: "megaphone", sections: [
+    { key: "clientes", label: "Clientes" }, { key: "solicitudes", label: "Consultas web" },
+    { key: "socios", label: "Socios y alianzas" }, { key: "promos", label: "Promociones" },
+  ] },
+  { key: "tienda", label: "Tienda", icon: "store", sections: [
+    { key: "productos", label: "Productos" }, { key: "costos", label: "Recetas y costos" }, { key: "pagina", label: "Contenido web" },
+  ] },
+  { key: "cuentas", label: "Ventas", icon: "card", sections: [{ key: "ventas", label: "Ventas" }] },
+  { key: "ajustes", label: "Configuración", icon: "settings", sections: [
+    { key: "negocio", label: "Negocio" }, { key: "equipo", label: "Equipo" },
+    { key: "correos", label: "Correos automáticos" }, { key: "registro", label: "Actividad" },
+  ] },
 ];
 
 /** Which bar item owns a section. */
@@ -98,6 +64,8 @@ export const GROUP_OF: Record<Section, string> = Object.fromEntries(
  * abriendo el panel por donde no toca, sin decir por qué.
  */
 export const ALIAS_DE_SECCION: Record<string, Section> = {
+  contabilidad: "ventas",
+  gastos: "ventas",
   catalogo: "productos",
   textos: "pagina",
   cupones: "promos",
@@ -131,17 +99,12 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
   costos: {
     title: "Recetas, ingredientes y packaging",
     desc: "Costo por unidad, docena y masa, con ingredientes y envases.",
-    help: "Usa tus recetas guardadas y vincula las compras con cada ingrediente. Añade cajas, stickers y otros envases para completar el costo. Las facturas de compra se registran en Finanzas; este apartado conserva los mismos datos y referencias.",
-  },
-  contabilidad: {
-    title: "Contabilidad · Resumen",
-    desc: "Ingresos, gastos, cuentas y saldos pendientes del negocio.",
-    help: "Empieza por la fecha de inicio y los saldos de apertura de tus cuentas. Importar cobros lee los pagos de Stripe, los pedidos cobrados fuera de Stripe y los gastos existentes sin duplicarlos. Los avisos muestran datos que faltan revisar. El resultado usa base de caja: cuenta al cobrar o pagar. Los préstamos, aportes y transferencias se registran aparte de las ventas.",
+    help: "Usa tus recetas guardadas y vincula las compras con cada ingrediente. Añade cajas, stickers y otros envases para completar el costo. Las compras de materiales se consultan aquí para calcular precios; no se mezclan con los ingresos de los pedidos.",
   },
   hoy: {
     title: "Hoy",
     desc: "Tus tareas pendientes y la producción de hoy, en un vistazo.",
-    help: "Empieza por las tareas pendientes: cobros, fechas y solicitudes. Producción muestra los mismos datos que el obrador, en unidades, con horno y congeladas separados. Abre el obrador para preparar y entregar. El calendario y la apertura de la tienda están en Producción › Calendario y reparto.",
+    help: "Empieza por las tareas pendientes: cobros, fechas y solicitudes. Producción muestra los mismos datos que el obrador, en unidades, con horno y congeladas separados. Abre el obrador para preparar y entregar. El calendario y la apertura de la tienda están en Operaciones › Calendario y reparto.",
   },
   solicitudes: {
     title: "Solicitudes web",
@@ -161,22 +124,22 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
   clientes: {
     title: "Clientes",
     desc: "Fichas de tus clientes con badges, notas y contacto.",
-    help: "Cada ficha muestra cuánto compró, sus badges y su historial. Los badges “Nuevo” y “Frecuente” se asignan solos; el resto los pones tú con un toque. Puedes dejar notas internas, corregir sus datos a mano y escribirle por WhatsApp. Está junto a Pedidos porque casi siempre se abre por lo mismo: alguien llamó por su encargo.",
+    help: "Cada ficha muestra cuánto compró, sus badges y su historial. Los badges “Nuevo” y “Frecuente” se asignan solos; el resto los pones tú con un toque. Puedes dejar notas internas, corregir sus datos a mano y escribirle por WhatsApp. Las consultas de la web, los socios y las promociones tienen pestañas propias en esta área.",
   },
   pagos: {
-    title: "Por cobrar y pagar",
-    desc: "Pedidos por cobrar, proveedores, vencimientos y pagos parciales.",
-    help: "Los pedidos pendientes aparecen solos. Añade las facturas de proveedores y otros cobros; registra los pagos parciales cuando sucedan. Cada pago actualiza el saldo y el libro juntos. En Revisar comprobantes se confirman los Zelle después de comprobarlos en el banco: una captura no demuestra que el dinero llegó.",
+    title: "Cobros pendientes",
+    desc: "Comprueba los Zelle y consulta las facturas de pedidos pendientes.",
+    help: "Esta cola contiene pagos de pedidos gestionados en la web. Abre el pedido para gestionar diferencias, cancelaciones o reembolsos. Revisa el comprobante y comprueba el ingreso en tu banco antes de confirmar un Zelle: la imagen por sí sola no acredita el pago.",
   },
   ventas: {
-    title: "Informes contables",
-    desc: "Resultado, balance, efectivo y libro exportable por período.",
-    help: "Consulta ingresos y gastos con las comisiones reales, el balance y el movimiento de efectivo. Abre una cuenta para ver su mayor o exporta el diario en CSV. Puedes cerrar un período después de sincronizar y revisar los avisos; las correcciones quedan en el historial. Los informes reflejan lo registrado y no calculan declaraciones fiscales ni depreciaciones.",
+    title: "Ventas de la tienda",
+    desc: "Cobros, devoluciones, comisiones y productos vendidos en los pedidos del panel.",
+    help: "Consulta los pedidos gestionados en la web y filtra entre compras online y pedidos manuales. Los importes reflejan el historial cargado; amplíalo desde esta pantalla antes de exportar. Las devoluciones se descuentan del pedido original. Las comisiones estimadas se identifican y el resultado no representa el beneficio del negocio ni los depósitos bancarios.",
   },
-  gastos: {
-    title: "Movimientos",
-    desc: "Libro de ingresos, gastos, transferencias y conciliación bancaria.",
-    help: "Filtra por cuenta, origen, concepto y fechas. Registra gastos, ingresos fuera de la tienda, transferencias, préstamos, aportes y retiros. Adjunta foto o PDF del comprobante. Importa un extracto CSV para conciliar cada fila con su asiento; importar el extracto no vuelve a crear ingresos. Las correcciones agregan una anulación y conservan el original.",
+  socios: {
+    title: "Socios y alianzas",
+    desc: "Grupos, equipos, invitaciones y solicitudes de carnet SOCIO.",
+    help: "Crea un grupo por alianza o equipo, gestiona sus miembros y revisa las solicitudes de carnet. Las invitaciones pueden enviarse individualmente o en lote con revisión previa. Los descuentos se configuran en Promociones y se vinculan al grupo correspondiente.",
   },
   productos: {
     title: "Productos",
@@ -191,12 +154,12 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
   promos: {
     title: "Promos",
     desc: "Cupones de descuento y anuncios a tus suscriptores.",
-    help: "Las dos formas de empujar una venta, juntas porque se piensan juntas: un cupón (% de descuento, monto fijo o envío gratis, con mínimo de compra, límite de usos y vencimiento) y el anuncio por email a toda la lista de suscriptores. Lo normal es crear el cupón y anunciarlo en el mismo rato.",
+    help: "Gestiona un cupón (% de descuento, monto fijo o envío gratis, con mínimo de compra, límite de usos y vencimiento) y el anuncio por email a toda la lista de suscriptores. Los grupos y sus miembros se gestionan por separado en Clientes › Socios y alianzas.",
   },
   negocio: {
     title: "Negocio",
     desc: "Cobros, entrega, producción y el mensaje de tienda cerrada.",
-    help: "Configura a qué Zelle te pagan, los puntos de retiro, el costo de envío, el tope de docenas por día, el plazo para pagar facturas y el mensaje de tienda cerrada. La apertura de la tienda, los días y las franjas de reparto están en Producción › Calendario y reparto.",
+    help: "Configura a qué Zelle te pagan, los puntos de retiro, el costo de envío, el tope de docenas por día, el plazo para pagar facturas y el mensaje de tienda cerrada. La apertura de la tienda, los días y las franjas de reparto están en Operaciones › Calendario y reparto.",
   },
   correos: {
     title: "Correos automáticos",

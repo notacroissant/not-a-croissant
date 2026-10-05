@@ -2,12 +2,10 @@ import { ALIAS_DE_SECCION, EDITOR_SECTIONS, GROUP_OF, NAV, SECTION_INFO, type Se
 
 const words = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const TASKS: { section: Section; label: string; keywords: string; hash?: string }[] = [
+  { section: "ventas", label: "Consultar ventas de la tienda", keywords: "ventas ingresos contabilidad comisiones devoluciones descuentos informes csv" },
+  { section: "socios", label: "Gestionar socios y alianzas", keywords: "socio carnet miembro membresia alianza equipo club invitacion" },
   { section: "costos", label: "Calcular recetas y costos", keywords: "ingrediente ingredientes receta recetas costo costos masa medialuna docena packaging caja cajas sticker stickers envase margen rendimiento" },
   { section: "produccion", label: "Planificar producción y abrir el obrador", keywords: "produccion horno hornear preparar obrador congeladas unidades planificar" },
-  { section: "contabilidad", label: "Ver contabilidad y cuentas", keywords: "contabilidad contaduria saldo banco caja capital balance prestamo deuda cuenta ingreso gasto resumen" },
-  { section: "gastos", label: "Registrar un movimiento o gasto", keywords: "gasto compra factura recibo transferencia aporte retiro prestamo asiento libro movimiento" },
-  { section: "gastos", label: "Conciliar el extracto del banco", keywords: "banco extracto csv conciliar conciliacion importacion", hash: "conciliacion" },
-  { section: "pagos", label: "Facturas de proveedores y vencimientos", keywords: "proveedor proveedores factura pagar vencimiento deuda parcial" },
   { section: "disponibilidad", label: "Abrir o cerrar la tienda", keywords: "abrir cerrar tienda abierta cerrada pausar ventas horarios calendario disponibilidad", hash: "disponibilidad" },
   { section: "productos", label: "Cambiar precios y productos", keywords: "cambiar precio precios catalogo foto stock agotado minimo mayorista" },
   { section: "equipo", label: "Invitar o dar acceso al equipo", keywords: "equipo acceso usuario invitar invitacion email correo rol permisos obrador" },

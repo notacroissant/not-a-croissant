@@ -20,9 +20,9 @@ const button = (text: string) => Array.from(host.querySelectorAll("button")).fin
 it("keeps the current subsection when its mobile group is tapped again", async () => {
   const onPick = vi.fn();
   await act(async () => { root.render(createElement(AdminBar<Section>, { nav: NAV, activeGroup: "cuentas", badgeOf: () => 0, onPick })); });
-  await act(async () => button("Finanzas").click());
+  await act(async () => button("Ventas").click());
   expect(onPick).not.toHaveBeenCalled();
-  await act(async () => button("Productos y costos").click());
+  await act(async () => button("Tienda").click());
   expect(onPick).toHaveBeenCalledWith("productos");
 });
 
@@ -30,13 +30,13 @@ it("opens requests and calendar directly from the full menu and keeps editor bou
   const onPick = vi.fn();
   const render = (editor: boolean) => root.render(createElement(AdminSidebar<Section>, { nav: navFor(editor), section: "pagos", badgeOf: () => 0, onPick }));
   await act(async () => render(false));
-  await act(async () => button("Solicitudes web").click());
+  await act(async () => button("Consultas web").click());
   expect(onPick).toHaveBeenLastCalledWith("solicitudes");
   await act(async () => button("Calendario y reparto").click());
   expect(onPick).toHaveBeenLastCalledWith("disponibilidad");
   await act(async () => render(true));
-  expect(host.textContent).not.toContain("Pagos pendientes");
-  expect(host.textContent).not.toContain("Solicitudes web");
+  expect(host.textContent).not.toContain("Cobros pendientes");
+  expect(host.textContent).not.toContain("Consultas web");
   expect(host.textContent).not.toContain("Calendario y reparto");
 });
 

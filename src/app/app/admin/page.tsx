@@ -1,4 +1,6 @@
 "use client";
+import { paymentDate } from "@/lib/paymentDate";
+import WebsiteSales from "@/components/admin/WebsiteSales";
 import MembersTab from "@/components/admin/MembersTab";
 import type { MemberGroup } from "@/lib/members";
 
@@ -11,14 +13,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import type { AccountingView } from "@/components/admin/accounting/AccountingWorkspace";
 import { collection, doc, onSnapshot, query } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, hasWholesalePrice, lineTotalCents, missingWholesale, priceLabel, reglaDeVenta, smallestStep, snapQtyAdmin, wholesaleById, wholesaleView } from "@/lib/catalog";
 import { priceWarnings } from "@/lib/priceWarnings";
-import { describeItems, fmtCents, fmtCentsShort, fmtQty, fmtQtyUnit, formatAddress, formatOrderDate, mapsUrl, parseQty, toDateInput } from "@/lib/format";
+import { describeItems, fmtCents, fmtQty, fmtQtyUnit, formatAddress, formatOrderDate, mapsUrl, parseQty, toDateInput } from "@/lib/format";
 import { uploadImage, uploadReceipt } from "@/lib/uploadImage";
 import { waLink } from "@/lib/whatsapp";
 import { formatPhoneDisplay, formatPhoneInput, telHref } from "@/lib/phone";
@@ -53,9 +54,9 @@ import DireccionAdmin from "@/components/admin/DireccionAdmin";
 import EquipoTab, { type TeamRole } from "@/components/admin/EquipoTab";
 import RegistroTab from "@/components/admin/RegistroTab";
 import { useStoreConfig } from "@/components/useStoreConfig";
-import { DEFAULT_DELIVERY_FEE_CENTS, STRIPE_FIXED_CENTS, STRIPE_PCT, totalStripeFeeCents } from "@/lib/fees";
+import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 import { DEFAULT_INVOICE_DAYS, invoiceBlocker, invoiceDaysFrom } from "@/lib/invoice";
-import type { Coupon, CouponType, Expense, Fulfillment, Order, Product, ProductUnit } from "@/lib/types";
+import type { Coupon, CouponType, Fulfillment, Order, Product, ProductUnit } from "@/lib/types";
 import { AUTO_BADGE_IDS, autoBadgesFor, BUILTIN_BADGES, mergeBadges, slugifyBadge, type Badge } from "@/lib/badges";
 import type { CustomerMeta } from "@/app/api/admin/customer-meta/route";
 import type { DeletableUser } from "@/app/api/admin/team/route";
@@ -66,11 +67,8 @@ import Sheet from "@/components/ui/Sheet";
 import { isAccountId, MANUAL_USER_ID } from "@/lib/userDelete";
 import { contactKeyOf, customerKeyOf, isManualKey } from "@/lib/customerKey";
 import { porCobrar } from "@/lib/porCobrar";
-import { ingresoDe, totalIngresos, totalPropinas } from "@/lib/ingresos";
-import { expensesToCsv, ordersToCsv } from "@/lib/exportCsv";
+import { ingresoDe } from "@/lib/ingresos";
 import BackupStatus from "@/components/admin/BackupStatus";
-import { usePaymentDates } from "@/components/admin/usePaymentDates";
-import { inPaymentWindow, paymentDate, newYorkDateTime } from "@/lib/paymentDate";
 import PendingPayments from "@/components/admin/PendingPayments";
 import LaSemana from "@/components/admin/LaSemana";
 import { useConfigTienda } from "@/components/admin/useConfigTienda";
@@ -81,13 +79,9 @@ import { useZelleProofAdmin } from "@/components/admin/useZelleProofAdmin";
 import { fichasRapidas, buscarFichas, direccionCorta, type FichaRapida } from "@/lib/clienteConocido";
 import type { TeamMember } from "@/app/api/admin/team/route";
 import type { AuditRow } from "@/app/api/admin/audit/route";
-import type { PayoutRow, PayoutsResponse } from "@/app/api/admin/payouts/route";
 import type { InviteRow } from "@/app/api/admin/invites/route";
 
-const AccountingWorkspace = dynamic(() => import("@/components/admin/accounting/AccountingWorkspace"), { loading: () => <p>Cargando contabilidad…</p> });
-const BusinessAssistant = dynamic(() => import("@/components/admin/BusinessAssistant"));
-const ACCOUNTING_VIEWS: Partial<Record<Section, AccountingView>> = { contabilidad: "summary", gastos: "movements", pagos: "pending", ventas: "reports" };
-const ACCOUNTING_SECTIONS: Record<AccountingView, Section> = { summary: "contabilidad", movements: "gastos", pending: "pagos", reports: "ventas" };
+const AccountingWorkspace = dynamic(() => import("@/components/admin/accounting/AccountingWorkspace"), { loading: () => <p>Cargando recetas y costos…</p> });
 
 const PAY_LABEL: Record<string, string> = {
   apple: "Apple Pay",
@@ -98,7 +92,6 @@ const PAY_LABEL: Record<string, string> = {
   other: "Otro",
 };
 
-const DAY = 24 * 60 * 60 * 1000;
 
 /** Dropdown under the global search box: matching orders + customers. */
 function GlobalSearchResults({ orders, query: rawQ, onPickOrder, onPickCustomer, editor, onPickSection }: {
@@ -207,7 +200,7 @@ export default function AdminPage() {
   const [error, setError] = useState("");
   // Editors land on the only domain they have: the catalog.
   const [section, setSection, navigationReady] = usePanelNavigation(isEditor, profile ? user?.uid : undefined);
-  const invoiceSync = useInvoiceSync(ordersRaw, isAdmin && ["hoy", "pedidos", "contabilidad", "pagos", "ventas", "gastos"].includes(section));
+  const invoiceSync = useInvoiceSync(ordersRaw, isAdmin && ["hoy", "pedidos", "pagos", "ventas"].includes(section));
   // Global search (jump to an order/customer from anywhere) + seeds that pre-fill
   // the per-tab search boxes when a result is picked. `n` is a nonce so picking
   // the same result twice still re-triggers the effect.
@@ -305,33 +298,6 @@ export default function AdminPage() {
   }
   const productActions = { save: saveProduct, remove: deleteProduct, saveConfig };
 
-  async function listExpenses(): Promise<Expense[]> {
-    const token = await getToken();
-    if (!token) return [];
-    const res = await fetch("/api/admin/expenses", { headers: { Authorization: `Bearer ${token}` } });
-    if (!res.ok) return [];
-    return (await res.json()).expenses as Expense[];
-  }
-  async function addExpense(patch: Record<string, unknown>): Promise<boolean> {
-    const token = await getToken();
-    if (!token) return false;
-    const res = await fetch("/api/admin/expenses", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify(patch),
-    });
-    return res.ok;
-  }
-  async function deleteExpense(id: string): Promise<boolean> {
-    const token = await getToken();
-    if (!token) return false;
-    const res = await fetch(`/api/admin/expenses?id=${encodeURIComponent(id)}`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    return res.ok;
-  }
-  const expenseActions = { list: listExpenses, add: addExpense, remove: deleteExpense };
 
   /**
    * Crea el pedido manual y devuelve su id, o null si no salió.
@@ -618,15 +584,6 @@ export default function AdminPage() {
   }
   const auditActions = { list: listAudit };
 
-  /** Stripe deposits (read-only). Throws so a failure never reads as "no deposits". */
-  async function listPayouts(): Promise<PayoutsResponse> {
-    const token = await getToken();
-    if (!token) throw new Error("No pudimos verificar tu sesión. Recarga la página.");
-    const res = await fetch("/api/admin/payouts", { headers: { Authorization: `Bearer ${token}` } });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(typeof data.error === "string" && data.error ? data.error : "No se pudieron cargar los depósitos.");
-    return data as PayoutsResponse;
-  }
 
   /**
    * Como orderAction, pero devuelve el MENSAJE de error en vez de un booleano.
@@ -719,7 +676,6 @@ export default function AdminPage() {
           </h1>
         </div>
         <div className="admin-header-actions">
-          {isAdmin && <BusinessAssistant />}
           {isAdmin && <button className="btn btn-terracotta" onClick={() => { setSection("pedidos"); setManualOpenNonce(Date.now()); }}><Icon name="plus" size={16} /> Pedido</button>}
           {isAdmin && <Link href="/app/obrador" className="btn admin-open-kitchen"><Icon name="flame" size={16} /> Obrador</Link>}
           <details className="admin-utilities" onKeyDown={e => { if (e.key === "Escape") { e.currentTarget.open = false; e.currentTarget.querySelector("summary")?.focus(); } }}>
@@ -799,8 +755,18 @@ export default function AdminPage() {
               <ProductionTab />
             ) : section === "costos" ? (
               <AccountingWorkspace costsOnly />
-            ) : section === "solicitudes" ? null : ACCOUNTING_VIEWS[section] ? (
-              <AccountingWorkspace view={ACCOUNTING_VIEWS[section]} onView={v => setSection(ACCOUNTING_SECTIONS[v])} salesAnalytics={<><p role="status">Este desglose usa los pedidos cargados en el panel. Para el resultado completo usa los informes del libro; puedes ampliar el historial desde Pedidos.</p><VentasTab orders={operationalOrders} loadPayouts={listPayouts} /></>} legacyExpenses={onChanged => <GastosTab orders={operationalOrders} actions={expenseActions} importedOnly onChanged={onChanged} />} paymentQueue={<PendingPayments orders={operationalOrders} onVerify={verifyPayment} onOpen={o => { setSection("pedidos"); setOrderSeed({ q: o.orderNum, n: Date.now() }); }} />} />
+            ) : section === "solicitudes" ? null : section === "ventas" ? (
+              <>
+                <div className="card" role="status" style={{ padding: 16 }}>
+                  <p>{orderFeed.hasMoreHistory || orderFeed.incompleteWork ? "Vista parcial: las cifras y el CSV incluyen únicamente los pedidos cargados. Amplía el historial para revisar ventas anteriores." : "Historial cargado completo. Las cifras corresponden a los pedidos gestionados en este panel."}</p>
+                  {orderFeed.hasMoreHistory && <button className="btn" disabled={orderFeed.historyBusy} onClick={() => void orderFeed.loadHistory()}>{orderFeed.historyBusy ? "Cargando…" : "Cargar 100 pedidos anteriores"}</button>}
+                </div>
+                <WebsiteSales orders={operationalOrders} />
+              </>
+            ) : section === "pagos" ? (
+              <PendingPayments orders={operationalOrders} onVerify={verifyPayment} onOpen={o => { setSection("pedidos"); setOrderSeed({ q: o.orderNum, n: Date.now() }); }} />
+            ) : section === "socios" ? (
+              <MembersTab />
             ) : section === "disponibilidad" ? (
               <>
                 <div id="disponibilidad" className="today-availability"><LaSemana orders={orders} onSave={saveConfig} /></div>
@@ -1441,591 +1407,6 @@ function HorneadaTab({ orders, actions, seed }: { orders: Order[]; actions: Orde
 
 // Build a CSV of every order for accounting/export.
 
-function downloadCsv(orders: Order[]) {
-  const blob = new Blob(["﻿" + ordersToCsv(orders)], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `not-a-croissant-ventas-${new Date().toISOString().slice(0, 10)}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-// ── Ventas (revenue by period + product analytics) ───────────────────
-type AnalyticsWindow = 7 | 30 | 0; // days; 0 = all time
-
-function VentasTab({ orders, loadPayouts }: { orders: Order[]; loadPayouts: () => Promise<PayoutsResponse> }) {
-  usePaymentDates(orders);
-  const now = Date.now();
-  const paid = useMemo(() => orders.filter((o) => o.paymentStatus === "paid"), [orders]);
-  const [win, setWin] = useState<AnalyticsWindow>(30);
-
-  const sum = (days: number) => totalIngresos(paid.filter(o => inPaymentWindow(o, days, now)));
-  const count = (days: number) => paid.filter(o => inPaymentWindow(o, days, now)).length;
-  const undated = paid.filter(o => paymentDate(o) === null);
-  const periods = [
-    { label: "Hoy", days: 1 }, { label: "7 días", days: 7 },
-    { label: "30 días", days: 30 }, { label: "Total", days: 0 },
-  ];
-
-  // El dinero que te deben, abierto por montones. Ver porCobrar.ts: la cifra
-  // de antes sumaba pedidos CANCELADOS y te mandaba a la pestaña Pagos, donde
-  // sólo están los Zelle — así que no cuadraba con nada que pudieras mirar.
-  const deuda = useMemo(() => porCobrar(orders), [orders]);
-
-  // Analytics over the selected window: best-sellers, AOV, payment mix.
-  const analytics = useMemo(() => {
-    const scoped = paid.filter((o) => !o.cancelledAt && inPaymentWindow(o, win, now));
-    const revenue = totalIngresos(scoped);
-    const propinas = totalPropinas(scoped);
-    // El ticket promedio va CON las propinas, como todo lo demás: la propina es
-    // dinero del obrador igual que el pan, y sacarla de aquí obligaba a explicar
-    // por qué un número de esta pantalla cuenta distinto que los otros.
-    const aov = scoped.length ? Math.round(revenue / scoped.length) : 0;
-
-    const byProduct: Record<string, { name: string; emoji: string; units: number; cents: number }> = {};
-    let itemsRevenue = 0;
-    for (const o of scoped) {
-      for (const it of o.items ?? []) {
-        const k = it.productId || it.name;
-        if (!byProduct[k]) byProduct[k] = { name: it.name, emoji: it.emoji, units: 0, cents: 0 };
-        byProduct[k].units += it.qty;
-        byProduct[k].cents += it.lineTotalCents;
-        itemsRevenue += it.lineTotalCents;
-      }
-    }
-    const products = Object.values(byProduct).sort((a, b) => b.cents - a.cents);
-
-    const byPay: Record<string, number> = {};
-    // Con la propina dentro: el desglose por método tiene que sumar lo mismo
-    // que "Cobrado en el período". Si uno lleva propinas y el otro no, la
-    // resta que no cuadra parece un pedido perdido.
-    for (const o of scoped) byPay[o.paymentMethod] = (byPay[o.paymentMethod] ?? 0) + ingresoDe(o);
-    const payments = Object.entries(byPay).sort((a, b) => b[1] - a[1]);
-
-    // What Stripe keeps on the card sales of this window (Zelle/cash pay none).
-    const fees = totalStripeFeeCents(scoped);
-
-    return { revenue, propinas, aov, orders: scoped.length, products, itemsRevenue, payments, fees };
-  }, [paid, win, now]);
-
-  return (
-    <>
-      <p style={{ fontSize: 12, color: "var(--text-faint)" }}>Ingresos por fecha de cobro · hora de Nueva York. Incluyen propinas y descuentan las devoluciones registradas.</p>
-      {undated.length > 0 && <div className="card" role="status" style={{ padding: 14 }}>{undated.length} pagos antiguos ({fmtCents(totalIngresos(undated))}) sin fecha de cobro comprobada. Están en Total; quedan fuera de los períodos hasta completar la fecha desde el pedido.</div>}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, flex: "none" }}>
-        {periods.map((p) => (
-          <div key={p.label} className="card" style={{ padding: 14, borderRadius: 16, flex: "none" }}>
-            <div className="display" style={{ fontSize: 22, color: "var(--terracotta)" }}>{fmtCentsShort(sum(p.days))}</div>
-            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", marginTop: 2 }}>
-              {p.label} · {count(p.days)} {count(p.days) === 1 ? "pago" : "pagos"}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {deuda.totalCents > 0 && (
-        <div className="card" style={{ padding: "12px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 13 }}>
-          <div>
-            <Icon name="clock" size={13} style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }} />
-            <b>{fmtCents(deuda.totalCents)}</b> sin cobrar todavía.
-          </div>
-          {/* Abierto por montones, y no una cifra sola, porque una cifra sola
-              no se puede comprobar: hay que poder ver de dónde sale cada peso
-              y qué hay que hacer con él. */}
-          <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 5 }}>
-            {deuda.montones.map((m) => (
-              <div key={m.etiqueta} style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12.5 }}>
-                <span style={{ color: "rgb(var(--ink-rgb) / .75)", minWidth: 0 }}>
-                  {m.etiqueta} <span style={{ color: "var(--text-faint)" }}>· {m.pedidos} {m.pedidos === 1 ? "pedido" : "pedidos"}{m.accion ? ` · ${m.accion}` : ""}</span>
-                </span>
-                <span style={{ fontWeight: 700, flex: "none" }}>{fmtCents(m.cents)}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ── Analytics ── */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none", marginTop: 4 }}>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><SectionLabel>Analítica</SectionLabel><HelpTip align="left" text="Elige el período (7 días, 30 días o todo) para ver el ticket promedio, los productos más vendidos y el desglose por método de pago." /></span>
-        <div style={{ display: "flex", gap: 4, background: "var(--cream-alt)", borderRadius: 999, padding: 3 }}>
-          {([[7, "7d"], [30, "30d"], [0, "Todo"]] as [AnalyticsWindow, string][]).map(([w, lbl]) => (
-            <button
-              key={w}
-              onClick={() => setWin(w)}
-              className="btn"
-              style={{ padding: "5px 12px", fontSize: 11.5, fontWeight: 700, borderRadius: 999, background: win === w ? "#fff" : "transparent", color: win === w ? "var(--terracotta)" : "var(--text-faint)", boxShadow: win === w ? "var(--card-shadow)" : "none" }}
-            >
-              {lbl}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, flex: "none" }}>
-        <div className="card" style={{ padding: 14, borderRadius: 16, flex: "none" }}>
-          <div className="display" style={{ fontSize: 20, color: "var(--ink)" }}>{fmtCents(analytics.aov)}</div>
-          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", marginTop: 2 }}>Ticket promedio</div>
-        </div>
-        <div className="card" style={{ padding: 14, borderRadius: 16, flex: "none" }}>
-          <div className="display" style={{ fontSize: 20, color: "var(--ink)" }}>{analytics.orders}</div>
-          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", marginTop: 2 }}>Pedidos pagados</div>
-        </div>
-      </div>
-
-      {/* Revenue is what customers paid; this is what survives Stripe's cut. */}
-      {analytics.revenue > 0 && (
-        <div className="card" style={{ padding: "12px 16px", flex: "none", display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
-          <div style={{ display: "flex", justifyContent: "space-between" }}>
-            <span style={{ color: "rgb(var(--ink-rgb) / .7)" }}>Cobrado en el período</span>
-            <span style={{ fontWeight: 700 }}>{fmtCents(analytics.revenue)}</span>
-          </div>
-          {/* La propina cuenta como venta en todos los números de la pantalla.
-              Esta línea no la resta: sólo dice cuánta de esa venta vino de
-              propinas, que es lo que hace falta para saber si un mes bueno lo
-              fue por el pan o por lo que dejaron de más. */}
-          {analytics.propinas > 0 && (
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "var(--text-faint)" }}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                De eso, propinas
-                <HelpTip text="Lo que algún cliente pagó de más y anotaste como propina desde su comprobante. Cuenta como venta igual que el pan: está dentro de lo cobrado, del ticket promedio y del desglose por método. Se enseña aparte sólo para que sepas cuánto de este período vino de propinas." />
-              </span>
-              <span style={{ fontWeight: 700 }}>{fmtCents(analytics.propinas)}</span>
-            </div>
-          )}
-          <div style={{ display: "flex", justifyContent: "space-between" }}>
-            <span style={{ color: "rgb(var(--ink-rgb) / .7)", display: "inline-flex", alignItems: "center", gap: 6 }}>
-              Comisión de tarjeta
-              <HelpTip text={`Stripe se queda ${STRIPE_PCT}% + ${STRIPE_FIXED_CENTS}¢ de cada cobro con tarjeta y te deposita el resto. Los pagos por Zelle o en efectivo no pagan comisión.`} />
-            </span>
-            <span style={{ fontWeight: 700 }}>− {fmtCents(analytics.fees)}</span>
-          </div>
-          <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, borderTop: "1px dashed rgb(var(--ink-rgb) / .25)", paddingTop: 6 }}>
-            <span>Te entra al banco</span>
-            <span style={{ color: "var(--terracotta)" }}>{fmtCents(analytics.revenue - analytics.fees)}</span>
-          </div>
-          <div style={{ fontSize: 11.5, color: "var(--text-faint)" }}>Antes de tus gastos — la ganancia neta está en Gastos.</div>
-        </div>
-      )}
-
-      <DepositosCard load={loadPayouts} />
-
-      {/* Best-sellers */}
-      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", flex: "none", marginTop: 4 }}>
-        Más vendidos
-      </div>
-      {analytics.products.length === 0 ? (
-        <div style={{ textAlign: "center", color: "var(--text-faint)", fontSize: 13, padding: 16 }}>Sin ventas en este período.</div>
-      ) : (
-        <div className="card" style={{ padding: "6px 14px", flex: "none" }}>
-          {analytics.products.map((p, i) => {
-            const pct = analytics.itemsRevenue ? Math.round((p.cents / analytics.itemsRevenue) * 100) : 0;
-            return (
-              <div key={p.name} style={{ padding: "10px 0", borderTop: i === 0 ? "none" : "1px solid rgb(var(--ink-rgb) / .08)" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", fontSize: 13.5 }}>
-                  <span style={{ fontWeight: 700 }}>{p.emoji} {p.name}</span>
-                  <span style={{ fontWeight: 700, color: "var(--terracotta)" }}>{fmtCents(p.cents)}</span>
-                </div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 5, gap: 10 }}>
-                  <div style={{ flex: 1, height: 6, borderRadius: 999, background: "var(--cream-alt)", overflow: "hidden" }}>
-                    <div style={{ width: `${pct}%`, height: "100%", background: "var(--terracotta)", borderRadius: 999 }} />
-                  </div>
-                  <span style={{ fontSize: 11, color: "var(--text-faint)", fontWeight: 700, minWidth: 78, textAlign: "right" }}>
-                    {p.units} u · {pct}%
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Payment method breakdown */}
-      {analytics.payments.length > 0 && (
-        <>
-          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", flex: "none", marginTop: 4 }}>
-            Por método de pago
-          </div>
-          <div className="card" style={{ padding: "6px 14px", flex: "none" }}>
-            {analytics.payments.map(([method, cents], i) => (
-              <div key={method} style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "9px 0", borderTop: i === 0 ? "none" : "1px solid rgb(var(--ink-rgb) / .08)" }}>
-                <span>{PAY_LABEL[method as Order["paymentMethod"]] ?? method}</span>
-                <span style={{ fontWeight: 700 }}>{fmtCents(cents)}</span>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-
-      <button
-        onClick={() => downloadCsv(orders)}
-        className="btn"
-        disabled={orders.length === 0}
-        style={{ flex: "none", background: "#fff", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "var(--ink)", padding: 12, fontSize: 13, fontWeight: 700, marginTop: 4 }}
-      >
-        <IconLabel name="download" size={14}>Descargar ventas (CSV)</IconLabel>
-      </button>
-      <HelpTip align="right" text="Baja una planilla con todos los pagos (fecha, cliente, ítems, total, método) para tu contabilidad o Excel." />
-
-      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", flex: "none" }}>
-        Pagos recientes
-      </div>
-      {paid.length === 0 ? (
-        <div style={{ textAlign: "center", color: "var(--text-faint)", fontSize: 13.5, padding: 20 }}>
-          Todavía no hay pagos confirmados.
-        </div>
-      ) : (
-        [...paid].sort((a, b) => (paymentDate(b) ?? 0) - (paymentDate(a) ?? 0)).slice(0, 25).map((o) => (
-          <div key={o.id} className="card" style={{ padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none" }}>
-            <div>
-              <div style={{ fontWeight: 700, fontSize: 13.5 }}>{o.orderNum} · {o.customerName}</div>
-              <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 2 }}>
-                {paymentDate(o) ? formatOrderDate(paymentDate(o)!) : "Fecha de cobro sin confirmar"} · {PAY_LABEL[o.paymentMethod] ?? o.paymentMethod}
-              </div>
-            </div>
-            <div style={{ fontWeight: 700, color: "var(--terracotta)" }}>{fmtCents(o.totalCents)}</div>
-          </div>
-        ))
-      )}
-    </>
-  );
-}
-
-// ── Gastos (business expenses + monthly net) ─────────────────────────
-const EXPENSE_CATEGORIES = ["Ingredientes", "Insumos", "Delivery", "Local", "Servicios", "Otros"];
-
-
-function downloadExpensesCsv(expenses: Expense[]) {
-  const blob = new Blob(["﻿" + expensesToCsv(expenses)], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `not-a-croissant-gastos-${new Date().toISOString().slice(0, 10)}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-interface ExpenseActions {
-  list: () => Promise<Expense[]>;
-  add: (patch: Record<string, unknown>) => Promise<boolean>;
-  remove: (id: string) => Promise<boolean>;
-}
-
-/** Stripe payout status → what actually happened, in plain Spanish. */
-const PAYOUT_STATE: Record<string, { label: string; color: string }> = {
-  paid: { label: "Depositado", color: "#4a7c59" },
-  in_transit: { label: "En camino al banco", color: "#8a6a52" },
-  pending: { label: "Programado", color: "#8a6a52" },
-  canceled: { label: "Cancelado", color: "var(--text-faint)" },
-  failed: { label: "Falló", color: "#b00020" },
-};
-
-/**
- * Stripe deposits: what's on the way to the bank and what already landed. The
- * bank account isn't connected to the app — this is Stripe's side of the wire,
- * which is where the money sits between a customer paying and the transfer.
- */
-function DepositosCard({ load }: { load: () => Promise<PayoutsResponse> }) {
-  const [data, setData] = useState<PayoutsResponse | null>(null);
-  const [err, setErr] = useState("");
-  const [loading, setLoading] = useState(true);
-
-  const reload = useCallback(async () => {
-    setLoading(true);
-    setErr("");
-    try {
-      setData(await load());
-    } catch (e) {
-      setErr((e as Error).message);
-      setData(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [load]);
-
-  useEffect(() => {
-    void reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Next deposit = the most recent one that hasn't landed yet.
-  const next = data?.payouts.find((p) => p.status === "pending" || p.status === "in_transit") ?? null;
-  const history = data?.payouts.filter((p) => p !== next) ?? [];
-
-  return (
-    <>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none", marginTop: 4 }}>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-          <SectionLabel>Depósitos</SectionLabel>
-          <HelpTip align="left" text="Cuando un cliente paga con tarjeta, el dinero queda unos días en Stripe y después se deposita sola en la cuenta del banco. Aquí ves lo que está por caer y lo que ya cayó. El banco no está conectado a la web: esto es lo que informa Stripe." />
-        </span>
-        <button onClick={() => void reload()} className="btn" disabled={loading} style={{ padding: "5px 12px", fontSize: 11.5, fontWeight: 700, borderRadius: 999, background: "#fff", border: "1px solid var(--line)", color: "var(--terracotta)" }}>
-          {loading ? "Cargando…" : "Actualizar"}
-        </button>
-      </div>
-
-      {err ? (
-        <div className="card" style={{ padding: "12px 16px", flex: "none", fontSize: 13, color: "#b00020" }}>
-          {err}
-        </div>
-      ) : loading && !data ? (
-        <div className="card" style={{ padding: "12px 16px", flex: "none", fontSize: 13, color: "var(--text-faint)" }}>
-          Consultando a Stripe…
-        </div>
-      ) : !data?.configured ? (
-        <div className="card" style={{ padding: "12px 16px", flex: "none", fontSize: 13, background: "var(--cream-alt)" }}>
-          Todavía no podemos leer los depósitos.{data?.reason ? ` ${data.reason}` : ""} Cuando la cuenta de Stripe esté activa, aquí vas a ver cuánto te depositan y cuándo.
-        </div>
-      ) : (
-        <>
-          <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 8 }}>
-            {next ? (
-              <>
-                <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)" }}>Próximo depósito</div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                  <span className="display" style={{ fontSize: 24, color: "var(--terracotta)" }}>{fmtCents(next.amountCents)}</span>
-                  <span style={{ fontSize: 13, fontWeight: 700 }}>llega el {formatOrderDate(next.arrivalAt)}</span>
-                </div>
-              </>
-            ) : (
-              <div style={{ fontSize: 13, color: "rgb(var(--ink-rgb) / .7)" }}>No hay ningún depósito en camino ahora mismo.</div>
-            )}
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, borderTop: "1px dashed rgb(var(--ink-rgb) / .2)", paddingTop: 8 }}>
-              <span style={{ color: "rgb(var(--ink-rgb) / .7)", display: "inline-flex", alignItems: "center", gap: 6 }}>
-                Listo para depositar
-                <HelpTip text="Dinero ya cobrada y liberada, esperando el próximo depósito automático." />
-              </span>
-              <span style={{ fontWeight: 700 }}>{fmtCents(data.availableCents)}</span>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
-              <span style={{ color: "rgb(var(--ink-rgb) / .7)", display: "inline-flex", alignItems: "center", gap: 6 }}>
-                En tránsito en Stripe
-                <HelpTip text="Cobros de estos días que Stripe todavía está liberando (suele tardar un par de días hábiles)." />
-              </span>
-              <span style={{ fontWeight: 700 }}>{fmtCents(data.pendingCents)}</span>
-            </div>
-            {data.schedule && (
-              <div style={{ fontSize: 11.5, color: "var(--text-faint)" }}>Stripe deposita {data.schedule}.</div>
-            )}
-          </div>
-
-          {history.length > 0 && (
-            <div className="card" style={{ padding: "6px 14px", flex: "none" }}>
-              {history.map((p, i) => (
-                <PayoutLine key={p.id} p={p} first={i === 0} />
-              ))}
-            </div>
-          )}
-        </>
-      )}
-    </>
-  );
-}
-
-function PayoutLine({ p, first }: { p: PayoutRow; first: boolean }) {
-  const state = PAYOUT_STATE[p.status] ?? { label: p.status, color: "var(--text-faint)" };
-  return (
-    <div style={{ padding: "10px 0", borderTop: first ? "none" : "1px solid rgb(var(--ink-rgb) / .08)" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", fontSize: 13.5 }}>
-        <span style={{ fontWeight: 700 }}>{fmtCents(p.amountCents)}</span>
-        <span style={{ fontSize: 12, fontWeight: 700, color: state.color }}>{state.label}</span>
-      </div>
-      <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 2 }}>
-        {formatOrderDate(p.arrivalAt)}
-        {p.failureMessage ? ` · ${p.failureMessage}` : ""}
-      </div>
-    </div>
-  );
-}
-
-function GastosTab({ orders, actions, importedOnly = false, onChanged }: { orders: Order[]; actions: ExpenseActions; importedOnly?: boolean; onChanged?: () => void }) {
-  const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [amount, setAmount] = useState("");
-  const [category, setCategory] = useState(EXPENSE_CATEGORIES[0]);
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
-  const [receiptName, setReceiptName] = useState("");
-  const [uploading, setUploading] = useState(false);
-  const [uploadErr, setUploadErr] = useState("");
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  async function onReceipt(f: File | null) {
-    if (!f) return;
-    setUploading(true);
-    setUploadErr("");
-    try {
-      const ext = (f.name.split(".").pop() || (f.type === "application/pdf" ? "pdf" : "jpg")).toLowerCase().replace(/[^a-z0-9]/g, "");
-      const path = `expense-receipts/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-      const url = await uploadReceipt(path, f);
-      setReceiptUrl(url);
-      setReceiptName(f.name);
-    } catch (e) {
-      setUploadErr((e as Error).message);
-    } finally {
-      setUploading(false);
-    }
-  }
-
-  const now = new Date();
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const monthKey = newYorkDateTime(Date.now()).slice(0, 7);
-  const [date, setDate] = useState(todayStr);
-
-  async function reload() {
-    setLoading(true);
-    try {
-      setExpenses(await actions.list());
-    } finally {
-      setLoading(false);
-    }
-  }
-  useEffect(() => {
-    reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const pagadosMes = orders.filter((o) => o.paymentStatus === "paid" && !!paymentDate(o) && newYorkDateTime(paymentDate(o)!).slice(0, 7) === newYorkDateTime(Date.now()).slice(0, 7));
-  const ingresosMes = totalIngresos(pagadosMes);
-  // Stripe keeps its cut before depositing, so it never reaches the expense
-  // list — subtract it here or the net profit reads higher than the bank.
-  const comisionMes = totalStripeFeeCents(pagadosMes);
-  const gastosMes = expenses.filter((e) => e.date?.startsWith(monthKey)).reduce((a, e) => a + e.amountCents, 0);
-  const neto = ingresosMes - comisionMes - gastosMes;
-
-  async function add() {
-    const cents = Math.round(Number(amount) * 100);
-    if (!Number.isFinite(cents) || cents <= 0) return;
-    setBusy(true);
-    try {
-      const ok = await actions.add({ amountCents: cents, category, note: note.trim() || null, date, receiptUrl });
-      if (ok) {
-        setAmount("");
-        setNote("");
-        setReceiptUrl(null);
-        setReceiptName("");
-        await reload();
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function remove(e: Expense) {
-    if (!confirm(`¿Borrar el gasto de ${fmtCents(e.amountCents)} (${e.category})?`)) return;
-    if (await actions.remove(e.id)) { await reload(); onChanged?.(); }
-  }
-
-  return (
-    <>
-      {!importedOnly && <>
-      {/* Monthly net summary */}
-      <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 8 }}>
-        <SectionLabel>Este mes</SectionLabel>
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
-          <span style={{ color: "rgb(var(--ink-rgb) / .7)" }}>Ingresos</span>
-          <span style={{ fontWeight: 700 }}>{fmtCents(ingresosMes)}</span>
-        </div>
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
-          <span style={{ color: "rgb(var(--ink-rgb) / .7)", display: "inline-flex", alignItems: "center", gap: 6 }}>
-            Comisión de tarjeta
-            <HelpTip text={`Lo que se queda Stripe por cobrar con tarjeta (${STRIPE_PCT}% + ${STRIPE_FIXED_CENTS}¢ por pago). Nunca lo ves como gasto porque te lo descuentan antes de depositarte: si no se restara aquí, la ganancia se vería más alta de lo que realmente entra al banco. Zelle y efectivo no pagan comisión.`} />
-          </span>
-          <span style={{ fontWeight: 700 }}>− {fmtCents(comisionMes)}</span>
-        </div>
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
-          <span style={{ color: "rgb(var(--ink-rgb) / .7)" }}>Gastos</span>
-          <span style={{ fontWeight: 700 }}>− {fmtCents(gastosMes)}</span>
-        </div>
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 700, borderTop: "1px dashed rgb(var(--ink-rgb) / .25)", paddingTop: 8 }}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Ganancia neta <HelpTip align="right" text="Ingresos del mes menos la comisión de tarjeta y menos los gastos que cargaste. Es lo que de verdad te queda. Si te da en rojo, gastaste más de lo que entró." /></span>
-          <span style={{ color: neto >= 0 ? "var(--terracotta)" : "#b00020" }}>{fmtCents(neto)}</span>
-        </div>
-      </div>
-
-      {/* Add expense */}
-      <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
-        <SectionLabel>Registrar gasto</SectionLabel>
-        <div style={{ display: "flex", gap: 10 }}>
-          <div style={{ flex: 1, display: "flex", alignItems: "center", gap: 6 }}>
-            <span style={{ fontWeight: 700, color: "var(--text-faint)" }}>$</span>
-            <input className="field" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
-          </div>
-          <select className="field" value={category} onChange={(e) => setCategory(e.target.value)} style={{ flex: 1 }}>
-            {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </div>
-        <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Nota (opcional): ej. harina + manteca" />
-
-        {/* Invoice / receipt (image or PDF) */}
-        <input ref={fileRef} type="file" accept="image/*,application/pdf" style={{ display: "none" }} onChange={(e) => onReceipt(e.target.files?.[0] ?? null)} />
-        {receiptUrl ? (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, background: "var(--cream-alt)", borderRadius: 12, padding: "8px 12px", fontSize: 12.5 }}>
-            <IconLabel name="paperclip" size={13}><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{receiptName || "Factura adjunta"}</span></IconLabel>
-            <button onClick={() => { setReceiptUrl(null); setReceiptName(""); }} style={{ background: "none", border: "none", color: "var(--terracotta)", fontWeight: 700, cursor: "pointer", flex: "none" }}>Quitar</button>
-          </div>
-        ) : (
-          <>
-            <button onClick={() => fileRef.current?.click()} className="btn" disabled={uploading} style={{ background: "#fff", border: "1px dashed var(--line-strong)", color: "rgb(var(--ink-rgb) / .7)", padding: 12, fontSize: 12.5, fontWeight: 700 }}>
-              {uploading ? "Subiendo…" : <IconLabel name="paperclip" size={13}>Adjuntar factura (foto o PDF)</IconLabel>}
-            </button>
-            <HelpTip align="left" text="Opcional: guarda la foto o el PDF de la factura junto al gasto, para tenerlo a mano después." />
-          </>
-        )}
-        {uploadErr && <div style={{ fontSize: 11.5, color: "var(--terracotta)" }}>{uploadErr}</div>}
-
-        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-          <input type="date" className="field" value={date} max={todayStr} onChange={(e) => setDate(e.target.value)} style={{ flex: 1 }} />
-          <button onClick={add} className="btn btn-terracotta" disabled={busy || uploading || !amount} style={{ padding: "13px 20px", fontSize: 14 }}>
-            {busy ? "..." : "Agregar"}
-          </button>
-        </div>
-      </div>
-
-      </>}
-      {/* List */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none" }}>
-        <SectionLabel>Gastos recientes</SectionLabel>
-        {expenses.length > 0 && (
-          <button
-            onClick={() => downloadExpensesCsv(expenses)}
-            className="btn"
-            style={{ background: "transparent", border: "none", color: "var(--terracotta)", padding: "4px 6px", fontSize: 12, fontWeight: 700 }}
-          >
-            <IconLabel name="download" size={13}>CSV</IconLabel>
-          </button>
-        )}
-      </div>
-      {loading ? (
-        <div style={{ display: "grid", placeItems: "center", padding: 20 }}><div className="spinner" /></div>
-      ) : expenses.length === 0 ? (
-        <div style={{ textAlign: "center", color: "var(--text-faint)", fontSize: 13.5, padding: 20 }}>Todavía no cargaste gastos.</div>
-      ) : (
-        expenses.map((e) => (
-          <div key={e.id} className="card" style={{ padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none" }}>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 13.5 }}>{fmtCents(e.amountCents)} · {e.category}</div>
-              <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {e.date}{e.note ? ` · ${e.note}` : ""}
-              </div>
-              {e.receiptUrl && (
-                <a href={e.receiptUrl} target="_blank" rel="noreferrer" style={{ fontSize: 11.5, color: "var(--terracotta)", fontWeight: 700 }}><IconLabel name="paperclip" size={12}>Ver factura</IconLabel></a>
-              )}
-            </div>
-            <button onClick={() => remove(e)} className="btn" style={{ background: "transparent", color: "var(--text-faint)", padding: 8, fontSize: 13, flex: "none" }} aria-label="Borrar gasto">
-              ✕
-            </button>
-          </div>
-        ))
-      )}
-    </>
-  );
-}
-
-// ── Pagos (Zelle verification + per-customer) ────────────────────────
-// ── Clientes (ficha por cliente) ─────────────────────────────────────
 interface CustomerAgg {
   key: string;
   name: string;
@@ -2803,11 +2184,32 @@ function PromosTab({ couponActions, onSend, canPrice }: {
   onSend: (subject: string, message: string) => Promise<{ sent: number; total: number } | null>;
   canPrice: boolean;
 }) {
+  const { getToken } = useAuth();
   const [memberGroups, setMemberGroups] = useState<MemberGroup[]>([]);
+  const [groupsError, setGroupsError] = useState("");
+  const [groupsReady, setGroupsReady] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!canPrice) return;
+    let cancelled = false;
+    setGroupsReady(false); setGroupsError("");
+    void (async () => {
+      const token = await getToken();
+      if (!token) throw new Error("Recarga la página para verificar tu sesión.");
+      const response = await fetch("/api/admin/members", { headers: { Authorization: `Bearer ${token}` } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "No se pudieron cargar los grupos de socios.");
+      if (!cancelled) { setMemberGroups(data.groups); setGroupsReady(true); }
+    })().catch(e => { if (!cancelled) setGroupsError(e instanceof Error ? e.message : "No se pudieron cargar los grupos."); });
+    return () => { cancelled = true; };
+  }, [canPrice, getToken, retry]);
   return (
     <>
-      {canPrice && <><MembersTab onGroupsChange={setMemberGroups} /><CuponesTab actions={couponActions} memberGroups={memberGroups} /></>}
-      <AnuncioTab onSend={onSend} />
+      {canPrice && <>
+        {groupsError ? <p role="alert">{groupsError} <button className="btn" onClick={() => setRetry(n => n + 1)}>Reintentar</button></p> : groupsReady ? <CuponesTab actions={couponActions} memberGroups={memberGroups} /> : <p role="status">Cargando cupones y grupos…</p>}
+        <Link href="/app/admin?s=socios">Gestionar socios y alianzas →</Link>
+      </>}
+      <details className="card" style={{ padding: 16 }}><summary>Enviar un anuncio a suscriptores</summary><AnuncioTab onSend={onSend} /></details>
     </>
   );
 }
