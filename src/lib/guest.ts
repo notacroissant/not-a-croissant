@@ -51,7 +51,9 @@ export async function guestLinkForEmail(orderId: string, recipient: string): Pro
   return `${siteBaseUrl()}/guest#${token}`;
 }
 
-export class GuestAccessError extends Error {}
+export class GuestAccessError extends Error {
+  constructor(message: string, public code = "INVALID_LINK") { super(message); }
+}
 export async function redeemGuest(token: string, signedIn?: { uid: string; email?: string; email_verified?: boolean; guest?: unknown } | null) {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new GuestAccessError("El enlace no es válido o ha caducado.");
   const db = adminDb(), access = (await db.doc(`guestAccess/${guestHash(token)}`).get()).data();
@@ -59,7 +61,14 @@ export async function redeemGuest(token: string, signedIn?: { uid: string; email
   const orderRef = db.doc(`orders/${access.orderId}`), order = (await orderRef.get()).data();
   if (!order) throw new GuestAccessError("El pedido ya no está disponible.");
   if (signedIn && signedIn.guest !== true) {
-    if (!signedIn.email_verified || signedIn.email?.toLowerCase() !== access.email) throw new GuestAccessError("Para guardar este pedido en tu cuenta, usa el mismo correo y verifica su dirección. También puedes abrirlo como invitado.");
+    // Opening a customer link is not a request to transfer it to staff. Use
+    // the server-owned role (the same authority as verifyAdmin), not email.
+    const callerProfile = (await db.doc(`users/${signedIn.uid}`).get()).data();
+    if (callerProfile?.role === "admin" && callerProfile.guest !== true) {
+      return { orderId: access.orderId, claimed: false, destination: `/app/admin?s=pedidos&q=${encodeURIComponent(order.orderNum || access.orderId)}` };
+    }
+    if (order.userId === signedIn.uid) return { orderId: access.orderId, claimed: false };
+    if (!signedIn.email_verified || signedIn.email?.toLowerCase() !== access.email) throw new GuestAccessError("Hay otra cuenta abierta, o su correo aún no está verificado. Puedes abrir el pedido como invitado; esto cerrará la sesión actual.", "ACCOUNT_MISMATCH");
     await db.runTransaction(async tx => {
       const current = (await tx.get(orderRef)).data();
       if (current?.userId !== access.userId && current?.userId !== signedIn.uid) throw new GuestAccessError("Este pedido pertenece a otra cuenta.");
