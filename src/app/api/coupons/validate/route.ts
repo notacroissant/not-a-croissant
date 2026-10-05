@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { adminDb } from "@/lib/firebase/admin";
+import { couponMembership, verifiedMemberAccount } from "@/lib/membersServer";
+import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { normalizeCode, validCouponCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 
@@ -30,6 +31,11 @@ export async function GET(req: Request) {
   if (!snap.exists) return NextResponse.json({ valid: false, reason: "Ese cupón no existe." });
 
   const coupon = couponFromData(code, snap.data() as Record<string, unknown>);
+  if (coupon.memberGroupId) {
+    const decoded = await verifyBearer(req.headers.get("authorization"));
+    const account = decoded && decoded.guest !== true ? await verifiedMemberAccount(decoded.uid) : null;
+    if (!await couponMembership(null, coupon.memberGroupId, account)) return NextResponse.json({ valid: false, reason: "Este cupón requiere una cuenta verificada con membresía activa del grupo. Abre tu invitación para activarla." });
+  }
   const check = checkCoupon(coupon, itemsCents, Date.now());
   if (!check.ok) return NextResponse.json({ valid: false, reason: check.reason });
 

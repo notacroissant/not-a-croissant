@@ -1,4 +1,6 @@
 "use client";
+import MembersTab from "@/components/admin/MembersTab";
+import type { MemberGroup } from "@/lib/members";
 
 import CuponesTab, { type CouponActions } from "@/components/admin/CouponsTab";
 import ShareOrderLink from "@/components/admin/ShareOrderLink";
@@ -2801,9 +2803,10 @@ function PromosTab({ couponActions, onSend, canPrice }: {
   onSend: (subject: string, message: string) => Promise<{ sent: number; total: number } | null>;
   canPrice: boolean;
 }) {
+  const [memberGroups, setMemberGroups] = useState<MemberGroup[]>([]);
   return (
     <>
-      {canPrice && <CuponesTab actions={couponActions} />}
+      {canPrice && <><MembersTab onGroupsChange={setMemberGroups} /><CuponesTab actions={couponActions} memberGroups={memberGroups} /></>}
       <AnuncioTab onSend={onSend} />
     </>
   );

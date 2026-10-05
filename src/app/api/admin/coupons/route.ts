@@ -1,3 +1,4 @@
+import { validMemberId } from "@/lib/members";
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { normalizeCode, couponFromData, validCouponCode } from "@/lib/coupon";
@@ -50,6 +51,8 @@ export async function POST(req: Request) {
   const expiresAt = body.expiresAt == null ? null : Number(body.expiresAt);
   const partner = typeof body.partner === "string" ? body.partner.trim().slice(0, 80) : "";
   const active = body.active !== false;
+  const memberGroupId = body.memberGroupId ?? "";
+  if (body.memberGroupId !== undefined && memberGroupId !== "" && (!validMemberId(memberGroupId) || !(await adminDb().doc(`memberGroups/${memberGroupId}`).get()).exists)) return NextResponse.json({ error: "Selecciona un grupo de socios válido." }, { status: 400 });
   if (![value, minCents, usageLimit].every(n => Number.isSafeInteger(n) && n >= 0)
     || (type !== "shipping" && value < 1) || (type === "percent" && value > 100)
     || [startsAt, expiresAt].some(n => n !== null && (!Number.isSafeInteger(n) || n <= 0 || n > 8640000000000000))
@@ -64,6 +67,7 @@ export async function POST(req: Request) {
     // Never overwrite a redemption count from an earlier read while an order is using it.
     tx.set(ref, {
       type, value, active, minCents, expiresAt, usageLimit,
+      ...(body.memberGroupId !== undefined || !snap.exists ? { memberGroupId } : {}),
       ...(body.partner !== undefined || !snap.exists ? { partner } : {}),
       ...(body.startsAt !== undefined || !snap.exists ? { startsAt } : {}),
       ...(!snap.exists ? { usedCount: 0, createdAt: Date.now() } : {}),

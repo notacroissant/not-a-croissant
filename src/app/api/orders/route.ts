@@ -1,3 +1,4 @@
+import { couponMembership, verifiedMemberAccount } from "@/lib/membersServer";
 import { checkShopper } from "@/lib/botProtection";
 import { deliveryDateWarning, deliverySchedule, isTimeSlot, type TimeSlot } from '@/lib/serviceSchedule';
 import { NextResponse } from "next/server";
@@ -368,14 +369,27 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
   // escritura fallaba el cupón quedaba ilimitado para siempre sin que se notara.
   let couponCode: string | null = null;
   let discountCents = 0;
+  let membership: Awaited<ReturnType<typeof couponMembership>> = null;
   const rawCoupon = normalizeCode(body.couponCode);
   if (rawCoupon) {
     if (!validCouponCode(rawCoupon)) return NextResponse.json({ error: "Código de cupón inválido." }, { status: 400 });
     const couponRef = adminDb().doc(`coupons/${rawCoupon}`);
+    const initialCoupon = (await couponRef.get()).data();
+    const account = initialCoupon?.memberGroupId && decoded.guest !== true ? await verifiedMemberAccount(decoded.uid) : null;
     let reserveError: string | null = null;
     const reserved = await adminDb().runTransaction(async (tx) => {
       const attempt = request ? await readOrderRequest(tx, request) : null;
-      if (attempt?.couponCode === rawCoupon) return attempt.discountCents as number;
+      reserveError = null;
+      membership = null;
+      if (attempt?.couponCode === rawCoupon) {
+        // Recheck membership on an idempotent retry: suspension must still apply.
+        const saved = attempt.couponMembership as Awaited<ReturnType<typeof couponMembership>>;
+        if (saved?.groupId) {
+          membership = await couponMembership(tx, saved.groupId, account);
+          if (!membership) { reserveError = "Necesitas una cuenta verificada con membresía activa para este cupón."; return null; }
+        }
+        return attempt.discountCents as number;
+      }
       const snap = await tx.get(couponRef);
       const data = snap.exists ? (snap.data() as Record<string, unknown>) : null;
       const coupon = data ? couponFromData(rawCoupon, data) : null;
@@ -388,6 +402,10 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
         reserveError = check.reason ?? "Cupón inválido";
         return null;
       }
+      if (coupon.memberGroupId) {
+        membership = await couponMembership(tx, coupon.memberGroupId, account);
+        if (!membership) { reserveError = "Necesitas una cuenta verificada con membresía activa para este cupón."; return null; }
+      }
       // Referral codes can't be redeemed by their own owner.
       if (data?.referrerUid === decoded.uid) {
         reserveError = "Ese código es tuyo — compartilo con un amigo 😉";
@@ -396,7 +414,7 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
       const discount = discountFor(coupon, itemsCents, deliveryFeeCents);
       if (!discount) { reserveError = "Ese cupón no aplica a este pedido."; return null; }
       tx.update(couponRef, { usedCount: coupon.usedCount + 1 });
-      if (request) tx.update(request.ref, { couponCode: rawCoupon, discountCents: discount });
+      if (request) tx.update(request.ref, { couponCode: rawCoupon, discountCents: discount, couponMembership: membership });
       return discount;
     });
     if (reserved === null) {
@@ -537,6 +555,7 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     deliveryFeeCents,
     cardFeeCents,
     couponCode,
+    couponMembership: membership,
     discountCents,
     totalCents,
     dozens: Math.round(dozens * 100) / 100,
