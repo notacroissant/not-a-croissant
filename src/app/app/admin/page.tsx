@@ -217,6 +217,7 @@ export default function AdminPage() {
   // the per-tab search boxes when a result is picked. `n` is a nonce so picking
   // the same result twice still re-triggers the effect.
   const [gq, setGq] = useState("");
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [orderSeed, setOrderSeed] = useState<{ q: string; n: number; filter?: StatusFilter } | null>(null);
   useEffect(() => {
     const url = new URL(window.location.href), q = url.searchParams.get("q");
@@ -683,7 +684,7 @@ export default function AdminPage() {
       {user && <PanelTour role={isEditor ? "editor" : "admin"} uid={user.uid} />}
       <div className="admin-workspace">
       <AdminSidebar nav={nav} section={section} badgeOf={sectionBadge} onPick={setSection} />
-      <div className={`admin-main ${workspaceStyles.main}`}>
+      <div className={`admin-main ${workspaceStyles.main} ${section === "pedidos" ? workspaceStyles.orderPage : ""}`}>
       <header className="admin-header">
         <div>
           <span className="admin-eyebrow">NOT. / {groupMeta.label}</span>
@@ -695,21 +696,22 @@ export default function AdminPage() {
           {isAdmin && <button className="btn btn-terracotta" onClick={() => setManualOpenNonce(Date.now())}><Icon name="plus" size={16} /> Pedido</button>}
           {isAdmin && section === "produccion" && <Link href="/app/obrador" className="btn admin-open-kitchen"><Icon name="flame" size={16} /> Obrador</Link>}
           <details className="admin-utilities" onKeyDown={e => { if (e.key === "Escape") { e.currentTarget.open = false; e.currentTarget.querySelector("summary")?.focus(); } }}>
-            <summary aria-label="Ayuda y tienda"><Icon name="dots" size={20} /></summary>
-            <div><Link href="/app/ayuda"><Icon name="chat" size={16} /> Ayuda del panel</Link><Link href="/app"><Icon name="store" size={16} /> Ver tienda</Link></div>
+            <summary aria-label={section === "pedidos" ? "Más opciones de pedidos" : "Ayuda y tienda"}><Icon name="dots" size={20} /></summary>
+            <div>{section === "pedidos" && <><button className={workspaceStyles.utilityAction} onClick={e => { setGlobalSearchOpen(true); e.currentTarget.closest("details")!.open = false; }}>Buscar en todo el panel</button>{groupMeta.sections.filter(s => s.key !== "pedidos").map(s => <button key={s.key} className={workspaceStyles.utilityAction} onClick={e => { e.currentTarget.closest("details")!.open = false; setSection(s.key); }}>{s.label}{sectionBadge(s.key) ? ` · ${sectionBadge(s.key)}` : ""}</button>)}</>}<Link href="/app/ayuda"><Icon name="chat" size={16} /> Ayuda del panel</Link><Link href="/app"><Icon name="store" size={16} /> Ver tienda</Link></div>
           </details>
         </div>
       </header>
 
       {/* Find a task or a record; each role sees only its allowed destinations. */}
-      <div className="admin-search">
+      {(section !== "pedidos" || globalSearchOpen) && <div className="admin-search">
         <Icon name="search" size={18} />
         <input
           className="field"
           type="search"
           aria-label="Buscar en el panel"
+          autoFocus={section === "pedidos" && globalSearchOpen}
           placeholder={isEditor ? "Buscar productos, fotos, contenido…" : "Buscar pedidos, clientes o una tarea…"}
-          onKeyDown={(e) => { if (e.key === "Escape") setGq(""); }}
+          onKeyDown={(e) => { if (e.key === "Escape") { setGq(""); setGlobalSearchOpen(false); } }}
           value={gq}
           onChange={(e) => setGq(e.target.value)}
           style={{ width: "100%", fontSize: 13 }}
@@ -731,7 +733,8 @@ export default function AdminPage() {
             }}
           />
         )}
-      </div>
+        {section === "pedidos" && <button className="btn" aria-label="Cerrar búsqueda global" onClick={() => { setGq(""); setGlobalSearchOpen(false); }}><Icon name="x" size={16} /></button>}
+      </div>}
 
       {isAdmin && unreadOrders.length > 0 && <div className="card" role="status" style={{ margin: "0 16px 10px", padding: 12, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", borderLeft: "4px solid var(--terracotta)" }}>
         <span style={{ flex: 1 }}><strong>{unreadOrders.length} {unreadOrders.length === 1 ? "pedido nuevo" : "pedidos nuevos"}</strong><small style={{ display: "block" }}>Sin abrir en este dispositivo</small></span>
@@ -742,7 +745,7 @@ export default function AdminPage() {
       <AdminPills sections={groupMeta.sections} section={section} badgeOf={sectionBadge} onPick={setSection} />
 
       <div className="admin-scroll" ref={contentRef}>
-        {ready && <TabIntro section={section} />}
+        {ready && section !== "pedidos" && <TabIntro section={section} />}
         {isAdmin && orderFeed.error && <p className="card" role="alert" style={{ padding: 16 }}>{orderFeed.error}</p>}
         {isAdmin && orderFeed.incompleteWork && <div className="card" role="status" style={{ padding: 16 }}><p>Hay más pedidos activos o por cobrar pendientes de cargar. Los contadores y las listas todavía son parciales.</p><button className="btn" onClick={orderFeed.loadMoreWork}>Cargar más pedidos pendientes</button></div>}
         <PreorderInbox

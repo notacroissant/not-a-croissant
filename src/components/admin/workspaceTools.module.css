@@ -30,3 +30,7 @@
 .main.main :global(.admin-header) > div:first-child { flex: 1 1 0; min-width: 0; }
 .main.main :global(.admin-header-actions) { max-width: none; width: auto; flex: none; }
 .main.main :global(.admin-header h1) { line-height: 1.15; }
+
+.utilityAction { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 10px 12px; min-height: 44px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
+.utilityAction:hover { background: var(--cream-alt); }
+.orderPage :global(.admin-pills) { display: none; }
