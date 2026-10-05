@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { couponDate, couponDateBoundary } from '@/lib/coupon';
 import { parseMemberEmails, type MemberGroup, type MemberRow } from '@/lib/members';
+import SocioApplications from './SocioApplications';
 const grid = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 };
 const label = { display: 'grid', gap: 6 };
 const delivery: Record<string, string> = { queued: 'En cola', sending: 'Procesando', sent: 'Enviada al proveedor', delivered: 'Entregada', failed: 'Error de envío', unknown: 'Envío por comprobar', disabled: 'Desactivado' };
@@ -78,6 +79,7 @@ export default function MembersTab({ onGroupsChange }: { onGroupsChange?: (group
       {!members.length && <p>No hay socios en este grupo todavía.</p>}
       {visible.map(m => <article key={m.id} style={{ borderTop: '1px solid var(--line-strong)', paddingTop: 14, display: 'grid', gap: 8 }}>
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', overflowWrap: 'anywhere' }}><input type="checkbox" aria-label={`Seleccionar ${m.email}`} disabled={busy || !sendable(m)} checked={selected.includes(m.id)} onChange={e => setSelected(ids => e.target.checked ? [...ids, m.id] : ids.filter(id => id !== m.id))} /><strong>{m.email}</strong></label>
+        {m.memberCode && <div>SOCIO ID: <strong>{m.memberCode}</strong></div>}
         <div>{m.status === 'active' ? 'Cuenta activada' : m.status === 'suspended' ? 'Suspendido' : 'Pendiente de activar'} · {m.expiresAt && m.expiresAt <= Date.now() ? 'Membresía vencida' : m.expiresAt ? `Vigente hasta ${couponDate(m.expiresAt)}` : 'Sin vencimiento'}</div>
         <div style={{ fontSize: 13 }}>{m.deliveryStatus ? delivery[m.deliveryStatus] || m.deliveryStatus : 'Sin invitación'}{m.inviteExpiresAt ? ` · Enlace hasta ${couponDate(m.inviteExpiresAt)}` : ''}{m.deliveryError ? ` · ${m.deliveryError}` : ''}</div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button className="btn" disabled={busy || !sendable(m)} onClick={() => setReview([m.id])}>Invitar individualmente</button><button className="btn" disabled={busy} onClick={() => { setExpiryId(m.id); setExpiry(couponDate(m.expiresAt)); }}>Cambiar vigencia</button><button className="btn" disabled={busy} onClick={() => { if (!confirm(m.status === 'suspended' ? '¿Restaurar como pendiente? Tendrás que enviar una nueva invitación.' : '¿Suspender el beneficio e invalidar la invitación?')) return; void run(async () => { await api({ action: m.status === 'suspended' ? 'restore' : 'suspend', id: m.id }); await load(); }); }}>{m.status === 'suspended' ? 'Restaurar' : 'Suspender'}</button></div>
@@ -85,5 +87,6 @@ export default function MembersTab({ onGroupsChange }: { onGroupsChange?: (group
       </article>)}
       {cursor && <button className="btn" disabled={busy} onClick={() => void run(() => load(groupId, cursor))}>Cargar más socios</button>}
     </>}
+    <SocioApplications groups={groups} onChange={() => load()} />
   </section>;
 }

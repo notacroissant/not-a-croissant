@@ -4,7 +4,7 @@ import { Timestamp, GeoPoint, DocumentReference, Firestore } from "firebase-admi
 
 type Value = [string, unknown];
 export interface BackupFile { version: 2; createdAt: number; documents: { path: string; value: Value }[]; sha256: string; }
-const SKIP = new Set(["rateLimits", "adminPushTokens", "systemHealth"]);
+const SKIP = new Set(["rateLimits", "adminPushTokens", "systemHealth", "socioEvidence"]);
 const MAX_DOCUMENTS = 25_000;
 
 /** Every map is tagged, so customer text resembling a type marker stays text. */

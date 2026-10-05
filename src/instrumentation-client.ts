@@ -9,5 +9,7 @@ initBotId({
     "/api/orders/zelle-proof",
     "/api/preorder",
     "/api/newsletter",
+    "/api/members/card-read",
+    "/api/members/application",
   ].map(path => ({ path, method: "POST", advancedOptions: { checkLevel: "basic" as const } })),
 });
