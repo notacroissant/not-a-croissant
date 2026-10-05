@@ -80,7 +80,7 @@ it('keeps drafts between task tabs, does not revive deleted notes, and uses a si
   const draft = document.querySelector('textarea')!;
   expect(draft.value).toBe('');
   await act(async () => input(draft, 'Separar las cajas'));
-  await act(async () => tab('Productos y datos').click());
+  await act(async () => tab('Editar pedido').click());
   expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
   expect(document.body.textContent).toContain('Productos');
   await act(async () => tab('Notas y avisos').click());
@@ -102,7 +102,8 @@ it('keeps the Zelle warning and bank confirmation in the same order without the 
 it('reports failed order actions in the workspace rather than silently closing it', async () => {
   actions.cancel.mockResolvedValueOnce(false); vi.stubGlobal('confirm', () => true);
   await open(); await data(); await act(async () => tab('Pago').click());
-  await act(async () => btn('✕ Cancelar').click());
+  await act(async () => btn('Cancelar pedido').click());
+  await act(async () => btn('Confirmar cancelación').click());
   expect(document.querySelector('[role="alert"]')?.textContent).toContain('No se pudo cancelar');
   expect(document.querySelector('[role="dialog"]')).toBeTruthy();
 });

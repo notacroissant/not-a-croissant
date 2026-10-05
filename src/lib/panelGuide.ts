@@ -194,12 +194,12 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       can: [
         "Los pedidos se ordenan por entrada, del más nuevo al más antiguo. Puedes elegir Primero en entrar o Fecha de entrega. La marca Nuevo se retira al abrirlo en este dispositivo.",
         "Avanzas cada pedido con el botón grande: Empezar a hornear → Marcar como listo → Salió a reparto o Marcar retirado → Marcar entregado.",
-        "Abres el mismo pedido desde Hoy, Cobros, Ventas, Producción, Clientes o la búsqueda. En Productos y datos cambias cantidades, descuento y entrega.",
+        "Abres el mismo pedido desde Hoy, Cobros, Ventas, Producción, Clientes o la búsqueda. En Editar pedido cambias cantidades, descuento y entrega.",
         "Pasar un pedido a domicilio le suma el envío; pasarlo a retiro se lo quita y borra la dirección. Si ya estaba pagado, la diferencia queda anotada o se le devuelve.",
         "Un pedido puede ir a precios mayoristas: se marca al cargarlo y el pedido queda etiquetado como tal.",
         "A un mayorista el envío se lo pones tú, porque depende de dónde esté. Al resto se les cobra la tarifa de la casa.",
         "Le mandas la factura al cliente desde la pestaña Pago. La manda Stripe, y cuando la pagan el pedido se marca pagado solo.",
-        "En Pedido y entrega confirmas la fecha; en Notas dejas recordatorios; en Pago están las facturas, comprobantes, reembolsos y cancelación.",
+        "En Pedido y entrega confirmas la fecha; en Notas dejas recordatorios; en Pago están las facturas y comprobantes. Cancelar pedido y Reembolsar están visibles arriba de la ficha.",
         "Con “+ Pedido”, disponible desde cualquier sección, cargas los que llegan por fuera de la app. Si te pagaron por Zelle, ahí mismo le adjuntas la captura.",
         "A un cliente que ya pidió antes no hace falta volver a escribirlo: escribe dos letras de su nombre, su teléfono o su email y elígelo de la lista. Trae su contacto, su dirección y su lista de precios.",
         "Cada vez que avanzas un pedido, el cliente recibe el aviso solo. No hace falta escribirle.",
@@ -288,7 +288,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Cancelar o devolver el dinero de un pedido",
           steps: [
-            "Abre el pedido y entra en Pago → Otras acciones.",
+            "Abre el pedido y pulsa Reembolsar, arriba en la ficha.",
             "Cancelar deja el pedido anulado y avisa al cliente.",
             "Si el pago fue con tarjeta, el reembolso se manda solo a Stripe. Si fue Zelle o efectivo, el dinero lo devuelves tú por fuera: la app sólo lo anota.",
           ],
