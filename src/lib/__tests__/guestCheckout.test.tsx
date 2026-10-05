@@ -195,19 +195,40 @@ it("keeps an invalid manual delivery address on the form when server validation 
   expect(submit().disabled).toBe(false);
 });
 
-it("keeps the recovery secret out of the address bar and exchanges it only after a click", async () => {
+it("keeps the recovery secret out of the address bar and opens once automatically in StrictMode", async () => {
   const token = "a".repeat(43);
   window.history.replaceState(null, "", `/guest#${token}`);
   vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ orderId: "guest-order", customToken: "custom-token" })));
   await act(async () => root.render(createElement(StrictMode, null, createElement(GuestAccessPage))));
   expect(window.location.hash).toBe("");
-  expect(fetch).not.toHaveBeenCalled();
-  const button = host.querySelector<HTMLButtonElement>("button")!;
-  expect(button.disabled).toBe(false);
-  await act(async () => button.click());
+  expect(fetch).toHaveBeenCalledTimes(1);
   expect(fetch).toHaveBeenCalledWith("/api/guest/access", expect.objectContaining({ body: JSON.stringify({ token }) }));
   expect(mocks.openGuest).toHaveBeenCalledWith("custom-token");
   expect(mocks.replace).toHaveBeenCalledWith("/app/orders?order=guest-order");
+});
+
+it("opens an admin's order link in the panel without replacing their session", async () => {
+  window.history.replaceState(null, "", `/guest#${"b".repeat(43)}`);
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ orderId: "guest-order", destination: "/app/admin?s=pedidos&q=NOT-123" })));
+  await act(async () => root.render(createElement(GuestAccessPage)));
+  expect(mocks.replace).toHaveBeenCalledWith("/app/admin?s=pedidos&q=NOT-123");
+  expect(mocks.openGuest).not.toHaveBeenCalled();
+  expect(mocks.logout).not.toHaveBeenCalled();
+});
+
+it("requires an explicit guest choice for a conflicting account and retains it if the link fails", async () => {
+  window.history.replaceState(null, "", `/guest#${"c".repeat(43)}`);
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ code: "ACCOUNT_MISMATCH" }), { status: 403 }));
+  await act(async () => root.render(createElement(GuestAccessPage)));
+  expect(host.textContent).toContain("Esto cerrará la sesión actual");
+  expect(mocks.openGuest).not.toHaveBeenCalled();
+  expect(mocks.logout).not.toHaveBeenCalled();
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ error: "Enlace caducado" }), { status: 403 }));
+  await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
+  expect(vi.mocked(fetch).mock.calls[1][1]?.headers).not.toHaveProperty("Authorization");
+  expect(mocks.openGuest).not.toHaveBeenCalled();
+  expect(mocks.logout).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("Enlace caducado");
 });
 
 it("creates a Zelle-only link order as a guest without exposing card payment", async () => {

@@ -148,11 +148,28 @@ describe.skipIf(!enabled)("guest checkout and private order access", () => {
     await db.doc(`users/${uid}`).update({ role: "customer" });
     await db.doc(`guestAccess/${guest.guestHash(token)}`).update({ expiresAt: 1 }); await expect(guest.redeemGuest(token)).rejects.toThrow(/caducado/);
   });
+  it("opens a customer link for an admin without claiming it or issuing a guest session", async () => {
+    const uid = await seedGuest(), token = (await guest.guestLinkForEmail("o1", "guest@example.com"))!.split("#")[1];
+    await db.doc("orders/o1").update({ orderNum: "NOT-123" });
+    await db.doc("users/admin").set({ role: "admin" });
+    auth.createCustomToken.mockClear();
+    expect(await guest.redeemGuest(token, { uid: "admin", email: "admin@example.com" })).toMatchObject({ destination: "/app/admin?s=pedidos&q=NOT-123", claimed: false });
+    expect((await db.doc("orders/o1").get()).data()?.userId).toBe(uid);
+    expect(auth.createCustomToken).not.toHaveBeenCalled();
+    await db.doc("users/admin").update({ guest: true });
+    await expect(guest.redeemGuest(token, { uid: "admin", email: "admin@example.com" })).rejects.toThrow(/correo/);
+  });
+  it("lets an existing owner reopen the order without repeating email verification", async () => {
+    await seedGuest();
+    const token = (await guest.guestLinkForEmail("o1", "guest@example.com"))!.split("#")[1];
+    await db.doc("orders/o1").update({ userId: "account" });
+    expect(await guest.redeemGuest(token, { uid: "account", email_verified: false })).toMatchObject({ orderId: "o1", claimed: false });
+  });
   it("claims only the linked order for the same verified email", async () => {
     const uid = await seedGuest(), token = (await guest.guestLinkForEmail("o1", "guest@example.com"))!.split("#")[1];
     await db.doc("orders/other").set({ userId: uid, customerEmail: "guest@example.com" });
     await expect(guest.redeemGuest(token, { uid: "wrong", email: "wrong@example.com", email_verified: true })).rejects.toThrow(/correo/);
-    await expect(guest.redeemGuest(token, { uid: "account", email: "guest@example.com", email_verified: false })).rejects.toThrow(/verifica/);
+    await expect(guest.redeemGuest(token, { uid: "account", email: "guest@example.com", email_verified: false })).rejects.toThrow(/verificado/);
     expect(await guest.redeemGuest(token, { uid: "account", email: "guest@example.com", email_verified: true })).toMatchObject({ claimed: true });
     expect((await db.doc("orders/o1").get()).data()?.userId).toBe("account"); expect((await db.doc("orders/other").get()).data()?.userId).toBe(uid);
     await expect(guest.redeemGuest(token)).rejects.toThrow(/vinculado/);
