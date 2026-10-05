@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { emulatorDb } from "./emulatorDb";
 
 vi.mock("server-only", () => ({}));
 
@@ -8,13 +9,8 @@ vi.mock("server-only", () => ({}));
  * Se salta solo cuando no hay emulador, para que `npm run test` siga siendo un
  * comando sin dependencias. Para correrlo:
  *
- *   java -jar ~/.cache/firebase/emulators/cloud-firestore-emulator-*.jar \
- *        --host=127.0.0.1 --port=8080 &
- *   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 \
- *   FIREBASE_ADMIN_PROJECT_ID=nac-emu \
- *   FIREBASE_ADMIN_CLIENT_EMAIL=emu@nac-emu.iam.gserviceaccount.com \
- *   FIREBASE_ADMIN_PRIVATE_KEY="$(openssl genrsa 2048)" \
- *   npx vitest run src/lib/__tests__/orderEdit.emulator.test.ts
+ *   npx firebase-tools emulators:exec --only firestore --project demo-nac-ci \
+ *     --config firebase.test.json "npx vitest run src/lib/__tests__/orderEdit.emulator.test.ts"
  *
  * Lo que sólo se comprueba aquí, y no con una función pura: que el stock quede
  * exactamente donde debe DESPUÉS de escribir, y —lo importante— que un aumento
@@ -35,7 +31,7 @@ vi.mock("@/lib/email", () => ({
 
 vi.mock("@/lib/firebase/admin", async () => {
   const real = await vi.importActual<typeof import("@/lib/firebase/admin")>("@/lib/firebase/admin");
-  return { ...real, verifyAdmin: async () => ({ uid: "admin1", email: "obrador@example.com" }) };
+  return { ...real, adminDb: () => emulatorDb("order-edit"), verifyAdmin: async () => ({ uid: "admin1", email: "obrador@example.com" }) };
 });
 
 import { CATALOG_BY_ID, lineTotalCents } from "../catalog";

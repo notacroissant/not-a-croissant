@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
   }
-  if (!orderId) return NextResponse.json({ error: "Falta orderId" }, { status: 400 });
+  if (!orderId || orderId.includes("/")) return NextResponse.json({ error: "orderId inválido" }, { status: 400 });
   if (method !== "card" && method !== "zelle") {
     return NextResponse.json({ error: "Método inválido" }, { status: 400 });
   }
@@ -46,6 +46,8 @@ export async function POST(req: Request) {
   if (order.checkoutMode === "zelle-link" && method !== "zelle") return NextResponse.json({ error: "Este pedido se paga por Zelle." }, { status: 400 });
   if (order.paymentStatus === "paid") return NextResponse.json({ ok: true, alreadyPaid: true });
   if (order.cancelledAt) return NextResponse.json({ error: "Este pedido fue cancelado." }, { status: 409 });
+  if (order.paymentStatus === "refunded") return NextResponse.json({ error: "Este pedido fue reembolsado." }, { status: 409 });
+  if (order.stripeInvoiceId) return NextResponse.json({ error: "Este pedido se paga desde su factura de Stripe." }, { status: 409 });
   // Delivery must have its date confirmed first; pickup can be paid anytime
   // (e.g. completing an abandoned checkout).
   if (order.fulfillment === "delivery" && !order.confirmedDate) {
@@ -54,12 +56,35 @@ export async function POST(req: Request) {
 
   const priorFee = Number(order.cardFeeCents) || 0;
 
+  // Never expose a second payable intent for the same reservation. Stripe
+  // refuses cancellation once settled; in that case reconcile before retrying.
+  if (order.stripePaymentIntentId) {
+    try {
+      await stripe.paymentIntents.cancel(order.stripePaymentIntentId, {}, { idempotencyKey: `replace-order-intent-${order.id}-${order.stripePaymentIntentId}` });
+    } catch {
+      return NextResponse.json({ error: "Hay un pago en curso. Actualiza el pedido para comprobarlo antes de volver a pagar." }, { status: 409 });
+    }
+  }
+  const savePayment = (patch: Record<string, unknown>) => adminDb().runTransaction(async tx => {
+    const latest = await tx.get(ref);
+    const current = latest.data() as Order | undefined;
+    if (!current || current.userId !== decoded.uid || current.cancelledAt ||
+      current.paymentStatus === "paid" || current.paymentStatus === "refunded" ||
+      current.stripePaymentIntentId !== order.stripePaymentIntentId ||
+      current.stripeInvoiceId !== order.stripeInvoiceId || current.totalCents !== order.totalCents ||
+      current.confirmedDate !== order.confirmedDate || current.paymentMethod !== order.paymentMethod) return false;
+    tx.update(ref, patch);
+    return true;
+  });
+
   if (method === "zelle") {
     // Switching (back) to Zelle drops any card surcharge that was applied.
-    await ref.update({
+    const saved = await savePayment({
       paymentMethod: "zelle",
+      stripePaymentIntentId: null,
       ...(priorFee > 0 ? { totalCents: order.totalCents - priorFee, cardFeeCents: 0 } : {}),
     });
+    if (!saved) return NextResponse.json({ error: "El pedido cambió. Actualízalo antes de volver a pagar." }, { status: 409 });
     return NextResponse.json({ ok: true, method: "zelle" });
   }
 
@@ -68,6 +93,7 @@ export async function POST(req: Request) {
   const cfg = ((await adminDb().doc("config/store").get()).data() ?? {}) as Record<string, unknown>;
   const fee = priorFee > 0 ? 0 : cardFeeFor(order.totalCents, Number(cfg.cardFeePct) || 0);
   const amount = order.totalCents + fee;
+  let preparedIntentId: string | null = null;
   try {
     const intent = await stripe.paymentIntents.create({
       amount,
@@ -77,13 +103,25 @@ export async function POST(req: Request) {
       receipt_email: order.customerEmail || undefined,
       description: `Not a Croissant ${order.orderNum}`,
     });
-    await ref.update({
+    preparedIntentId = intent.id;
+    const saved = await savePayment({
       paymentMethod: "card",
       stripePaymentIntentId: intent.id,
       ...(fee > 0 ? { cardFeeCents: fee, totalCents: amount } : {}),
     });
+    if (!saved) {
+      // This secret has never left the server; no customer can confirm it.
+      await stripe.paymentIntents.cancel(intent.id);
+      preparedIntentId = null;
+      return NextResponse.json({ error: "El pedido cambió. Actualízalo antes de volver a pagar." }, { status: 409 });
+    }
+    preparedIntentId = null;
     return NextResponse.json({ ok: true, method: "card", clientSecret: intent.client_secret });
   } catch (e) {
+    if (preparedIntentId) {
+      try { await stripe.paymentIntents.cancel(preparedIntentId); }
+      catch (cleanupError) { console.error("[pay] Could not discard unexposed intent", cleanupError); }
+    }
     console.error("[pay] Stripe PaymentIntent failed", e);
     const err = e as { code?: string; type?: string; message?: string };
     const detail = err.message || err.code || err.type || null;

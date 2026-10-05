@@ -1,6 +1,11 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { emulatorDb } from "./emulatorDb";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/firebase/admin", async () => {
+  const real = await vi.importActual<typeof import("@/lib/firebase/admin")>("@/lib/firebase/admin");
+  return { ...real, adminDb: () => emulatorDb("correos") };
+});
 
 /**
  * El interruptor de los correos, contra un Firestore de verdad (el emulador).
@@ -8,13 +13,8 @@ vi.mock("server-only", () => ({}));
  * Se salta solo cuando no hay emulador, para que `npm run test` siga siendo un
  * comando sin dependencias. Para correrlo:
  *
- *   java -jar ~/.cache/firebase/emulators/cloud-firestore-emulator-*.jar \
- *        --host=127.0.0.1 --port=8080 &
- *   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 \
- *   FIREBASE_ADMIN_PROJECT_ID=demo-nac-correos \
- *   FIREBASE_ADMIN_CLIENT_EMAIL=emu@demo-nac-correos.iam.gserviceaccount.com \
- *   FIREBASE_ADMIN_PRIVATE_KEY="$(openssl genrsa 2048)" \
- *   npx vitest run src/lib/__tests__/correosServer.emulator.test.ts
+ *   npx firebase-tools emulators:exec --only firestore --project demo-nac-ci \
+ *     --config firebase.test.json "npx vitest run src/lib/__tests__/correosServer.emulator.test.ts"
  *
  * Lo que sólo se comprueba aquí: que lo guardado se LEE, que la cache no deja
  * un ajuste viejo pegado, y —lo que de verdad importa— que un correo apagado
@@ -105,15 +105,16 @@ describe.skipIf(!HAY_EMULADOR)("los ajustes de correo contra Firestore", () => {
       llamadas = 0;
       globalThis.fetch = (async () => {
         llamadas++;
-        return new Response("{}", { status: 200 });
+        return new Response(JSON.stringify({ id: "email-test-accepted" }), { status: 200 });
       }) as typeof fetch;
     });
+
+    afterEach(() => { globalThis.fetch = fetchOriginal; });
 
     it("encendido: llama a Resend", async () => {
       const ok = await sendEmail({ to: "a@b.com", subject: "x", body: "<p>x</p>", correo: "pedido-recibido" });
       expect(ok).toBe(true);
       expect(llamadas).toBe(1);
-      globalThis.fetch = fetchOriginal;
     });
 
     it("apagado: ni siquiera llama a Resend", async () => {
@@ -122,7 +123,6 @@ describe.skipIf(!HAY_EMULADOR)("los ajustes de correo contra Firestore", () => {
       const ok = await sendEmail({ to: "a@b.com", subject: "x", body: "<p>x</p>", correo: "pedido-recibido" });
       expect(ok).toBe(false);
       expect(llamadas).toBe(0);
-      globalThis.fetch = fetchOriginal;
     });
 
     it("un correo sin nombre se manda igual: el de anuncios no se apaga desde aquí", async () => {
@@ -131,7 +131,6 @@ describe.skipIf(!HAY_EMULADOR)("los ajustes de correo contra Firestore", () => {
       const ok = await sendEmail({ to: "a@b.com", subject: "x", body: "<p>x</p>" });
       expect(ok).toBe(true);
       expect(llamadas).toBe(1);
-      globalThis.fetch = fetchOriginal;
     });
   });
 });

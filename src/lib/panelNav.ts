@@ -13,6 +13,8 @@ import type { IconName } from "@/components/ui/Icon";
 
 export type Section =
   | "hoy"
+  | "produccion"
+  | "costos"
   | "pedidos"
   | "solicitudes"
   | "clientes"
@@ -29,7 +31,7 @@ export type Section =
   | "correos"
   | "registro";
 
-/** Five stable groups. Subsections wrap on small screens instead of shrinking. */
+/** Six work areas. Mobile navigation scrolls without compressing the labels. */
 export const NAV: { key: string; label: string; icon: IconName; sections: { key: Section; label: string }[] }[] = [
   { key: "hoy", label: "Hoy", icon: "clock", sections: [{ key: "hoy", label: "Hoy" }] },
   {
@@ -43,8 +45,25 @@ export const NAV: { key: string; label: string; icon: IconName; sections: { key:
     ],
   },
   {
+    key: "produccion",
+    label: "Producción",
+    icon: "flame",
+    sections: [{ key: "produccion", label: "Plan de producción" }, { key: "disponibilidad", label: "Calendario y reparto" }],
+  },
+  {
+    key: "tienda",
+    label: "Productos y costos",
+    icon: "store",
+    sections: [
+      { key: "productos", label: "Productos" },
+      { key: "costos", label: "Recetas, ingredientes y packaging" },
+      { key: "pagina", label: "Contenido web" },
+      { key: "promos", label: "Promos" },
+    ],
+  },
+  {
     key: "cuentas",
-    label: "Contabilidad",
+    label: "Finanzas",
     icon: "card",
     sections: [
       { key: "contabilidad", label: "Resumen" },
@@ -54,19 +73,8 @@ export const NAV: { key: string; label: string; icon: IconName; sections: { key:
     ],
   },
   {
-    key: "tienda",
-    label: "Tienda",
-    icon: "store",
-    sections: [
-      { key: "disponibilidad", label: "Calendario y reparto" },
-      { key: "productos", label: "Productos" },
-      { key: "pagina", label: "Contenido web" },
-      { key: "promos", label: "Promos" },
-    ],
-  },
-  {
     key: "ajustes",
-    label: "Ajustes",
+    label: "Configuración",
     icon: "settings",
     sections: [
       { key: "negocio", label: "Negocio" },
@@ -115,6 +123,16 @@ export function navFor(editor: boolean) {
 // Orientation shown at the top of each section: a one-line "what this is" plus a
 // "?" with a fuller explanation. Keeps the panel self-explanatory for the team.
 export const SECTION_INFO: Record<Section, { title: string; desc: string; help: string }> = {
+  produccion: {
+    title: "Plan de producción",
+    desc: "Unidades por preparar, hornear y entregar en la fecha elegida.",
+    help: "Consulta lo previsto por día y abre el obrador para preparar y marcar los pedidos listos. Separa las unidades para horno de las congeladas. El calendario de apertura y reparto está en la pestaña contigua.",
+  },
+  costos: {
+    title: "Recetas, ingredientes y packaging",
+    desc: "Costo por unidad, docena y masa, con ingredientes y envases.",
+    help: "Usa tus recetas guardadas y vincula las compras con cada ingrediente. Añade cajas, stickers y otros envases para completar el costo. Las facturas de compra se registran en Finanzas; este apartado conserva los mismos datos y referencias.",
+  },
   contabilidad: {
     title: "Contabilidad · Resumen",
     desc: "Ingresos, gastos, cuentas y saldos pendientes del negocio.",
@@ -123,7 +141,7 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
   hoy: {
     title: "Hoy",
     desc: "Tus tareas pendientes y la producción de hoy, en un vistazo.",
-    help: "Empieza por las tareas pendientes: cobros, fechas y solicitudes. Producción muestra los mismos datos que el obrador, en unidades, con horno y congeladas separados. Abre el obrador para preparar y entregar. El calendario y la apertura de la tienda están en Tienda › Calendario y reparto.",
+    help: "Empieza por las tareas pendientes: cobros, fechas y solicitudes. Producción muestra los mismos datos que el obrador, en unidades, con horno y congeladas separados. Abre el obrador para preparar y entregar. El calendario y la apertura de la tienda están en Producción › Calendario y reparto.",
   },
   solicitudes: {
     title: "Solicitudes web",
@@ -133,7 +151,7 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
   disponibilidad: {
     title: "Calendario y reparto",
     desc: "Abre o pausa la tienda, organiza los días y las franjas de entrega.",
-    help: "Aquí se controla la apertura de la tienda, los días sin producción, los días habituales de reparto y las excepciones. Los precios y el stock están en Productos. Los datos de cobro y los límites generales están en Ajustes › Negocio.",
+    help: "Aquí se controla la apertura de la tienda, los días sin producción, los días habituales de reparto y las excepciones. Los precios y el stock están en Productos. Los datos de cobro y los límites generales están en Configuración › Negocio.",
   },
   pedidos: {
     title: "Pedidos",
@@ -163,7 +181,7 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
   productos: {
     title: "Productos",
     desc: "Precios, fotos, stock y disponibilidad de cada producto.",
-    help: "Cambia el precio, la foto, el stock o la disponibilidad de cada producto: se aplica al instante en la tienda y en el cobro. Aquí también pones el precio mayorista y el mínimo que puede pedir un cliente. Los ajustes del negocio —Zelle, envío, tope de docenas— ya no están aquí: viven en Ajustes › Negocio.",
+    help: "Cambia el precio, la foto, el stock o la disponibilidad de cada producto: se aplica al instante en la tienda y en el cobro. Aquí también pones el precio mayorista y el mínimo que puede pedir un cliente. Los ajustes del negocio —Zelle, envío, tope de docenas— ya no están aquí: viven en Configuración › Negocio.",
   },
   pagina: {
     title: "Contenido web",
@@ -178,7 +196,7 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
   negocio: {
     title: "Negocio",
     desc: "Cobros, entrega, producción y el mensaje de tienda cerrada.",
-    help: "Configura a qué Zelle te pagan, los puntos de retiro, el costo de envío, el tope de docenas por día, el plazo para pagar facturas y el mensaje de tienda cerrada. La apertura de la tienda, los días y las franjas de reparto están en Tienda › Calendario y reparto.",
+    help: "Configura a qué Zelle te pagan, los puntos de retiro, el costo de envío, el tope de docenas por día, el plazo para pagar facturas y el mensaje de tienda cerrada. La apertura de la tienda, los días y las franjas de reparto están en Producción › Calendario y reparto.",
   },
   correos: {
     title: "Correos automáticos",

@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { emulatorDb } from "./emulatorDb";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/firebase/admin", () => ({ adminDb: () => emulatorDb("texts") }));
 
 /**
  * Los textos editables, contra un Firestore de verdad (el emulador).
@@ -8,13 +10,8 @@ vi.mock("server-only", () => ({}));
  * Se salta solo cuando no hay emulador, para que `npm run test` siga siendo un
  * comando sin dependencias. Para correrlo:
  *
- *   java -jar ~/.cache/firebase/emulators/cloud-firestore-emulator-*.jar \
- *        --host=127.0.0.1 --port=8080 &
- *   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 \
- *   FIREBASE_ADMIN_PROJECT_ID=nac-emu \
- *   FIREBASE_ADMIN_CLIENT_EMAIL=emu@nac-emu.iam.gserviceaccount.com \
- *   FIREBASE_ADMIN_PRIVATE_KEY="$(openssl genrsa 2048)" \
- *   npx vitest run src/lib/__tests__/textsServer.emulator.test.ts
+ *   npx firebase-tools emulators:exec --only firestore --project demo-nac-ci \
+ *     --config firebase.test.json "npx vitest run src/lib/__tests__/textsServer.emulator.test.ts"
  *
  * Lo que sólo se puede comprobar aquí y no con un doble: que una clave con
  * PUNTOS ("landing.hero.title") vuelve como UNA entrada y no como tres mapas

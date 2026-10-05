@@ -25,6 +25,7 @@ const S = {
   customersList: vi.fn(async (_p: Params) => ({ data: [] as { id: string }[] })),
   customersCreate: vi.fn(async (_p: Params) => ({ id: "cus_nuevo" })),
   invoicesCreate: vi.fn(async (_p: Params) => ({ id: "in_1", status: "draft" })),
+  invoicesDelete: vi.fn(async (_id: string) => ({ deleted: true })),
   invoiceItemsCreate: vi.fn(async (_p: Params) => ({ id: "ii_1" })),
   finalize: vi.fn(async (id: string) => ({ id, status: "open" })),
   send: vi.fn(async (id: string) => ({
@@ -37,7 +38,7 @@ const S = {
 vi.mock("@/lib/stripe", () => ({
   stripe: {
     customers: { retrieve: S.customersRetrieve, list: S.customersList, create: S.customersCreate },
-    invoices: { create: S.invoicesCreate, finalizeInvoice: S.finalize, sendInvoice: S.send },
+    invoices: { create: S.invoicesCreate, del: S.invoicesDelete, finalizeInvoice: S.finalize, sendInvoice: S.send },
     invoiceItems: { create: S.invoiceItemsCreate },
   },
 }));
@@ -178,7 +179,7 @@ describe.skipIf(!HAY_EMULADOR)("facturar un pedido por Stripe", () => {
   it("la finaliza y le pide a Stripe que la mande", async () => {
     await sembrar();
     await facturar();
-    expect(S.finalize).toHaveBeenCalledWith("in_1");
+    expect(S.finalize).toHaveBeenCalledWith("in_1", { auto_advance: true });
     expect(S.send).toHaveBeenCalledWith("in_1");
     const o = await pedido();
     expect(o.stripeInvoiceId).toBe("in_1");
@@ -273,5 +274,64 @@ describe.skipIf(!HAY_EMULADOR)("facturar un pedido por Stripe", () => {
     expect((await facturar()).status).toBe(409);
     expect(S.invoicesCreate).toHaveBeenCalledOnce();
   });
-});
 
+  it("deletes an inert draft if the order is cancelled while Stripe prepares it", async () => {
+    await sembrar();
+    S.invoiceItemsCreate.mockImplementationOnce(async () => {
+      const { cancelOrderAndRestoreStock } = await import("../stock");
+      expect((await cancelOrderAndRestoreStock(ORDER_ID, { canCancel: () => true })).state).toBe("cancelled");
+      return { id: "ii_1" };
+    });
+    expect((await facturar()).status).toBe(409);
+    expect(S.invoicesCreate).toHaveBeenCalledWith(expect.objectContaining({ auto_advance: false }));
+    expect(S.invoicesDelete).toHaveBeenCalledWith("in_1");
+    expect(S.finalize).not.toHaveBeenCalled();
+    expect(S.send).not.toHaveBeenCalled();
+    expect((await pedido()).stripeInvoiceId).toBeUndefined();
+  });
+
+  it("does not send a stale amount if the order changes before the draft claim", async () => {
+    await sembrar();
+    S.invoiceItemsCreate.mockImplementationOnce(async () => {
+      await db.doc(`orders/${ORDER_ID}`).update({ totalCents: 23000 });
+      return { id: "ii_1" };
+    });
+    expect((await facturar()).status).toBe(409);
+    expect(S.invoicesDelete).toHaveBeenCalledWith("in_1");
+    expect(S.send).not.toHaveBeenCalled();
+  });
+
+  it("blocks cancellation once the draft is claimed and before it is sent", async () => {
+    await sembrar();
+    S.finalize.mockImplementationOnce(async id => {
+      const { POST: cancel } = await import("@/app/api/orders/cancel/route");
+      const response = await cancel(new Request("http://test/api/orders/cancel", { method: "POST", body: JSON.stringify({ orderId: ORDER_ID }) }));
+      expect(response.status).toBe(409);
+      expect((await pedido()).cancelledAt).toBeNull();
+      return { id, status: "open" };
+    });
+    expect((await facturar()).status).toBe(200);
+    expect(S.send).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends only the winning draft for concurrent invoice requests", async () => {
+    await sembrar();
+    let created = 0;
+    let release!: () => void;
+    const barrier = new Promise<void>(resolve => { release = resolve; });
+    S.invoicesCreate.mockImplementation(async () => {
+      const id = `in_concurrent_${++created}`;
+      if (created === 2) release();
+      await barrier;
+      return { id, status: "draft" };
+    });
+    try {
+      const responses = await Promise.all([facturar(), facturar()]);
+      expect(responses.map(r => r.status).sort()).toEqual([200, 409]);
+      expect(S.send).toHaveBeenCalledTimes(1);
+      expect(S.send).toHaveBeenCalledWith((await pedido()).stripeInvoiceId);
+      expect(S.invoicesDelete).toHaveBeenCalledTimes(1);
+      expect(S.invoicesDelete.mock.calls[0][0]).not.toBe((await pedido()).stripeInvoiceId);
+    } finally { S.invoicesCreate.mockImplementation(async () => ({ id: "in_1", status: "draft" })); }
+  }, 60000);
+});

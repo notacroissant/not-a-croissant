@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 export default async function TermsPage() {
   const locale = await getServerLocale();
   return (
-    <LegalPage locale={locale} title={t(locale, "terms.title")} updated={locale === "en" ? "October 4, 2026" : "4 de octubre de 2026"}>
+    <LegalPage locale={locale} title={t(locale, "terms.title")} updated={locale === "en" ? "October 5, 2026" : "5 de octubre de 2026"}>
       <LP>{t(locale, "terms.intro")}</LP>
       <section id="sms">
         <LH>{locale === "en" ? "Not a Croissant — Order SMS" : "Not a Croissant — SMS de pedidos"}</LH>

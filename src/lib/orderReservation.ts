@@ -4,6 +4,7 @@ import { adminDb } from "@/lib/firebase/admin";
 import { bloqueoDeFecha, docenasSinPagar, MAX_DOCENAS_SIN_PAGAR, normalizarBloqueadas, type PedidoDelDia } from "@/lib/agenda";
 import { deliveryDateWarning, deliverySchedule } from './serviceSchedule';
 import type { OrderItem } from "@/lib/types";
+import { completeOrderRequest, readOrderRequest, type OrderRequest } from "@/lib/orderRequest";
 
 export class OrderReservationError extends Error {}
 
@@ -19,10 +20,12 @@ export async function saveReservedOrder(
     pickupDate: string | null;
     dozens: number;
     items: OrderItem[];
-  }
+  },
+  attempt?: { request: OrderRequest; response: unknown }
 ) {
   const db = adminDb();
   await db.runTransaction(async (tx) => {
+    if (attempt) await readOrderRequest(tx, attempt.request);
     const userLock = db.doc(`counters/order-user-${data.userId}`);
     const dayLock = data.pickupDate ? db.doc(`counters/order-day-${data.pickupDate}`) : null;
     await tx.get(userLock);
@@ -81,6 +84,6 @@ export async function saveReservedOrder(
     if (dayLock) tx.set(dayLock, { updatedAt: Date.now() });
     for (const stock of stockWrites) tx.update(stock.ref, { stock: FieldValue.increment(-stock.qty) });
     tx.create(ref, data);
+    if (attempt) completeOrderRequest(tx, attempt.request, attempt.response);
   });
 }
-

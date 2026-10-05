@@ -20,10 +20,10 @@ const button = (text: string) => Array.from(host.querySelectorAll("button")).fin
 it("keeps the current subsection when its mobile group is tapped again", async () => {
   const onPick = vi.fn();
   await act(async () => { root.render(createElement(AdminBar<Section>, { nav: NAV, activeGroup: "cuentas", badgeOf: () => 0, onPick })); });
-  await act(async () => button("Contabilidad").click());
+  await act(async () => button("Finanzas").click());
   expect(onPick).not.toHaveBeenCalled();
-  await act(async () => button("Tienda").click());
-  expect(onPick).toHaveBeenCalledWith("disponibilidad");
+  await act(async () => button("Productos y costos").click());
+  expect(onPick).toHaveBeenCalledWith("productos");
 });
 
 it("opens requests and calendar directly from the full menu and keeps editor boundaries", async () => {

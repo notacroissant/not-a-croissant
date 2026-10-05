@@ -19,7 +19,7 @@ const normalized = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g,
 const originLabel = { manual: "Manual", order: "Pedido", expense: "Gasto importado", stripe: "Stripe", bill: "Cuenta pendiente", system: "Corrección" };
 function download(name: string, content: string) { const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" })); const a = document.createElement("a"); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
 
-export default function AccountingWorkspace({ view = "summary", onView, paymentQueue, salesAnalytics, legacyExpenses, demoData }: { view?: AccountingView; onView?: (v: AccountingView) => void; paymentQueue?: ReactNode; salesAnalytics?: ReactNode; legacyExpenses?: (onChanged: () => void) => ReactNode; demoData?: AccountingData }) {
+export default function AccountingWorkspace({ view = "summary", onView, paymentQueue, salesAnalytics, legacyExpenses, demoData, costsOnly = false }: { view?: AccountingView; onView?: (v: AccountingView) => void; paymentQueue?: ReactNode; salesAnalytics?: ReactNode; legacyExpenses?: (onChanged: () => void) => ReactNode; demoData?: AccountingData; costsOnly?: boolean }) {
   const { user } = useAuth();
   const [data, setData] = useState<AccountingData | null>(demoData || null), [localView, setLocalView] = useState(view), [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
   const [from, setFrom] = useState(`${ledgerToday().slice(0, 7)}-01`), [to, setTo] = useState(ledgerToday()), [query, setQuery] = useState(""), [accountId, setAccountId] = useState(""), [origin, setOrigin] = useState(""), [reconcile, setReconcile] = useState(false), [page, setPage] = useState(1), [dialog, setDialog] = useState<Dialog | null>(null);
@@ -40,10 +40,10 @@ export default function AccountingWorkspace({ view = "summary", onView, paymentQ
   useEffect(() => { if (user && !demoData) void load(); }, [user, load, demoData]);
   const initialized = !!data?.config.lastSyncAt;
   useEffect(() => {
-    if (!initialized || demoData) return;
+    if (!initialized || demoData || costsOnly) return;
     const timer = setInterval(() => { if (document.visibilityState === "visible") void load(true); }, 120_000);
     return () => clearInterval(timer);
-  }, [initialized, load, demoData]);
+  }, [initialized, load, demoData, costsOnly]);
   useEffect(() => { setPage(1); }, [query, accountId, origin, from, to]);
   useEffect(() => { if (active === "movements" && location.hash === "#conciliacion") setReconcile(true); }, [active]);
   const run: Mutation = async body => {
@@ -63,6 +63,7 @@ export default function AccountingWorkspace({ view = "summary", onView, paymentQ
   const report = useMemo(() => data ? ledgerReport(data.accounts, data.entries, from, to) : null, [data, from, to]);
   const movements = useMemo(() => report?.period.filter(e => (!accountId || e.lines.some(l => l.accountId === accountId)) && (!origin || e.origin === origin) && normalized(`${e.description} ${e.reference || ""} ${e.contact || ""}`).includes(normalized(query))) || [], [report, accountId, origin, query]);
   if (!data || !report) return <div className={styles.workspace}><p role="status">{error || "Cargando tu contabilidad…"}</p>{error && <button className="btn" onClick={() => void load()}>Volver a intentar</button>}</div>;
+  if (costsOnly) return <div className={styles.workspace}><div className={styles.actions}><button className="btn" disabled={busy} onClick={() => void load()}>Actualizar compras</button><a className="btn" href="/app/admin?s=gastos">Registrar factura en Finanzas →</a></div>{error && <p role="alert" className={styles.warning}>{error}</p>}<IngredientCosts data={data} demo={!!demoData} /></div>;
   const pendingBills = data.bills.filter(b => !b.cancelledAt && b.paidCents < b.amountCents), due = pendingBills.filter(b => b.direction === "payable").reduce((s, b) => s + b.amountCents - b.paidCents, 0), receivable = data.receivables.reduce((s, r) => s + r.amountCents, 0) + pendingBills.filter(b => b.direction === "receivable").reduce((s, b) => s + b.amountCents - b.paidCents, 0);
   const exportBook = () => download(`NOT-libro-${from}-${to}.csv`, ledgerCsv(data.accounts, movements));
   return <div className={styles.workspace}>

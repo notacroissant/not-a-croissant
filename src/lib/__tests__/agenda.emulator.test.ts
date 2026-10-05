@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { emulatorDb } from "./emulatorDb";
 
 vi.mock("server-only", () => ({}));
 
@@ -16,12 +17,11 @@ const HAY_EMULADOR = !!process.env.FIRESTORE_EMULATOR_HOST;
 
 // Base de datos propia: esta prueba escribe config/store y pedidos de varios
 // días, que otras pruebas de emulador también tocan. Ver manualOrder.emulator.
-if (HAY_EMULADOR) process.env.FIREBASE_ADMIN_PROJECT_ID = "demo-nac-agenda";
-
 vi.mock("@/lib/firebase/admin", async () => {
   const real = await vi.importActual<typeof import("@/lib/firebase/admin")>("@/lib/firebase/admin");
   return {
     ...real,
+    adminDb: () => emulatorDb("agenda"),
     verifyAdmin: async () => ({ uid: "admin1", email: "obrador@example.com" }),
     // El pedido lo hace un cliente con sesión: lo que se prueba aquí es el día,
     // no el inicio de sesión.

@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { emulatorDb } from "./emulatorDb";
 
 vi.mock("server-only", () => ({}));
 
@@ -25,16 +26,12 @@ const HAY_EMULADOR = !!process.env.FIRESTORE_EMULATOR_HOST;
  * escribe una lo lee otra, y fallaban tres pruebas de editar pedidos que no
  * tienen nada que ver con esto.
  *
- * El emulador guarda cada proyecto por separado, así que con cambiar el nombre
- * del proyecto esta prueba tiene su propio Firestore. El id se lee cuando se
- * inicializa el Admin SDK, que es dentro de `beforeAll`, así que ponerlo aquí
- * arriba llega a tiempo.
+ * El emulador guarda cada proyecto por separado. El helper crea una aplicación
+ * con nombre y proyecto demo exclusivos, sin credenciales de producción.
  */
-if (HAY_EMULADOR) process.env.FIREBASE_ADMIN_PROJECT_ID = "demo-nac-pedido-manual";
-
 vi.mock("@/lib/firebase/admin", async () => {
   const real = await vi.importActual<typeof import("@/lib/firebase/admin")>("@/lib/firebase/admin");
-  return { ...real, verifyAdmin: async () => ({ uid: "admin1", email: "obrador@example.com" }) };
+  return { ...real, adminDb: () => emulatorDb("pedido-manual"), verifyAdmin: async () => ({ uid: "admin1", email: "obrador@example.com" }) };
 });
 
 // Los correos no se mandan de verdad en una prueba.

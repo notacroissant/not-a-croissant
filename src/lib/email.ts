@@ -18,6 +18,7 @@ import { correoApagado } from "./correosServer";
 
 export interface SendArgs {
   orderId?: string;
+  dedupeKey?: string;
   to: string;
   subject: string;
   /** Inner HTML — wrapped in the branded shell below. */
@@ -149,7 +150,7 @@ export function htmlToText(html: string): string {
 }
 
 export async function sendEmail(args: SendArgs): Promise<boolean> {
-  const { to, subject, body, preview, locale = "es", footerNote, unsubscribeUrl, correo, orderId } = args;
+  const { to, subject, body, preview, locale = "es", footerNote, unsubscribeUrl, correo, orderId, dedupeKey } = args;
   try {
     const disabled = correo ? await correoApagado(correo) : false;
     let content = body;
@@ -167,7 +168,7 @@ export async function sendEmail(args: SendArgs): Promise<boolean> {
       html: shell(content, preview, locale, footerNote), text: htmlToText(content),
       ...(replyTo ? { reply_to: replyTo } : {}),
       ...(unsubscribeUrl ? { headers: { "List-Unsubscribe": `<${unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {}),
-    }, { orderId, disabled });
+    }, { orderId, disabled, dedupeKey });
   } catch (e) { console.error("[email] failed", e); return false; }
 }
 

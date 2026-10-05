@@ -1,6 +1,7 @@
 "use client";
 
 import ShareOrderLink from "@/components/admin/ShareOrderLink";
+import { useAdminOrders } from "@/components/admin/useAdminOrders";
 import { zelleOrderConfirmed } from "@/lib/zelleConfirmation";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -8,7 +9,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import type { AccountingView } from "@/components/admin/accounting/AccountingWorkspace";
-import { collection, doc, limit, onSnapshot, orderBy, query } from "firebase/firestore";
+import { collection, doc, onSnapshot, query } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
@@ -195,9 +196,10 @@ function TabIntro({ section }: { section: Section }) {
 export default function AdminPage() {
   const { user, profile, loading, isAdmin, isEditor, isStaff, getToken } = useAuth();
   const router = useRouter();
-  const [ordersRaw, setOrders] = useState<Order[]>([]);
+  const orderFeed = useAdminOrders(user?.uid, isAdmin);
+  const ordersRaw = orderFeed.orders;
   const [notas, setNotas] = useState<Record<string, string>>({});
-  const [ready, setReady] = useState(false);
+  const ready = orderFeed.ready;
   const [preorderCount, setPreorderCount] = useState(0);
   const [error, setError] = useState("");
   // Editors land on the only domain they have: the catalog.
@@ -219,14 +221,6 @@ export default function AdminPage() {
   useEffect(() => {
     if (!loading && profile && !isStaff) router.replace("/app");
   }, [loading, profile, isStaff, router]);
-
-  // An editor has no business reading orders — and the Firestore rules would
-  // reject the listener anyway, so it must not even be opened for them.
-  useEffect(() => {
-    if (isEditor) {
-      setReady(true);
-    }
-  }, [isEditor]);
 
   /**
    * Las notas internas, que ya no viven en el pedido.
@@ -258,30 +252,6 @@ export default function AdminPage() {
     () => ordersRaw.map((o) => (notas[o.id] ? { ...o, adminNote: notas[o.id] } : o)),
     [ordersRaw, notas]
   );
-
-  useEffect(() => {
-    if (!user || !isAdmin) return;
-    // Server-side order + cap keeps reads bounded as volume grows (createdAt is
-    // auto-indexed). Client re-sort is a no-op safety net.
-    const q = query(collection(db, "orders"), orderBy("createdAt", "desc"), limit(400));
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const list = snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<Order, "id">) }))
-          .sort((a, b) => b.createdAt - a.createdAt);
-        setOrders(list);
-        setError("");
-        setReady(true);
-      },
-      (err) => {
-        console.error("[admin] orders listener failed", err);
-        setError("No pudimos cargar los pedidos. Revisa tu conexión y recarga.");
-        setReady(true);
-      }
-    );
-    return unsub;
-  }, [user, isAdmin]);
 
   if (loading || (profile && (!isStaff || !navigationReady))) {
     return <div style={{ flex: 1, display: "grid", placeItems: "center" }}><div className="spinner" /></div>;
@@ -792,6 +762,8 @@ export default function AdminPage() {
 
       <div className="admin-scroll">
         {ready && <TabIntro section={section} />}
+        {isAdmin && orderFeed.error && <p className="card" role="alert" style={{ padding: 16 }}>{orderFeed.error}</p>}
+        {isAdmin && orderFeed.incompleteWork && <div className="card" role="status" style={{ padding: 16 }}><p>Hay más pedidos activos o por cobrar pendientes de cargar. Los contadores y las listas todavía son parciales.</p><button className="btn" onClick={orderFeed.loadMoreWork}>Cargar más pedidos pendientes</button></div>}
         <PreorderInbox
           visible={section === "solicitudes"}
           expanded={section === "solicitudes"}
@@ -816,9 +788,14 @@ export default function AdminPage() {
               <>
                 <NuevoPedidoForm onCreate={createManualOrder} autoOpen={manualOpenNonce} orders={orders} />
                 <OrderWorkflowProvider><HorneadaTab orders={orders} actions={orderActions} seed={orderSeed} /></OrderWorkflowProvider>
+                <div className="card" style={{ padding: 16 }}><p>Los pedidos activos y por cobrar se consultan sin límite de antigüedad. El historial cerrado se carga por páginas.</p>{orderFeed.hasMoreHistory ? <button className="btn" disabled={orderFeed.historyBusy} onClick={() => void orderFeed.loadHistory()}>{orderFeed.historyBusy ? "Cargando…" : "Cargar 100 pedidos anteriores"}</button> : <small>Fin del historial cargado.</small>}</div>
               </>
+            ) : section === "produccion" ? (
+              <ProductionTab />
+            ) : section === "costos" ? (
+              <AccountingWorkspace costsOnly />
             ) : section === "solicitudes" ? null : ACCOUNTING_VIEWS[section] ? (
-              <AccountingWorkspace view={ACCOUNTING_VIEWS[section]} onView={v => setSection(ACCOUNTING_SECTIONS[v])} salesAnalytics={<VentasTab orders={operationalOrders} loadPayouts={listPayouts} />} legacyExpenses={onChanged => <GastosTab orders={operationalOrders} actions={expenseActions} importedOnly onChanged={onChanged} />} paymentQueue={<PendingPayments orders={operationalOrders} onVerify={verifyPayment} onOpen={o => { setSection("pedidos"); setOrderSeed({ q: o.orderNum, n: Date.now() }); }} />} />
+              <AccountingWorkspace view={ACCOUNTING_VIEWS[section]} onView={v => setSection(ACCOUNTING_SECTIONS[v])} salesAnalytics={<><p role="status">Este desglose usa los pedidos cargados en el panel. Para el resultado completo usa los informes del libro; puedes ampliar el historial desde Pedidos.</p><VentasTab orders={operationalOrders} loadPayouts={listPayouts} /></>} legacyExpenses={onChanged => <GastosTab orders={operationalOrders} actions={expenseActions} importedOnly onChanged={onChanged} />} paymentQueue={<PendingPayments orders={operationalOrders} onVerify={verifyPayment} onOpen={o => { setSection("pedidos"); setOrderSeed({ q: o.orderNum, n: Date.now() }); }} />} />
             ) : section === "disponibilidad" ? (
               <>
                 <div id="disponibilidad" className="today-availability"><LaSemana orders={orders} onSave={saveConfig} /></div>
@@ -839,7 +816,7 @@ export default function AdminPage() {
             ) : section === "registro" ? (
               <RegistroTab actions={auditActions} />
             ) : (
-              <ClientesTab orders={orders} badgeActions={badgeActions} metaActions={customerMetaActions} accountActions={accountActions} seed={customerSeed} />
+              <>{orderFeed.hasMoreHistory && <div className="card" style={{ padding: 16 }}><p>Las fichas y sus importes reflejan los pedidos cargados. Amplía el historial para incluir compras anteriores.</p><button className="btn" disabled={orderFeed.historyBusy} onClick={() => void orderFeed.loadHistory()}>{orderFeed.historyBusy ? "Cargando…" : "Cargar más historial de clientes"}</button></div>}<ClientesTab orders={orders} badgeActions={badgeActions} metaActions={customerMetaActions} accountActions={accountActions} seed={customerSeed} /></>
             )}
           </>
         )}
@@ -853,6 +830,14 @@ export default function AdminPage() {
 }
 
 // ── Hoy (dashboard) ──────────────────────────────────────────────────
+function ProductionTab() {
+  const today = useKitchenToday();
+  const [selected, setSelected] = useState("");
+  const date = selected || today;
+  if (!date) return <p role="status">Cargando fecha…</p>;
+  return <><label className="card" style={{ padding: 16 }}>Fecha de producción <input type="date" value={date} onChange={event => setSelected(event.target.value)} /></label><TodayProduction date={date} title="Producción del día" /><Link className="btn" href={`/app/obrador?date=${encodeURIComponent(date)}&view=production`}>Abrir planificación completa →</Link></>;
+}
+
 function HoyTab({ orders, go, onCoordinate, preorderCount }: {
   orders: Order[];
   go: (s: Section) => void;
@@ -870,7 +855,7 @@ function HoyTab({ orders, go, onCoordinate, preorderCount }: {
   return (
     <>
       <BackupStatus compact />
-      <div className="card today-store"><span><strong>Tienda {abierta ? "abierta" : "cerrada"}</strong><small>La apertura y las fechas se gestionan en Tienda.</small></span><button className="btn" onClick={() => go("disponibilidad")}>Ver calendario →</button></div>
+      <div className="card today-store"><span><strong>Tienda {abierta ? "abierta" : "cerrada"}</strong><small>La apertura y las fechas se gestionan en Producción.</small></span><button className="btn" onClick={() => go("disponibilidad")}>Ver calendario →</button></div>
       <section className="today-actions" aria-label="Tareas pendientes">
         <button className="card" onClick={() => go("pagos")}><strong>{zellePending.length}</strong><span>Pagos por verificar<small>Zelle · todas las fechas</small></span><span aria-hidden="true">→</span></button>
         <button className="card" onClick={onCoordinate}><strong>{toCoordinate.length}</strong><span>Fechas por confirmar<small>Pedidos que necesitan coordinación</small></span><span aria-hidden="true">→</span></button>
@@ -879,7 +864,7 @@ function HoyTab({ orders, go, onCoordinate, preorderCount }: {
       <TodayProduction date={today} />
       <details className="card today-more">
         <summary>Ingresos y avisos</summary>
-        <p>Cobrado hoy: <strong>{fmtCents(todayRevenue)}</strong></p>
+        <p>Cobrado hoy en los pedidos cargados: <strong>{fmtCents(todayRevenue)}</strong></p>
         <button className="btn" onClick={() => go("ventas")}>Ver finanzas →</button>
         <PushToggle />
       </details>
@@ -944,7 +929,7 @@ function ListaDePrecios({ wholesale, onChange, sinMayorista }: { wholesale: bool
           <span style={{ fontWeight: 700, color: wholesale ? "var(--terracotta)" : "var(--ink)" }}>
             {wholesale ? "Precios mayoristas" : "Precios de siempre"}
           </span>
-          <HelpTip align="left" text="Los mayoristas (un café, un negocio) pagan la lista mayorista que pones en cada producto, dentro de Tienda › Productos. Al elegir un cliente que ya te compró al por mayor, esto se enciende solo." />
+          <HelpTip align="left" text="Los mayoristas (un café, un negocio) pagan la lista mayorista que pones en cada producto, dentro de Productos y costos › Productos. Al elegir un cliente que ya te compró al por mayor, esto se enciende solo." />
         </div>
         <button
           type="button"
@@ -967,7 +952,7 @@ function ListaDePrecios({ wholesale, onChange, sinMayorista }: { wholesale: bool
       {wholesale && sinMayorista.length > 0 && (
         <div style={{ marginTop: 7, fontSize: 11.5, lineHeight: 1.45, color: "var(--terracotta)", fontWeight: 600 }}>
           <IconLabel name="alert" size={12}>
-            Sin precio mayorista, van al precio de siempre: {sinMayorista.map((p) => p.nameEs).join(", ")}. Se pone en Tienda › Productos.
+            Sin precio mayorista, van al precio de siempre: {sinMayorista.map((p) => p.nameEs).join(", ")}. Se pone en Productos y costos › Productos.
           </IconLabel>
         </div>
       )}
