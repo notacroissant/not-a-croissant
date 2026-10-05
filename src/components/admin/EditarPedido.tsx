@@ -496,7 +496,7 @@ export function EstadoYPago({
       <SectionLabel>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
           Pago
-          <HelpTip align="left" text="Arriba, si ya te pagó. Abajo, por qué medio. Se guardan al tocar. «Reembolsado» no está aquí a propósito: marcarlo no devolvería el dinero — eso se hace desde “Pago → Otras acciones”." />
+          <HelpTip align="left" text="Arriba, si ya te pagó. Abajo, por qué medio. Se guardan al tocar. «Reembolsado» no está aquí a propósito: marcarlo no devolvería el dinero — eso se hace desde “Reembolsar, arriba en la ficha”." />
         </span>
       </SectionLabel>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>

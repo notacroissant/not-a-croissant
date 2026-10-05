@@ -16,6 +16,7 @@ import EditarPedido, { EstadoYPago } from "./EditarPedido";
 import PanelOrderWorkflow from "./OrderWorkflow";
 import { ZelleVerifyCard } from "./PendingPayments";
 import EmailHistory from "./EmailHistory";
+import OrderResolutionActions from "./OrderResolutionActions";
 import WorkTabs from "./WorkTabs";
 const PAY_LABEL: Record<string, string> = { apple: "Apple Pay", google: "Google Pay", card: "Tarjeta", zelle: "Zelle", cash: "Efectivo", other: "Otro" };
 // Chip background/text per status 0..4.
@@ -56,7 +57,7 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
   const [error, setError] = useState("");
   const [note, setNote] = useState(o.adminNote ?? "");
   const [noteSaved, setNoteSaved] = useState(false);
-  const [actionBusy, setActionBusy] = useState<"note" | "cancel" | "refund" | "date" | "invoice" | null>(null);
+  const [actionBusy, setActionBusy] = useState<"note" | "resolution" | "date" | "invoice" | null>(null);
   const [invoiceMsg, setInvoiceMsg] = useState("");
   const [dateVal, setDateVal] = useState(o.confirmedDate ?? o.pickupDate ?? "");
   const [dateSaved, setDateSaved] = useState(false);
@@ -99,23 +100,6 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
     }
   }
 
-  async function doCancel() {
-    const paid = o.paymentStatus === "paid";
-    const msg = paid
-      ? `¿Cancelar el pedido ${o.orderNum}? Como está pagado, se reembolsará ${fmtCents(o.totalCents)} (tarjeta: automático; Zelle: a coordinar). Se avisará al cliente.`
-      : `¿Cancelar el pedido ${o.orderNum}? Se avisará al cliente.`;
-    if (!confirm(msg)) return;
-    setError("");
-    setActionBusy("cancel");
-    try {
-      if (!await actions.cancel(o)) setError("No se pudo cancelar el pedido. Su estado no ha sido confirmado.");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo guardar el cambio. Inténtalo de nuevo.");
-    } finally {
-      setActionBusy(null);
-    }
-  }
-
   /**
    * La factura la manda STRIPE, no nosotros. Lo que hace este botón es
    * pedírsela: Stripe la crea con las líneas del pedido, se la manda por email
@@ -135,37 +119,6 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
     try {
       const err = await actions.invoice(o);
       setInvoiceMsg(err ?? "");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo guardar el cambio. Inténtalo de nuevo.");
-    } finally {
-      setActionBusy(null);
-    }
-  }
-
-  async function doRefund() {
-    const alreadyRefunded = Math.max(0, Math.floor(Number(o.refundedCents) || 0));
-    const remaining = Math.max(0, o.totalCents - alreadyRefunded);
-    if (remaining <= 0) {
-      alert("Este pedido ya fue reembolsado por completo.");
-      return;
-    }
-    const input = prompt(
-      `Monto a reembolsar del pedido ${o.orderNum} (máx ${fmtCents(remaining)}).\nDeja el valor para reembolsar todo, o pon un monto menor para parcial.`,
-      (remaining / 100).toFixed(2)
-    );
-    if (input === null) return; // cancelled
-    const dollars = Number(input.replace(",", "."));
-    if (!Number.isFinite(dollars) || dollars <= 0) {
-      alert("Monto inválido.");
-      return;
-    }
-    const amountCents = Math.min(Math.round(dollars * 100), remaining);
-    const isPartial = amountCents < remaining;
-    if (!confirm(`¿Reembolsar ${fmtCents(amountCents)}${isPartial ? " (parcial)" : ""} del pedido ${o.orderNum}? Se avisará al cliente.`)) return;
-    setError("");
-    setActionBusy("refund");
-    try {
-      if (!await actions.refund(o, amountCents)) setError("No se pudo confirmar el reembolso. Revisa el estado antes de reintentar.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo guardar el cambio. Inténtalo de nuevo.");
     } finally {
@@ -205,6 +158,8 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
         </div>
 </div>
     {error && <p role="alert" style={{ color: "var(--terracotta)" }}>{error}</p>}
+    <OrderResolutionActions order={o} actions={actions} disabled={!!actionBusy && actionBusy !== "resolution"} onBusy={busy => setActionBusy(busy ? "resolution" : null)} />
+    <fieldset disabled={actionBusy === "resolution"} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
     <WorkTabs label="Gestionar pedido" activeKey={active} onSelect={setActive} disabled={!!actionBusy} items={[
       { key: "pedido", label: "Pedido y entrega", content: <>
 
@@ -335,29 +290,9 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
           )}
 
 
-        <details><summary>Otras acciones: reembolso y cancelación</summary>
-          <div style={{ display: "flex", gap: 8 }}>
-            {o.paymentStatus === "paid" && (
-              <>
-                <button onClick={doRefund} className="btn" disabled={actionBusy === "refund"} style={{ flex: 1, padding: 10, fontSize: 12, background: "#fff", border: "1px solid var(--terracotta)", color: "var(--terracotta)", fontWeight: 700 }}>
-                  {actionBusy === "refund" ? "..." : "↩︎ Reembolsar"}
-                </button>
-                <HelpTip align="right" text="Devuelves todo o una parte. Con tarjeta el reembolso es automático por Stripe; con Zelle lo coordinas a mano. Al cliente se le avisa por email." />
-              </>
-            )}
-            {!cancelled && (
-              <>
-                <button onClick={doCancel} className="btn" disabled={actionBusy === "cancel"} style={{ flex: 1, padding: 10, fontSize: 12, background: "#fff", border: "1px solid rgb(var(--ink-rgb) / .3)", color: "rgb(var(--ink-rgb) / .7)", fontWeight: 700 }}>
-                  {actionBusy === "cancel" ? "..." : "✕ Cancelar"}
-                </button>
-                <HelpTip align="right" text="Cancela el pedido y avisa al cliente. Si estaba pagado, se reembolsa (tarjeta: automático; Zelle: a coordinar)." />
-              </>
-            )}
-          </div>
 
-        </details>
       </> },
-      { key: "editar", label: "Productos y datos", content: cancelled ? <p>El pedido está cancelado. Sus datos se conservan para consulta.</p> : <EditarPedido key={editorVersion} embedded hideManagement order={o} open onClose={() => { setEditorVersion(n => n + 1); setActive("pedido"); }} onSave={actions.edit} onPayment={actions.payment} onStatus={status => actions.setStatus(o, status)} /> },
+      { key: "editar", label: "Editar pedido", content: cancelled ? <p>El pedido está cancelado. Sus datos se conservan para consulta.</p> : <EditarPedido key={editorVersion} embedded hideManagement order={o} open onClose={() => { setEditorVersion(n => n + 1); setActive("pedido"); }} onSave={actions.edit} onPayment={actions.payment} onStatus={status => actions.setStatus(o, status)} /> },
       { key: "notas", label: "Notas y avisos", content: <>
 
           <div>
@@ -380,5 +315,6 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
         <EmailHistory key={o.id} orderId={o.id} />
       </> },
     ]} />
+    </fieldset>
   </div>;
 }
