@@ -27,7 +27,7 @@ function downloadCsv(orders: Order[]) {
 // ── Ventas (revenue by period + product analytics) ───────────────────
 type AnalyticsWindow = 7 | 30 | 0; // days; 0 = all time
 
-export default function WebsiteSales({ orders: allOrders }: { orders: Order[] }) {
+export default function WebsiteSales({ orders: allOrders, onOpen }: { orders: Order[]; onOpen?: (order: Order) => void }) {
   const [source, setSource] = useState<SalesSource>("all");
   const orders = useMemo(() => filterSalesSource(allOrders, source), [allOrders, source]);
   usePaymentDates(orders);
@@ -259,7 +259,7 @@ export default function WebsiteSales({ orders: allOrders }: { orders: Order[] })
         [...paid].sort((a, b) => (paymentDate(b) ?? 0) - (paymentDate(a) ?? 0)).slice(0, 25).map((o) => (
           <div key={o.id} className="card" style={{ padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none" }}>
             <div>
-              <div style={{ fontWeight: 700, fontSize: 13.5 }}>{o.orderNum} · {o.customerName}</div>
+              <div style={{ fontWeight: 700, fontSize: 13.5 }}>{onOpen ? <button type="button" className="btn" onClick={() => onOpen(o)} aria-label={`Abrir pedido ${o.orderNum}`}>{o.orderNum} · {o.customerName} →</button> : <>{o.orderNum} · {o.customerName}</>}</div>
               <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 2 }}>
                 {paymentDate(o) ? formatOrderDate(paymentDate(o)!) : "Fecha de cobro sin confirmar"} · {PAY_LABEL[o.paymentMethod] ?? o.paymentMethod}
               </div>

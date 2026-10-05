@@ -29,11 +29,11 @@ export default function PendingPayments({ orders, onVerify, onOpen }: { orders: 
     {queue === "review" && <p style={{ fontSize: 13, margin: 0 }}>Estos avisos requieren revisión; no demuestran por sí solos que un recibo sea falso.</p>}
     {queue === "invoices" && <p style={{ fontSize: 13, margin: 0 }}>El estado se comprueba directamente en Stripe. Si hay una diferencia, abre el pedido para revisarla.</p>}
     {!rows.length && <div className="card" style={{ padding: 24 }}>No hay pagos en esta vista{queryText ? " para esa búsqueda" : ""}.</div>}
-    {rows.map(o => queue === "invoices" || queue === "other" ? <article key={o.id} className="card payment-invoice"><div><strong>{o.orderNum} · {o.customerName}</strong><p>{fmtCents(o.balanceDueCents || o.totalCents)} · {o.stripeInvoiceId ? o.stripeInvoiceStatus === "paid" ? "Stripe informa pagada · revisar pedido" : "Factura pendiente" : PAY_LABEL[o.paymentMethod] || "Pago pendiente"}</p>{o.stripeInvoiceSyncReview && <p className="zelle-review-alert">{o.stripeInvoiceSyncReview}</p>}</div><button className="btn btn-primary" onClick={() => onOpen(o)}>Ver pedido →</button></article> : <ZelleVerifyCard key={o.id} order={o} onVerify={() => onVerify(o)} />)}
+    {rows.map(o => queue === "invoices" || queue === "other" ? <article key={o.id} className="card payment-invoice"><div><strong>{o.orderNum} · {o.customerName}</strong><p>{fmtCents(o.balanceDueCents || o.totalCents)} · {o.stripeInvoiceId ? o.stripeInvoiceStatus === "paid" ? "Stripe informa pagada · revisar pedido" : "Factura pendiente" : PAY_LABEL[o.paymentMethod] || "Pago pendiente"}</p>{o.stripeInvoiceSyncReview && <p className="zelle-review-alert">{o.stripeInvoiceSyncReview}</p>}</div><button className="btn btn-primary" onClick={() => onOpen(o)}>Ver pedido →</button></article> : <div key={o.id}><button className="btn" style={{ width: "100%", marginBottom: 8 }} onClick={() => onOpen(o)}>Abrir pedido {o.orderNum} →</button><ZelleVerifyCard order={o} onVerify={() => onVerify(o)} /></div>)}
   </>;
 }
 
-function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () => Promise<void> }) {
+export function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const noProof = !o.zelleProofUrl;

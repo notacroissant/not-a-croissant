@@ -92,6 +92,8 @@ export default function Sheet({
     const t = setTimeout(() => panel.current?.focus(), 0);
 
     function onKey(e: KeyboardEvent) {
+      // Native confirmation dialogs own Escape and focus while above this sheet.
+      if (document.querySelector("dialog[open]")) return;
       if (e.key === "Escape") {
         e.stopPropagation();
         cerrar.current();
