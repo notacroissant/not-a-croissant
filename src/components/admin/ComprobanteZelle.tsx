@@ -127,7 +127,8 @@ export default function ComprobanteZelle({
         ? cotejar(order.zelleProofAmountCents, order.totalCents)
         : { estado: "sin-revisar" };
   // Sólo pagar de MENOS es una alarma. De más no hay nada que arreglar.
-  const alarma = veredicto?.estado === "no-coincide";
+  const outdatedReview = !!order.zelleProofUrl && order.zelleProofReviewVersion !== 2;
+  const alarma = veredicto?.estado === "no-coincide" || !!order.zelleProofWarnings?.length || outdatedReview;
   const deMas = veredicto?.estado === "de-mas";
   // Lo que sobra de este pago y lo que ya se anotó como propina. Si son
   // iguales, ese dinero ya está contado y no hay nada que ofrecer.
@@ -141,7 +142,8 @@ export default function ComprobanteZelle({
         <p>La captura permite comparar el importe; no demuestra que el dinero haya llegado. Comprueba remitente, importe y fecha en tu banco.</p>
       </div>
       {!!order.zelleProofWarnings?.length && <div className="zelle-review-alert" role="note"><strong>Revisar comprobante</strong>{order.zelleProofWarnings.map(w => <p key={w}>{ZELLE_WARNING[w]}</p>)}</div>}
-      <p style={{ fontSize: 12, margin: 0, color: "var(--text-faint)" }}>La lectura puede anotar el sobrante como propina. Hasta confirmar el ingreso, el pago sigue pendiente.</p>
+      {outdatedReview && <div className="zelle-review-alert" role="note"><strong>Comprobación incompleta</strong><p>La lectura anterior no comprobó todos los datos. Pulsa «Revisar el comprobante» para comprobar código del pedido, destinatario, fecha y transferencia. No des por válida la propina automática anterior.</p></div>}
+      <p style={{ fontSize: 12, margin: 0, color: "var(--text-faint)" }}>Comparar el importe no valida el comprobante. Si hay advertencias, la diferencia queda pendiente de revisión. El pago solo se confirma al comprobar el ingreso en el banco.</p>
       {/* Lo que dice la captura, al lado de lo que hay que cobrar. Es un AVISO:
           no marca nada como pagado ni impide cobrarlo. */}
       {veredicto && (
@@ -162,7 +164,7 @@ export default function ComprobanteZelle({
           </IconLabel>
           {/* Sólo cuando no hay lectura: si ya se leyó un monto, volver a leer
               la misma imagen daría lo mismo y el botón sería un adorno. */}
-          {(veredicto.estado === "sin-revisar" || veredicto.estado === "ilegible") && (
+          {(outdatedReview || order.zelleProofWarnings?.length || veredicto.estado === "sin-revisar" || veredicto.estado === "ilegible") && (
             <button
               type="button"
               onClick={() => void revisarlo()}
@@ -220,7 +222,7 @@ export default function ComprobanteZelle({
           tener que tocar el pedido. */}
       {propina > 0 && (
         <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, fontWeight: 700, color: "var(--terracotta)" }}>
-          <IconLabel name="sparkle" size={13}>{order.tipSource === "zelle-receipt" ? "Propina automática" : "Propina anotada"}: {fmtCents(propina)}</IconLabel>
+          <IconLabel name="sparkle" size={13}>{order.tipSource === "zelle-receipt" ? (outdatedReview || order.zelleProofWarnings?.length ? "Propina automática pendiente de revisión" : "Propina automática") : "Propina anotada"}: {fmtCents(propina)}</IconLabel>
           <button
             type="button"
             onClick={() => void anotarPropina(0)}

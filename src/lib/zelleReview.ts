@@ -1,10 +1,11 @@
 import type { Order } from "./types";
 import { admitePropinaAutomatica } from "./comprobante";
 
-export type ZelleWarning = "duplicate" | "pending" | "failed" | "unclear" | "recipient" | "reference" | "date" | "availability";
+export type ZelleWarning = "duplicate" | "pending" | "failed" | "unclear" | "recipient" | "reference" | "order-code" | "date" | "availability";
 export const ZELLE_WARNING: Record<ZelleWarning, string> = {
   recipient: "No se identifica el destinatario de Zelle configurado para NOT.",
   reference: "No se pudo leer el número de confirmación de la transferencia.",
+  "order-code": "No aparece el código de este pedido en el comprobante, o corresponde a otro pedido.",
   date: "Falta una fecha legible o no corresponde a este pedido.",
   availability: "Revisa la disponibilidad de la fecha antes de confirmar el pedido.",
   duplicate: "La misma imagen está adjunta a otro pedido. Revisa que no se esté contando la misma transferencia dos veces.",
@@ -24,6 +25,7 @@ export function receiptWarnings(text: string, duplicate = false): ZelleWarning[]
 
 export function zelleNeedsReview(order: Order): boolean {
   return !!order.zelleProofUrl && (
+    order.zelleProofReviewVersion !== 2 ||
     !!order.zelleProofWarnings?.length || order.zelleProofTipReview === true ||
     order.zelleProofCheck === "ilegible" || order.zelleProofCheck === "sin-revisar" ||
     typeof order.zelleProofAmountCents !== "number" || order.zelleProofAmountCents < order.totalCents

@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { receiptDateIsCurrent, receiptMatchesRecipient, receiptReference, zelleConfirmationSignature, zelleOrderConfirmed } from "../zelleConfirmation";
+import { receiptDateIsCurrent, receiptMatchesOrder, receiptMatchesRecipient, receiptReference, zelleConfirmationSignature, zelleOrderConfirmed } from "../zelleConfirmation";
 import { needsAction } from "../orderState";
 import { toKitchenOrder } from "../kitchen";
 import type { Order } from "../types";
 
 describe("receipt evidence for link orders", () => {
+  it("requires the whole order code separately from the transfer reference", () => {
+    for (const text of ["Memo: NAC-MEG6UA", "Note nac – meg6ua", "NAC\nMEG6UA"]) expect(receiptMatchesOrder(text, "NAC-MEG6UA")).toBe(true);
+    for (const text of ["Confirmation # wvyc4i6sk", "NAC-OTHER1", "NAC-MEG6UA7", "XNAC-MEG6UA", ""]) expect(receiptMatchesOrder(text, "NAC-MEG6UA")).toBe(false);
+  });
   it("requires the configured contact or an explicitly labeled full recipient name", () => {
     expect(receiptMatchesRecipient("To\nNOT A CROISSANT", "pay@example.com", "Not a Croissant")).toBe(true);
     expect(receiptMatchesRecipient("To: pay@example.com", "pay@example.com", "Not a Croissant")).toBe(true);
     expect(receiptMatchesRecipient("To +1 (212) 555-1234", "2125551234", "Not a Croissant")).toBe(true);
     expect(receiptMatchesRecipient("NOT A CROISSANT\nTo someone else", "pay@example.com", "Not a Croissant")).toBe(false);
     expect(receiptMatchesRecipient("To notpay@example.com", "pay@example.com", "Not a Croissant")).toBe(false);
+    expect(receiptMatchesRecipient("To: other@example.com\nFrom: pay@example.com", "pay@example.com", "Not a Croissant")).toBe(false);
   });
   it("extracts a transaction reference without treating status words as a reference", () => {
     expect(receiptReference("Confirmation number\nR4NY-91234")).toBe("R4NY91234");

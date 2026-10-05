@@ -46,7 +46,15 @@ it("does not treat an exact receipt as a confirmed payment and displays a failed
   await act(async () => { root.render(createElement(PendingPayments, { orders: [order], onVerify, onOpen: vi.fn() })); });
   expect(host.textContent).toContain("Pendiente de confirmar en el banco");
   expect(host.textContent).toContain("no demuestra que el dinero haya llegado");
+  expect(host.textContent).toContain("Comprobación incompleta");
+  expect(host.textContent).toContain("No des por válida la propina automática anterior");
+  expect(button("Revisar el comprobante")).toBeTruthy();
   expect(onVerify).not.toHaveBeenCalled();
+  const confirmation = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+  vi.stubGlobal("confirm", confirmation);
+  await act(async () => button("Confirmar ingreso en el banco").click());
+  expect(onVerify).not.toHaveBeenCalled();
+  expect(confirmation).toHaveBeenCalledWith(expect.stringContaining("avisos que requieren revisión"));
   await act(async () => button("Confirmar ingreso en el banco").click());
   expect(onVerify).toHaveBeenCalledOnce();
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("El importe cambió");

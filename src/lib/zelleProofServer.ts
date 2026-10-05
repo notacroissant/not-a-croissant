@@ -7,7 +7,7 @@ import { esImagenDeCasa } from "./imageHost";
 import { topeDePropina } from "./orderPayment";
 import { textoDeImagen } from "./vision";
 import { receiptWarnings } from "./zelleReview";
-import { receiptDateIsCurrent, receiptMatchesRecipient, receiptReference, zelleConfirmationSignature, zelleOrderConfirmed } from "./zelleConfirmation";
+import { receiptDateIsCurrent, receiptMatchesOrder, receiptMatchesRecipient, receiptReference, zelleConfirmationSignature, zelleOrderConfirmed } from "./zelleConfirmation";
 import { publicStoreConfig } from "./storeConfig";
 import { scheduleOrder, ServiceScheduleError } from "./serviceScheduleServer";
 import { kitchenDate } from "./kitchen";
@@ -73,6 +73,7 @@ export async function attachReceipt(orderId: string, url: string | null, sha256:
       zelleMarkedSentAt: url ? Date.now() : null, zelleProofAmountCents: null,
       zelleProofCheck: url ? "sin-revisar" : null, zelleProofTipReview: false,
       zelleProofWarnings: [], zelleOrderConfirmedAt: null, zelleOrderConfirmedSignature: null,
+      zelleProofReviewVersion: 0,
       // A replacement invalidates only the tip derived from the old receipt.
       ...(order.tipSource === "zelle-receipt" ? { tipCents: null, tipSource: null } : {}),
     });
@@ -114,10 +115,10 @@ export async function processReceipt(read: ReceiptRead, actor: AuditActor) {
       let duplicate = sameImage?.docs.some(d => d.id !== read.orderId && !!d.data().zelleProofUrl) ?? false;
       const linkOrder = order.checkoutMode === "zelle-link";
       const transferRef = receiptReference(text);
-      const claimRefs = linkOrder ? [
+      const claimRefs = [
         ...(read.sha256 ? [db.doc(`zelleReceiptClaims/image-${read.sha256}`)] : []),
         ...(transferRef ? [db.doc(`zelleReceiptClaims/transaction-${createHash("sha256").update(transferRef).digest("hex")}`)] : []),
-      ] : [];
+      ];
       // The claim documents serialize concurrent uploads, including different images of one transfer.
       for (const claimRef of claimRefs) {
         const claim = await tx.get(claimRef);
@@ -125,20 +126,22 @@ export async function processReceipt(read: ReceiptRead, actor: AuditActor) {
       }
       const warnings = receiptWarnings(text, duplicate);
       const now = Date.now();
-      if (linkOrder) {
+      {
         const config = publicStoreConfig((await tx.get(db.doc("config/store"))).data() ?? {});
         if (!receiptMatchesRecipient(text, config.zelleRecipient, config.zelleName)) warnings.push("recipient");
         if (!transferRef) warnings.push("reference");
+        if (!receiptMatchesOrder(text, order.orderNum)) warnings.push("order-code");
         if (!receiptDateIsCurrent(text, order.createdAt, now)) warnings.push("date");
         if (!read.sha256 && !warnings.includes("unclear")) warnings.push("unclear");
       }
       const verdict = revisarComprobante(text, order.totalCents);
       const surplus = verdict.estado === "de-mas" ? verdict.sobranCents : 0;
       const manual = order.tipSource === "manual" || (order.tipSource !== "zelle-receipt" && (order.tipCents ?? 0) > 0);
-      const eligible = !!read.sha256 && !duplicate && admitePropinaAutomatica(text) && surplus <= topeDePropina(order);
+      const eligible = !!read.sha256 && warnings.length === 0 && admitePropinaAutomatica(text) && surplus <= topeDePropina(order);
       const patch: Record<string, unknown> = {
         zelleProofCheck: verdict.estado, zelleProofAmountCents: montoGuardable(verdict),
         zelleProofWarnings: warnings,
+        zelleProofReviewVersion: 2,
         zelleProofTipReview: surplus > 0 && !eligible && !manual,
       };
       let tipChanged = false;
@@ -173,8 +176,12 @@ export async function processReceipt(read: ReceiptRead, actor: AuditActor) {
           patch.zelleOrderConfirmedSignature = zelleConfirmationSignature(current);
           notifyConfirmation = order.zelleOrderNotifiedSignature !== patch.zelleOrderConfirmedSignature;
           if (notifyConfirmation) patch.zelleOrderNotifiedSignature = patch.zelleOrderConfirmedSignature;
-          for (const claimRef of claimRefs) tx.set(claimRef, { orderId: order.id, acceptedAt: now });
         }
+      }
+      // Apply duplicate-transfer protection to ordinary and link orders alike.
+      // All transaction reads (including scheduling) must precede these writes.
+      if (eligible && (verdict.estado === "coincide" || verdict.estado === "de-mas")) {
+        for (const claimRef of claimRefs) tx.set(claimRef, { orderId: order.id, acceptedAt: now });
       }
       tx.update(ref, patch);
       current = { ...current, ...patch } as Order;
