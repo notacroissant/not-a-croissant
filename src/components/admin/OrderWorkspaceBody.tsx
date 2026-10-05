@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { Order, Fulfillment } from "@/lib/types";
 import type { OrderActions } from "./orderWorkspaceTypes";
 import { effectiveTimeSlot, timeSlotLabel, type TimeSlot } from "@/lib/serviceSchedule";
-import { STATUS_LABELS } from "@/lib/catalog";
+import OrderStatusBadge from "./OrderStatusBadge";
 import { describeItems, fmtCents, formatOrderDate, formatAddress, mapsUrl } from "@/lib/format";
 import { invoiceBlocker } from "@/lib/invoice";
 import { zelleOrderConfirmed } from "@/lib/zelleConfirmation";
@@ -19,9 +19,6 @@ import EmailHistory from "./EmailHistory";
 import OrderResolutionActions from "./OrderResolutionActions";
 import WorkTabs from "./WorkTabs";
 const PAY_LABEL: Record<string, string> = { apple: "Apple Pay", google: "Google Pay", card: "Tarjeta", zelle: "Zelle", cash: "Efectivo", other: "Otro" };
-// Chip background/text per status 0..4.
-const CHIP_BG = ["var(--cream-alt)", "var(--terracotta)", "var(--ink)", "var(--gold)", "rgb(var(--ink-rgb) / .08)"];
-const CHIP_C = ["var(--terracotta)", "var(--cream)", "var(--cream)", "var(--maroon)", "rgb(var(--ink-rgb) / .5)"];
 
 /** WhatsApp + call buttons for an order's customer phone (nothing if no phone). */
 function ContactButtons({ order: o }: { order: Order }) {
@@ -127,7 +124,7 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
   }
 
   return <div>
-    <div style={{ marginBottom: 14 }}>        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+    <div style={{ marginBottom: 14 }}>        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "space-between", alignItems: "center" }}>
           <div style={{ fontWeight: 700, fontSize: 14, textDecoration: cancelled ? "line-through" : "none" }}>
             {o.orderNum} · {o.customerName}
           </div>
@@ -139,13 +136,7 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
                 MAYORISTA
               </div>
             )}
-            {cancelled ? (
-              <div style={{ background: "rgb(var(--ink-rgb) / .12)", color: "rgb(var(--ink-rgb) / .7)", borderRadius: 999, padding: "4px 12px", fontSize: 11, fontWeight: 700 }}>CANCELADO</div>
-            ) : (
-              <div style={{ background: CHIP_BG[o.status], color: CHIP_C[o.status], borderRadius: 999, padding: "4px 12px", fontSize: 11, fontWeight: 700, letterSpacing: ".04em" }}>
-                {STATUS_LABELS[o.status].toUpperCase()}
-              </div>
-            )}
+            <OrderStatusBadge order={o} />
           </div>
         </div>
         <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .65)", margin: "6px 0 10px", display: "flex", alignItems: "center", gap: 6 }}>
