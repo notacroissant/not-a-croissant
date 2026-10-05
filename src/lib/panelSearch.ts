@@ -2,6 +2,8 @@ import { ALIAS_DE_SECCION, EDITOR_SECTIONS, GROUP_OF, NAV, SECTION_INFO, type Se
 
 const words = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const TASKS: { section: Section; label: string; keywords: string; hash?: string }[] = [
+  { section: "costos", label: "Calcular recetas y costos", keywords: "ingrediente ingredientes receta recetas costo costos masa medialuna docena packaging caja cajas sticker stickers envase margen rendimiento" },
+  { section: "produccion", label: "Planificar producción y abrir el obrador", keywords: "produccion horno hornear preparar obrador congeladas unidades planificar" },
   { section: "contabilidad", label: "Ver contabilidad y cuentas", keywords: "contabilidad contaduria saldo banco caja capital balance prestamo deuda cuenta ingreso gasto resumen" },
   { section: "gastos", label: "Registrar un movimiento o gasto", keywords: "gasto compra factura recibo transferencia aporte retiro prestamo asiento libro movimiento" },
   { section: "gastos", label: "Conciliar el extracto del banco", keywords: "banco extracto csv conciliar conciliacion importacion", hash: "conciliacion" },

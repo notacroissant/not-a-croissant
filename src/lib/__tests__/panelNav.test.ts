@@ -38,8 +38,11 @@ describe("la barra", () => {
     }
   });
 
-  it("la barra cabe en un teléfono", () => {
-    expect(NAV.length).toBeLessThanOrEqual(5);
+  it("expone las seis áreas de trabajo con acceso directo a producción y costos", () => {
+    expect(NAV.map(group => group.label)).toEqual(expect.arrayContaining(["Hoy", "Pedidos", "Producción", "Productos y costos", "Finanzas", "Configuración"]));
+    expect(NAV.length).toBe(6);
+    expect(GROUP_OF.costos).toBe(GROUP_OF.productos);
+    expect(GROUP_OF.produccion).toBe("produccion");
   });
 
   it("ningún grupo se queda vacío", () => {
@@ -93,7 +96,7 @@ describe("lo que ve un editor", () => {
   it("no hay pedidos ni dinero en su barra", () => {
     // No es sólo cosmética: las reglas de Firestore le rechazan esas lecturas,
     // así que una pestaña de más sería una pantalla rota.
-    for (const s of ["pedidos", "clientes", "pagos", "ventas", "gastos", "negocio", "equipo", "registro"] as Section[]) {
+    for (const s of ["pedidos", "clientes", "pagos", "ventas", "gastos", "negocio", "equipo", "registro", "costos", "produccion"] as Section[]) {
       expect(EDITOR_SECTIONS.has(s), s).toBe(false);
     }
   });
@@ -102,4 +105,3 @@ describe("lo que ve un editor", () => {
     for (const s of EDITOR_SECTIONS) expect(SECCIONES, s).toContain(s);
   });
 });
-

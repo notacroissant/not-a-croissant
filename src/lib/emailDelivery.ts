@@ -8,8 +8,10 @@ export interface EmailRow { id: string; orderId: string | null; to: string; subj
 type Stored = Omit<EmailRow, "id"> & { payload: EmailPayload; firstAttemptAt?: number; leaseUntil?: number; mayHaveBeenSent?: boolean; };
 const ACCEPTED = new Set(["sent", "delivered"]);
 
-export async function sendTrackedEmail(payload: EmailPayload, meta: { orderId?: string; disabled?: boolean } = {}): Promise<boolean> {
-  const id = meta.orderId ? createHash("sha256").update(JSON.stringify([meta.orderId, payload])).digest("hex") : randomUUID();
+export async function sendTrackedEmail(payload: EmailPayload, meta: { orderId?: string; disabled?: boolean; dedupeKey?: string } = {}): Promise<boolean> {
+  // A named order event keeps the original stored payload across deploys and
+  // regenerated recovery tokens. Existing callers keep content-based deduping.
+  const id = meta.orderId ? createHash("sha256").update(JSON.stringify([meta.orderId, meta.dedupeKey ? { event: meta.dedupeKey } : payload])).digest("hex") : randomUUID();
   const ref = adminDb().doc(`emailDeliveries/${id}`);
   try {
     await adminDb().runTransaction(async tx => {

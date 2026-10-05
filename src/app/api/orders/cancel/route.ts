@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { stripe } from "@/lib/stripe";
 import { cobradoPorStripe } from "@/lib/orderPayment";
-import { devolverStock } from "@/lib/stock";
+import { cancelOrderAndRestoreStock } from "@/lib/stock";
 import { paymentIntentDeFactura } from "@/lib/stripeInvoice";
 import { sendEmail, orderCancelledEmail } from "@/lib/email";
 import { auditLog, actorFrom } from "@/lib/audit";
@@ -30,12 +30,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
   }
   orderId = String(orderId ?? "").trim();
-  if (!orderId) return NextResponse.json({ error: "Falta orderId" }, { status: 400 });
+  if (!orderId || orderId.includes("/")) return NextResponse.json({ error: "orderId inválido" }, { status: 400 });
 
   const ref = adminDb().doc(`orders/${orderId}`);
   const snap = await ref.get();
   if (!snap.exists) return NextResponse.json({ error: "Pedido no encontrado" }, { status: 404 });
   const order = { id: snap.id, ...(snap.data() as Omit<Order, "id">) };
+  if (order.cancelledAt) return NextResponse.json({ ok: true, refunded: order.paymentStatus === "refunded" });
 
   const isOnline = cobradoPorStripe(order);
   const wasPaid = order.paymentStatus === "paid";
@@ -59,7 +60,7 @@ export async function POST(req: Request) {
         );
       }
       try {
-        await stripe.refunds.create({ payment_intent: piId });
+        await stripe.refunds.create({ payment_intent: piId }, { idempotencyKey: `cancel-order-${orderId}-${piId}` });
       } catch (e) {
         console.error("[cancel] Stripe refund failed", e);
         return NextResponse.json(
@@ -71,14 +72,29 @@ export async function POST(req: Request) {
     refunded = true; // Stripe (reembolsado arriba) o Zelle/efectivo (a mano)
   }
 
-  // Lo que este pedido tenía apartado vuelve a la mesa. Sin esto el stock
-  // llevaba desviándose a la baja desde el primer pedido cancelado.
-  await devolverStock(order.items);
-
-  await ref.update({
-    cancelledAt: Date.now(),
-    ...(refunded ? { paymentStatus: "refunded" as const } : {}),
+  // Stop any pending card attempt before releasing its stock. A succeeded or
+  // processing intent must be reconciled/refunded before cancellation retries.
+  if (!wasPaid && order.paymentStatus !== "refunded" && order.stripePaymentIntentId) {
+    try {
+      await stripe.paymentIntents.cancel(order.stripePaymentIntentId, {}, { idempotencyKey: `cancel-order-intent-${orderId}-${order.stripePaymentIntentId}` });
+    } catch {
+      return NextResponse.json({ error: "Hay un pago de Stripe pendiente de comprobar. Actualiza el pago antes de cancelar." }, { status: 409 });
+    }
+  }
+  // Open invoices can settle outside this page; void/reconcile them first.
+  if (!wasPaid && order.paymentStatus !== "refunded" && order.stripeInvoiceId && order.stripeInvoiceStatus !== "void") {
+    return NextResponse.json({ error: "Anula o comprueba la factura de Stripe antes de cancelar este pedido." }, { status: 409 });
+  }
+  const result = await cancelOrderAndRestoreStock(orderId, {
+    refunded,
+    canCancel: current => current.paymentStatus === order.paymentStatus &&
+      current.stripePaymentIntentId === order.stripePaymentIntentId &&
+      current.stripeInvoiceId === order.stripeInvoiceId &&
+      current.totalCents === order.totalCents && current.refundedCents === order.refundedCents,
   });
+  if (result.state === "missing") return NextResponse.json({ error: "Pedido no encontrado" }, { status: 404 });
+  if (result.state === "already-cancelled") return NextResponse.json({ ok: true, refunded: result.order.paymentStatus === "refunded" });
+  if (result.state === "changed") return NextResponse.json({ error: "El pago o el pedido cambió durante la cancelación. Actualiza el pedido antes de volver a intentarlo." }, { status: 409 });
 
   // Lo que vuelve es lo que el cliente tiene PUESTO —lo cobrado menos lo ya
   // devuelto—, que es exactamente lo que Stripe reembolsa sin monto. En un
@@ -109,8 +125,7 @@ export async function POST(req: Request) {
 
   // El evento del calendario se borra. Un evento que sigue ahí después de
   // cancelar es una salida que alguien puede hacer.
-  sincronizarEntregaEnSegundoPlano({ ...order, cancelledAt: Date.now() } as never);
+  sincronizarEntregaEnSegundoPlano(result.order as never);
 
   return NextResponse.json({ ok: true, refunded });
 }
-

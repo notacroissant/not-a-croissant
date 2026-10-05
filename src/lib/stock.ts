@@ -1,35 +1,54 @@
 import "server-only";
-import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "./firebase/admin";
-import type { OrderItem } from "./types";
+import type { Order } from "./types";
 
-/**
- * Devolver al stock lo que un pedido cancelado ya no se lleva.
- *
- * Crear un pedido descuenta el stock de los productos que lo llevan. Cancelarlo
- * no lo devolvía —ni desde el panel, ni desde el cron que cancela los pedidos
- * abandonados—, así que el stock llevaba desviándose a la baja desde el primer
- * pedido cancelado de la historia: la tienda decía "agotado" con mercadería en
- * la mesa.
- *
- * Sólo tocan los productos que llevan `stock` numérico: sin doc o sin campo es
- * ilimitado, igual que al descontar. Y es best-effort a propósito: que un
- * incremento falle no puede impedir que un pedido se cancele.
- */
-export async function devolverStock(items: OrderItem[] | undefined | null): Promise<void> {
-  for (const it of items ?? []) {
-    const qty = Math.floor(Number(it?.qty) || 0);
-    if (!it?.productId || qty <= 0) continue;
-    const ref = adminDb().doc(`products/${it.productId}`);
-    try {
-      const snap = await ref.get();
-      // Sin doc, o con stock ilimitado, no hay nada que devolver. Escribirlo
-      // igual CREARÍA un campo `stock` en un producto que no lo lleva, y a
-      // partir de ahí ese producto se agotaría solo.
-      if (!snap.exists || typeof snap.data()?.stock !== "number") continue;
-      await ref.update({ stock: FieldValue.increment(qty) });
-    } catch (e) {
-      console.warn("[stock] no se pudo devolver", it.productId, (e as Error).message);
+type CancellationResult =
+  | { state: "missing" }
+  | { state: "already-cancelled" | "changed" | "cancelled"; order: Order };
+
+/** Re-read eligibility and release inventory in the same commit. A stale scan,
+ * failed write, or concurrent/repeated cancellation cannot return stock twice. */
+export async function cancelOrderAndRestoreStock(
+  orderId: string,
+  options: { canCancel: (order: Order) => boolean; refunded?: boolean; now?: number; internalNote?: string },
+): Promise<CancellationResult> {
+  const db = adminDb();
+  const ref = db.doc(`orders/${orderId}`);
+  return db.runTransaction(async tx => {
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists) return { state: "missing" };
+    const order = { ...snapshot.data(), id: snapshot.id } as Order;
+    if (order.cancelledAt) return { state: "already-cancelled", order };
+    if (!options.canCancel(order)) return { state: "changed", order };
+    const quantities = new Map<string, number>();
+    for (const item of order.items ?? []) {
+      const qty = Number(item.qty) || 0;
+      if (item.productId && Number.isFinite(qty) && qty > 0) quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + qty);
     }
-  }
+    // All reads precede writes; unlimited-stock products stay unlimited.
+    const products = await Promise.all([...quantities.keys()].map(id => tx.get(db.doc(`products/${id}`))));
+    const now = options.now ?? Date.now();
+    for (const product of products) {
+      const stock = product.data()?.stock;
+      if (product.exists && typeof stock === "number" && Number.isFinite(stock)) tx.update(product.ref, { stock: stock + quantities.get(product.id)! });
+    }
+    const patch = {
+      cancelledAt: now, stockReturnedAt: now,
+      ...(options.refunded ? { paymentStatus: "refunded" as const } : {}),
+      ...(options.internalNote ? { adminNote: null } : {}),
+    };
+    tx.update(ref, patch);
+    if (options.internalNote) tx.set(db.doc(`orderNotes/${orderId}`), { note: options.internalNote, updatedAt: now });
+    return { state: "cancelled", order: { ...order, ...patch } };
+  });
+}
+
+/** Payment attempts/invoices need reconciliation, not automatic expiry. */
+export function canExpireUnpaidOrder(order: Partial<Order>, cutoff: number): boolean {
+  return order.status === 0 &&
+    (order.fulfillment === "pickup" || order.subscription === true) &&
+    (order.paymentStatus === "pending" || order.paymentStatus === "failed") &&
+    !order.cancelledAt && !order.zelleProofUrl && !order.zelleMarkedSentAt &&
+    !order.stripeInvoiceId && !order.stripePaymentIntentId &&
+    typeof order.createdAt === "number" && order.createdAt < cutoff;
 }

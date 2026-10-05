@@ -13,6 +13,6 @@ export async function POST(req: Request) {
   const caller = await verifyBearer(req.headers.get("authorization"));
   if (caller && caller.guest !== true) return NextResponse.json({ error: "Ya tienes una sesión iniciada. Continúa con tu cuenta." }, { status: 409 });
   if ((await adminDb().doc("config/store").get()).data()?.preordersOpen === false) return NextResponse.json({ error: "La tienda está cerrada por el momento." }, { status: 409 });
-  try { return NextResponse.json(await startGuest(contact), { headers: { "Cache-Control": "no-store" } }); }
+  try { return NextResponse.json(await startGuest(contact, caller?.guest === true ? caller.uid : undefined), { headers: { "Cache-Control": "no-store" } }); }
   catch { return NextResponse.json({ error: "No se pudo iniciar tu compra. Inténtalo de nuevo." }, { status: 503 }); }
 }

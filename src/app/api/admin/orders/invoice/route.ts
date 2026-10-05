@@ -46,7 +46,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
   }
   orderId = String(orderId ?? "").trim();
-  if (!orderId) return NextResponse.json({ error: "Falta orderId" }, { status: 400 });
+  if (!orderId || orderId.includes("/")) return NextResponse.json({ error: "orderId inválido" }, { status: 400 });
 
   const ref = adminDb().doc(`orders/${orderId}`);
   const snap = await ref.get();
@@ -59,6 +59,7 @@ export async function POST(req: Request) {
   }
   const blocker = invoiceBlocker(order);
   if (blocker) return NextResponse.json({ error: blocker }, { status: 409 });
+  if (order.stripePaymentIntentId) return NextResponse.json({ error: "Hay un intento de pago con tarjeta. Compruébalo antes de crear una factura." }, { status: 409 });
 
   const lines = invoiceLines(order);
   // El cliente recibe un importe que él no acordó sólo si nos equivocamos aquí.
@@ -75,6 +76,8 @@ export async function POST(req: Request) {
   const cfg = ((await adminDb().doc("config/store").get()).data() ?? {}) as Record<string, unknown>;
   const daysUntilDue = invoiceDaysFrom(cfg.invoiceDaysUntilDue);
 
+  let preparedDraftId: string | null = null;
+  let claimed = false;
   try {
     const customerId = await findOrCreateCustomer(order, email);
 
@@ -85,7 +88,9 @@ export async function POST(req: Request) {
       customer: customerId,
       collection_method: "send_invoice",
       days_until_due: daysUntilDue,
-      auto_advance: true,
+      // An unclaimed draft must never finalize or email itself while the order
+      // can still be cancelled. Automation starts only after the atomic claim.
+      auto_advance: false,
       pending_invoice_items_behavior: "exclude",
       description: invoiceMemo(order),
       // El pie lo lee el cliente al final de la factura y en el PDF: es
@@ -96,6 +101,7 @@ export async function POST(req: Request) {
       // Stripe del obrador. Lo que tenga configurado en su panel es lo que verá
       // el cliente, y cambiarlo no debería exigir tocar este código.
     });
+    preparedDraftId = invoice.id as string;
 
     for (const l of lines) {
       await stripe.invoiceItems.create({
@@ -107,9 +113,26 @@ export async function POST(req: Request) {
       });
     }
 
-    // Save the explicit link before Stripe can deliver finalization/payment events.
-    await ref.update({ stripeCustomerId: customerId, stripeInvoiceId: invoice.id, stripeInvoiceStatus: "draft" });
-    const finalized = await stripe.invoices.finalizeInvoice(invoice.id as string);
+    // Claim the draft before making it payable. Once attached, cancellation and
+    // other payment attempts reject the order until the invoice is reconciled.
+    claimed = await adminDb().runTransaction(async tx => {
+      const currentSnap = await tx.get(ref);
+      if (!currentSnap.exists) return false;
+      const current = { ...currentSnap.data(), id: orderId } as Order;
+      if (invoiceBlocker(current) || current.stripePaymentIntentId ||
+        current.stripeInvoiceId !== order.stripeInvoiceId || current.totalCents !== order.totalCents ||
+        current.customerEmail !== order.customerEmail ||
+        JSON.stringify(invoiceLines(current)) !== JSON.stringify(lines) ||
+        invoiceFooter(current) !== invoiceFooter(order)) return false;
+      tx.update(ref, { stripeCustomerId: customerId, stripeInvoiceId: invoice.id, stripeInvoiceStatus: "draft" });
+      return true;
+    });
+    if (!claimed) {
+      await stripe.invoices.del(invoice.id as string);
+      preparedDraftId = null;
+      return NextResponse.json({ error: "El pedido cambió o ya tiene otra factura. No se envió esta factura; actualiza el pedido." }, { status: 409 });
+    }
+    const finalized = await stripe.invoices.finalizeInvoice(invoice.id as string, { auto_advance: true });
     const sent = await stripe.invoices.sendInvoice(finalized.id as string);
 
     const patch = {
@@ -152,6 +175,10 @@ export async function POST(req: Request) {
       daysUntilDue,
     });
   } catch (e) {
+    if (preparedDraftId && !claimed) {
+      try { await stripe.invoices.del(preparedDraftId); }
+      catch (cleanupError) { console.error("[invoice] No se pudo eliminar el borrador sin enviar", cleanupError); }
+    }
     const err = e as Stripe.errors.StripeError;
     console.error("[invoice] Stripe falló", err);
     return NextResponse.json(
@@ -193,4 +220,3 @@ async function findOrCreateCustomer(order: Order, email: string): Promise<string
   });
   return created.id;
 }
-

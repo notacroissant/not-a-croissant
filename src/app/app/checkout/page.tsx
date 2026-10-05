@@ -24,10 +24,9 @@ import type { CouponType, DeliveryAddress, Order, PaymentMethod } from "@/lib/ty
 import { discountFor } from "@/lib/coupon";
 import DeliveryFields, { EMPTY_ADDR, type AddrState } from "@/components/portal/DeliveryFields";
 import { useZelleUpload } from "@/components/portal/useZelleUpload";
-import { mapsEnabled } from "@/lib/maps";
 import Icon, { IconLabel } from "@/components/ui/Icon";
 import SectionLabel from "@/components/ui/SectionLabel";
-import AnimatedCents from "@/components/ui/Animated";
+import { checkoutRequestId, clearCheckoutAttempt } from "@/lib/checkoutAttempt";
 
 /** Map a stored delivery address to the editable checkout field state. */
 function addrFromDelivery(a: DeliveryAddress): AddrState {
@@ -61,10 +60,13 @@ type Payment = "card" | "zelle";
 export default function CheckoutPage() {
   const router = useRouter();
   const zelleOnly = usePathname() === "/app/order";
-  const [quickStep, setQuickStep] = useState(0);
   const formPane = useRef<HTMLDivElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const { lines, totalCents, hasItems, clear, catalog, preferredDate, setPreferredDate, fulfillment, setFulfillment, timeSlot, setTimeSlot } = useCart();
+  // A cart built in the shop has already completed the products step.
+  const [quickStep, setQuickStep] = useState(() => !zelleOnly && hasItems ? 1 : 0);
+  const submitting = useRef(false);
+  const orderAttempt = useRef<{ payload: string; requestId: string } | null>(null);
   const { getToken, user, profile, isGuest, beginGuest } = useAuth();
   const [guestName, setGuestName] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
@@ -134,7 +136,6 @@ export default function CheckoutPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!zelleOnly) return;
     formPane.current?.scrollTo?.({ top: 0 });
     stepHeading.current?.focus({ preventScroll: true });
   }, [quickStep, phase, zelleOnly]);
@@ -144,9 +145,11 @@ export default function CheckoutPage() {
   const phoneOk = phone.trim() !== ""; // needed to coordinate the final date
   const fieldsOk =
     addr.line1.trim() !== "" && addr.city.trim() !== "" && addr.zip.trim() !== "" && phoneOk;
-  // When Maps is on, also require a confirmed location so the pin can't land on Null Island.
-  const addressOk =
-    fulfillment === "pickup" || (fieldsOk && (!mapsEnabled() || (addr.lat != null && addr.lng != null)));
+  // Manual guest addresses are checked by authenticated POST /api/orders after
+  // the guest session is created. A preview map must not be an account gate.
+  // The server rejects imprecise results and preserves null coordinates when
+  // Maps is unavailable; delivery still needs staff confirmation before payment.
+  const addressOk = fulfillment === "pickup" || fieldsOk;
   const storeClosed = !store.loading && !store.error && !store.preordersOpen;
   // The shop blocks a lone half dozen, but "Repetir pedido" and a bookmarked URL
   // both land here directly — re-check so the customer sees why instead of a 400.
@@ -180,6 +183,22 @@ export default function CheckoutPage() {
     [avisoFecha, agendaDias, docenasPedidas, minDate, fulfillment, store.deliveryDays, store.deliveryExceptions]
   );
 
+  function chooseFulfillment(next: "pickup" | "delivery") {
+    if (next === "delivery" && (!dateOk || !isDeliveryDate(pickupDate, store) || avisoDeFecha(agendaDias, pickupDate, docenasPedidas, locale))) {
+      // Keep a valid selected date; otherwise offer the earliest permitted day,
+      // respecting both delivery exceptions and known production capacity.
+      const start = new Date(minDate + "T12:00:00Z").getTime();
+      for (let offset = 0; offset < 90; offset++) {
+        const date = new Date(start + offset * 86400000).toISOString().slice(0, 10);
+        if (isDeliveryDate(date, store) && !avisoDeFecha(agendaDias, date, docenasPedidas, locale)) {
+          setPickupDate(date);
+          break;
+        }
+      }
+    }
+    setFulfillment(next);
+  }
+
   const contactOk = !!user && !isGuest || (guestName.trim().length >= 2 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.trim()));
   const canSubmit = hasItems && contactOk && dateOk && addressOk && phoneOk && store.preordersOpen && !store.loading && !store.error && ruleOk && !avisoFecha;
   const productsReady = hasItems && ruleOk && store.preordersOpen && !store.loading && !store.error;
@@ -187,7 +206,7 @@ export default function CheckoutPage() {
     : !ruleOk ? t("store.halfRule")
     : !contactOk ? (locale === "en" ? "Enter your name and a valid email." : "Completa tu nombre y un correo válido.")
     : !phoneOk ? (locale === "en" ? "Add your contact phone number." : "Añade tu teléfono de contacto.")
-    : !addressOk ? (locale === "en" ? "Complete your address and select its location." : "Completa la dirección y selecciona su ubicación.")
+    : !addressOk ? (locale === "en" ? "Complete your street address, city and ZIP code." : "Completa la calle, la ciudad y el código postal.")
     : !dateOk ? t("checkout.leadTime") : avisoFecha || (storeClosed ? store.closedMessage : store.error ? t("ordering.unavailable") : store.loading ? t("ordering.loading") : "");
   const isOnline = payment === "card";
   const deliveryFee = fulfillment === "delivery" ? store.deliveryFeeCents : 0;
@@ -231,13 +250,9 @@ export default function CheckoutPage() {
     setCouponError("");
   }
 
-  if (!hasItems && phase === "form" && !zelleOnly) {
-    return (
-      <EmptyCheckout onShop={() => router.push("/app")} />
-    );
-  }
-
   async function placeOrder() {
+    if (submitting.current || !canSubmit) return;
+    submitting.current = true;
     setBusy(true);
     setError("");
     try {
@@ -247,10 +262,7 @@ export default function CheckoutPage() {
       if (!token) throw new Error(locale === "en" ? "Please try again." : "Inténtalo de nuevo.");
       // Delivery reserves without paying (pay after we confirm the date).
       const method: PaymentMethod = zelleOnly ? "zelle" : fulfillment === "delivery" ? "card" : payment;
-      const res = await fetch("/api/orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
+      const payload = {
           items: lines.map((l) => ({ productId: l.productId, qty: l.qty })),
           fulfillment,
           timeSlot,
@@ -263,10 +275,24 @@ export default function CheckoutPage() {
           ...(zelleOnly ? { checkoutMode: "zelle-link" } : {}),
           notes: notes || null,
           couponCode: coupon?.code || null,
-        }),
+      };
+      const serialized = JSON.stringify({ order: payload, guestContact: !user || isGuest ? { name: guestName.trim(), email: guestEmail.trim().toLowerCase() } : null });
+      if (orderAttempt.current?.payload !== serialized) {
+        orderAttempt.current = { payload: serialized, requestId: await checkoutRequestId(serialized) };
+      }
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ ...payload, requestId: orderAttempt.current.requestId }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error([data.error, data.detail].filter(Boolean).join(" · ") || t("checkout.createError"));
+      if (!res.ok) {
+        if (!data.retryable) {
+          orderAttempt.current = null;
+          clearCheckoutAttempt();
+        }
+        throw new Error([data.error, data.detail].filter(Boolean).join(" · ") || t("checkout.createError"));
+      }
 
       // Save this address/phone to the profile so next time it pre-fills.
       if (fulfillment === "delivery" && saveAddr && user) {
@@ -286,18 +312,22 @@ export default function CheckoutPage() {
         // Pickup, card/wallet → pay now.
         setOrder({ orderId: data.orderId, orderNum: data.orderNum, clientSecret: data.clientSecret });
         setPhase("pay");
+        clearCheckoutAttempt();
       } else if (fulfillment === "pickup" && payment === "zelle") {
         // Pickup, Zelle → upload the receipt now.
         setOrder({ orderId: data.orderId, orderNum: data.orderNum, clientSecret: null });
         setPhase("zelle");
+        clearCheckoutAttempt();
       } else {
         // Delivery → reserved; pay later once we confirm the date.
+        clearCheckoutAttempt();
         clear();
         router.push(`/app/confirm?order=${data.orderId}`);
       }
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -308,14 +338,12 @@ export default function CheckoutPage() {
 
   return (
     <>
-      <div className={`checkout-heading${zelleOnly ? " quick-heading" : ""}`}>
+      <div className="checkout-heading quick-heading">
         <button
           onClick={() =>
-            zelleOnly && phase === "form" && quickStep > 0
+            phase === "form" && quickStep > 0
               ? setQuickStep(0)
-              : phase === "pay"
-              ? setPhase("form")
-              : phase === "zelle"
+              : phase !== "form"
               ? router.push(`/app/confirm?order=${order?.orderId ?? ""}`)
               : router.push("/app")
           }
@@ -340,20 +368,20 @@ export default function CheckoutPage() {
         </h1>
       </div>
 
-      {zelleOnly && <nav className="quick-progress" aria-label={locale === "en" ? "Order progress" : "Progreso del pedido"}>
-        {(locale === "en" ? ["Products", "Your details", "Zelle"] : ["Productos", "Tus datos", "Zelle"]).map((label, index) => {
+      <nav className="quick-progress" aria-label={locale === "en" ? "Order progress" : "Progreso del pedido"}>
+        {(locale === "en" ? ["Products", "Your details", fulfillment === "delivery" ? "Confirmation" : zelleOnly ? "Zelle" : "Payment"] : ["Productos", "Tus datos", fulfillment === "delivery" ? "Confirmación" : zelleOnly ? "Zelle" : "Pago"]).map((label, index) => {
           const active = phase === "form" ? quickStep : 2;
           return <span key={label} aria-current={index === active ? "step" : undefined} className={index <= active ? "is-active" : ""}><b>{index < active ? "✓" : index + 1}</b>{label}</span>;
         })}
-      </nav>}
-      <div ref={formPane} className={`pane-2col checkout-form${zelleOnly ? " quick-order" : ""}`}>
+      </nav>
+      <div ref={formPane} className="pane-2col checkout-form quick-order">
 
         {/* El resumen del pedido. Va primero en el HTML porque en un teléfono
             es lo que hay que ver al llegar; en un monitor el CSS lo manda a la
             columna de la derecha y lo deja fijo mientras se rellena el resto. */}
         <div className="pane-side">
-        {zelleOnly && phase === "form" && quickStep === 0 && <QuickOrderProducts />}
-        {zelleOnly && phase === "form" && quickStep === 1 && <button type="button" className="quick-edit" onClick={() => setQuickStep(0)}>{locale === "en" ? "← Edit products" : "← Editar productos"}</button>}
+        {phase === "form" && quickStep === 0 && <QuickOrderProducts />}
+        {phase === "form" && quickStep === 1 && <button type="button" className="quick-edit" onClick={() => setQuickStep(0)}>{locale === "en" ? "← Edit products" : "← Editar productos"}</button>}
         <div className="card" style={{ padding: "16px 18px", display: "flex", flexDirection: "column", gap: 9, flex: "none" }}>
           {lines.map((l) => (
             <div key={l.productId} style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
@@ -390,11 +418,8 @@ export default function CheckoutPage() {
             )}
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 15, fontWeight: 700 }}>
               <span>{t("common.total")}</span>
-              {/* The number a coupon or a switch to delivery moves — it counts
-                  to the new amount so the change is something you watch happen
-                  rather than something you have to notice. */}
               <span style={{ color: "var(--terracotta)" }}>
-                <AnimatedCents cents={grandTotal} />
+                {fmtCents(grandTotal)}
               </span>
             </div>
           </div>
@@ -406,12 +431,12 @@ export default function CheckoutPage() {
         </div>
         </div>
 
-        {zelleOnly && phase === "form" && quickStep === 0 && <div className="quick-continue">
+        {phase === "form" && quickStep === 0 && <div className="quick-continue">
           {!productsReady && <p role="status">{storeClosed ? store.closedMessage : store.error ? t("ordering.unavailable") : !hasItems ? (locale === "en" ? "Add your medialunas to get started." : "Añade tus medialunas para comenzar.") : !ruleOk ? t("store.halfRule") : t("ordering.loading")}</p>}
           <button type="button" className="btn btn-terracotta" disabled={!productsReady} onClick={() => setQuickStep(1)}>{locale === "en" ? "Continue to my details →" : "Continuar con mis datos →"}</button>
-          <small>{locale === "en" ? "No account needed · Payment by Zelle" : "Sin crear cuenta · Pago por Zelle"}</small>
+          <small>{zelleOnly ? (locale === "en" ? "No account needed · Payment by Zelle" : "Sin crear cuenta · Pago por Zelle") : (locale === "en" ? "No account needed · Card or Zelle" : "Sin crear cuenta · Tarjeta o Zelle")}</small>
         </div>}
-        <div className="pane-main" style={zelleOnly && phase === "form" && quickStep === 0 ? { display: "none" } : undefined}>
+        <div className="pane-main" style={phase === "form" && quickStep === 0 ? { display: "none" } : undefined}>
         {phase === "form" ? (
           <>
             {storeClosed && (
@@ -432,7 +457,7 @@ export default function CheckoutPage() {
                 {t("store.halfRule")}
               </div>
             )}
-            {zelleOnly ? <details className="quick-info"><summary>{locale === "en" ? "Pickup & delivery information" : "Información de retiro y delivery"}</summary><FulfillmentInfo store={store} locale={locale} zelleOnly /></details> : <FulfillmentInfo store={store} locale={locale} />}
+            <details className="quick-info"><summary>{locale === "en" ? "Pickup & delivery information" : "Información de retiro y delivery"}</summary><FulfillmentInfo store={store} locale={locale} zelleOnly={zelleOnly} /></details>
             {/* Fulfillment — one control with a selection that slides, instead
                 of two separate boxes taking turns going dark. */}
             <div
@@ -442,13 +467,13 @@ export default function CheckoutPage() {
               <span className="nac-seg-thumb" aria-hidden />
               <FulfillmentButton
                 active={fulfillment === "pickup"}
-                onClick={() => setFulfillment("pickup")}
+                onClick={() => chooseFulfillment("pickup")}
                 title={<IconLabel name="pin" size={13}>{t("checkout.pickupTitle")}</IconLabel>}
                 sub={t("checkout.pickupSub")}
               />
               <FulfillmentButton
                 active={fulfillment === "delivery"}
-                onClick={() => setFulfillment("delivery")}
+                onClick={() => chooseFulfillment("delivery")}
                 title={<IconLabel name="truck" size={13}>{t("checkout.deliveryTitle")}</IconLabel>}
                 sub={t("checkout.deliverySub")}
               />
@@ -549,9 +574,9 @@ export default function CheckoutPage() {
               <a href={zelleOnly ? "/login?next=%2Fapp%2Forder" : "/login?next=%2Fapp%2Fcheckout"}>{locale === "en" ? "Already have an account? Sign in" : "¿Ya tienes cuenta? Inicia sesión"}</a>
             </section>}
 
-            {zelleOnly && <details className="quick-info"><summary>{locale === "en" ? "Add a note (optional)" : "Añadir una nota (opcional)"}</summary><label style={{ display: "grid", gap: 6, fontSize: 14 }}>{locale === "en" ? "Order notes (optional)" : "Notas del pedido (opcional)"}
+            <details className="quick-info"><summary>{locale === "en" ? "Add a note (optional)" : "Añadir una nota (opcional)"}</summary><label style={{ display: "grid", gap: 6, fontSize: 14 }}>{locale === "en" ? "Order notes (optional)" : "Notas del pedido (opcional)"}
               <textarea className="field" maxLength={1000} value={notes} onChange={e => setNotes(e.target.value)} rows={2} />
-            </label></details>}
+            </label></details>
             {/* Payment — pickup pays now; delivery reserves and pays after we confirm the date */}
             {fulfillment === "pickup" && !zelleOnly ? (
               <>
@@ -578,7 +603,7 @@ export default function CheckoutPage() {
             )}
 
             {/* Optional fields stay available without interrupting the main flow. */}
-            <details className="quick-info" open={zelleOnly ? undefined : true}>
+            <details className="quick-info">
             <summary>{locale === "en" ? "Have a discount code?" : "¿Tienes un código de descuento?"}</summary>
             <div style={{ flex: "none" }}>
               <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 6 }}>
@@ -617,7 +642,7 @@ export default function CheckoutPage() {
             </div>
 
             </details>
-            {zelleOnly && !canSubmit && missing && <p className="quick-hint" role="status">{missing}</p>}
+            {!canSubmit && missing && <p className="quick-hint" role="status">{missing}</p>}
             {error && <div role="alert" style={{ fontSize: 13, color: "var(--terracotta)", flex: "none" }}>{error}</div>}
 
             <div style={{ marginTop: "auto", paddingTop: 6, flex: "none" }}>
@@ -650,6 +675,7 @@ export default function CheckoutPage() {
                 totalCents={grandTotal}
                 returnUrl={returnUrl}
                 onSuccess={() => {
+                  clearCheckoutAttempt();
                   clear();
                   router.push(`/app/confirm?order=${order.orderId}`);
                 }}
@@ -663,6 +689,7 @@ export default function CheckoutPage() {
               orderNum={order.orderNum}
               totalCents={grandTotal}
               onDone={() => {
+                clearCheckoutAttempt();
                 clear();
                 router.push(`/app/confirm?order=${order.orderId}`);
               }}
@@ -672,21 +699,6 @@ export default function CheckoutPage() {
         </div>
       </div>
     </>
-  );
-}
-
-function EmptyCheckout({ onShop }: { onShop: () => void }) {
-  const { t } = useI18n();
-  return (
-    <div style={{ flex: 1, display: "grid", placeItems: "center", padding: 32, textAlign: "center" }}>
-      <div>
-        <div style={{ color: "var(--terracotta)" }}><Icon name="bag" size={40} /></div>
-        <p style={{ color: "var(--text-faint)", fontSize: 14 }}>{t("checkout.emptyCart")}</p>
-        <button onClick={onShop} className="btn btn-primary" style={{ padding: "12px 24px", fontSize: 14 }}>
-          {t("checkout.goToStore")}
-        </button>
-      </div>
-    </div>
   );
 }
 

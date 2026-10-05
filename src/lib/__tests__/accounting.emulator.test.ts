@@ -114,8 +114,26 @@ describe.skipIf(!enabled)("provider bills and other receivables", () => {
   async function bill(direction = "payable") { return mutate(entry({ action: "bill", direction, contact: "Supplier", reference: "INV-123", dueDate: "2026-01-20", amountCents: 10000, categoryId: direction === "payable" ? "ingredients" : "other-income" })); }
   it("does not post an unpaid bill and accepts partial payments once", async () => {
     const b = await bill(); expect((await report()).expenses).toBe(0);
-    const body = entry({ action: "settle", id: b.id, amountCents: 3000 }); await Promise.all([mutate(body), mutate(body)]);
-    const d = await server.accountingData(db); expect(d.bills[0].paidCents).toBe(3000); expect((await report()).expenses).toBe(3000);
+    const body = entry({ action: "settle", id: b.id, amountCents: 3000 });
+    // Settle every in-flight request before teardown, even when one fails, so a
+    // failed contention test cannot race the next test's database cleanup.
+    const results = await Promise.allSettled([mutate(body), mutate(body)]);
+    expect(results).toEqual([
+      { status: "fulfilled", value: { id: body.requestId } },
+      { status: "fulfilled", value: { id: body.requestId } },
+    ]);
+    await expect(mutate(body)).resolves.toEqual({ id: body.requestId });
+    const d = await server.accountingData(db);
+    expect(d.entries).toHaveLength(1);
+    expect(d.bills[0].paidCents).toBe(3000); expect((await report()).expenses).toBe(3000);
+    // A second, distinct installment can finish the bill. Replaying the first
+    // request afterwards must still return its original result, not overpay.
+    await mutate(entry({ action: "settle", id: b.id, amountCents: 7000 }));
+    await expect(mutate(body)).resolves.toEqual({ id: body.requestId });
+    const settled = await server.accountingData(db);
+    expect(settled.entries).toHaveLength(2);
+    expect(settled.bills[0].paidCents).toBe(10000);
+    expect((await report()).expenses).toBe(10000);
   });
   it("prevents concurrent overpayment of a supplier", async () => {
     const b = await bill(); const results = await Promise.allSettled([mutate(entry({ action: "settle", id: b.id, amountCents: 7000 })), mutate(entry({ action: "settle", id: b.id, amountCents: 7000 }))]);

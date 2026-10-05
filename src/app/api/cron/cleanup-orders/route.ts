@@ -3,9 +3,7 @@ import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
 import { sendEmail, paymentReminderEmail } from "@/lib/email";
 import type { Locale } from "@/lib/i18n";
-import type { OrderItem } from "@/lib/types";
-import { devolverStock } from "@/lib/stock";
-import { guardarNotaInterna } from "@/lib/notaInterna";
+import { cancelOrderAndRestoreStock, canExpireUnpaidOrder } from "@/lib/stock";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -65,47 +63,28 @@ export async function GET(req: Request) {
     const o = d.data();
     const kind = o.fulfillment === "pickup" ? ("pickup-expiring" as const) : ("delivery-ready" as const);
     const mail = paymentReminderEmail(o.orderNum, o.totalCents, d.id, kind, (o.locale as Locale) ?? "es");
-    await sendEmail({ orderId: d.id, to: o.customerEmail, ...mail });
-    await d.ref.update({ paymentReminderAt: now });
-    reminded++;
+    const sent = await sendEmail({ orderId: d.id, to: o.customerEmail, ...mail });
+    if (sent) {
+      await d.ref.update({ paymentReminderAt: now });
+      reminded++;
+    }
   }
 
   // ── 2. Cancel abandoned unpaid pickups (>48h) ──────────────────────
   const cutoff = now - ABANDON_MS;
-  const stale = snap.docs.filter((d) => {
-    const o = d.data();
-    return (
-      // Pickups + subscription orders (any fulfillment) auto-expire; hand-made
-      // delivery reservations keep waiting for the obrador as before.
-      (o.fulfillment === "pickup" || o.subscription === true) &&
-      o.paymentStatus !== "paid" &&
-      !o.cancelledAt &&
-      !o.zelleProofUrl &&
-      // Stripe invoices have their own due dates and reminders (often over 48h).
-      !o.stripeInvoiceId &&
-      typeof o.createdAt === "number" &&
-      o.createdAt < cutoff
-    );
-  });
+  const stale = snap.docs.filter(d => canExpireUnpaidOrder(d.data(), cutoff));
 
-  // Lo que esos pedidos tenían apartado vuelve a la mesa. El cron cancelaba sin
-  // devolver nada, así que cada abandono se comía stock para siempre.
-  for (const d of stale) await devolverStock(d.data()?.items as OrderItem[] | undefined);
-
-  // Firestore batches cap at 500 writes; chunk to be safe.
+  // The scan only supplies candidates. Recheck payment, proof, status and age
+  // in the same transaction that cancels and returns the reservation.
   let cancelled = 0;
-  for (let i = 0; i < stale.length; i += 400) {
-    const batch = db.batch();
-    for (const d of stale.slice(i, i + 400)) {
-      batch.update(d.ref, { cancelledAt: Date.now() });
-      // La nota va aparte, donde el cliente no la lee (ver notaInterna.ts).
-      void guardarNotaInterna(d.id, "Cancelado automáticamente por falta de pago");
-      cancelled++;
-    }
-    await batch.commit();
+  for (const d of stale) {
+    const result = await cancelOrderAndRestoreStock(d.id, {
+      canCancel: order => canExpireUnpaidOrder(order, cutoff), now,
+      internalNote: "Cancelado automáticamente por falta de pago",
+    });
+    if (result.state === "cancelled") cancelled++;
   }
 
 
   return NextResponse.json({ ok: backup.state !== "error", reminded, cancelled, backup: backup.state }, { status: backup.state === "error" ? 503 : 200 });
 }
-

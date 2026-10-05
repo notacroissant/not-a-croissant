@@ -7,13 +7,15 @@ import { destinatariosDeAvisos } from "@/lib/correosServer";
 import { stripe } from "@/lib/stripe";
 import { guestHash } from "@/lib/guest";
 import { orderSmsConsent } from "@/lib/smsConsent";
+import { claimOrderRequest, finishOrderRequest, OrderRequestConflict, readOrderRequest, requestOrderNumber, type OrderRequest } from "@/lib/orderRequest";
 import { normalizeCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { describeItems, fmtQtyUnit, isPickupDateValid } from "@/lib/format";
 import { belowMinimum, halfDozenRuleOk, lineTotalCents, MAX_QTY, minQtyOf, snapQty, soloHalfOk } from "@/lib/catalog";
 import { normalizeLocale } from "@/lib/i18n";
 import { notifyError } from "@/lib/notifyError";
-import { sendEmail, orderConfirmationEmail, newOrderAdminEmail } from "@/lib/email";
+import { sendEmail, newOrderAdminEmail } from "@/lib/email";
+import { ensureOrderRecoveryEmail } from "@/lib/orderRecoveryEmail";
 import { sendAdminPush } from "@/lib/push";
 import { DEFAULT_DELIVERY_FEE_CENTS, cardFeeFor } from "@/lib/fees";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
@@ -58,6 +60,7 @@ async function bloqueoDeFechaConDb(fecha: string, docenas: number, cfg: ConfigAg
 }
 
 interface PostBody {
+  requestId?: string;
   items: { productId: string; qty: number }[];
   fulfillment: "pickup" | "delivery";
   pickupDate: string | null;
@@ -120,6 +123,35 @@ export async function POST(req: Request) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return NextResponse.json({ error: "Pedido inválido" }, { status: 400 });
   }
+  let request: OrderRequest | null = null;
+  try {
+    const claim = await claimOrderRequest(decoded.uid, body as unknown as Record<string, unknown>);
+    if (claim.response) {
+      if (claim.status === 200) await ensureOrderRecoveryEmail((claim.response as { orderId: string }).orderId, decoded.uid);
+      return NextResponse.json(claim.response, { status: claim.status });
+    }
+    if (claim.busy) return NextResponse.json({ error: "Tu pedido se está procesando. Vuelve a intentarlo en unos segundos.", retryable: true }, { status: 409, headers: { "Retry-After": "3" } });
+    request = claim.request;
+    const response = await createOrder(body, decoded, request);
+    if (request) await finishOrderRequest(request, response);
+    return response;
+  } catch (error) {
+    if (error instanceof OrderRequestConflict) return NextResponse.json({ error: error.message, retryable: true }, { status: 409 });
+    // If execution was interrupted after commit, the saved response can be
+    // replayed without another reservation, charge or notification.
+    if (request) {
+      const saved = await request.ref.get().catch(() => null);
+      if (saved?.data()?.response) {
+        if (saved.data()!.status === 200) await ensureOrderRecoveryEmail(request.orderId, decoded.uid);
+        return NextResponse.json(saved.data()!.response, { status: saved.data()!.status });
+      }
+    }
+    void notifyError("Crear pedido", error);
+    return NextResponse.json({ error: "No pudimos confirmar el resultado. Reintenta este mismo pedido.", retryable: true }, { status: 503 });
+  }
+}
+
+async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnType<typeof verifyBearer>>>, request: OrderRequest | null) {
   const { items, fulfillment, pickupDate, notes } = body;
   if (body.checkoutMode !== undefined && body.checkoutMode !== "zelle-link") return NextResponse.json({ error: "Formulario inválido" }, { status: 400 });
   const paymentMethod = body.checkoutMode === "zelle-link" ? "zelle" : body.paymentMethod;
@@ -338,6 +370,8 @@ export async function POST(req: Request) {
     const couponRef = adminDb().doc(`coupons/${rawCoupon}`);
     let reserveError: string | null = null;
     const reserved = await adminDb().runTransaction(async (tx) => {
+      const attempt = request ? await readOrderRequest(tx, request) : null;
+      if (attempt?.couponCode === rawCoupon) return attempt.discountCents as number;
       const snap = await tx.get(couponRef);
       const data = snap.exists ? (snap.data() as Record<string, unknown>) : null;
       const coupon = data ? couponFromData(rawCoupon, data) : null;
@@ -356,7 +390,9 @@ export async function POST(req: Request) {
         return null;
       }
       tx.update(couponRef, { usedCount: coupon.usedCount + 1 });
-      return discountFor(coupon, itemsCents, deliveryFeeCents);
+      const discount = discountFor(coupon, itemsCents, deliveryFeeCents);
+      if (request) tx.update(request.ref, { couponCode: rawCoupon, discountCents: discount });
+      return discount;
     });
     if (reserved === null) {
       return NextResponse.json({ error: reserveError ?? "Cupón inválido" }, { status: 400 });
@@ -368,7 +404,16 @@ export async function POST(req: Request) {
   const releaseCoupon = async () => {
     if (!couponCode) return;
     try {
-      await adminDb().doc(`coupons/${couponCode}`).update({ usedCount: FieldValue.increment(-1) });
+      if (request) {
+        await adminDb().runTransaction(async tx => {
+          const attempt = (await tx.get(request.ref)).data();
+          if (attempt?.owner !== request.owner || attempt.response || attempt.couponCode !== couponCode) return;
+          const couponRef = adminDb().doc(`coupons/${couponCode}`);
+          const coupon = await tx.get(couponRef);
+          if (coupon.exists) tx.update(couponRef, { usedCount: FieldValue.increment(-1) });
+          tx.update(request.ref, { couponCode: null });
+        });
+      } else await adminDb().doc(`coupons/${couponCode}`).update({ usedCount: FieldValue.increment(-1) });
     } catch (e) {
       await notifyError("Devolver cupón de pedido fallido", e);
     }
@@ -441,7 +486,7 @@ export async function POST(req: Request) {
   let customerName = decoded.name ?? decoded.email ?? "Cliente";
   let customerEmail = decoded.email ?? "";
   try {
-    orderNum = await nextOrderNum();
+    orderNum = await requestOrderNumber(request, nextOrderNum);
     const profile = (await adminDb().doc(`users/${decoded.uid}`).get()).data();
     customerLocale = normalizeLocale(profile?.locale) ?? "es";
     if (decoded.guest === true) {
@@ -449,6 +494,7 @@ export async function POST(req: Request) {
       customerName = profile.name; customerEmail = profile.guestContactEmail;
     }
   } catch (e) {
+    if (e instanceof OrderRequestConflict) throw e;
     await releaseCoupon();
     await notifyError("Preparar pedido", e);
     return NextResponse.json({ error: "No se pudo preparar el pedido. Inténtalo de nuevo." }, { status: 503 });
@@ -462,7 +508,7 @@ export async function POST(req: Request) {
       return tooManyRequests(contactLimit.retryAfterSec);
     }
   }
-  const orderRef = adminDb().collection("orders").doc();
+  const orderRef = request ? adminDb().doc(`orders/${request.orderId}`) : adminDb().collection("orders").doc();
 
   const orderData = {
     orderNum,
@@ -470,6 +516,7 @@ export async function POST(req: Request) {
     locale: customerLocale,
     customerName,
     customerEmail,
+    customerConfirmationEmailAllowed: decoded.email_verified === true || decoded.guest === true,
     guest: decoded.guest === true,
     items: orderItems,
     status: 0,
@@ -511,7 +558,7 @@ export async function POST(req: Request) {
         metadata: { orderId: orderRef.id, orderNum, userId: decoded.uid },
         receipt_email: customerEmail || undefined,
         description: `Not a Croissant ${orderNum}`,
-      });
+      }, request ? { idempotencyKey: `checkout:${orderRef.id}` } : undefined);
       orderData.stripePaymentIntentId = intent.id;
       clientSecret = intent.client_secret;
     } catch (e) {
@@ -524,23 +571,36 @@ export async function POST(req: Request) {
   }
 
   try {
-    await saveReservedOrder(orderRef, orderData);
+    await saveReservedOrder(orderRef, orderData, request ? { request, response: { orderId: orderRef.id, orderNum, totalCents, clientSecret, requiresPayment: isOnline } } : undefined);
   } catch (e) {
+    // A timeout is ambiguous: re-read before releasing stock/coupon or canceling
+    // Stripe. The successful commit may already be durable.
+    const persisted = await orderRef.get();
+    if (persisted.exists && request) {
+      const saved = (await request.ref.get()).data();
+      if (saved?.response) {
+        await ensureOrderRecoveryEmail(orderRef.id, decoded.uid);
+        return NextResponse.json(saved.response);
+      }
+      throw e;
+    }
+    if (e instanceof OrderRequestConflict) throw e;
+    const failure = NextResponse.json({ error: e instanceof OrderReservationError ? e.message : "No se pudo guardar el pedido. Inténtalo de nuevo." }, { status: e instanceof OrderReservationError ? 409 : 503 });
     // A rejected reservation must leave neither stock changes nor a payable
     // Stripe intent behind. The client secret has not been returned yet.
     await releaseCoupon();
-    if (orderData.stripePaymentIntentId) {
+    // Seal this failed attempt before canceling its shared Stripe intent. An
+    // expired worker must never cancel the intent a successor is about to use.
+    const ownsFailure = request ? await finishOrderRequest(request, failure) : true;
+    if (orderData.stripePaymentIntentId && ownsFailure) {
       try {
         await stripe.paymentIntents.cancel(orderData.stripePaymentIntentId);
       } catch (cancelError) {
         await notifyError("Cancelar cobro de pedido no guardado", cancelError);
       }
     }
-    if (e instanceof OrderReservationError) {
-      return NextResponse.json({ error: e.message }, { status: 409 });
-    }
-    await notifyError("Guardar pedido", e);
-    return NextResponse.json({ error: "No se pudo guardar el pedido. Inténtalo de nuevo." }, { status: 503 });
+    if (!(e instanceof OrderReservationError)) await notifyError("Guardar pedido", e);
+    return failure;
   }
 
   // Si el cliente pidió a domicilio, la entrega entra en el calendario. Sin
@@ -551,12 +611,7 @@ export async function POST(req: Request) {
 
   // Verified accounts and validated, recipient-rate-limited guest purchases
   // receive recovery mail. Unverified regular accounts remain excluded.
-  if (decoded.email_verified || decoded.guest === true) {
-    const mail = orderConfirmationEmail(orderNum, totalCents, paymentMethod === "zelle", customerLocale, body.checkoutMode === "zelle-link" ? fulfillment : undefined);
-    await sendEmail({ orderId: orderRef.id, to: orderData.customerEmail, ...mail });
-  } else {
-    console.info("[orders] sin correo de confirmación: la dirección no está verificada", orderNum);
-  }
+  await ensureOrderRecoveryEmail(orderRef.id, decoded.uid);
 
   // Notify the obrador of the new order (best-effort, no-op without Resend).
   const isReservation = fulfillment === "delivery";

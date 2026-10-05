@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { emulatorDb } from "./emulatorDb";
 
 vi.mock("server-only", () => ({}));
 
@@ -19,8 +20,6 @@ vi.mock("server-only", () => ({}));
  */
 const HAY_EMULADOR = !!process.env.FIRESTORE_EMULATOR_HOST;
 
-if (HAY_EMULADOR) process.env.FIREBASE_ADMIN_PROJECT_ID = "demo-nac-calendario";
-
 /** Lo que se le pidió al calendario, sin hablar con Google. */
 const SYNC = vi.fn((_o: unknown) => {});
 vi.mock("@/lib/gcal", () => ({
@@ -34,6 +33,7 @@ vi.mock("@/lib/firebase/admin", async () => {
   const real = await vi.importActual<typeof import("@/lib/firebase/admin")>("@/lib/firebase/admin");
   return {
     ...real,
+    adminDb: () => emulatorDb("calendario"),
     verifyAdmin: async () => ({ uid: "admin1", email: "obrador@example.com" }),
     verifyBearer: async () => ({ uid: "admin1", email: "obrador@example.com" }),
   };

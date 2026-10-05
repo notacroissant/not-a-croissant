@@ -51,7 +51,7 @@ export default function DeliveryFields({
   setPhone: (v: string) => void;
   showError: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const inputRef = useRef<HTMLInputElement>(null);
   const { getToken } = useAuth();
   const [autocompleteOn, setAutocompleteOn] = useState(false);
@@ -99,6 +99,9 @@ export default function DeliveryFields({
           lng: loc ? loc.lng() : a.lng,
         }));
       });
+    }).catch(() => {
+      // Keep manual address entry available if the browser Maps SDK is blocked.
+      if (!cancelled) setAutocompleteOn(false);
     });
 
     return () => {
@@ -137,6 +140,10 @@ export default function DeliveryFields({
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
           body: JSON.stringify({ line1: addr.line1, city: addr.city, zip: addr.zip }),
         });
+        if (!res.ok) {
+          if (!cancelado) setNotFound("");
+          return;
+        }
         const d = (await res.json().catch(() => null)) as
           | { comprobada?: boolean; precision?: string; problema?: string; formateada?: string; lat?: number; lng?: number; line1?: string; city?: string; zip?: string }
           | null;
@@ -162,6 +169,10 @@ export default function DeliveryFields({
           setComoLaEscribeGoogle("");
           setNotFound(d.problema || t("delivery.notFound"));
         }
+      } catch {
+        // A failed preview does not prevent the protected order endpoint from
+        // checking the address when the customer submits their delivery request.
+        if (!cancelado) setNotFound("");
       } finally {
         if (!cancelado) setGeocoding(false);
       }
@@ -223,7 +234,11 @@ export default function DeliveryFields({
             <div style={{ fontSize: 12, color: "var(--text-faint)" }}><IconLabel name="search" size={12}>{t("delivery.locating")}</IconLabel></div>
           ) : notFound ? (
             <div style={{ fontSize: 12, color: "var(--terracotta)", lineHeight: 1.45 }}>{notFound}</div>
-          ) : null}
+          ) : <p style={{ fontSize: 12, color: "var(--text-faint)", lineHeight: 1.45, margin: 0 }}>
+            {locale === "en"
+              ? "You can enter your address manually. We'll check it when you submit and confirm delivery before requesting payment."
+              : "Puedes escribir la dirección manualmente. La comprobaremos al enviar el pedido y confirmaremos la entrega antes de solicitar el pago."}
+          </p>}
           {confirmed && addr.lat != null && addr.lng != null && (
             <AddressMapPicker
               lat={addr.lat}

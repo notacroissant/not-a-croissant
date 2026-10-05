@@ -15,7 +15,7 @@ vi.mock("@/lib/firebase/admin", () => ({
     ? { uid: header.slice(7), email: "test@example.com", email_verified: false, guest: header.slice(7).startsWith("guest_") } : null,
 }));
 const external = vi.hoisted(() => ({
-  mail: vi.fn(async () => true), limit: vi.fn(async (_key: string) => ({ ok: true, retryAfterSec: 60 })),
+  mail: vi.fn(async (_args?: Record<string, unknown>) => true), limit: vi.fn(async (_key: string) => ({ ok: true, retryAfterSec: 60 })),
   create: vi.fn(), cancel: vi.fn(async () => ({})),
 }));
 vi.mock("@/lib/direccionServer", () => ({ comprobarDireccion: async () => null, textoDeDireccion: () => "test-address" }));
@@ -50,19 +50,142 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   if (!emulator) return;
-  for (const collection of ["orders", "counters", "products", "coupons", "orderNums"]) {
+  for (const collection of ["orders", "counters", "products", "coupons", "orderNums", "orderRequests", "emailDeliveries"]) {
     const docs = await db.collection(collection).get();
     await Promise.all(docs.docs.map((d) => d.ref.delete()));
   }
   await db.doc("config/store").set({ preordersOpen: true, maxDozensPerDay: 2, blockedDates: [] });
   await db.doc("products/cf").set({ active: true, stock: 10, priceCents: 3000 });
-  external.mail.mockClear();
+  external.mail.mockReset().mockResolvedValue(true);
   external.limit.mockReset().mockResolvedValue({ ok: true, retryAfterSec: 60 });
   external.create.mockReset();
   external.cancel.mockClear();
 });
 
 describe.skipIf(!emulator)("order reservation through the public order API", () => {
+  it("replays a completed request without another reservation, coupon or Stripe intent", async () => {
+    await db.doc("coupons/ONCE").set({ code: "ONCE", active: true, type: "fixed", value: 100, usageLimit: 1, usedCount: 0 });
+    external.create.mockResolvedValue({ id: "pi_once", client_secret: "secret_once" });
+    const payload = { requestId: "retry-once-123456", paymentMethod: "card", couponCode: "ONCE" };
+    const first = await request("u1", payload);
+    expect(first.status).toBe(200);
+    const result = await first.json();
+    await db.doc("config/store").update({ preordersOpen: false });
+    const retry = await request("u1", payload);
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual(result);
+    expect((await db.collection("orders").get()).size).toBe(1);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(9);
+    expect((await db.doc("coupons/ONCE").get()).data()?.usedCount).toBe(1);
+    expect(external.create).toHaveBeenCalledTimes(1);
+    expect(external.create.mock.calls[0][1]).toEqual({ idempotencyKey: `checkout:${result.orderId}` });
+  });
+
+  it("serializes concurrent retries and rejects a changed payload with the same key", async () => {
+    const payload = { requestId: "concurrent-123456" };
+    const responses = await Promise.all([request("u1", payload), request("u1", payload)]);
+    expect(responses.some(r => r.status === 200)).toBe(true);
+    expect(responses.every(r => [200, 409].includes(r.status))).toBe(true);
+    const replay = await request("u1", payload);
+    expect(replay.status).toBe(200);
+    expect((await db.collection("orders").get()).size).toBe(1);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(9);
+    expect((await request("u1", { ...payload, items: [{ productId: "cf", qty: 2 }] })).status).toBe(409);
+    expect((await request("u2", payload)).status).toBe(200);
+    expect((await db.collection("orders").get()).size).toBe(2);
+  });
+
+  it("replays committed success when an email fails after the order was saved", async () => {
+    await db.doc("users/guest_retry").set({ guest: true, role: "customer", name: "Guest", guestContactEmail: "guest@example.com" });
+    external.mail.mockRejectedValueOnce(new Error("mail timeout"));
+    const payload = { requestId: "mail-timeout-123456" };
+    const first = await request("guest_retry", payload);
+    expect(first.status).toBe(200);
+    const second = await request("guest_retry", payload);
+    expect(await second.json()).toEqual(await first.json());
+    expect(external.mail).toHaveBeenCalledTimes(2);
+    expect((await db.collection("orders").get()).size).toBe(1);
+  });
+
+  it("takes over an expired claim while fencing off the original worker", async () => {
+    const { claimOrderRequest, readOrderRequest } = await import("../orderRequest");
+    const body = { requestId: "expired-claim-123456", items: [{ productId: "cf", qty: 1 }], fulfillment: "pickup", pickupDate: DAY, paymentMethod: "zelle" };
+    const first = await claimOrderRequest("u1", body);
+    expect(first.request).toBeTruthy();
+    await first.request!.ref.update({ leaseUntil: 0, orderNum: "NOT-RETRY" });
+    const response = await request("u1", { requestId: body.requestId });
+    expect(response.status).toBe(200);
+    expect((await response.json()).orderNum).toBe("NOT-RETRY");
+    await expect(db.runTransaction(tx => readOrderRequest(tx, first.request!))).rejects.toThrow("procesando");
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(9);
+  });
+
+  it("resumes an interrupted Stripe attempt without a second coupon use or canceling its successor", async () => {
+    await db.doc("coupons/ONCE").set({ active: true, type: "fixed", value: 100, usageLimit: 1, usedCount: 0 });
+    let unblock!: () => void;
+    let entered!: () => void;
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    const paused = new Promise<void>(resolve => { unblock = resolve; });
+    external.create.mockImplementationOnce(async () => { entered(); await paused; return { id: "pi_resume", client_secret: "secret_resume" }; });
+    external.create.mockResolvedValue({ id: "pi_resume", client_secret: "secret_resume" });
+    const payload = { requestId: "stripe-resume-123456", paymentMethod: "card", couponCode: "ONCE" };
+    const oldWorker = request("u1", payload);
+    await started;
+    const record = (await db.collection("orderRequests").get()).docs[0];
+    await record.ref.update({ leaseUntil: 0 });
+    const successor = await request("u1", payload);
+    expect(successor.status).toBe(200);
+    unblock();
+    expect((await oldWorker).status).toBe(200);
+    expect((await request("u1", payload)).status).toBe(200);
+    expect(external.create.mock.calls[0]).toEqual(external.create.mock.calls[1]);
+    expect(external.cancel).not.toHaveBeenCalled();
+    expect((await db.collection("orders").get()).size).toBe(1);
+    expect((await db.doc("coupons/ONCE").get()).data()?.usedCount).toBe(1);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(9);
+  });
+
+  it("caches a rejected attempt and returns its coupon reservation exactly once", async () => {
+    await db.doc("coupons/ONCE").set({ active: true, type: "fixed", value: 100, usageLimit: 1, usedCount: 0 });
+    await db.doc("products/cf").update({ stock: 0 });
+    const payload = { requestId: "failed-once-123456", couponCode: "ONCE" };
+    expect((await request("u1", payload)).status).toBe(409);
+    expect((await request("u1", payload)).status).toBe(409);
+    expect((await db.doc("coupons/ONCE").get()).data()?.usedCount).toBe(0);
+    expect((await db.collection("orders").get()).size).toBe(0);
+  });
+
+  it("recovers a saved order with no email and delivers only one customer email on concurrent replays", async () => {
+    const { claimOrderRequest } = await import("../orderRequest");
+    const { saveReservedOrder } = await import("../orderReservation");
+    const { sendTrackedEmail } = await import("../emailDelivery");
+    const body = { requestId: "email-recovery-123456", items: [{ productId: "cf", qty: 1 }], fulfillment: "pickup", pickupDate: DAY, paymentMethod: "zelle" };
+    const claim = await claimOrderRequest("guest_recovery", body);
+    const attempt = claim.request!;
+    const response = { orderId: attempt.orderId, orderNum: "NOT-RECOVER", totalCents: 3000, clientSecret: null, requiresPayment: false };
+    // Simulate the process stopping just after its atomic order commit, before
+    // any customer/admin email or push. No real provider is called in this test.
+    await saveReservedOrder(db.doc(`orders/${attempt.orderId}`), {
+      userId: "guest_recovery", orderNum: response.orderNum, pickupDate: DAY, dozens: 1, fulfillment: "pickup",
+      items: [{ productId: "cf", name: "Classic", emoji: "", unit: "dozen", qty: 1, unitPriceCents: 3000, lineTotalCents: 3000 }],
+      totalCents: 3000, paymentMethod: "zelle", status: 0, paymentStatus: "pending", customerEmail: "original@example.com",
+      customerConfirmationEmailAllowed: true, locale: "en",
+    }, { request: attempt, response });
+    external.mail.mockImplementation(async args => sendTrackedEmail({ from: "unit@example.com", to: args!.to as string, subject: "Order", html: "Recovery link", text: "Recovery link" }, { orderId: args!.orderId as string, dedupeKey: args!.dedupeKey as string }));
+    const provider = vi.fn(async () => new Response(JSON.stringify({ id: "email_recovered" }), { status: 200 }));
+    vi.stubGlobal("fetch", provider);
+    vi.stubEnv("RESEND_API_KEY", "test-only");
+    try {
+      const results = await Promise.all([request("guest_recovery", { requestId: body.requestId }), request("guest_recovery", { requestId: body.requestId })]);
+      expect(results.every(r => r.status === 200)).toBe(true);
+      expect(provider).toHaveBeenCalledTimes(1);
+      expect((await db.collection("emailDeliveries").get()).size).toBe(1);
+      expect(external.mail).toHaveBeenCalledWith(expect.objectContaining({ to: "original@example.com", dedupeKey: "order-created-customer" }));
+      expect((await db.collection("orders").get()).size).toBe(1);
+      expect((await db.doc("products/cf").get()).data()?.stock).toBe(9);
+    } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+  });
+
   it.each(["zelle", "card"])("keeps reservation and trusted totals for a %s guest order", async method => {
     await db.doc("users/guest_checkout").set({ guest: true, role: "customer", name: "Guest", email: "", guestContactEmail: "guest@example.com", locale: "en" });
     external.create.mockResolvedValue({ id: "pi_guest", client_secret: "secret_guest" });

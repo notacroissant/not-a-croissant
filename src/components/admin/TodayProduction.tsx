@@ -5,7 +5,7 @@ import { productionFor } from "@/lib/kitchen";
 import { useKitchen } from "@/components/kitchen/useKitchen";
 import ProductionSummary from "@/components/kitchen/ProductionSummary";
 
-export default function TodayProduction({ date }: { date: string }) {
+export default function TodayProduction({ date, title = "Producción de hoy" }: { date: string; title?: string }) {
   const kitchen = useKitchen(date);
   const data = kitchen.data?.date === date ? kitchen.data : null;
   const production = productionFor(data?.orders ?? [], date);
@@ -14,8 +14,8 @@ export default function TodayProduction({ date }: { date: string }) {
   const undated = data?.orders.filter(o => !o.date && o.status < 4 && o.stage !== "excluded").length ?? 0;
   const ready = production.firm.filter(o => o.stage === "ready").length;
   const transit = production.firm.filter(o => o.stage === "transit").length;
-  return <section className="card today-production" aria-label="Producción de hoy">
-    <header><div><h2>Producción de hoy</h2><p>{date} · Nueva York</p></div><Link className="btn btn-primary" href={destination}>Abrir obrador →</Link></header>
+  return <section className="card today-production" aria-label={title}>
+    <header><div><h2>{title}</h2><p>{date} · Nueva York</p></div><Link className="btn btn-primary" href={destination}>Abrir obrador →</Link></header>
     {!data ? <div role="status" className="today-production-status">{kitchen.error || "Cargando producción…"} {kitchen.error && <button className="btn" onClick={kitchen.refresh}>Reintentar</button>}</div> : <>
       {kitchen.stale && <p role="status" className="today-production-status">Última lectura disponible. {kitchen.online ? "Actualizando conexión…" : "Sin conexión."}</p>}
       {!complete && <p role="alert" className="today-production-status">Los totales están ocultos: revisa los productos, cantidades o pedidos pendientes de cargar en el obrador.</p>}

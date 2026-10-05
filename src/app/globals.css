@@ -1465,14 +1465,15 @@ select:focus {
   --admin-bar-h: calc(54px + env(safe-area-inset-bottom));
   flex: none;
   display: flex;
+  overflow-x: auto;
   border-top: 1px solid var(--line);
   background: rgba(255, 253, 249, 0.94);
   backdrop-filter: blur(10px);
   padding-bottom: env(safe-area-inset-bottom);
 }
 .admin-bar-item {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 1 0 90px;
+  min-width: 90px;
   border: none;
   background: none;
   font-family: inherit;

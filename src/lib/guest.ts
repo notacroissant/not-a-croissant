@@ -14,7 +14,18 @@ export function guestContact(value: unknown) {
 }
 
 /** A dedicated customer session with no email credential and no ability to acquire a staff role. */
-export async function startGuest(contact: NonNullable<ReturnType<typeof guestContact>>) {
+export async function startGuest(contact: NonNullable<ReturnType<typeof guestContact>>, authenticatedGuestUid?: string) {
+  // Only a verified existing guest session may be resumed. Never look up a
+  // session by email: knowing an address must not grant access to its orders.
+  if (authenticatedGuestUid) {
+    const profile = (await adminDb().doc(`users/${authenticatedGuestUid}`).get()).data();
+    if (profile?.guest === true && profile.role === "customer" &&
+      profile.guestContactEmail === contact.email && profile.name === contact.name && profile.phone === contact.phone) {
+      const account = await adminAuth().getUser(authenticatedGuestUid);
+      if (account.disabled || account.email || account.providerData.length) throw new Error("Guest session no longer available");
+      return { customToken: await adminAuth().createCustomToken(authenticatedGuestUid, { guest: true }) };
+    }
+  }
   const uid = `guest_${randomUUID()}`;
   const customToken = await adminAuth().createCustomToken(uid, { guest: true });
   await adminDb().doc(`users/${uid}`).create({ uid, name: contact.name, email: "", guestContactEmail: contact.email, phone: contact.phone, locale: contact.locale, role: "customer", guest: true, address: null, defaultPickup: null, notifyBatches: false, createdAt: Date.now() });
