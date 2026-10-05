@@ -95,7 +95,7 @@ export default function CheckoutPage() {
 
   // Discount coupon
   const [couponInput, setCouponInput] = useState("");
-  const [coupon, setCoupon] = useState<{ code: string; type: CouponType; value: number } | null>(null);
+  const [coupon, setCoupon] = useState<{ code: string; type: CouponType; value: number; cartKey: string } | null>(null);
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponError, setCouponError] = useState("");
 
@@ -210,8 +210,18 @@ export default function CheckoutPage() {
     : !dateOk ? t("checkout.leadTime") : avisoFecha || (storeClosed ? store.closedMessage : store.error ? t("ordering.unavailable") : store.loading ? t("ordering.loading") : "");
   const isOnline = payment === "card";
   const deliveryFee = fulfillment === "delivery" ? store.deliveryFeeCents : 0;
-  const discountCents = coupon
-    ? discountFor({ type: coupon.type, value: coupon.value } as import("@/lib/types").Coupon, totalCents, deliveryFee)
+  const couponCartKey = `${totalCents}:${deliveryFee}`;
+  const latestCouponCart = useRef(couponCartKey);
+  latestCouponCart.current = couponCartKey;
+  const applicableCoupon = coupon?.cartKey === couponCartKey ? coupon : null;
+  useEffect(() => {
+    if (coupon && coupon.cartKey !== couponCartKey) {
+      setCoupon(null);
+      setCouponError(locale === "en" ? "Your order changed. Apply the code again to check your discount." : "Tu pedido cambió. Aplica el código otra vez para comprobar el descuento.");
+    }
+  }, [coupon, couponCartKey, locale]);
+  const discountCents = applicableCoupon
+    ? discountFor({ type: applicableCoupon.type, value: applicableCoupon.value } as import("@/lib/types").Coupon, totalCents, deliveryFee)
     : 0;
   const baseTotal = Math.max(0, totalCents + deliveryFee - discountCents);
   // Optional card surcharge (config) — pickup paid online upfront only (mirrors the server).
@@ -223,7 +233,8 @@ export default function CheckoutPage() {
 
   async function applyCoupon() {
     const code = couponInput.trim();
-    if (!code) return;
+    const cartKey = couponCartKey;
+    if (!code || couponBusy) return;
     setCouponBusy(true);
     setCouponError("");
     try {
@@ -231,12 +242,16 @@ export default function CheckoutPage() {
         `/api/coupons/validate?code=${encodeURIComponent(code)}&itemsCents=${totalCents}&feeCents=${deliveryFee}`
       );
       const data = await res.json();
-      if (!data.valid) {
-        setCoupon(null);
-        setCouponError(data.reason || t("checkout.couponInvalid"));
+      if (latestCouponCart.current !== cartKey) {
+        setCouponError(locale === "en" ? "Your order changed. Apply the code again." : "Tu pedido cambió. Aplica el código otra vez.");
         return;
       }
-      setCoupon({ code: data.code, type: data.type as CouponType, value: Number(data.value) || 0 });
+      if (!res.ok || !data.valid) {
+        setCoupon(null);
+        setCouponError(data.reason || data.error || t("checkout.couponInvalid"));
+        return;
+      }
+      setCoupon({ code: data.code, type: data.type as CouponType, value: Number(data.value) || 0, cartKey });
     } catch {
       setCouponError(t("checkout.couponValidateError"));
     } finally {
@@ -251,7 +266,7 @@ export default function CheckoutPage() {
   }
 
   async function placeOrder() {
-    if (submitting.current || !canSubmit) return;
+    if (submitting.current || !canSubmit || couponBusy) return;
     submitting.current = true;
     setBusy(true);
     setError("");
@@ -274,7 +289,7 @@ export default function CheckoutPage() {
           paymentMethod: method,
           ...(zelleOnly ? { checkoutMode: "zelle-link" } : {}),
           notes: notes || null,
-          couponCode: coupon?.code || null,
+          couponCode: applicableCoupon?.code || null,
       };
       const serialized = JSON.stringify({ order: payload, guestContact: !user || isGuest ? { name: guestName.trim(), email: guestEmail.trim().toLowerCase() } : null });
       if (orderAttempt.current?.payload !== serialized) {

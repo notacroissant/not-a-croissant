@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
-import { normalizeCode, couponFromData } from "@/lib/coupon";
+import { normalizeCode, couponFromData, validCouponCode } from "@/lib/coupon";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { fmtCents } from "@/lib/format";
 import type { CouponType } from "@/lib/types";
@@ -38,42 +38,40 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ error: "Cupón inválido" }, { status: 400 });
   const code = normalizeCode(body.code);
-  if (!code || code.length < 3) {
-    return NextResponse.json({ error: "El código debe tener al menos 3 caracteres" }, { status: 400 });
-  }
-  const type: CouponType = (["percent", "fixed", "shipping"] as CouponType[]).includes(body.type as CouponType)
-    ? (body.type as CouponType)
-    : "percent";
-
-  // Value: percent 1-100, fixed = dollars→cents (already cents from client), shipping ignored.
-  let value = 0;
-  if (type === "percent") value = Math.max(1, Math.min(100, Math.round(Number(body.value) || 0)));
-  else if (type === "fixed") value = Math.max(1, Math.round(Number(body.value) || 0));
-
-  const minCents = Math.max(0, Math.round(Number(body.minCents) || 0));
-  const usageLimit = Math.max(0, Math.round(Number(body.usageLimit) || 0));
-  const rawExpiry = Number(body.expiresAt);
-  const expiresAt = Number.isFinite(rawExpiry) && rawExpiry > 0 ? rawExpiry : null;
+  if (!validCouponCode(code) || String(body.code ?? "").replace(/\s+/g, "").length > 40) return NextResponse.json({ error: "Usa de 3 a 40 letras, números, guiones o guiones bajos." }, { status: 400 });
+  const type = body.type as CouponType;
+  if (!["percent", "fixed", "shipping"].includes(type)) return NextResponse.json({ error: "Selecciona un tipo de descuento válido." }, { status: 400 });
+  const value = type === "shipping" ? 0 : Number(body.value);
+  const minCents = Number(body.minCents ?? 0);
+  const usageLimit = Number(body.usageLimit ?? 0);
+  const startsAt = body.startsAt == null ? null : Number(body.startsAt);
+  const expiresAt = body.expiresAt == null ? null : Number(body.expiresAt);
+  const partner = typeof body.partner === "string" ? body.partner.trim().slice(0, 80) : "";
   const active = body.active !== false;
-
+  if (![value, minCents, usageLimit].every(n => Number.isSafeInteger(n) && n >= 0)
+    || (type !== "shipping" && value < 1) || (type === "percent" && value > 100)
+    || [startsAt, expiresAt].some(n => n !== null && (!Number.isSafeInteger(n) || n <= 0 || n > 8640000000000000))
+    || (startsAt && expiresAt && startsAt >= expiresAt)) {
+    return NextResponse.json({ error: "Revisa el descuento, el mínimo, los usos y las fechas de vigencia." }, { status: 400 });
+  }
   const ref = adminDb().doc(`coupons/${code}`);
-  const existing = await ref.get();
-  await ref.set(
-    {
-      type,
-      value,
-      active,
-      minCents,
-      expiresAt,
-      usageLimit,
-      // Preserve redemptions on edit; start at 0 for a brand-new coupon.
-      usedCount: existing.exists ? Number(existing.data()?.usedCount) || 0 : 0,
-      createdAt: existing.exists ? Number(existing.data()?.createdAt) || Date.now() : Date.now(),
+  const existing = await adminDb().runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    if (body.createOnly === true && snap.exists) return null;
+    if (body.editOnly === true && !snap.exists) return null;
+    // Never overwrite a redemption count from an earlier read while an order is using it.
+    tx.set(ref, {
+      type, value, active, minCents, expiresAt, usageLimit,
+      ...(body.partner !== undefined || !snap.exists ? { partner } : {}),
+      ...(body.startsAt !== undefined || !snap.exists ? { startsAt } : {}),
+      ...(!snap.exists ? { usedCount: 0, createdAt: Date.now() } : {}),
       updatedAt: Date.now(),
-    },
-    { merge: true }
-  );
+    }, { merge: true });
+    return snap;
+  });
+  if (!existing) return NextResponse.json({ error: body.createOnly ? "Ese código ya existe. Edítalo desde la lista." : "Ese cupón ya no existe. Actualiza la lista." }, { status: 409 });
 
   await auditLog({
     action: "coupon.save",
@@ -81,7 +79,7 @@ export async function POST(req: Request) {
     summary: `${existing.exists ? "Editó" : "Creó"} el cupón ${code} (${describeDeal(type, value)})${
       active ? "" : ", desactivado"
     }`,
-    meta: { code, type, value, active, minCents, usageLimit, expiresAt },
+    meta: { code, type, value, active, minCents, usageLimit, startsAt, expiresAt, partner },
     // An aggressive coupon gives money away the moment it exists: half-off or
     // more, or an active discount with no redemption cap, deserves the ⚠️.
     flagged: active && ((type === "percent" && value >= 50) || (type === "fixed" && value >= 2000) || usageLimit === 0),
@@ -95,8 +93,15 @@ export async function DELETE(req: Request) {
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
 
   const code = normalizeCode(new URL(req.url).searchParams.get("code"));
-  if (!code) return NextResponse.json({ error: "Falta el código" }, { status: 400 });
-  await adminDb().doc(`coupons/${code}`).delete();
+  if (!validCouponCode(code)) return NextResponse.json({ error: "Código inválido" }, { status: 400 });
+  const ref = adminDb().doc(`coupons/${code}`);
+  const removed = await adminDb().runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    if (Number(snap.data()?.usedCount) > 0) return false;
+    tx.delete(ref);
+    return true;
+  });
+  if (!removed) return NextResponse.json({ error: "Este cupón tiene usos. Puedes pausarlo para conservar el historial." }, { status: 409 });
 
   await auditLog({
     action: "coupon.delete",

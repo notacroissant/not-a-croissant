@@ -9,7 +9,7 @@ import { stripe } from "@/lib/stripe";
 import { guestHash } from "@/lib/guest";
 import { orderSmsConsent } from "@/lib/smsConsent";
 import { claimOrderRequest, finishOrderRequest, OrderRequestConflict, readOrderRequest, requestOrderNumber, type OrderRequest } from "@/lib/orderRequest";
-import { normalizeCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
+import { normalizeCode, validCouponCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { describeItems, fmtQtyUnit, isPickupDateValid } from "@/lib/format";
 import { belowMinimum, halfDozenRuleOk, lineTotalCents, MAX_QTY, minQtyOf, snapQty, soloHalfOk } from "@/lib/catalog";
@@ -370,6 +370,7 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
   let discountCents = 0;
   const rawCoupon = normalizeCode(body.couponCode);
   if (rawCoupon) {
+    if (!validCouponCode(rawCoupon)) return NextResponse.json({ error: "Código de cupón inválido." }, { status: 400 });
     const couponRef = adminDb().doc(`coupons/${rawCoupon}`);
     let reserveError: string | null = null;
     const reserved = await adminDb().runTransaction(async (tx) => {
@@ -392,8 +393,9 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
         reserveError = "Ese código es tuyo — compartilo con un amigo 😉";
         return null;
       }
-      tx.update(couponRef, { usedCount: coupon.usedCount + 1 });
       const discount = discountFor(coupon, itemsCents, deliveryFeeCents);
+      if (!discount) { reserveError = "Ese cupón no aplica a este pedido."; return null; }
+      tx.update(couponRef, { usedCount: coupon.usedCount + 1 });
       if (request) tx.update(request.ref, { couponCode: rawCoupon, discountCents: discount });
       return discount;
     });

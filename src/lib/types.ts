@@ -246,6 +246,9 @@ export interface Order {
 export type CouponType = "percent" | "fixed" | "shipping";
 
 export interface Coupon {
+  /** Internal campaign/partner label; does not verify membership. */
+  partner?: string;
+  startsAt?: number | null;
   code: string; // uppercase, unique (doc id)
   type: CouponType; // percent = % off items; fixed = $ off; shipping = free delivery
   value: number; // percent: 1-100; fixed: cents; shipping: ignored

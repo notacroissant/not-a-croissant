@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
-import { normalizeCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
+import { normalizeCode, validCouponCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
@@ -21,7 +21,7 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const code = normalizeCode(url.searchParams.get("code"));
-  if (!code) return NextResponse.json({ valid: false, reason: "Ingresa un código." });
+  if (!validCouponCode(code)) return NextResponse.json({ valid: false, reason: "Ingresa un código." });
 
   const itemsCents = Math.max(0, Math.round(Number(url.searchParams.get("itemsCents")) || 0));
   const feeCents = Math.max(0, Math.round(Number(url.searchParams.get("feeCents")) || 0));
@@ -34,6 +34,7 @@ export async function GET(req: Request) {
   if (!check.ok) return NextResponse.json({ valid: false, reason: check.reason });
 
   const discountCents = discountFor(coupon, itemsCents, feeCents);
+  if (!discountCents) return NextResponse.json({ valid: false, reason: coupon.type === "shipping" ? "Este cupón necesita un pedido con delivery." : "Este cupón no aplica al carrito actual." });
   return NextResponse.json({
     valid: true,
     code,
