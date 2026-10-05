@@ -19,25 +19,43 @@ export function zelleOrderConfirmed(o: Order): boolean {
 
 const normalized = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
+/** Match the complete order code, never a bank confirmation number or a substring. */
+export function receiptMatchesOrder(text: string, orderNum: string): boolean {
+  const parts = orderNum.toUpperCase().match(/[A-Z0-9]+/g);
+  if (!parts || parts.join("").length < 6) return false;
+  const pattern = parts.join("[\\s\\-–—]*");
+  return new RegExp(`(?:^|[^A-Z0-9])${pattern}(?=$|[^A-Z0-9])`, "i").test(text);
+}
+
 /** Accept an exact contact or the full configured name after a recipient label. */
 export function receiptMatchesRecipient(text: string, recipient: string, name: string): boolean {
+  const lines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const label = /^(?:(?:you\s+)?(?:sent|paid)\s+(?:\$[\d,.]+\s+)?to|to|recipient(?:\s+name)?|para|a|destinatario|beneficiario)\b\s*[:\-]?\s*/i;
+  const nextField = /^(?:from|de|amount|monto|importe|date|fecha|memo|note|concepto|confirmation|transaction|status)\b/i;
+  const recipientLines: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!label.test(lines[i])) continue;
+    const value = lines[i].replace(label, "").trim();
+    if (value) recipientLines.push(value);
+    for (let j = i + 1; j < Math.min(lines.length, i + 4); j++) {
+      if (nextField.test(lines[j]) || label.test(lines[j])) break;
+      recipientLines.push(lines[j]);
+    }
+  }
+  // A matching sender is not evidence that NOT received the payment.
+  const recipientText = recipientLines.join("\n");
   const contact = recipient.trim().toLowerCase();
   if (contact.includes("@")) {
-    const emails: string[] = text.toLowerCase().match(/[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}/g) || [];
+    const emails: string[] = recipientText.toLowerCase().match(/[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}/g) || [];
     if (emails.includes(contact)) return true;
   } else {
     const phone = contact.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
-    const phones = text.match(/(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}/g) || [];
+    const phones = recipientText.match(/(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}/g) || [];
     if (phone.length === 10 && phones.some(p => p.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "") === phone)) return true;
   }
   const expected = normalized(name);
   if (expected.length < 6 || expected.split(" ").length < 2) return false;
-  const lines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-  return lines.some((line, i) => {
-    const label = /^(?:(?:you\s+)?(?:sent|paid)\s+(?:\$[\d,.]+\s+)?to|to|recipient(?:\s+name)?|para|a|destinatario|beneficiario)\s*[:\-]?\s*/i;
-    if (!label.test(line)) return false;
-    return normalized(line.replace(label, "") || lines[i + 1] || "") === expected;
-  });
+  return recipientLines.some(line => normalized(line) === expected);
 }
 
 export function receiptReference(text: string): string | null {

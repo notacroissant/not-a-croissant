@@ -163,7 +163,8 @@ export interface Order {
   zelleProofRevision?: string | null;
   zelleProofSha256?: string | null;
   zelleProofTipReview?: boolean;
-  zelleProofWarnings?: ("duplicate" | "pending" | "failed" | "unclear" | "recipient" | "reference" | "date" | "availability")[];
+  zelleProofReviewVersion?: number;
+  zelleProofWarnings?: ("duplicate" | "pending" | "failed" | "unclear" | "recipient" | "reference" | "order-code" | "date" | "availability")[];
   zelleProofAmountCents?: number | null;
   zelleProofCheck?: "coincide" | "de-mas" | "no-coincide" | "ilegible" | "sin-revisar" | null;
   zelleProofUrl: string | null;

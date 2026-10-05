@@ -37,7 +37,7 @@ const upload = (who: "admin" | "customer", id: string, extra: Record<string, unk
 const read = async (id: string) => (await db.doc(`orders/${id}`).get()).data() as Order;
 async function seed(over: Partial<Order> = {}) {
   const ref = db.collection("orders").doc();
-  await ref.set({ orderNum: `#${ref.id}`, userId: "customer1", customerName: "Test customer", customerEmail: "customer@example.com", items: [], status: 0, fulfillment: "pickup", totalCents: 3000, dozens: 1, paymentMethod: "zelle", paymentStatus: "pending", cancelledAt: null, zelleProofUrl: null, zelleMarkedSentAt: null, createdAt: Date.now(), ...over });
+  await ref.set({ orderNum: "NAC-TEST01", userId: "customer1", customerName: "Test customer", customerEmail: "customer@example.com", items: [], status: 0, fulfillment: "pickup", totalCents: 3000, dozens: 1, paymentMethod: "zelle", paymentStatus: "pending", cancelledAt: null, zelleProofUrl: null, zelleMarkedSentAt: null, createdAt: Date.now(), ...over });
   return ref.id;
 }
 
@@ -51,7 +51,7 @@ beforeAll(async () => {
   ({ POST: verifyPost } = await import("@/app/api/orders/verify-payment/route"));
 });
 beforeEach(async () => {
-  OCR.mockReset(); OCR.mockResolvedValue("Zelle\nYou sent $35.00"); email.mockClear(); push.mockClear();
+  OCR.mockReset(); OCR.mockResolvedValue(fullProof("$35.00")); email.mockClear(); push.mockClear();
   if (!enabled) return;
   const orders = await db.collection("orders").get();
   await Promise.all(orders.docs.map(d => d.ref.delete()));
@@ -62,6 +62,37 @@ beforeEach(async () => {
 });
 
 describe.skipIf(!enabled)("automatic Zelle receipt processing", () => {
+  it.each([undefined, "zelle-link"] as const)("flags the reported old, unrelated receipt and removes only an automatic tip (%s)", async checkoutMode => {
+    OCR.mockResolvedValue("Zelle\nTo\nJOSE VENTURA\n917-935-9961\nFrom\nAdv Plus Banking - 1675\nAmount\n$50.00\nDate\nMay 07, 2024\nConfirmation #\nwvyc4i6sk");
+    const id = await seed({ ...(checkoutMode ? { checkoutMode } : {}), tipCents: 2000, tipSource: "zelle-receipt", zelleProofUrl: urlFor("admin1", "old"), zelleProofSha256: hash });
+    await db.doc(`orders/${id}`).update({ zelleProofUrl: urlFor("admin1", id) });
+    await adminPost(request("admin", { orderId: id, revisar: true }));
+    const order = await read(id);
+    expect(order.zelleProofWarnings).toEqual(expect.arrayContaining(["recipient", "date", "order-code"]));
+    expect(order.zelleProofReviewVersion).toBe(2);
+    expect(order.tipCents ?? 0).toBe(0);
+    expect(order.paymentStatus).toBe("pending");
+    expect(order.zelleOrderConfirmedAt).toBeFalsy();
+  });
+
+  it.each([undefined, "zelle-link"] as const)("requires the order code even when every other detail matches (%s)", async checkoutMode => {
+    const id = await seed({ ...(checkoutMode ? { checkoutMode, pickupDate: "2099-10-04" } : {}) });
+    OCR.mockResolvedValue(fullProof("$35.00").replace("Memo: NAC-TEST01", ""));
+    await upload("customer", id);
+    const order = await read(id);
+    expect(order.zelleProofWarnings).toContain("order-code");
+    expect(order.tipCents ?? 0).toBe(0);
+    expect(order.zelleProofTipReview).toBe(true);
+    expect(order.zelleOrderConfirmedAt).toBeFalsy();
+  });
+
+  it("allows a different payer when the recipient and order code match", async () => {
+    const id = await seed({ customerName: "Ana Customer" });
+    OCR.mockResolvedValue(fullProof("$35.00", "OTHER123456", "From: Someone Else"));
+    await upload("customer", id);
+    expect(await read(id)).toMatchObject({ zelleProofWarnings: [], tipCents: 500, paymentStatus: "pending" });
+  });
+
   it.each(["admin", "customer"] as const)("compares and records the surplus for %s uploads", async who => {
     const id = await seed();
     expect((await upload(who, id)).status).toBe(200);
@@ -93,7 +124,7 @@ describe.skipIf(!enabled)("automatic Zelle receipt processing", () => {
   });
 
   it("uses the transfer amount instead of the available balance", async () => {
-    OCR.mockResolvedValue("Zelle\nAvailable balance $9,500.00\nYou sent $35.00");
+    OCR.mockResolvedValue(fullProof("$35.00", "R4NY912345", "Available balance $9,500.00"));
     const id = await seed();
     await upload("customer", id);
     expect(await read(id)).toMatchObject({ zelleProofAmountCents: 3500, tipCents: 500 });
@@ -137,7 +168,7 @@ describe.skipIf(!enabled)("automatic Zelle receipt processing", () => {
     OCR.mockImplementationOnce(() => { entered(); return new Promise(resolve => { release = resolve; }); });
     const old = upload("customer", id);
     await started;
-    OCR.mockResolvedValue("You sent $37.00");
+    OCR.mockResolvedValue(fullProof("$37.00"));
     await upload("customer", id, { sha256: "b".repeat(64) });
     release("You sent $39.00");
     await old;
@@ -146,14 +177,14 @@ describe.skipIf(!enabled)("automatic Zelle receipt processing", () => {
 
   it("compares with the current total when the order changes during OCR", async () => {
     const id = await seed();
-    OCR.mockImplementationOnce(async () => { await db.doc(`orders/${id}`).update({ totalCents: 3400 }); return "You sent $35.00"; });
+    OCR.mockImplementationOnce(async () => { await db.doc(`orders/${id}`).update({ totalCents: 3400 }); return fullProof("$35.00"); });
     await upload("admin", id);
     expect(await read(id)).toMatchObject({ totalCents: 3400, tipCents: 100 });
   });
 
   it("keeps a manual correction made while OCR was running", async () => {
     const id = await seed();
-    OCR.mockImplementationOnce(async () => { await paymentPost(request("admin", { orderId: id, tipCents: 0 })); return "You sent $35.00"; });
+    OCR.mockImplementationOnce(async () => { await paymentPost(request("admin", { orderId: id, tipCents: 0 })); return fullProof("$35.00"); });
     await upload("admin", id);
     expect(await read(id)).toMatchObject({ tipSource: "manual" });
     expect((await read(id)).tipCents ?? 0).toBe(0);
@@ -161,7 +192,7 @@ describe.skipIf(!enabled)("automatic Zelle receipt processing", () => {
 
   it("does not apply a result after cancellation", async () => {
     const id = await seed();
-    OCR.mockImplementationOnce(async () => { await db.doc(`orders/${id}`).update({ cancelledAt: 1 }); return "You sent $35.00"; });
+    OCR.mockImplementationOnce(async () => { await db.doc(`orders/${id}`).update({ cancelledAt: 1 }); return fullProof("$35.00"); });
     await upload("admin", id);
     expect((await read(id)).tipCents ?? 0).toBe(0);
   });
@@ -198,12 +229,13 @@ describe.skipIf(!enabled)("automatic Zelle receipt processing", () => {
     expect(await read(first)).toMatchObject({ paymentStatus: "pending" });
     expect(await read(second)).toMatchObject({ zelleProofWarnings: ["duplicate"], paymentStatus: "pending", zelleProofTipReview: true });
     expect((await read(second)).tipCents ?? 0).toBe(0);
+    OCR.mockResolvedValue(fullProof("$35.00", "NEW1234567"));
     await upload(who, second, { sha256: "b".repeat(64) });
     expect(await read(second)).toMatchObject({ zelleProofWarnings: [], tipCents: 500, paymentStatus: "pending" });
   });
 
   it.each([["Pending", "pending"], ["Cancelled", "failed"], ["Payment request", "pending"]])("warns about %s even when the amount is exact", async (label, warning) => {
-    OCR.mockResolvedValue(`Zelle\n$30.00\n${label}`);
+    OCR.mockResolvedValue(fullProof("$30.00", "R4NY912345", label));
     const id = await seed();
     await upload("customer", id);
     expect(await read(id)).toMatchObject({ zelleProofWarnings: [warning], zelleProofAmountCents: 3000, paymentStatus: "pending" });
@@ -269,7 +301,7 @@ describe.skipIf(!enabled)("automatic Zelle receipt processing", () => {
   });
 });
 
-const fullProof = (amount = "$30.00", reference = "R4NY912345", extra = "") => `Zelle\nYou sent ${amount}\nTo: pay@example.com\n${new Date().toISOString().slice(0, 10)}\nConfirmation number: ${reference}\n${extra}`;
+const fullProof = (amount = "$30.00", reference = "R4NY912345", extra = "") => `Zelle\nYou sent ${amount}\nTo: pay@example.com\n${new Date().toISOString().slice(0, 10)}\nConfirmation number: ${reference}\nMemo: NAC-TEST01\n${extra}`;
 const linkSeed = (patch: Partial<Order> = {}) => seed({ checkoutMode: "zelle-link", pickupDate: "2099-10-04", confirmedDate: null, timeSlot: "morning", items: [{ productId: "cf", name: "Clásicas", unit: "dozen", qty: 1, unitPriceCents: 3000, lineTotalCents: 3000, emoji: "" }], ...patch });
 
 describe.skipIf(!enabled)("Zelle link order confirmation", () => {
