@@ -7,6 +7,7 @@ import MembersTab from "@/components/admin/MembersTab";
 import type { MemberGroup } from "@/lib/members";
 
 import CuponesTab, { type CouponActions } from "@/components/admin/CouponsTab";
+import OrdersList, { type OrderListFilter } from "@/components/admin/OrdersList";
 import ShareOrderLink from "@/components/admin/ShareOrderLink";
 import { useAdminOrders } from "@/components/admin/useAdminOrders";
 import { zelleOrderConfirmed } from "@/lib/zelleConfirmation";
@@ -64,7 +65,7 @@ import type { DeletableUser } from "@/app/api/admin/team/route";
 import DeleteAccountBlock, { type DeleteAccountActions } from "@/components/admin/DeleteAccountBlock";
 import OrderWorkspace from "@/components/admin/OrderWorkspace";
 import { useNewAdminOrders } from "@/components/admin/useNewAdminOrders";
-import { sortAdminOrders, type AdminOrderSort } from "@/lib/adminOrderSort";
+import { sortAdminOrders } from "@/lib/adminOrderSort";
 import OrderSummaryRow from "@/components/admin/OrderSummaryRow";
 import QtyStepper from "@/components/ui/QtyStepper";
 import Sheet from "@/components/ui/Sheet";
@@ -765,8 +766,7 @@ export default function AdminPage() {
               <HoyTab orders={orders} go={setSection} preorderCount={preorderCount} onOpen={openOrder} onOpenOrder={openOrderId} />
             ) : section === "pedidos" ? (
               <>
-                <ShareOrderLink />
-                <HorneadaTab orders={orders} unread={newOrderState.unread} onOpen={openOrder} seed={orderSeed} />
+                <OrdersList orders={orders} unread={newOrderState.unread} onOpen={openOrder} seed={orderSeed} />
                 <div className="card" style={{ padding: 16 }}><p>Los pedidos activos y por cobrar se consultan sin límite de antigüedad. El historial cerrado se carga por páginas.</p>{orderFeed.hasMoreHistory ? <button className="btn" disabled={orderFeed.historyBusy} onClick={() => void orderFeed.loadHistory()}>{orderFeed.historyBusy ? "Cargando…" : "Cargar 100 pedidos anteriores"}</button> : <small>Fin del historial cargado.</small>}</div>
               </>
             ) : section === "produccion" ? (
@@ -880,7 +880,7 @@ function HoyTab({ orders, go, onOpen, onOpenOrder, preorderCount }: {
 
 // Actions the obrador can run on an order.
 
-type StatusFilter = "new" | "all" | "done" | "active" | "coordinar" | "pending" | "sinfactura" | "cancelled";
+type StatusFilter = OrderListFilter;
 
 // ── Manual order (IG / word of mouth), created by the obrador ─────────
 const MANUAL_PAY = [
@@ -1318,107 +1318,6 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, 
 
     </div>
       </Sheet>
-    </>
-  );
-}
-
-// ── Horneada (baking queue) ──────────────────────────────────────────
-function HorneadaTab({ orders, onOpen, seed, unread }: { unread: string[]; orders: Order[]; onOpen: (order: Order) => void; seed?: { q: string; n: number; filter?: StatusFilter } | null }) {
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<StatusFilter>("active");
-  const [sort, setSort] = useState<AdminOrderSort>("newest");
-
-  // Global search picked an order → pre-fill this tab's search with it.
-  useEffect(() => {
-    if (seed) {
-      setSearch(seed.q);
-      setFilter(seed.filter ?? "all");
-      setSort("newest");
-    }
-  }, [seed]);
-
-  const activeOrders = orders.filter((o) => o.status < 4 && !o.cancelledAt);
-  const dozens = Math.ceil(activeOrders.reduce((a, o) => a + (o.dozens || 0), 0));
-  const pendingPay = orders.filter((o) => o.paymentStatus === "pending" && !o.cancelledAt).length;
-
-  const q = search.trim().toLowerCase();
-  const shown = sortAdminOrders(orders.filter((o) => {
-    if (filter === "new" && !unread.includes(o.id)) return false;
-    if (filter === "active" && (o.status >= 4 || o.cancelledAt || o.paymentStatus === "refunded" || isTestOrder(o, o.adminNote || ""))) return false;
-    if (filter === "done" && (o.status !== 4 || o.cancelledAt || o.paymentStatus === "refunded")) return false;
-    if (filter === "coordinar" && (o.status >= 4 || o.cancelledAt || o.paymentStatus === "refunded" || isTestOrder(o, o.adminNote || "") || o.confirmedDate)) return false;
-    if (filter === "pending" && (o.paymentStatus !== "pending" || o.cancelledAt)) return false;
-    // "Sin factura": lo que está entregado o en marcha, sin cobrar y sin
-    // factura mandada. Es la lista de a quién le tienes que pedir el dinero.
-    if (filter === "sinfactura" && (!o.wholesale || o.stripeInvoiceId || o.paymentStatus === "paid" || o.cancelledAt)) return false;
-    if (filter === "cancelled" && !o.cancelledAt) return false;
-    if (!q) return true;
-    return (
-      o.orderNum.toLowerCase().includes(q) ||
-      o.customerName.toLowerCase().includes(q) ||
-      o.customerEmail.toLowerCase().includes(q)
-    );
-  }), sort);
-
-  const FILTERS: { key: StatusFilter; label: string }[] = [
-    { key: "active", label: "Por atender" },
-    { key: "new", label: `Nuevos · ${unread.length}` },
-    { key: "pending", label: "Por cobrar" },
-    { key: "all", label: "Todos" },
-  ];
-
-  return (
-    <>
-      <div style={{ display: "flex", gap: 10, flex: "none" }}>
-        <Stat value={String(activeOrders.length)} label="Activos" dark />
-        <Stat value={String(dozens)} label="Docenas" />
-        <Stat value={String(pendingPay)} label="Pagos pend." />
-      </div>
-
-      <input
-        className="field"
-        placeholder="Buscar por nº pedido, nombre o email…"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        style={{ flex: "none" }}
-      />
-      <div style={{ display: "flex", gap: 6, flex: "none", flexWrap: "wrap" }}>
-        {FILTERS.map((f) => (
-          <button
-            aria-pressed={filter === f.key}
-            key={f.key}
-            onClick={() => setFilter(f.key)}
-            className="btn"
-            style={{
-              padding: "6px 12px",
-              fontSize: 12,
-              fontWeight: 700,
-              borderRadius: 999,
-              background: filter === f.key ? "var(--terracotta)" : "#fff",
-              color: filter === f.key ? "#fff" : "var(--text-faint)",
-              border: "1px solid rgb(var(--ink-rgb) / .15)",
-            }}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
-
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-        <label style={{ display: "grid", gap: 5, flex: 1 }}>Ordenar por<select className="field" value={sort} onChange={e => setSort(e.target.value as AdminOrderSort)}><option value="newest">Más recientes primero</option><option value="oldest">Primero en entrar</option><option value="delivery">Fecha de entrega</option></select></label>
-        <label style={{ display: "grid", gap: 5, flex: 1 }}>Otros estados<select className="field" value={FILTERS.some(f => f.key === filter) ? "" : filter} onChange={e => setFilter((e.target.value || "active") as StatusFilter)}><option value="">Todos los estados de esta vista</option><option value="coordinar">Fecha por confirmar</option><option value="done">Entregados</option><option value="sinfactura">Sin factura</option><option value="cancelled">Cancelados</option></select></label>
-      </div>
-      <p style={{ fontSize: 12, color: "var(--text-faint)", margin: 0 }}>La hora de entrada aparece en cada pedido. «Nuevo» indica que aún no lo has abierto en este dispositivo.</p>
-
-      {shown.length === 0 ? (
-        <div style={{ textAlign: "center", color: "var(--text-faint)", fontSize: 13.5, padding: 24 }}>
-          {orders.length === 0 ? "Todavía no hay pedidos." : "Ningún pedido coincide."}
-        </div>
-      ) : (
-        <div className="admin-2col">
-          {shown.map((o) => <OrderSummaryRow key={o.id} order={o} onOpen={onOpen} isNew={unread.includes(o.id)} />)}
-        </div>
-      )}
     </>
   );
 }
