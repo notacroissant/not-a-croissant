@@ -11,8 +11,17 @@ export const metadata: Metadata = {
 export default async function PrivacyPage() {
   const locale = await getServerLocale();
   return (
-    <LegalPage locale={locale} title={t(locale, "privacy.title")} updated={locale === "en" ? "October 4, 2026" : "4 de octubre de 2026"}>
+    <LegalPage locale={locale} title={t(locale, "privacy.title")} updated={locale === "en" ? "October 5, 2026" : "5 de octubre de 2026"}>
       <LP>{t(locale, "privacy.intro")}</LP>
+      <section id="socio">
+        <LH>{locale === 'en' ? 'SOCIO membership cards' : 'Carnets de membresía SOCIO'}</LH>
+        <LP>{locale === 'en'
+          ? 'If you upload a SOCIO card, we send its image to Google Cloud Vision to suggest your name, club and member ID. This does not verify membership. Before you submit an application, our application does not store the image on our servers; a temporary copy remains in your browser tab, expires after 24 hours and is removed from the tab when you submit. Upload only your SOCIO card, not a government identity document.'
+          : 'Si subes un carnet SOCIO, enviamos su imagen a Google Cloud Vision para sugerir tu nombre, club e ID de socio. Esto no verifica la membresía. Antes de enviar la solicitud, nuestra aplicación no guarda la imagen en nuestros servidores; una copia temporal queda en la pestaña del navegador, vence a las 24 horas y se elimina de la pestaña al enviar. Sube únicamente el carnet SOCIO, no un documento de identidad oficial.'}</LP>
+        <LP>{locale === 'en'
+          ? 'When you submit with a verified account, we keep the card privately for administrator review and may verify the minimum membership details with SOCIO or the issuing club. The image is deleted when reviewed; unreviewed images expire after 30 days and are removed by the next daily cleanup. We retain the member ID, club, account association and review record to manage benefits and prevent duplicate use. This process does not subscribe you to marketing. Contact hola@notacroissant.com to request a correction or deletion.'
+          : 'Al enviar la solicitud con una cuenta verificada, guardamos el carnet de forma privada para revisión por administradores y podemos comprobar los datos mínimos de membresía con SOCIO o el club emisor. La imagen se elimina al revisarla; las imágenes sin revisar vencen a los 30 días y se borran en la siguiente limpieza diaria. Conservamos el ID de socio, club, vínculo con la cuenta y registro de revisión para gestionar los beneficios y evitar usos duplicados. Este proceso no te suscribe a publicidad. Puedes solicitar corrección o eliminación escribiendo a hola@notacroissant.com.'}</LP>
+      </section>
       <section id="sms">
         <LH>{locale === "en" ? "SMS / text messaging privacy" : "Privacidad de SMS / mensajes de texto"}</LH>
         <LP>{locale === "en"

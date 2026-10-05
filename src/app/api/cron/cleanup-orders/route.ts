@@ -1,4 +1,5 @@
 import { runBackup } from "@/lib/backupServer";
+import { expireSocioEvidence } from "@/lib/socioApplicationsServer";
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
 import { sendEmail, paymentReminderEmail } from "@/lib/email";
@@ -37,6 +38,7 @@ export async function GET(req: Request) {
   const backup = await runBackup();
   const now = Date.now();
   const db = adminDb();
+  const expiredSocioImages = await expireSocioEvidence(now);
 
   // status == 0 is a single-field (auto-indexed) filter that bounds the read;
   // the rest of the criteria is applied in code. Unpaid orders live at status 0
@@ -86,5 +88,5 @@ export async function GET(req: Request) {
   }
 
 
-  return NextResponse.json({ ok: backup.state !== "error", reminded, cancelled, backup: backup.state }, { status: backup.state === "error" ? 503 : 200 });
+  return NextResponse.json({ ok: backup.state !== "error", reminded, cancelled, expiredSocioImages, backup: backup.state }, { status: backup.state === "error" ? 503 : 200 });
 }

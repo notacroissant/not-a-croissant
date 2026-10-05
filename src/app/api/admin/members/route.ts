@@ -25,7 +25,7 @@ export async function GET(req: Request) {
         const m = doc.data();
         const delivery = m.deliveryId ? (await db.doc(`emailDeliveries/${m.deliveryId}`).get()).data() : null;
         return { id: doc.id, groupId, email: m.email, partner: m.partner, team: m.team, status: m.status, expiresAt: m.expiresAt,
-          invitedAt: m.invitedAt || null, inviteExpiresAt: m.inviteExpiresAt || null, acceptedAt: m.acceptedAt || null,
+          memberCode: m.memberCode || null, invitedAt: m.invitedAt || null, inviteExpiresAt: m.inviteExpiresAt || null, acceptedAt: m.acceptedAt || null,
           deliveryStatus: delivery?.status || null, deliveryError: delivery?.error || null };
       }));
     }

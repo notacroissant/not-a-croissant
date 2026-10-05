@@ -4,7 +4,7 @@ export interface MemberRow {
   id: string; groupId: string; email: string; partner: string; team: string;
   status: 'pending' | 'active' | 'suspended'; expiresAt: number | null;
   invitedAt: number | null; inviteExpiresAt: number | null; acceptedAt: number | null;
-  deliveryStatus: string | null; deliveryError: string | null;
+  deliveryStatus: string | null; deliveryError: string | null; memberCode?: string | null;
 }
 export const MEMBER_INVITE_TTL = 7 * 24 * 60 * 60 * 1000;
 export const validMemberId = (id: unknown): id is string => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id);
