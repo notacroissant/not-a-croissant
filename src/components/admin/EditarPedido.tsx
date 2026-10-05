@@ -52,9 +52,13 @@ export default function EditarPedido({
   onSave,
   onPayment,
   onStatus,
+  embedded = false,
+  hideManagement = false,
 }: {
   order: Order;
   open: boolean;
+  embedded?: boolean;
+  hideManagement?: boolean;
   onClose: () => void;
   /** Devuelve null si salió bien, o el mensaje de error para enseñar. */
   onSave: (payload: Record<string, unknown>) => Promise<string | null>;
@@ -192,8 +196,9 @@ export default function EditarPedido({
     }
   }
 
+  const Frame = embedded ? InlineEditor : Sheet;
   return (
-    <Sheet
+    <Frame
       open={open}
       onClose={onClose}
       title={`Editar ${order.orderNum}`}
@@ -266,8 +271,8 @@ export default function EditarPedido({
           pedido, en vez de en otra pantalla. Guardan solos al tocar, porque
           son de una decisión —"esto ya salió", "esto lo pagó en efectivo"— y
           no de las que se piensan junto al resto. */}
-      <EstadoYPago order={order} onPayment={onPayment} onStatus={onStatus} />
-      <EmailHistory key={order.id} orderId={order.id} />
+      {!hideManagement && <EstadoYPago order={order} onPayment={onPayment} onStatus={onStatus} />}
+      {!hideManagement && <EmailHistory key={order.id} orderId={order.id} />}
 
       {/* Retiro o domicilio. Va antes del descuento porque mueve el total por
           su cuenta: el envío aparece o desaparece, y eso hay que verlo en el
@@ -393,7 +398,7 @@ export default function EditarPedido({
         {next.deliveryFeeCents > 0 && <Fila label="Envío (no cambia)" value={fmtCents(next.deliveryFeeCents)} />}
         {next.cardFeeCents > 0 && <Fila label="Recargo tarjeta (ya cobrado)" value={fmtCents(next.cardFeeCents)} />}
       </div>
-    </Sheet>
+    </Frame>
   );
 }
 
@@ -410,12 +415,18 @@ export default function EditarPedido({
  * centavo, y quien lo tocara creería que el cliente ya tiene su dinero. Eso se
  * hace desde el botón de reembolsar, en «Gestionar», que sí lo mueve.
  */
-function EstadoYPago({
+export function EstadoYPago({
   order,
   onPayment,
   onStatus,
+  mode = "all",
+  hideProof = false,
+  hideZelleConfirmation = false,
 }: {
   order: Order;
+  mode?: "all" | "status" | "payment";
+  hideProof?: boolean;
+  hideZelleConfirmation?: boolean;
   onPayment: (payload: Record<string, unknown>) => Promise<string | null>;
   onStatus: (status: number) => Promise<string | null>;
 }) {
@@ -469,6 +480,7 @@ function EstadoYPago({
 
   return (
     <div style={{ marginBottom: 16 }}>
+      {mode !== "payment" && <>
       <SectionLabel>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
           Estado del pedido
@@ -479,17 +491,19 @@ function EstadoYPago({
         {pasos.map((p) => chip(order.status === p.status, false, () => void fijarEstado(p.status), `s${p.status}`, busy === `s${p.status}` ? "…" : p.label))}
       </div>
 
+      </>}
+      {mode !== "status" && <>
       <SectionLabel>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
           Pago
-          <HelpTip align="left" text="Arriba, si ya te pagó. Abajo, por qué medio. Se guardan al tocar. «Reembolsado» no está aquí a propósito: marcarlo no devolvería el dinero — eso se hace desde “Gestionar → Reembolsar”." />
+          <HelpTip align="left" text="Arriba, si ya te pagó. Abajo, por qué medio. Se guardan al tocar. «Reembolsado» no está aquí a propósito: marcarlo no devolvería el dinero — eso se hace desde “Pago → Otras acciones”." />
         </span>
       </SectionLabel>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
         {(reembolsado
           ? ([["refunded", "Reembolsado"]] as const)
           : ([["pending", "Sin pagar"], ["paid", "Pagado"], ["failed", "Cobro fallido"]] as const)
-        ).map(([v, l]) =>
+        ).filter(([v]) => !(hideZelleConfirmation && order.paymentMethod === "zelle" && v === "paid" && order.paymentStatus !== "paid")).map(([v, l]) =>
           chip(order.paymentStatus === v, reembolsado, () => void fijarPago({ paymentStatus: v }), v, busy.includes(v) ? "…" : v === "paid" && order.paymentMethod === "zelle" ? "Confirmado en el banco" : l)
         )}
       </div>
@@ -510,7 +524,7 @@ function EstadoYPago({
       {/* El comprobante del Zelle, pegado al método de pago que es de lo que
           habla. Aquí es donde se busca: quien quiere ver o cambiar algo de un
           pedido lo TOCA, y hasta ahora este pop-up no tenía ningún campo. */}
-      {order.paymentMethod === "zelle" && (
+      {!hideProof && order.paymentMethod === "zelle" && (
         <div style={{ marginTop: 10 }}>
           <SectionLabel>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
@@ -533,6 +547,7 @@ function EstadoYPago({
           Reembolsado: el pago ya se cerró y no se toca desde aquí.
         </div>
       )}
+      </>}
       {aviso && (
         <div style={{ marginTop: 7, fontSize: 12, lineHeight: 1.45, color: MUTED, fontWeight: 600 }}>
           <IconLabel name="check" size={12}>{aviso}</IconLabel>
@@ -633,3 +648,7 @@ function ResumenDinero({
   );
 }
 
+
+function InlineEditor({ children, footer }: { children: React.ReactNode; footer?: React.ReactNode; open?: boolean; onClose?: () => void; title?: React.ReactNode; subtitle?: React.ReactNode }) {
+  return <div>{children}<div style={{ marginTop: 18, borderTop: "1px solid var(--line)", paddingTop: 14 }}>{footer}</div></div>;
+}

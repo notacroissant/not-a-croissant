@@ -17,9 +17,9 @@ interface WorkflowContext {
 const Context = createContext<WorkflowContext | null>(null);
 
 /** One shared production snapshot per panel tab, not a request per card. */
-export function OrderWorkflowProvider({ children }: { children: ReactNode }) {
+export function OrderWorkflowProvider({ children, orderId = "" }: { children: ReactNode; orderId?: string }) {
   const today = useKitchenToday();
-  const [focus, setFocus] = useState("");
+  const [focus, setFocus] = useState(orderId);
   const kitchen = useKitchen(today, false, focus);
   const [confirmation, setConfirmation] = useState<KitchenConfirmation | null>(null);
   const [message, setMessage] = useState("");

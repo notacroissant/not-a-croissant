@@ -1,0 +1,113 @@
+// @vitest-environment jsdom
+import { act, useState, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Order } from '../types';
+const mocks = vi.hoisted(() => ({
+  admin: true,
+  listeners: new Map<string, { next: (value: unknown) => void; error: () => void; stop: ReturnType<typeof vi.fn> }>(),
+  subscribe: vi.fn(),
+}));
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { uid: 'admin' }, isAdmin: mocks.admin, getToken: async () => null }) }));
+vi.mock('@/lib/firebase/client', () => ({ db: {} }));
+vi.mock('firebase/firestore', () => ({ doc: (_db: unknown, ...parts: string[]) => parts.join('/'), onSnapshot: (path: string, _options: unknown, next: (value: unknown) => void, error: () => void) => {
+  const stop = vi.fn(); mocks.listeners.set(path, { next, error, stop }); mocks.subscribe(path); return stop;
+} }));
+vi.mock('@/context/CartContext', () => ({ useCart: () => ({ catalog: [] }) }));
+vi.mock('@/components/useStoreConfig', () => ({ useStoreConfig: () => ({ cardFeePct: 0, deliveryFeeCents: 0 }) }));
+vi.mock('@/components/portal/useInvoiceSync', () => ({ useInvoiceSync: () => ({ failed: false }) }));
+vi.mock('@/components/admin/OrderWorkflow', () => ({ default: () => <p>Preparación del pedido</p>, OrderWorkflowProvider: ({ children }: { children: ReactNode }) => <>{children}</> }));
+vi.mock('@/components/admin/useZelleProofAdmin', () => ({ useZelleProofAdmin: () => ({ adjuntar: vi.fn(), quitar: vi.fn(), revisar: vi.fn() }) }));
+vi.mock('@/components/admin/EmailHistory', () => ({ default: () => <p>Correos del pedido</p> }));
+import OrderWorkspace from '@/components/admin/OrderWorkspace';
+const sample = { id: 'old', orderNum: 'NOT-123', customerName: 'Cliente de prueba', customerEmail: '', items: [{ productId: 'cf', qty: 1, name: 'Clásicas', emoji: '', unit: 'dozen', unitPriceCents: 3000, lineTotalCents: 3000 }], totalCents: 3000, itemsCents: 3000, deliveryFeeCents: 0, cardFeeCents: 0, discountCents: 0, paymentStatus: 'pending', paymentMethod: 'zelle', status: 1, fulfillment: 'pickup', pickupDate: '2026-10-10', createdAt: 1, adminNote: 'Nota antigua' } as unknown as Order;
+const actions = { saveNote: vi.fn(async () => true), cancel: vi.fn(async () => true), refund: vi.fn(async () => true), confirmDate: vi.fn(async () => true), invoice: vi.fn(async () => null), payment: vi.fn(async () => null), setStatus: vi.fn(async () => null), edit: vi.fn(async () => null) };
+const verify = vi.fn(async (_o: Order) => {});
+let host: HTMLDivElement, root: Root;
+const btn = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.trim() === text)!;
+const tab = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent === text)!;
+function Harness() {
+  const [open, setOpen] = useState(false);
+  return <><label>Filtro de origen<input defaultValue="Zelle pendientes" /></label><button onClick={() => setOpen(true)}>Abrir desde cobros</button>{open && <OrderWorkspace key="old" orderId="old" onClose={() => setOpen(false)} actions={actions} onVerify={verify} />}</>;
+}
+async function data(order = sample, fromCache = false, note = '') {
+  await act(async () => {
+    mocks.listeners.get('orders/old')!.next({ id: 'old', exists: () => true, data: () => order, metadata: { fromCache, hasPendingWrites: false } });
+    mocks.listeners.get('orderNotes/old')!.next({ exists: () => true, data: () => ({ note }), metadata: { fromCache, hasPendingWrites: false } });
+  });
+}
+async function open() { await act(async () => { btn('Abrir desde cobros').focus(); btn('Abrir desde cobros').click(); }); }
+function input(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+}
+beforeEach(async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); mocks.admin = true; mocks.listeners.clear(); vi.clearAllMocks();
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => root.render(<Harness />));
+});
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+
+it('opens an older order directly and preserves the originating filter and focus on close', async () => {
+  const filter = host.querySelector('input')!;
+  await open(); expect(mocks.subscribe).toHaveBeenCalledWith('orders/old');
+  expect(document.body.textContent).toContain('Cargando pedido');
+  await data();
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain('NOT-123');
+  const subscriptions = [...mocks.listeners.values()];
+  await act(async () => (document.querySelector('[aria-label="Cerrar"]') as HTMLButtonElement).click());
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(host.querySelector('input')).toBe(filter); expect(filter.value).toBe('Zelle pendientes');
+  expect(document.activeElement).toBe(btn('Abrir desde cobros'));
+  subscriptions.forEach(subscription => expect(subscription.stop).toHaveBeenCalledOnce());
+});
+
+it('uses live totals and pauses all actions when the focused subscription fails or is cached', async () => {
+  await open(); await data(sample, true);
+  expect(document.querySelector('fieldset')?.disabled).toBe(true);
+  await data({ ...sample, totalCents: 4200 });
+  expect(document.querySelector('fieldset')?.disabled).toBe(false);
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain('$42.00');
+  await act(async () => mocks.listeners.get('orders/old')!.error());
+  expect(document.querySelector('fieldset')?.disabled).toBe(true);
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain('actualizar este pedido');
+});
+
+it('keeps drafts between task tabs, does not revive deleted notes, and uses a single dialog to edit', async () => {
+  await open(); await data();
+  await act(async () => tab('Notas y avisos').click());
+  const draft = document.querySelector('textarea')!;
+  expect(draft.value).toBe('');
+  await act(async () => input(draft, 'Separar las cajas'));
+  await act(async () => tab('Productos y datos').click());
+  expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+  expect(document.body.textContent).toContain('Productos');
+  await act(async () => tab('Notas y avisos').click());
+  expect(draft.value).toBe('Separar las cajas');
+  await act(async () => btn('Guardar nota').click());
+  expect(actions.saveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'old', totalCents: 3000 }), 'Separar las cajas');
+});
+
+it('keeps the Zelle warning and bank confirmation in the same order without the generic paid shortcut', async () => {
+  await open(); await data(); await act(async () => tab('Pago').click());
+  expect(btn('Confirmado en el banco')).toBeUndefined();
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true); vi.stubGlobal('confirm', confirm);
+  await act(async () => btn('Confirmar ingreso en el banco').click()); expect(verify).not.toHaveBeenCalled();
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining('no tiene comprobante'));
+  await act(async () => btn('Confirmar ingreso en el banco').click()); expect(verify).toHaveBeenCalledWith(expect.objectContaining({ id: 'old' }));
+  expect(actions.payment).not.toHaveBeenCalled();
+});
+
+it('reports failed order actions in the workspace rather than silently closing it', async () => {
+  actions.cancel.mockResolvedValueOnce(false); vi.stubGlobal('confirm', () => true);
+  await open(); await data(); await act(async () => tab('Pago').click());
+  await act(async () => btn('✕ Cancelar').click());
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain('No se pudo cancelar');
+  expect(document.querySelector('[role="dialog"]')).toBeTruthy();
+});
+
+it('does not subscribe or expose the workspace to non-admin users', async () => {
+  mocks.admin = false; await open();
+  expect(mocks.subscribe).not.toHaveBeenCalled(); expect(document.querySelector('[role="dialog"]')).toBeNull();
+});

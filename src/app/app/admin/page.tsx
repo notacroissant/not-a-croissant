@@ -36,7 +36,6 @@ import DeliveryScheduleSettings from '@/components/admin/DeliveryScheduleSetting
 import TimeSlotPicker from '@/components/TimeSlotPicker';
 import { deliveryDateWarning, effectiveTimeSlot, timeSlotLabel, type TimeSlot } from '@/lib/serviceSchedule';
 import TodayProduction from "@/components/admin/TodayProduction";
-import PanelOrderWorkflow, { OrderWorkflowProvider } from "@/components/admin/OrderWorkflow";
 import { isTestOrder, kitchenDate } from "@/lib/kitchen";
 import { useKitchenToday } from "@/components/kitchen/useKitchenToday";
 import AdminBar, { AdminPills, AdminSidebar } from "@/components/admin/AdminBar";
@@ -63,7 +62,10 @@ import { AUTO_BADGE_IDS, autoBadgesFor, BUILTIN_BADGES, mergeBadges, slugifyBadg
 import type { CustomerMeta } from "@/app/api/admin/customer-meta/route";
 import type { DeletableUser } from "@/app/api/admin/team/route";
 import DeleteAccountBlock, { type DeleteAccountActions } from "@/components/admin/DeleteAccountBlock";
-import EditarPedido from "@/components/admin/EditarPedido";
+import OrderWorkspace from "@/components/admin/OrderWorkspace";
+import { useNewAdminOrders } from "@/components/admin/useNewAdminOrders";
+import { sortAdminOrders, type AdminOrderSort } from "@/lib/adminOrderSort";
+import OrderSummaryRow from "@/components/admin/OrderSummaryRow";
 import QtyStepper from "@/components/ui/QtyStepper";
 import Sheet from "@/components/ui/Sheet";
 import { isAccountId, MANUAL_USER_ID } from "@/lib/userDelete";
@@ -200,11 +202,15 @@ export default function AdminPage() {
   const ready = orderFeed.ready;
   const [preorderCount, setPreorderCount] = useState(0);
   const [error, setError] = useState("");
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [selectedOrderTab, setSelectedOrderTab] = useState<"pedido" | "pago">("pedido");
+  const openOrderId = (id: string, tab: "pedido" | "pago" = "pedido") => { setSelectedOrderTab(tab); setSelectedOrderId(id); };
+  const openOrder = (order: Order, tab: "pedido" | "pago" = "pedido") => openOrderId(order.id, tab);
   // Editors land on the only domain they have: the catalog.
   const [section, setSection, navigationReady] = usePanelNavigation(isEditor, profile ? user?.uid : undefined);
   const contentRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (contentRef.current && !window.location.hash) contentRef.current.scrollTop = 0; }, [section]);
-  const invoiceSync = useInvoiceSync(ordersRaw, isAdmin && ["hoy", "pedidos", "pagos", "ventas"].includes(section));
+  const invoiceSync = useInvoiceSync(ordersRaw, isAdmin && !selectedOrderId && ["hoy", "pedidos", "pagos", "ventas"].includes(section));
   // Global search (jump to an order/customer from anywhere) + seeds that pre-fill
   // the per-tab search boxes when a result is picked. `n` is a nonce so picking
   // the same result twice still re-triggers the effect.
@@ -252,6 +258,9 @@ export default function AdminPage() {
     () => ordersRaw.map((o) => (notas[o.id] ? { ...o, adminNote: notas[o.id] } : o)),
     [ordersRaw, notas]
   );
+
+  const newOrderState = useNewAdminOrders(orders, isAdmin ? user?.uid : undefined, ready && !orderFeed.error);
+  const unreadOrders = sortAdminOrders(orders.filter(order => newOrderState.unread.includes(order.id)));
 
   if (loading || (profile && (!isStaff || !navigationReady))) {
     return <div style={{ flex: 1, display: "grid", placeItems: "center" }}><div className="spinner" /></div>;
@@ -681,7 +690,7 @@ export default function AdminPage() {
           </h1>
         </div>
         <div className="admin-header-actions">
-          {isAdmin && ["hoy", "pedidos", "pagos"].includes(section) && <button className="btn btn-terracotta" onClick={() => { setSection("pedidos"); setManualOpenNonce(Date.now()); }}><Icon name="plus" size={16} /> Pedido</button>}
+          {isAdmin && <button className="btn btn-terracotta" onClick={() => setManualOpenNonce(Date.now())}><Icon name="plus" size={16} /> Pedido</button>}
           {isAdmin && section === "produccion" && <Link href="/app/obrador" className="btn admin-open-kitchen"><Icon name="flame" size={16} /> Obrador</Link>}
           <details className="admin-utilities" onKeyDown={e => { if (e.key === "Escape") { e.currentTarget.open = false; e.currentTarget.querySelector("summary")?.focus(); } }}>
             <summary aria-label="Ayuda y tienda"><Icon name="dots" size={20} /></summary>
@@ -710,8 +719,7 @@ export default function AdminPage() {
             onPickSection={(s, hash) => { setSection(s, hash); setGq(""); }}
             query={gq}
             onPickOrder={(o) => {
-              setSection("pedidos");
-              setOrderSeed({ q: o.orderNum, n: Date.now() });
+              openOrder(o);
               setGq("");
             }}
             onPickCustomer={(c) => {
@@ -723,6 +731,11 @@ export default function AdminPage() {
         )}
       </div>
 
+      {isAdmin && unreadOrders.length > 0 && <div className="card" role="status" style={{ margin: "0 16px 10px", padding: 12, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", borderLeft: "4px solid var(--terracotta)" }}>
+        <span style={{ flex: 1 }}><strong>{unreadOrders.length} {unreadOrders.length === 1 ? "pedido nuevo" : "pedidos nuevos"}</strong><small style={{ display: "block" }}>Sin abrir en este dispositivo</small></span>
+        <button className="btn btn-primary" onClick={() => openOrder(unreadOrders[0])}>Abrir el más reciente →</button>
+        {unreadOrders.length > 1 && <button className="btn" onClick={() => { setSection("pedidos"); setOrderSeed({ q: "", filter: "new", n: Date.now() }); }}>Ver nuevos</button>}
+      </div>}
       {/* Las secciones del grupo abierto. */}
       <AdminPills sections={groupMeta.sections} section={section} badgeOf={sectionBadge} onPick={setSection} />
 
@@ -734,7 +747,7 @@ export default function AdminPage() {
           visible={section === "solicitudes"}
           expanded={section === "solicitudes"}
           onCountChange={setPreorderCount}
-          onNewOrder={() => { setSection("pedidos"); setManualOpenNonce((n) => n + 1); }}
+          onNewOrder={() => setManualOpenNonce((n) => n + 1)}
         />
         {error && (
           <div className="card" style={{ padding: "12px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 13, color: "var(--terracotta)" }}>
@@ -749,15 +762,15 @@ export default function AdminPage() {
         ) : (
           <>
             {section === "hoy" ? (
-              <HoyTab orders={orders} go={setSection} preorderCount={preorderCount} onCoordinate={() => { setSection("pedidos"); setOrderSeed({ q: "", filter: "coordinar", n: Date.now() }); }} />
+              <HoyTab orders={orders} go={setSection} preorderCount={preorderCount} onOpen={openOrder} onOpenOrder={openOrderId} />
             ) : section === "pedidos" ? (
               <>
-                <NuevoPedidoForm onCreate={createManualOrder} autoOpen={manualOpenNonce} orders={orders} />
-                <OrderWorkflowProvider><HorneadaTab orders={orders} actions={orderActions} seed={orderSeed} /></OrderWorkflowProvider>
+                <ShareOrderLink />
+                <HorneadaTab orders={orders} unread={newOrderState.unread} onOpen={openOrder} seed={orderSeed} />
                 <div className="card" style={{ padding: 16 }}><p>Los pedidos activos y por cobrar se consultan sin límite de antigüedad. El historial cerrado se carga por páginas.</p>{orderFeed.hasMoreHistory ? <button className="btn" disabled={orderFeed.historyBusy} onClick={() => void orderFeed.loadHistory()}>{orderFeed.historyBusy ? "Cargando…" : "Cargar 100 pedidos anteriores"}</button> : <small>Fin del historial cargado.</small>}</div>
               </>
             ) : section === "produccion" ? (
-              <ProductionTab />
+              <ProductionTab onOpenOrder={openOrderId} />
             ) : section === "costos" ? (
               <AccountingWorkspace costsOnly />
             ) : section === "solicitudes" ? null : section === "ventas" ? (
@@ -766,10 +779,10 @@ export default function AdminPage() {
                   <p>{orderFeed.hasMoreHistory || orderFeed.incompleteWork ? "Vista parcial: las cifras y el CSV incluyen únicamente los pedidos cargados. Amplía el historial para revisar ventas anteriores." : "Historial cargado completo. Las cifras corresponden a los pedidos gestionados en este panel."}</p>
                   {orderFeed.hasMoreHistory && <button className="btn" disabled={orderFeed.historyBusy} onClick={() => void orderFeed.loadHistory()}>{orderFeed.historyBusy ? "Cargando…" : "Cargar 100 pedidos anteriores"}</button>}
                 </div>
-                <WebsiteSales orders={realOrders} />
+                <WebsiteSales orders={realOrders} onOpen={order => openOrder(order, "pago")} />
               </>
             ) : section === "pagos" ? (
-              <PendingPayments orders={operationalOrders} onVerify={verifyPayment} onOpen={o => { setSection("pedidos"); setOrderSeed({ q: o.orderNum, n: Date.now() }); }} />
+              <PendingPayments orders={operationalOrders} onVerify={verifyPayment} onOpen={order => openOrder(order, "pago")} />
             ) : section === "socios" ? (
               <MembersTab />
             ) : section === "disponibilidad" ? (
@@ -792,12 +805,14 @@ export default function AdminPage() {
             ) : section === "registro" ? (
               <RegistroTab actions={auditActions} />
             ) : (
-              <>{orderFeed.hasMoreHistory && <div className="card" style={{ padding: 16 }}><p>Las fichas y sus importes reflejan los pedidos cargados. Amplía el historial para incluir compras anteriores.</p><button className="btn" disabled={orderFeed.historyBusy} onClick={() => void orderFeed.loadHistory()}>{orderFeed.historyBusy ? "Cargando…" : "Cargar más historial de clientes"}</button></div>}<ClientesTab orders={orders} badgeActions={badgeActions} metaActions={customerMetaActions} accountActions={accountActions} seed={customerSeed} /></>
+              <>{orderFeed.hasMoreHistory && <div className="card" style={{ padding: 16 }}><p>Las fichas y sus importes reflejan los pedidos cargados. Amplía el historial para incluir compras anteriores.</p><button className="btn" disabled={orderFeed.historyBusy} onClick={() => void orderFeed.loadHistory()}>{orderFeed.historyBusy ? "Cargando…" : "Cargar más historial de clientes"}</button></div>}<ClientesTab onOpen={openOrder} orders={orders} badgeActions={badgeActions} metaActions={customerMetaActions} accountActions={accountActions} seed={customerSeed} /></>
             )}
           </>
         )}
       </div>
 
+      {isAdmin && <NuevoPedidoForm showTrigger={false} onCreate={createManualOrder} autoOpen={manualOpenNonce} orders={orders} onCreated={openOrderId} />}
+      {isAdmin && selectedOrderId && <OrderWorkspace key={`${user?.uid}:${selectedOrderId}`} orderId={selectedOrderId} initialTab={selectedOrderTab} onViewed={newOrderState.markSeen} actions={orderActions} onVerify={verifyPayment} onClose={() => setSelectedOrderId(null)} />}
       <AdminBar nav={nav} section={section} activeGroup={activeGroup} badgeOf={groupBadge} onPick={setSection} />
       </div>
       </div>
@@ -806,22 +821,24 @@ export default function AdminPage() {
 }
 
 // ── Hoy (dashboard) ──────────────────────────────────────────────────
-function ProductionTab() {
+function ProductionTab({ onOpenOrder }: { onOpenOrder: (id: string) => void }) {
   const today = useKitchenToday();
   const [selected, setSelected] = useState("");
   const date = selected || today;
   if (!date) return <p role="status">Cargando fecha…</p>;
-  return <><label className="card" style={{ padding: 16 }}>Fecha de producción <input type="date" value={date} onChange={event => setSelected(event.target.value)} /></label><TodayProduction date={date} title="Producción del día" /><Link className="btn" href={`/app/obrador?date=${encodeURIComponent(date)}&view=production`}>Abrir planificación completa →</Link></>;
+  return <><label className="card" style={{ padding: 16 }}>Fecha de producción <input type="date" value={date} onChange={event => setSelected(event.target.value)} /></label><TodayProduction date={date} title="Producción del día" onOpenOrder={onOpenOrder} /><Link className="btn" href={`/app/obrador?date=${encodeURIComponent(date)}&view=production`}>Abrir planificación completa →</Link></>;
 }
 
-function HoyTab({ orders, go, onCoordinate, preorderCount }: {
+function HoyTab({ orders, go, onOpen, onOpenOrder, preorderCount }: {
   orders: Order[];
   go: (s: Section) => void;
-  onCoordinate: () => void;
+  onOpen: (order: Order, tab?: "pedido" | "pago") => void;
+  onOpenOrder: (id: string) => void;
   preorderCount: number;
 }) {
   const today = useKitchenToday();
   const { abierta } = useConfigTienda();
+  const [queue, setQueue] = useState<"payments" | "coordinate" | null>(null);
   const live = orders.filter(o => !o.cancelledAt && o.paymentStatus !== "refunded" && !isTestOrder(o, o.adminNote || ""));
   const pendingPayments = live.filter(o => (o.paymentMethod === "zelle" && o.paymentStatus === "pending") || (o.stripeInvoiceId && o.stripeInvoiceStatus !== "void" && (o.paymentStatus !== "paid" || o.stripeInvoiceSyncReview)));
   const toCoordinate = live.filter(o => o.status < 4 && !o.confirmedDate);
@@ -834,12 +851,17 @@ function HoyTab({ orders, go, onCoordinate, preorderCount }: {
       <div className="card today-store"><span><strong>Tienda {abierta ? "abierta" : "cerrada"}</strong><small>Apertura, días disponibles y franjas de entrega.</small></span><button className="btn" onClick={() => go("disponibilidad")}>Ver calendario →</button></div>
       <div className={workspaceStyles.heading}><div><h2>Por atender</h2><p>Empieza por lo que necesita una respuesta.</p></div></div>
       <section className="today-actions" aria-label="Tareas pendientes">
-        {pendingPayments.length > 0 && <button className="card" onClick={() => go("pagos")}><strong>{pendingPayments.length}</strong><span>Pagos por revisar<small>Zelle y facturas de clientes</small></span><span aria-hidden="true">→</span></button>}
-        {toCoordinate.length > 0 && <button className="card" onClick={onCoordinate}><strong>{toCoordinate.length}</strong><span>Fechas por confirmar<small>Pedidos que necesitan coordinación</small></span><span aria-hidden="true">→</span></button>}
+        {pendingPayments.length > 0 && <button className="card" onClick={() => setQueue("payments")}><strong>{pendingPayments.length}</strong><span>Pagos por revisar<small>Zelle y facturas de clientes</small></span><span aria-hidden="true">→</span></button>}
+        {toCoordinate.length > 0 && <button className="card" onClick={() => setQueue("coordinate")}><strong>{toCoordinate.length}</strong><span>Fechas por confirmar<small>Pedidos que necesitan coordinación</small></span><span aria-hidden="true">→</span></button>}
         {preorderCount > 0 && <button className="card" onClick={() => go("solicitudes")}><strong>{preorderCount}</strong><span>Solicitudes web<small>Personas que esperan una respuesta</small></span><span aria-hidden="true">→</span></button>}
       </section>
       {!pendingPayments.length && !toCoordinate.length && !preorderCount && <p className="card" style={{ padding: 16 }}>Todo al día en los pedidos cargados. Puedes continuar con la producción.</p>}
-      <TodayProduction date={today} />
+      {queue && <section aria-label="Pedidos por atender" style={{ display: "grid", gap: 10 }}>
+        <div className={workspaceStyles.heading}><h2>{queue === "payments" ? "Pagos por revisar" : "Fechas por confirmar"}</h2><button className="btn" onClick={() => setQueue(null)}>Ocultar</button></div>
+        {(queue === "payments" ? pendingPayments : toCoordinate).map(order => <OrderSummaryRow key={order.id} order={order} onOpen={o => onOpen(o, queue === "payments" ? "pago" : "pedido")} />)}
+        {!(queue === "payments" ? pendingPayments : toCoordinate).length && <p>Ya no quedan pedidos pendientes en esta lista.</p>}
+      </section>}
+      <TodayProduction date={today} onOpenOrder={onOpenOrder} />
       <div className={workspaceStyles.heading}><h2>Accesos rápidos</h2></div>
       <div className={workspaceStyles.quickLinks}>
         <button onClick={() => go("pedidos")}><Icon name="box" size={20} />Ver pedidos</button>
@@ -857,30 +879,8 @@ function HoyTab({ orders, go, onCoordinate, preorderCount }: {
 }
 
 // Actions the obrador can run on an order.
-interface OrderActions {
-  saveNote: (o: Order, note: string) => Promise<boolean>;
-  cancel: (o: Order) => Promise<boolean>;
-  refund: (o: Order, amountCents?: number) => Promise<boolean>;
-  confirmDate: (o: Order, date: string, timeSlot: TimeSlot | null) => Promise<boolean>;
-  /**
-   * Pedirle a Stripe que le mande la factura al cliente. Devuelve el mensaje
-   * de error, o null si salió bien.
-   */
-  invoice: (o: Order) => Promise<string | null>;
-  /** Corregir a mano si está pagado y por qué medio. Devuelve el error, o null. */
-  payment: (payload: Record<string, unknown>) => Promise<string | null>;
-  /** Fijar el estado del pedido, también hacia atrás. Devuelve el error, o null. */
-  setStatus: (o: Order, status: number) => Promise<string | null>;
-  /**
-   * Editar productos, cantidades y descuento. Devuelve el MENSAJE de error, o
-   * null si salió bien — y no un booleano como las demás: esta puede fallar por
-   * un motivo que el obrador tiene que leer ("solo quedan 4 de clásicas"), y un
-   * `false` mudo lo dejaría tocando Guardar sin saber qué pasa.
-   */
-  edit: (payload: Record<string, unknown>) => Promise<string | null>;
-}
 
-type StatusFilter = "all" | "done" | "active" | "coordinar" | "pending" | "sinfactura" | "cancelled";
+type StatusFilter = "new" | "all" | "done" | "active" | "coordinar" | "pending" | "sinfactura" | "cancelled";
 
 // ── Manual order (IG / word of mouth), created by the obrador ─────────
 const MANUAL_PAY = [
@@ -944,7 +944,7 @@ function ListaDePrecios({ wholesale, onChange, sinMayorista }: { wholesale: bool
   );
 }
 
-function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (payload: Record<string, unknown>) => Promise<string | null>; autoOpen?: number; orders?: Order[] }) {
+function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, onCreated }: { showTrigger?: boolean; onCreated?: (id: string) => void; onCreate: (payload: Record<string, unknown>) => Promise<string | null>; autoOpen?: number; orders?: Order[] }) {
   const { catalog } = useCart();
   const store = useStoreConfig();
   // A precio mayorista, el catálogo entero se cuenta con la otra lista. No hay
@@ -1092,7 +1092,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
       }
       setMsg("✓ Pedido creado");
       reset();
-      setTimeout(() => { setMsg(""); setOpen(false); }, 1200);
+      setTimeout(() => { setMsg(""); setOpen(false); onCreated?.(nuevoId); }, 1200);
     } finally {
       setBusy(false);
     }
@@ -1109,10 +1109,10 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
    */
   return (
     <>
-      <ShareOrderLink />
+      {showTrigger && <><ShareOrderLink />
       <button onClick={() => setOpen(true)} className="btn btn-terracotta" style={{ flex: "none", padding: 13, fontSize: 14 }}>
         <IconLabel name="plus" size={15}>Pedido manual (IG / boca)</IconLabel>
-      </button>
+      </button></>}
 
       <Sheet
         open={open}
@@ -1323,15 +1323,17 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [] }: { onCreate: (paylo
 }
 
 // ── Horneada (baking queue) ──────────────────────────────────────────
-function HorneadaTab({ orders, actions, seed }: { orders: Order[]; actions: OrderActions; seed?: { q: string; n: number; filter?: StatusFilter } | null }) {
+function HorneadaTab({ orders, onOpen, seed, unread }: { unread: string[]; orders: Order[]; onOpen: (order: Order) => void; seed?: { q: string; n: number; filter?: StatusFilter } | null }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<StatusFilter>("active");
+  const [sort, setSort] = useState<AdminOrderSort>("newest");
 
   // Global search picked an order → pre-fill this tab's search with it.
   useEffect(() => {
     if (seed) {
       setSearch(seed.q);
       setFilter(seed.filter ?? "all");
+      setSort("newest");
     }
   }, [seed]);
 
@@ -1340,7 +1342,8 @@ function HorneadaTab({ orders, actions, seed }: { orders: Order[]; actions: Orde
   const pendingPay = orders.filter((o) => o.paymentStatus === "pending" && !o.cancelledAt).length;
 
   const q = search.trim().toLowerCase();
-  const shown = orders.filter((o) => {
+  const shown = sortAdminOrders(orders.filter((o) => {
+    if (filter === "new" && !unread.includes(o.id)) return false;
     if (filter === "active" && (o.status >= 4 || o.cancelledAt || o.paymentStatus === "refunded" || isTestOrder(o, o.adminNote || ""))) return false;
     if (filter === "done" && (o.status !== 4 || o.cancelledAt || o.paymentStatus === "refunded")) return false;
     if (filter === "coordinar" && (o.status >= 4 || o.cancelledAt || o.paymentStatus === "refunded" || isTestOrder(o, o.adminNote || "") || o.confirmedDate)) return false;
@@ -1355,18 +1358,13 @@ function HorneadaTab({ orders, actions, seed }: { orders: Order[]; actions: Orde
       o.customerName.toLowerCase().includes(q) ||
       o.customerEmail.toLowerCase().includes(q)
     );
-  });
-
-  shown.sort((a, b) => (a.confirmedDate || a.pickupDate || "").localeCompare(b.confirmedDate || b.pickupDate || "") || a.status - b.status || a.createdAt - b.createdAt);
+  }), sort);
 
   const FILTERS: { key: StatusFilter; label: string }[] = [
     { key: "active", label: "Por atender" },
-    { key: "done", label: "Entregados" },
+    { key: "new", label: `Nuevos · ${unread.length}` },
+    { key: "pending", label: "Por cobrar" },
     { key: "all", label: "Todos" },
-    { key: "coordinar", label: "Por coordinar" },
-    { key: "pending", label: "Pago pend." },
-    { key: "sinfactura", label: "Sin factura" },
-    { key: "cancelled", label: "Cancelados" },
   ];
 
   return (
@@ -1387,6 +1385,7 @@ function HorneadaTab({ orders, actions, seed }: { orders: Order[]; actions: Orde
       <div style={{ display: "flex", gap: 6, flex: "none", flexWrap: "wrap" }}>
         {FILTERS.map((f) => (
           <button
+            aria-pressed={filter === f.key}
             key={f.key}
             onClick={() => setFilter(f.key)}
             className="btn"
@@ -1405,13 +1404,19 @@ function HorneadaTab({ orders, actions, seed }: { orders: Order[]; actions: Orde
         ))}
       </div>
 
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+        <label style={{ display: "grid", gap: 5, flex: 1 }}>Ordenar por<select className="field" value={sort} onChange={e => setSort(e.target.value as AdminOrderSort)}><option value="newest">Más recientes primero</option><option value="oldest">Primero en entrar</option><option value="delivery">Fecha de entrega</option></select></label>
+        <label style={{ display: "grid", gap: 5, flex: 1 }}>Otros estados<select className="field" value={FILTERS.some(f => f.key === filter) ? "" : filter} onChange={e => setFilter((e.target.value || "active") as StatusFilter)}><option value="">Todos los estados de esta vista</option><option value="coordinar">Fecha por confirmar</option><option value="done">Entregados</option><option value="sinfactura">Sin factura</option><option value="cancelled">Cancelados</option></select></label>
+      </div>
+      <p style={{ fontSize: 12, color: "var(--text-faint)", margin: 0 }}>La hora de entrada aparece en cada pedido. «Nuevo» indica que aún no lo has abierto en este dispositivo.</p>
+
       {shown.length === 0 ? (
         <div style={{ textAlign: "center", color: "var(--text-faint)", fontSize: 13.5, padding: 24 }}>
           {orders.length === 0 ? "Todavía no hay pedidos." : "Ningún pedido coincide."}
         </div>
       ) : (
         <div className="admin-2col">
-          {shown.map((o) => <AdminOrderCard key={o.id} order={o} actions={actions} />)}
+          {shown.map((o) => <OrderSummaryRow key={o.id} order={o} onOpen={onOpen} isNew={unread.includes(o.id)} />)}
         </div>
       )}
     </>
@@ -1537,7 +1542,7 @@ function BadgePill({ badge, active = true, onClick }: { badge: Badge; active?: b
   );
 }
 
-function ClientesTab({ orders, badgeActions, metaActions, accountActions, seed }: { orders: Order[]; badgeActions: BadgeActions; metaActions: CustomerMetaActions; accountActions: DeleteAccountActions; seed?: { q: string; n: number } | null }) {
+function ClientesTab({ orders, onOpen, badgeActions, metaActions, accountActions, seed }: { orders: Order[]; onOpen: (order: Order) => void; badgeActions: BadgeActions; metaActions: CustomerMetaActions; accountActions: DeleteAccountActions; seed?: { q: string; n: number } | null }) {
   const [q, setQ] = useState("");
   const [filterBadge, setFilterBadge] = useState<string | null>(null);
 
@@ -1706,7 +1711,7 @@ function ClientesTab({ orders, badgeActions, metaActions, accountActions, seed }
       ) : (
         <div className="admin-2col">
           {shown.map((c) => (
-            <CustomerCard key={c.key} c={c} allBadges={allBadges} badgeById={badgeById} onSaveMeta={saveMeta} accountActions={accountActions} onDeleted={() => void reloadMetas().catch(() => {})} />
+            <CustomerCard onOpen={onOpen} key={c.key} c={c} allBadges={allBadges} badgeById={badgeById} onSaveMeta={saveMeta} accountActions={accountActions} onDeleted={() => void reloadMetas().catch(() => {})} />
           ))}
         </div>
       )}
@@ -1778,8 +1783,9 @@ function BadgeManager({ custom, actions, onReload }: { custom: Badge[]; actions:
   );
 }
 
-function CustomerCard({ c, allBadges, badgeById, onSaveMeta, accountActions, onDeleted }: {
+function CustomerCard({ c, onOpen, allBadges, badgeById, onSaveMeta, accountActions, onDeleted }: {
   c: CustomerRow;
+  onOpen: (order: Order) => void;
   allBadges: Badge[];
   badgeById: Record<string, Badge>;
   onSaveMeta: (key: string, patch: Partial<CustomerMeta> & { name?: string; phone?: string; email?: string }) => Promise<void>;
@@ -1906,10 +1912,10 @@ function CustomerCard({ c, allBadges, badgeById, onSaveMeta, accountActions, onD
           <div>
             <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 4 }}>Historial</div>
             {orders.map((o) => (
-              <div key={o.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, borderTop: "1px solid rgb(var(--ink-rgb) / .08)", padding: "6px 0" }}>
-                <span>{o.orderNum} · {formatOrderDate(o.createdAt)} {o.cancelledAt ? "· ✕" : ""}</span>
-                <span style={{ fontWeight: 700 }}>{fmtCents(o.totalCents)}</span>
-              </div>
+              <button type="button" key={o.id} onClick={() => onOpen(o)} aria-label={`Abrir pedido ${o.orderNum}`} style={{ display: "flex", justifyContent: "space-between", gap: 10, width: "100%", minHeight: 44, color: "var(--ink)", textAlign: "left", background: "none", border: 0, font: "inherit", fontSize: 12, borderTop: "1px solid var(--line)", padding: "10px 0", cursor: "pointer" }}>
+                <span>{o.orderNum} · {formatOrderDate(o.createdAt)} {o.cancelledAt ? "· cancelado" : ""}</span>
+                <strong>{fmtCents(o.totalCents)} →</strong>
+              </button>
             ))}
           </div>
 
@@ -2788,381 +2794,3 @@ function Stat({ value, label, dark }: { value: string; label: string; dark?: boo
   );
 }
 
-// Chip background/text per status 0..4.
-const CHIP_BG = ["var(--cream-alt)", "var(--terracotta)", "var(--ink)", "var(--gold)", "rgb(var(--ink-rgb) / .08)"];
-const CHIP_C = ["var(--terracotta)", "var(--cream)", "var(--cream)", "var(--maroon)", "rgb(var(--ink-rgb) / .5)"];
-
-/** WhatsApp + call buttons for an order's customer phone (nothing if no phone). */
-function ContactButtons({ order: o }: { order: Order }) {
-  if (!o.customerPhone) return null;
-  const wa = waLink(o.customerPhone, `Hola ${o.customerName}, sobre tu pedido ${o.orderNum} 🥐`);
-  return (
-    <>
-      {wa && (
-        <a href={wa} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "#25D366", color: "#fff", padding: "8px 10px", fontSize: 12, fontWeight: 700 }}>
-          <IconLabel name="chat" size={14}>WhatsApp</IconLabel>
-        </a>
-      )}
-      <a href={telHref(o.customerPhone) ?? "#"} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "var(--ink)", padding: "8px 10px", fontSize: 12 }}>
-        <IconLabel name="phone" size={14}>Llamar</IconLabel>
-      </a>
-    </>
-  );
-}
-
-/** Shows the confirmed date (✅) if set, else the customer's preferred date (a coordinar). */
-function DateLine({ order: o, mt }: { order: Order; mt: number }) {
-  return <div style={{ marginTop: mt, fontSize: 12, color: "var(--maroon)" }}>
-    <IconLabel name="calendar" size={13}>{o.confirmedDate ? `${o.confirmedDate} · confirmada` : o.pickupDate ? `${o.pickupDate} · a coordinar` : "Sin fecha"}</IconLabel>
-    <div style={{ fontWeight: 700, marginTop: 3 }}>{timeSlotLabel(effectiveTimeSlot(o))}{o.deliveryException ? " · reparto excepcional" : ""}</div>
-  </div>;
-}
-
-function AdminOrderCard({ order: o, actions }: { order: Order; actions: OrderActions }) {
-  const fulfillment = o.fulfillment as Fulfillment;
-  const cancelled = !!o.cancelledAt;
-  const [open, setOpen] = useState(false);
-  const [editando, setEditando] = useState(false);
-  const [note, setNote] = useState(o.adminNote ?? "");
-  const [noteSaved, setNoteSaved] = useState(false);
-  const [actionBusy, setActionBusy] = useState<"note" | "cancel" | "refund" | "date" | "invoice" | null>(null);
-  const [invoiceMsg, setInvoiceMsg] = useState("");
-  const [dateVal, setDateVal] = useState(o.confirmedDate ?? o.pickupDate ?? "");
-  const [dateSaved, setDateSaved] = useState(false);
-  const [slotVal, setSlotVal] = useState<TimeSlot | null>(effectiveTimeSlot(o));
-  useEffect(() => setSlotVal(effectiveTimeSlot(o)), [o.timeSlot, o.confirmedTimeSlot]);
-
-  useEffect(() => setNote(o.adminNote ?? ""), [o.adminNote]);
-  useEffect(() => setDateVal(o.confirmedDate ?? o.pickupDate ?? ""), [o.confirmedDate, o.pickupDate]);
-
-  async function confirmDate() {
-    if (!dateVal) return;
-    setActionBusy("date");
-    setDateSaved(false);
-    try {
-      if (await actions.confirmDate(o, dateVal, slotVal)) {
-        setDateSaved(true);
-        setTimeout(() => setDateSaved(false), 2000);
-      }
-    } finally {
-      setActionBusy(null);
-    }
-  }
-
-  async function saveNote() {
-    setActionBusy("note");
-    setNoteSaved(false);
-    try {
-      if (await actions.saveNote(o, note)) {
-        setNoteSaved(true);
-        setTimeout(() => setNoteSaved(false), 2000);
-      }
-    } finally {
-      setActionBusy(null);
-    }
-  }
-
-  async function doCancel() {
-    const paid = o.paymentStatus === "paid";
-    const msg = paid
-      ? `¿Cancelar el pedido ${o.orderNum}? Como está pagado, se reembolsará ${fmtCents(o.totalCents)} (tarjeta: automático; Zelle: a coordinar). Se avisará al cliente.`
-      : `¿Cancelar el pedido ${o.orderNum}? Se avisará al cliente.`;
-    if (!confirm(msg)) return;
-    setActionBusy("cancel");
-    try {
-      await actions.cancel(o);
-    } finally {
-      setActionBusy(null);
-    }
-  }
-
-  /**
-   * La factura la manda STRIPE, no nosotros. Lo que hace este botón es
-   * pedírsela: Stripe la crea con las líneas del pedido, se la manda por email
-   * al cliente con los métodos de pago de la cuenta, y cuando la pagan el
-   * pedido se marca pagado solo.
-   */
-  async function doInvoice() {
-    const bloqueo = invoiceBlocker(o);
-    if (bloqueo) {
-      setInvoiceMsg(bloqueo);
-      return;
-    }
-    if (!confirm(`¿Mandarle a ${o.customerEmail} la factura del pedido ${o.orderNum} por ${fmtCents(o.totalCents)}? La manda Stripe.`)) return;
-    setActionBusy("invoice");
-    setInvoiceMsg("");
-    try {
-      const err = await actions.invoice(o);
-      setInvoiceMsg(err ?? "");
-    } finally {
-      setActionBusy(null);
-    }
-  }
-
-  async function doRefund() {
-    const alreadyRefunded = Math.max(0, Math.floor(Number(o.refundedCents) || 0));
-    const remaining = Math.max(0, o.totalCents - alreadyRefunded);
-    if (remaining <= 0) {
-      alert("Este pedido ya fue reembolsado por completo.");
-      return;
-    }
-    const input = prompt(
-      `Monto a reembolsar del pedido ${o.orderNum} (máx ${fmtCents(remaining)}).\nDeja el valor para reembolsar todo, o pon un monto menor para parcial.`,
-      (remaining / 100).toFixed(2)
-    );
-    if (input === null) return; // cancelled
-    const dollars = Number(input.replace(",", "."));
-    if (!Number.isFinite(dollars) || dollars <= 0) {
-      alert("Monto inválido.");
-      return;
-    }
-    const amountCents = Math.min(Math.round(dollars * 100), remaining);
-    const isPartial = amountCents < remaining;
-    if (!confirm(`¿Reembolsar ${fmtCents(amountCents)}${isPartial ? " (parcial)" : ""} del pedido ${o.orderNum}? Se avisará al cliente.`)) return;
-    setActionBusy("refund");
-    try {
-      await actions.refund(o, amountCents);
-    } finally {
-      setActionBusy(null);
-    }
-  }
-
-  return (
-    <div className="card" style={{ padding: "16px 18px", flex: "none", opacity: cancelled ? 0.6 : 1 }}>
-      {/* La cabecera es el botón de editar: tocar el pedido abre el pop-up.
-          Sólo la cabecera y no la tarjeta entera, porque debajo viven el botón
-          de avanzar, el mapa y el teléfono — una tarjeta entera clicable se
-          come esos toques y abre el editor cuando querías llamar al cliente. */}
-      <button
-        type="button"
-        onClick={() => !cancelled && setEditando(true)}
-        disabled={cancelled}
-        aria-label={`Editar el pedido ${o.orderNum} de ${o.customerName}`}
-        style={{
-          display: "block",
-          width: "100%",
-          textAlign: "left",
-          background: "none",
-          border: 0,
-          padding: 0,
-          font: "inherit",
-          color: "inherit",
-          cursor: cancelled ? "default" : "pointer",
-        }}
-      >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div style={{ fontWeight: 700, fontSize: 14, textDecoration: cancelled ? "line-through" : "none" }}>
-            {o.orderNum} · {o.customerName}
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, flex: "none" }}>
-            {/* Que se vea desde la lista: un total mayorista al lado de uno
-                normal, sin decir cuál es cuál, parece un error de precio. */}
-            {o.wholesale && (
-              <div style={{ background: "rgb(var(--accent-rgb) / .12)", color: "var(--terracotta)", border: "1px solid rgb(var(--accent-rgb) / .35)", borderRadius: 999, padding: "3px 9px", fontSize: 9.5, fontWeight: 700, letterSpacing: ".06em" }}>
-                MAYORISTA
-              </div>
-            )}
-            {cancelled ? (
-              <div style={{ background: "rgb(var(--ink-rgb) / .12)", color: "rgb(var(--ink-rgb) / .7)", borderRadius: 999, padding: "4px 12px", fontSize: 11, fontWeight: 700 }}>CANCELADO</div>
-            ) : (
-              <div style={{ background: CHIP_BG[o.status], color: CHIP_C[o.status], borderRadius: 999, padding: "4px 12px", fontSize: 11, fontWeight: 700, letterSpacing: ".04em" }}>
-                {STATUS_LABELS[o.status].toUpperCase()}
-              </div>
-            )}
-          </div>
-        </div>
-        <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .65)", margin: "6px 0 10px", display: "flex", alignItems: "center", gap: 6 }}>
-          <span style={{ minWidth: 0 }}>
-            {zelleOrderConfirmed(o) && <div style={{ fontWeight: 700, marginBottom: 6 }}>Pedido confirmado automáticamente · banco por verificar</div>}
-            {describeItems(o.items)} · <b>{fmtCents(o.totalCents)}</b> · {PAY_LABEL[o.paymentMethod] ?? o.paymentMethod}
-            {o.paymentStatus === "paid" ? " ✓" : o.paymentStatus === "pending" ? " · pendiente" : o.paymentStatus === "refunded" ? " · reembolsado" : ""}
-          </span>
-          {!cancelled && <Icon name="edit" size={13} color="var(--terracotta)" />}
-        </div>
-      </button>
-
-      {/* Una factura mandada y sin pagar es dinero esperando: tiene que verse
-          desde la lista, con el enlace a la de Stripe para poder reenviarla o
-          enseñársela al cliente por teléfono sin entrar a Stripe. */}
-      {/* Y si NO se ha mandado, también hay que verlo. Un pedido entregado y sin
-          cobrar es dinero perdido justo por no acordarse; el hueco callado era
-          exactamente la forma de que se pierda. */}
-      {o.wholesale && !o.stripeInvoiceId && !cancelled && o.paymentStatus !== "paid" && o.paymentStatus !== "refunded" && (
-        <div style={{ background: "var(--cream-alt)", border: "1px dashed rgb(var(--ink-rgb) / .25)", borderRadius: 10, padding: "7px 10px", marginBottom: 10, fontSize: 12, color: "var(--text-faint)", fontWeight: 700 }}>
-          <IconLabel name="mail" size={13}>Factura sin enviar</IconLabel>
-        </div>
-      )}
-
-      {o.stripeInvoiceSyncReview && <p role="status" style={{ fontSize: 12.5, color: "var(--terracotta)" }}>{o.stripeInvoiceSyncReview}</p>}
-      {o.stripeInvoiceId && !cancelled && (
-        <div style={{ background: "var(--cream-alt)", border: "1px solid rgb(var(--ink-rgb) / .12)", borderRadius: 10, padding: "7px 10px", marginBottom: 10, fontSize: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-          <span style={{ fontWeight: 700, color: o.stripeInvoiceStatus === "paid" ? "rgb(var(--ink-rgb) / .6)" : "var(--terracotta)" }}>
-            <IconLabel name="bookmark" size={13}>
-              {o.stripeInvoiceStatus === "paid"
-                ? "Factura pagada"
-                : o.stripeInvoiceStatus === "void"
-                  ? "Factura anulada"
-                  : o.stripeInvoiceStatus === "uncollectible"
-                    ? "Factura incobrable"
-                    : o.stripeInvoiceStatus === "draft"
-                      ? "Factura en preparación"
-                      : `Factura pendiente de pago${o.stripeInvoiceSentAt ? ` · enviada el ${formatOrderDate(o.stripeInvoiceSentAt)}` : ""}`}
-            </IconLabel>
-          </span>
-          {o.stripeInvoiceUrl && (
-            <a href={o.stripeInvoiceUrl} target="_blank" rel="noreferrer" style={{ flex: "none", fontSize: 12, fontWeight: 700, color: "var(--terracotta)" }}>
-              Verla →
-            </a>
-          )}
-        </div>
-      )}
-
-      {/* La diferencia por cobrar tiene que verse desde la lista: es dinero que
-          está fuera de la aplicación esperando a que alguien lo cobre. */}
-      {(o.balanceDueCents ?? 0) > 0 && !cancelled && (
-        <div style={{ background: "rgb(var(--accent-rgb) / .1)", border: "1px solid rgb(var(--accent-rgb) / .35)", borderRadius: 10, padding: "7px 10px", marginBottom: 10, fontSize: 12, fontWeight: 700, color: "var(--terracotta)" }}>
-          <IconLabel name="alert" size={13}>Por cobrar {fmtCents(o.balanceDueCents ?? 0)}</IconLabel>
-        </div>
-      )}
-
-      {/* Fulfillment detail */}
-      {fulfillment === "delivery" && o.address ? (
-        <div style={{ background: "var(--cream-alt)", borderRadius: 12, padding: "10px 12px", marginBottom: 12, fontSize: 12.5 }}>
-          <div style={{ fontWeight: 700 }}><IconLabel name="truck" size={14}>Delivery</IconLabel></div>
-          <div style={{ color: "rgb(var(--ink-rgb) / .75)", marginTop: 2 }}>{formatAddress(o.address)}</div>
-          {o.address.instructions && (
-            <div style={{ color: "var(--text-faint)", fontStyle: "italic", marginTop: 2 }}>“{o.address.instructions}”</div>
-          )}
-          <DateLine order={o} mt={4} />
-          <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-            <a href={mapsUrl(o.address)} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "var(--ink)", color: "var(--cream)", padding: "8px 10px", fontSize: 12 }}>
-              <IconLabel name="map" size={13}>Mapa</IconLabel>
-            </a>
-            <ContactButtons order={o} />
-          </div>
-        </div>
-      ) : (
-        <div style={{ background: "var(--cream-alt)", borderRadius: 12, padding: "10px 12px", marginBottom: 12, fontSize: 12.5 }}>
-          <div style={{ fontWeight: 700 }}><IconLabel name="pin" size={14}>Pickup</IconLabel></div>
-          <DateLine order={o} mt={2} />
-          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-            <ContactButtons order={o} />
-          </div>
-        </div>
-      )}
-
-      {o.adminNote && !open && (
-        <div style={{ fontSize: 12, color: "rgb(var(--ink-rgb) / .7)", background: "var(--cream-alt)", borderRadius: 10, padding: "8px 10px", marginBottom: 10 }}>
-          <IconLabel name="note" size={13}>{o.adminNote}</IconLabel>
-        </div>
-      )}
-
-      {!cancelled && <PanelOrderWorkflow order={o} />}
-
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="btn"
-        style={{ width: "100%", padding: 8, fontSize: 12, background: "transparent", color: "var(--text-faint)", marginTop: 8 }}
-      >
-        {open ? "Ocultar gestión ▲" : "Gestionar ▾"}
-      </button>
-
-      {open && (
-        <div style={{ borderTop: "1px solid rgb(var(--ink-rgb) / .1)", marginTop: 8, paddingTop: 10, display: "flex", flexDirection: "column", gap: 10 }}>
-          {o.status > 0 && <div>
-            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Fecha y franja {o.confirmedDate ? <Icon name="check" size={13} stroke={2.4} /> : "· a coordinar"} <HelpTip align="left" text="Pon la fecha final acordada. Al confirmarla se le avisa al cliente y, en los pedidos de delivery, se habilita el pago (hasta ese momento el delivery queda reservado sin pagar)." /></span>
-            </div>
-            <input type="date" aria-label="Fecha acordada" className="field" value={dateVal} onChange={(e) => setDateVal(e.target.value)} style={{ width: "100%" }} />
-            <div style={{ marginTop: 10 }}><TimeSlotPicker value={slotVal} onChange={setSlotVal} confirmed /></div>
-            {fulfillment === "delivery" && <p style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 6 }}>Una fecha fuera del calendario habitual se acuerda como excepción solo para este pedido.</p>}
-            {o.pickupDate && !o.confirmedDate && (
-              <div style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 4 }}>Preferida del cliente: {o.pickupDate}</div>
-            )}
-            <button onClick={confirmDate} className="btn btn-terracotta" disabled={actionBusy === "date" || !dateVal} style={{ marginTop: 8, padding: "11px 14px", fontSize: 12 }}>
-              {actionBusy === "date" ? "..." : dateSaved ? "✓ Guardado" : o.confirmedDate ? "Actualizar fecha y franja" : "Confirmar fecha y franja"}
-            </button>
-          </div>}
-
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Nota interna <HelpTip align="left" text="Un recordatorio solo para el obrador (ej. “sin azúcar”, “llega 12:30”). El cliente no la ve." /></span>
-            </div>
-            <textarea
-              className="field"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              rows={2}
-              placeholder="Solo para el obrador…"
-              style={{ width: "100%", resize: "vertical" }}
-            />
-            <button onClick={saveNote} className="btn" disabled={actionBusy === "note"} style={{ marginTop: 6, padding: "7px 14px", fontSize: 12, background: "var(--ink)", color: "var(--cream)" }}>
-              {actionBusy === "note" ? "..." : noteSaved ? "✓ Guardada" : "Guardar nota"}
-            </button>
-          </div>
-          {/* Cobrar por Stripe. La app no cobra: le pide a Stripe que mande su
-              factura, con su correo, su página de pago y sus recordatorios. */}
-          {o.wholesale && o.paymentStatus !== "paid" && o.paymentStatus !== "refunded" && !cancelled && (
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                  Cobrar por Stripe
-                  <HelpTip align="left" text="Stripe le manda al cliente su factura por email, con los métodos de pago que tengas configurados en tu cuenta. Reutiliza el cliente que ya tienes en Stripe. Cuando la pague, este pedido se marca pagado solo." />
-                </span>
-              </div>
-              <button
-                onClick={doInvoice}
-                className="btn"
-                disabled={actionBusy === "invoice" || !!invoiceBlocker(o)}
-                style={{ width: "100%", padding: 10, fontSize: 12.5, fontWeight: 700, background: "#fff", border: "1px solid var(--terracotta)", color: "var(--terracotta)", opacity: invoiceBlocker(o) ? 0.5 : 1 }}
-              >
-                {actionBusy === "invoice" ? (
-                  "Pidiéndosela a Stripe…"
-                ) : (
-                  <IconLabel name="mail" size={14}>
-                    {o.stripeInvoiceId ? "Volver a facturar" : `Enviar factura por ${fmtCents(o.totalCents)}`}
-                  </IconLabel>
-                )}
-              </button>
-              {(invoiceMsg || invoiceBlocker(o)) && (
-                <div style={{ marginTop: 6, fontSize: 12, lineHeight: 1.45, color: "var(--terracotta)", fontWeight: 600 }}>
-                  <IconLabel name="alert" size={12}>{invoiceMsg || invoiceBlocker(o)}</IconLabel>
-                </div>
-              )}
-            </div>
-          )}
-
-          <div style={{ display: "flex", gap: 8 }}>
-            {o.paymentStatus !== "refunded" && (
-              <>
-                <button onClick={doRefund} className="btn" disabled={actionBusy === "refund"} style={{ flex: 1, padding: 10, fontSize: 12, background: "#fff", border: "1px solid var(--terracotta)", color: "var(--terracotta)", fontWeight: 700 }}>
-                  {actionBusy === "refund" ? "..." : "↩︎ Reembolsar"}
-                </button>
-                <HelpTip align="right" text="Devuelves todo o una parte. Con tarjeta el reembolso es automático por Stripe; con Zelle lo coordinas a mano. Al cliente se le avisa por email." />
-              </>
-            )}
-            {!cancelled && (
-              <>
-                <button onClick={doCancel} className="btn" disabled={actionBusy === "cancel"} style={{ flex: 1, padding: 10, fontSize: 12, background: "#fff", border: "1px solid rgb(var(--ink-rgb) / .3)", color: "rgb(var(--ink-rgb) / .7)", fontWeight: 700 }}>
-                  {actionBusy === "cancel" ? "..." : "✕ Cancelar"}
-                </button>
-                <HelpTip align="right" text="Cancela el pedido y avisa al cliente. Si estaba pagado, se reembolsa (tarjeta: automático; Zelle: a coordinar)." />
-              </>
-            )}
-          </div>
-        </div>
-      )}
-
-      {editando && (
-        <EditarPedido
-          order={o}
-          open={editando}
-          onClose={() => setEditando(false)}
-          onSave={actions.edit}
-          onPayment={actions.payment}
-          onStatus={(status) => actions.setStatus(o, status)}
-        />
-      )}
-    </div>
-  );
-}
