@@ -1,9 +1,12 @@
+import { checkShopper } from "@/lib/botProtection";
 import { NextResponse } from "next/server";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { guestContact, guestHash, startGuest } from "@/lib/guest";
 export const runtime = "nodejs";
 export async function POST(req: Request) {
+  const blocked = await checkShopper();
+  if (blocked) return blocked;
   const ip = await rateLimit(`guest-session:${clientIp(req)}`, 10, 3_600_000);
   if (!ip.ok) return tooManyRequests(ip.retryAfterSec);
   const contact = guestContact(await req.json().catch(() => null));

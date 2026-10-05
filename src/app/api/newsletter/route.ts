@@ -1,3 +1,4 @@
+import { checkShopper } from "@/lib/botProtection";
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
@@ -11,6 +12,8 @@ export const runtime = "nodejs";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(req: Request) {
+  const blocked = await checkShopper();
+  if (blocked) return blocked;
   // Anti-spam: max 10 signups per IP every 10 minutes.
   const rl = await rateLimit(`newsletter:${clientIp(req)}`, 10, 10 * 60 * 1000);
   if (!rl.ok) return tooManyRequests(rl.retryAfterSec);

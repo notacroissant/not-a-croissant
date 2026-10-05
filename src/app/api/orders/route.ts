@@ -1,3 +1,4 @@
+import { checkShopper } from "@/lib/botProtection";
 import { deliveryDateWarning, deliverySchedule, isTimeSlot, type TimeSlot } from '@/lib/serviceSchedule';
 import { NextResponse } from "next/server";
 import { OrderReservationError, saveReservedOrder } from "@/lib/orderReservation";
@@ -90,6 +91,8 @@ const MAX_ITEMS = 40; // distinct cart lines
 const MAX_NOTES = 1000; // chars
 
 export async function POST(req: Request) {
+  const blocked = await checkShopper();
+  if (blocked) return blocked;
   const decoded = await verifyBearer(req.headers.get("authorization"));
   if (!decoded) {
     return NextResponse.json({ error: "No autenticado" }, { status: 401 });

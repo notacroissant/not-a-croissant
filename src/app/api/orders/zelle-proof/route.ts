@@ -1,3 +1,4 @@
+import { checkShopper } from "@/lib/botProtection";
 import { NextResponse } from "next/server";
 import { verifyBearer } from "@/lib/firebase/admin";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
@@ -10,6 +11,8 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
+  const blocked = await checkShopper();
+  if (blocked) return blocked;
   const decoded = await verifyBearer(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   const rlIp = await rateLimit(`zelle-proof-ip:${clientIp(req)}`, 40, 60 * 60 * 1000);

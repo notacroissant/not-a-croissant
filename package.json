@@ -19,6 +19,7 @@
     "@stripe/react-stripe-js": "^3.7.0",
     "@stripe/stripe-js": "^7.4.0",
     "@vercel/analytics": "^2.0.1",
+    "botid": "1.5.11",
     "firebase": "^11.10.0",
     "firebase-admin": "^14.4.0",
     "google-auth-library": "^10.9.0",

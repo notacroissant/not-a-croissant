@@ -41,14 +41,9 @@ export function bloqueDeIp(ip: string): string {
  * Simple fixed-window rate limiter backed by Firestore (`rateLimits/{key}`),
  * so it works across serverless instances without another service.
  *
- * **Falla abierto ante un fallo de Firestore, pero CERRADO ante contención.**
- * La diferencia importa y costó encontrarla: cuando llegan doscientas peticiones
- * a la vez a la misma clave, las transacciones compiten por el mismo documento,
- * agotan los reintentos y lanzan ABORTED. Con un único `catch` que dejaba pasar
- * todo, el limitador se rendía JUSTO en la avalancha para la que existe. Un
- * Firestore caído sí es motivo para dejar pasar —no vamos a cerrar la tienda
- * porque falle la base— pero "hay demasiada gente pidiendo lo mismo" es
- * exactamente lo que hay que frenar.
+ * Falla cerrado tanto ante contención como ante indisponibilidad. Si no
+ * podemos contar, el cliente espera: no se crean pedidos ni se disparan
+ * correos/OCR sin límite durante un fallo del contador compartido.
  *
  * @returns ok=false when the caller is over `limit` within `windowMs`.
  */
@@ -57,9 +52,9 @@ export async function rateLimit(
   limit: number,
   windowMs: number
 ): Promise<{ ok: boolean; retryAfterSec: number }> {
-  const ref = adminDb().doc(`rateLimits/${key.replace(/\//g, "_")}`);
   const now = Date.now();
   try {
+    const ref = adminDb().doc(`rateLimits/${key.replace(/\//g, "_")}`);
     return await adminDb().runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const data = snap.exists ? (snap.data() as { count: number; windowStart: number }) : null;
@@ -84,8 +79,8 @@ export async function rateLimit(
       console.warn("[rateLimit] contención en", key, "→ 429");
       return { ok: false, retryAfterSec: 5 };
     }
-    console.error("[rateLimit] failed (allowing request)", e);
-    return { ok: true, retryAfterSec: 0 };
+    console.error("[rateLimit] unavailable (request deferred)", e);
+    return { ok: false, retryAfterSec: 30 };
   }
 }
 

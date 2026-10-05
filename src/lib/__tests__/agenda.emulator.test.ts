@@ -105,6 +105,20 @@ beforeEach(async () => {
 });
 
 describe.skipIf(!HAY_EMULADOR)("días cerrados y cupo, en el servidor", () => {
+  it("una imagen sin confirmar no bloquea el cupo pasado el plazo y el pedido sigue disponible para revisar", async () => {
+    await db.doc("config/store").update({ maxDozensPerDay: 1 });
+    await ocupar("receipt-expired", DIA, 1);
+    await db.doc("orders/receipt-expired").update({
+      createdAt: Date.now() - 3 * 3600_000,
+      zelleProofUrl: "https://example.test/receipt.jpg",
+      zelleProofWarnings: ["order-code", "date"],
+    });
+    expect((await pedir()).res.status).toBe(200);
+    const retained = (await db.doc("orders/receipt-expired").get()).data();
+    expect(retained?.zelleProofUrl).toBe("https://example.test/receipt.jpg");
+    expect(retained?.cancelledAt).toBeNull();
+    expect(retained?.paymentStatus).toBe("pending");
+  });
   it("un día abierto deja pedir", async () => {
     const { res } = await pedir();
     expect(res.status).toBe(200);

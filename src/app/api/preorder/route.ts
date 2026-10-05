@@ -1,3 +1,4 @@
+import { checkShopper } from "@/lib/botProtection";
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
@@ -16,6 +17,8 @@ const escapeHtml = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;")
 
 /** A request for personal confirmation, not a paid order or a capacity reservation. */
 export async function POST(req: Request) {
+  const blocked = await checkShopper();
+  if (blocked) return blocked;
   const rl = await rateLimit(`preorder:${clientIp(req)}`, 8, 10 * 60 * 1000);
   if (!rl.ok) return tooManyRequests(rl.retryAfterSec);
 
