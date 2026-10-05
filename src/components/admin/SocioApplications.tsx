@@ -4,8 +4,9 @@ import { useAuth } from '@/context/AuthContext';
 import type { MemberGroup } from '@/lib/members';
 import { couponDateBoundary } from '@/lib/coupon';
 interface Application { id: string; name: string; club: string; memberCode: string; email: string; revision: number }
-export default function SocioApplications({ groups, onChange }: { groups: MemberGroup[]; onChange: () => Promise<void> }) {
+export default function SocioApplications({ groups, onChange, expanded = false }: { groups: MemberGroup[]; onChange: () => Promise<void>; expanded?: boolean }) {
   const [open, setOpen] = useState(false);
+  if (expanded) return <section><p>Enlace para compartir: <a href="/socio" target="_blank" rel="noreferrer">notacroissant.com/socio</a></p><Applications groups={groups} onChange={onChange} /></section>;
   return <details onToggle={e => setOpen(e.currentTarget.open)}><summary>Solicitudes con carnet SOCIO</summary><p>Enlace para compartir: <a href="/socio" target="_blank" rel="noreferrer">notacroissant.com/socio</a>. El cliente sube su carnet, revisa los datos y verifica su correo.</p>{open && <Applications groups={groups} onChange={onChange} />}</details>;
 }
 function Applications({ groups, onChange }: { groups: MemberGroup[]; onChange: () => Promise<void> }) {

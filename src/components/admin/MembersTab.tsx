@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { couponDate, couponDateBoundary } from '@/lib/coupon';
 import { parseMemberEmails, type MemberGroup, type MemberRow } from '@/lib/members';
+import WorkTabs from './WorkTabs';
 import SocioApplications from './SocioApplications';
 const grid = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 };
 const label = { display: 'grid', gap: 6 };
@@ -56,21 +57,11 @@ export default function MembersTab({ onGroupsChange }: { onGroupsChange?: (group
     <header><h2 style={{ margin: 0 }}>Socios y equipos</h2><p>Añade solo miembros autorizados por el partner. Cada persona deberá tener una cuenta con el correo invitado y verificarlo para activar su membresía.</p></header>
     {error && <p role="alert" style={{ color: 'var(--terracotta)' }}>{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    <details><summary>Crear un grupo de socios</summary><form onSubmit={e => { e.preventDefault(); void run(async () => { const r = await api({ action: 'group', partner, team }); await load(r.groupId); setGroupId(r.groupId); setPartner(''); setTeam(''); }); }} style={{ ...grid, marginTop: 12 }}>
-      <label style={label}>Partner<input className="field" required maxLength={80} value={partner} onChange={e => setPartner(e.target.value)} placeholder="SOCIO" /></label>
-      <label style={label}>Equipo (opcional)<input className="field" maxLength={80} value={team} onChange={e => setTeam(e.target.value)} placeholder="General si no hay equipos" /></label>
-      <button className="btn" disabled={busy}>Crear grupo</button>
-    </form></details>
+    <WorkTabs disabled={busy} label="Gestión de socios" items={[
+      { key: "miembros", label: "Miembros", content: <>
     <label style={label}>Partner / equipo<select className="field" disabled={busy} value={groupId} onChange={e => setGroupId(e.target.value)}><option value="">Selecciona un grupo</option>{groups.map(g => <option key={g.id} value={g.id}>{g.partner} · {g.team || 'General'}</option>)}</select></label>
-    {groupId && <>
-      <form onSubmit={e => { e.preventDefault(); void run(async () => { const r = await api({ action: 'import', groupId, emails, expiresAt: couponDateBoundary(end, true) }); setNotice(`${r.added} socios añadidos. ${r.existing} ya existían y conservaron su estado. Todavía no se han enviado correos.`); setEmails(''); await load(); }); }} style={{ display: 'grid', gap: 12 }}>
-        <label style={label}>Añadir uno o varios correos<textarea className="field" rows={4} required maxLength={24000} value={emails} onChange={e => setEmails(e.target.value)} placeholder={'socio@ejemplo.com\notro@ejemplo.com'} /></label>
-        <p style={{ margin: 0, fontSize: 13 }}>Pega hasta 100 correos por vez, separados por comas o saltos de línea. {parsed.emails.length} únicos · {parsed.duplicates} repetidos omitidos.</p>
-        {!!parsed.invalid.length && <p role="alert">Revisa: {parsed.invalid.join(', ')}</p>}
-        <label style={label}>Membresía válida hasta (opcional)<input className="field" type="date" value={end} onChange={e => setEnd(e.target.value)} /></label>
-        <p style={{ margin: 0, fontSize: 12 }}>La vigencia se aplica a los nuevos socios. Si la dejas vacía, seguirá activa hasta que la suspendas. Fechas en horario de Nueva York.</p>
-        <button className="btn" disabled={busy || !parsed.emails.length || parsed.emails.length > 100 || !!parsed.invalid.length}>Guardar socios sin enviar</button>
-      </form>
+        {groupId ? <>
+
       <div style={grid}><label style={label}>Buscar correo<input className="field" value={search} onChange={e => setSearch(e.target.value)} /></label><label style={label}>Estado<select className="field" value={filter} onChange={e => setFilter(e.target.value)}><option>Todos</option><option value="pending">Pendientes de activar</option><option value="active">Activados</option><option value="suspended">Suspendidos</option></select></label><label style={label}>Idioma de las invitaciones<select className="field" disabled={busy || !!review.length} value={locale} onChange={e => setLocale(e.target.value)}><option value="es">Español</option><option value="en">English</option></select></label></div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button className="btn" disabled={busy} onClick={() => setSelected(visible.filter(sendable).map(m => m.id))}>Seleccionar pendientes visibles</button><button className="btn" disabled={busy || !selected.length} onClick={() => setReview([...selected])}>Revisar invitaciones ({selected.length})</button><button className="btn" disabled={busy} onClick={() => void run(() => load())}>Actualizar estados</button></div>
       <p style={{ fontSize: 12, margin: 0 }}>Las invitaciones vencen en 7 días. Reintentar un envío pendiente conserva el mismo correo para evitar duplicados. Una invitación ya enviada podrá renovarse cuando venza.</p>
@@ -86,7 +77,26 @@ export default function MembersTab({ onGroupsChange }: { onGroupsChange?: (group
         {expiryId === m.id && <form onSubmit={e => { e.preventDefault(); void run(async () => { await api({ action: 'expiry', id: m.id, expiresAt: couponDateBoundary(expiry, true) }); setExpiryId(''); await load(); }); }}><label>Válida hasta<input className="field" type="date" value={expiry} onChange={e => setExpiry(e.target.value)} /></label><p>Deja la fecha vacía para quitar el vencimiento.</p><button className="btn" disabled={busy}>Guardar vigencia</button> <button type="button" className="btn" onClick={() => setExpiryId('')}>Cancelar</button></form>}
       </article>)}
       {cursor && <button className="btn" disabled={busy} onClick={() => void run(() => load(groupId, cursor))}>Cargar más socios</button>}
-    </>}
-    <SocioApplications groups={groups} onChange={() => load()} />
+        </> : <p>Elige una alianza o equipo para ver sus miembros e invitaciones.</p>}
+      </> },
+      { key: "alta", label: "Añadir socios", content: <>
+    <details><summary>Crear un grupo de socios</summary><form onSubmit={e => { e.preventDefault(); void run(async () => { const r = await api({ action: 'group', partner, team }); await load(r.groupId); setGroupId(r.groupId); setPartner(''); setTeam(''); }); }} style={{ ...grid, marginTop: 12 }}>
+      <label style={label}>Partner<input className="field" required maxLength={80} value={partner} onChange={e => setPartner(e.target.value)} placeholder="SOCIO" /></label>
+      <label style={label}>Equipo (opcional)<input className="field" maxLength={80} value={team} onChange={e => setTeam(e.target.value)} placeholder="General si no hay equipos" /></label>
+      <button className="btn" disabled={busy}>Crear grupo</button>
+    </form></details>
+    <label style={label}>Partner / equipo<select className="field" disabled={busy} value={groupId} onChange={e => setGroupId(e.target.value)}><option value="">Selecciona un grupo</option>{groups.map(g => <option key={g.id} value={g.id}>{g.partner} · {g.team || 'General'}</option>)}</select></label>
+        {groupId ? <>
+      <form onSubmit={e => { e.preventDefault(); void run(async () => { const r = await api({ action: 'import', groupId, emails, expiresAt: couponDateBoundary(end, true) }); setNotice(`${r.added} socios añadidos. ${r.existing} ya existían y conservaron su estado. Todavía no se han enviado correos.`); setEmails(''); await load(); }); }} style={{ display: 'grid', gap: 12 }}>
+        <label style={label}>Añadir uno o varios correos<textarea className="field" rows={4} required maxLength={24000} value={emails} onChange={e => setEmails(e.target.value)} placeholder={'socio@ejemplo.com\notro@ejemplo.com'} /></label>
+        <p style={{ margin: 0, fontSize: 13 }}>Pega hasta 100 correos por vez, separados por comas o saltos de línea. {parsed.emails.length} únicos · {parsed.duplicates} repetidos omitidos.</p>
+        {!!parsed.invalid.length && <p role="alert">Revisa: {parsed.invalid.join(', ')}</p>}
+        <label style={label}>Membresía válida hasta (opcional)<input className="field" type="date" value={end} onChange={e => setEnd(e.target.value)} /></label>
+        <p style={{ margin: 0, fontSize: 12 }}>La vigencia se aplica a los nuevos socios. Si la dejas vacía, seguirá activa hasta que la suspendas. Fechas en horario de Nueva York.</p>
+        <button className="btn" disabled={busy || !parsed.emails.length || parsed.emails.length > 100 || !!parsed.invalid.length}>Guardar socios sin enviar</button>
+      </form>        </> : <p>Crea o selecciona un grupo antes de añadir socios.</p>}
+      </> },
+      { key: "carnets", label: "Revisar carnets", content: <SocioApplications expanded groups={groups} onChange={() => load()} /> },
+    ]} />
   </section>;
 }

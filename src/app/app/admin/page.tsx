@@ -1,5 +1,7 @@
 "use client";
 import { paymentDate } from "@/lib/paymentDate";
+import WorkTabs from "@/components/admin/WorkTabs";
+import workspaceStyles from "@/components/admin/workspaceTools.module.css";
 import WebsiteSales from "@/components/admin/WebsiteSales";
 import MembersTab from "@/components/admin/MembersTab";
 import type { MemberGroup } from "@/lib/members";
@@ -200,6 +202,8 @@ export default function AdminPage() {
   const [error, setError] = useState("");
   // Editors land on the only domain they have: the catalog.
   const [section, setSection, navigationReady] = usePanelNavigation(isEditor, profile ? user?.uid : undefined);
+  const contentRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (contentRef.current && !window.location.hash) contentRef.current.scrollTop = 0; }, [section]);
   const invoiceSync = useInvoiceSync(ordersRaw, isAdmin && ["hoy", "pedidos", "pagos", "ventas"].includes(section));
   // Global search (jump to an order/customer from anywhere) + seeds that pre-fill
   // the per-tab search boxes when a result is picked. `n` is a nonce so picking
@@ -649,7 +653,8 @@ export default function AdminPage() {
   };
 
   // Keep task badges aligned with the operational lists, excluding test orders.
-  const operationalOrders = orders.filter(o => !isTestOrder(o, o.adminNote || "") && !o.cancelledAt && o.paymentStatus !== "refunded");
+  const realOrders = orders.filter(o => !isTestOrder(o, o.adminNote || ""));
+  const operationalOrders = realOrders.filter(o => !o.cancelledAt && o.paymentStatus !== "refunded");
   const zellePendingCount = operationalOrders.filter((o) => o.paymentMethod === "zelle" && o.paymentStatus === "pending" && !o.cancelledAt).length;
   const toCoordinateCount = operationalOrders.filter((o) => o.status < 4 && !o.cancelledAt && !o.confirmedDate).length;
 
@@ -667,7 +672,7 @@ export default function AdminPage() {
       {user && <PanelTour role={isEditor ? "editor" : "admin"} uid={user.uid} />}
       <div className="admin-workspace">
       <AdminSidebar nav={nav} section={section} badgeOf={sectionBadge} onPick={setSection} />
-      <div className="admin-main">
+      <div className={`admin-main ${workspaceStyles.main}`}>
       <header className="admin-header">
         <div>
           <span className="admin-eyebrow">NOT. / {groupMeta.label}</span>
@@ -676,8 +681,8 @@ export default function AdminPage() {
           </h1>
         </div>
         <div className="admin-header-actions">
-          {isAdmin && <button className="btn btn-terracotta" onClick={() => { setSection("pedidos"); setManualOpenNonce(Date.now()); }}><Icon name="plus" size={16} /> Pedido</button>}
-          {isAdmin && <Link href="/app/obrador" className="btn admin-open-kitchen"><Icon name="flame" size={16} /> Obrador</Link>}
+          {isAdmin && ["hoy", "pedidos", "pagos"].includes(section) && <button className="btn btn-terracotta" onClick={() => { setSection("pedidos"); setManualOpenNonce(Date.now()); }}><Icon name="plus" size={16} /> Pedido</button>}
+          {isAdmin && section === "produccion" && <Link href="/app/obrador" className="btn admin-open-kitchen"><Icon name="flame" size={16} /> Obrador</Link>}
           <details className="admin-utilities" onKeyDown={e => { if (e.key === "Escape") { e.currentTarget.open = false; e.currentTarget.querySelector("summary")?.focus(); } }}>
             <summary aria-label="Ayuda y tienda"><Icon name="dots" size={20} /></summary>
             <div><Link href="/app/ayuda"><Icon name="chat" size={16} /> Ayuda del panel</Link><Link href="/app"><Icon name="store" size={16} /> Ver tienda</Link></div>
@@ -721,7 +726,7 @@ export default function AdminPage() {
       {/* Las secciones del grupo abierto. */}
       <AdminPills sections={groupMeta.sections} section={section} badgeOf={sectionBadge} onPick={setSection} />
 
-      <div className="admin-scroll">
+      <div className="admin-scroll" ref={contentRef}>
         {ready && <TabIntro section={section} />}
         {isAdmin && orderFeed.error && <p className="card" role="alert" style={{ padding: 16 }}>{orderFeed.error}</p>}
         {isAdmin && orderFeed.incompleteWork && <div className="card" role="status" style={{ padding: 16 }}><p>Hay más pedidos activos o por cobrar pendientes de cargar. Los contadores y las listas todavía son parciales.</p><button className="btn" onClick={orderFeed.loadMoreWork}>Cargar más pedidos pendientes</button></div>}
@@ -761,7 +766,7 @@ export default function AdminPage() {
                   <p>{orderFeed.hasMoreHistory || orderFeed.incompleteWork ? "Vista parcial: las cifras y el CSV incluyen únicamente los pedidos cargados. Amplía el historial para revisar ventas anteriores." : "Historial cargado completo. Las cifras corresponden a los pedidos gestionados en este panel."}</p>
                   {orderFeed.hasMoreHistory && <button className="btn" disabled={orderFeed.historyBusy} onClick={() => void orderFeed.loadHistory()}>{orderFeed.historyBusy ? "Cargando…" : "Cargar 100 pedidos anteriores"}</button>}
                 </div>
-                <WebsiteSales orders={operationalOrders} />
+                <WebsiteSales orders={realOrders} />
               </>
             ) : section === "pagos" ? (
               <PendingPayments orders={operationalOrders} onVerify={verifyPayment} onOpen={o => { setSection("pedidos"); setOrderSeed({ q: o.orderNum, n: Date.now() }); }} />
@@ -779,7 +784,7 @@ export default function AdminPage() {
             ) : section === "promos" ? (
               <PromosTab couponActions={couponActions} onSend={sendBroadcast} canPrice={isAdmin} />
             ) : section === "negocio" ? (
-              <><NegocioTab onSave={productActions.saveConfig} /><BackupStatus /></>
+              <NegocioTab onSave={productActions.saveConfig} />
             ) : section === "equipo" ? (
               <EquipoTab actions={teamActions} meUid={user?.uid ?? ""} />
             ) : section === "correos" ? (
@@ -793,7 +798,7 @@ export default function AdminPage() {
         )}
       </div>
 
-      <AdminBar nav={nav} activeGroup={activeGroup} badgeOf={groupBadge} onPick={setSection} />
+      <AdminBar nav={nav} section={section} activeGroup={activeGroup} badgeOf={groupBadge} onPick={setSection} />
       </div>
       </div>
     </>
@@ -818,7 +823,7 @@ function HoyTab({ orders, go, onCoordinate, preorderCount }: {
   const today = useKitchenToday();
   const { abierta } = useConfigTienda();
   const live = orders.filter(o => !o.cancelledAt && o.paymentStatus !== "refunded" && !isTestOrder(o, o.adminNote || ""));
-  const zellePending = live.filter(o => o.paymentMethod === "zelle" && o.paymentStatus === "pending");
+  const pendingPayments = live.filter(o => (o.paymentMethod === "zelle" && o.paymentStatus === "pending") || (o.stripeInvoiceId && o.stripeInvoiceStatus !== "void" && (o.paymentStatus !== "paid" || o.stripeInvoiceSyncReview)));
   const toCoordinate = live.filter(o => o.status < 4 && !o.confirmedDate);
   const todayRevenue = live.filter(o => o.paymentStatus === "paid" && !!paymentDate(o) && kitchenDate(new Date(paymentDate(o)!)) === today)
     .reduce((a, o) => a + ingresoDe(o), 0);
@@ -826,17 +831,25 @@ function HoyTab({ orders, go, onCoordinate, preorderCount }: {
   return (
     <>
       <BackupStatus compact />
-      <div className="card today-store"><span><strong>Tienda {abierta ? "abierta" : "cerrada"}</strong><small>La apertura y las fechas se gestionan en Producción.</small></span><button className="btn" onClick={() => go("disponibilidad")}>Ver calendario →</button></div>
+      <div className="card today-store"><span><strong>Tienda {abierta ? "abierta" : "cerrada"}</strong><small>Apertura, días disponibles y franjas de entrega.</small></span><button className="btn" onClick={() => go("disponibilidad")}>Ver calendario →</button></div>
+      <div className={workspaceStyles.heading}><div><h2>Por atender</h2><p>Empieza por lo que necesita una respuesta.</p></div></div>
       <section className="today-actions" aria-label="Tareas pendientes">
-        <button className="card" onClick={() => go("pagos")}><strong>{zellePending.length}</strong><span>Pagos por verificar<small>Zelle · todas las fechas</small></span><span aria-hidden="true">→</span></button>
-        <button className="card" onClick={onCoordinate}><strong>{toCoordinate.length}</strong><span>Fechas por confirmar<small>Pedidos que necesitan coordinación</small></span><span aria-hidden="true">→</span></button>
-        <button className="card" onClick={() => go("solicitudes")}><strong>{preorderCount}</strong><span>Solicitudes web<small>Personas que esperan una respuesta</small></span><span aria-hidden="true">→</span></button>
+        {pendingPayments.length > 0 && <button className="card" onClick={() => go("pagos")}><strong>{pendingPayments.length}</strong><span>Pagos por revisar<small>Zelle y facturas de clientes</small></span><span aria-hidden="true">→</span></button>}
+        {toCoordinate.length > 0 && <button className="card" onClick={onCoordinate}><strong>{toCoordinate.length}</strong><span>Fechas por confirmar<small>Pedidos que necesitan coordinación</small></span><span aria-hidden="true">→</span></button>}
+        {preorderCount > 0 && <button className="card" onClick={() => go("solicitudes")}><strong>{preorderCount}</strong><span>Solicitudes web<small>Personas que esperan una respuesta</small></span><span aria-hidden="true">→</span></button>}
       </section>
+      {!pendingPayments.length && !toCoordinate.length && !preorderCount && <p className="card" style={{ padding: 16 }}>Todo al día en los pedidos cargados. Puedes continuar con la producción.</p>}
       <TodayProduction date={today} />
+      <div className={workspaceStyles.heading}><h2>Accesos rápidos</h2></div>
+      <div className={workspaceStyles.quickLinks}>
+        <button onClick={() => go("pedidos")}><Icon name="box" size={20} />Ver pedidos</button>
+        <button onClick={() => go("productos")}><Icon name="store" size={20} />Precios y productos</button>
+        <button onClick={() => go("socios")}><Icon name="user" size={20} />Socios y alianzas</button>
+      </div>
       <details className="card today-more">
         <summary>Ingresos y avisos</summary>
         <p>Cobrado hoy en los pedidos cargados: <strong>{fmtCents(todayRevenue)}</strong></p>
-        <button className="btn" onClick={() => go("ventas")}>Ver finanzas →</button>
+        <button className="btn" onClick={() => go("ventas")}>Ver ventas →</button>
         <PushToggle />
       </details>
     </>
@@ -900,7 +913,7 @@ function ListaDePrecios({ wholesale, onChange, sinMayorista }: { wholesale: bool
           <span style={{ fontWeight: 700, color: wholesale ? "var(--terracotta)" : "var(--ink)" }}>
             {wholesale ? "Precios mayoristas" : "Precios de siempre"}
           </span>
-          <HelpTip align="left" text="Los mayoristas (un café, un negocio) pagan la lista mayorista que pones en cada producto, dentro de Productos y costos › Productos. Al elegir un cliente que ya te compró al por mayor, esto se enciende solo." />
+          <HelpTip align="left" text="Los mayoristas (un café, un negocio) pagan la lista mayorista que pones en cada producto, dentro de Tienda › Productos. Al elegir un cliente que ya te compró al por mayor, esto se enciende solo." />
         </div>
         <button
           type="button"
@@ -923,7 +936,7 @@ function ListaDePrecios({ wholesale, onChange, sinMayorista }: { wholesale: bool
       {wholesale && sinMayorista.length > 0 && (
         <div style={{ marginTop: 7, fontSize: 11.5, lineHeight: 1.45, color: "var(--terracotta)", fontWeight: 600 }}>
           <IconLabel name="alert" size={12}>
-            Sin precio mayorista, van al precio de siempre: {sinMayorista.map((p) => p.nameEs).join(", ")}. Se pone en Productos y costos › Productos.
+            Sin precio mayorista, van al precio de siempre: {sinMayorista.map((p) => p.nameEs).join(", ")}. Se pone en Tienda › Productos.
           </IconLabel>
         </div>
       )}
@@ -1926,8 +1939,7 @@ interface ProductActions {
   saveConfig: (patch: Record<string, unknown>) => Promise<boolean>;
 }
 
-function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch: Record<string, unknown>) => Promise<boolean> }) {
-  const [open, setOpen] = useState(false);
+function BusinessConfig({ config, onSave, extras }: { config: BizConfig; extras: React.ReactNode; onSave: (patch: Record<string, unknown>) => Promise<boolean> }) {
   const [recipient, setRecipient] = useState(config.zelleRecipient);
   const [name, setName] = useState(config.zelleName);
   const [pickups, setPickups] = useState(config.pickupPoints.join("\n"));
@@ -1975,22 +1987,10 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
     }
   }
 
-  if (!open) {
-    return (
-      <button onClick={() => setOpen(true)} className="btn" style={{ flex: "none", background: "#fff", border: "1px solid rgb(var(--ink-rgb) / .2)", color: "var(--ink)", padding: "12px 14px", fontSize: 13, fontWeight: 700, textAlign: "left" }}>
-        <IconLabel name="settings" size={14}>Ajustes del negocio (Zelle · entrega · producción) ▾</IconLabel>
-      </button>
-    );
-  }
-
   return (
-    <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 16 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ fontWeight: 700, fontSize: 15 }}><IconLabel name="settings" size={15}>Ajustes del negocio</IconLabel></div>
-        <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", color: "var(--text-faint)", cursor: "pointer", fontSize: 13 }}>ocultar ▲</button>
-      </div>
-
-      {/* Cobros */}
+    <div className="card" style={{ padding: 16, display: "grid", gap: 16 }}>
+      <WorkTabs label="Ajustes del negocio" initial={typeof window !== "undefined" && window.location.hash === "#copias" ? "soporte" : undefined} items={[
+        { key: "cobros", label: "Cobros", content: (<>      {/* Cobros */}
       <CfgGroup label={<IconLabel name="card" size={14}>Cobros</IconLabel>} hint="Datos que ve el cliente al pagar por Zelle.">
         <CfgField label="Zelle · correo o teléfono">
           <input className="field" value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="pagos@notacroissant.com" />
@@ -2021,7 +2021,8 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
         </CfgField>
       </CfgGroup>
 
-      {/* Entrega */}
+</>) },
+        { key: "entrega", label: "Entrega", content: (<>      {/* Entrega */}
       <CfgGroup label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="truck" size={14} />Entrega <HelpTip align="left" text="Los puntos de retiro que ve el cliente (uno por línea) y el costo de envío que se suma a los pedidos de delivery. Costo 0 = envío gratis." /></span>} hint="Puntos de retiro y costo de envío.">
         <CfgField label="Puntos de retiro (uno por línea)">
           <textarea className="field" value={pickups} onChange={(e) => setPickups(e.target.value)} rows={2} placeholder="Williamsburg&#10;Astoria" style={{ width: "100%", resize: "vertical" }} />
@@ -2034,7 +2035,8 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
         </CfgField>
       </CfgGroup>
 
-      {/* Producción */}
+</>) },
+        { key: "capacidad", label: "Capacidad y cierre", content: (<>      {/* Producción */}
       <CfgGroup label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="flame" size={14} />Producción <HelpTip align="left" text="Tope de docenas que aceptas por día. Cuando se llega al tope, la tienda deja de tomar pedidos para ese día. 0 = sin límite." /></span>} hint="Tope de docenas que puedes hornear por día.">
         <CfgField label="Máx. docenas por día (0 = sin límite)">
           <input className="field" inputMode="numeric" value={maxDozens} onChange={(e) => setMaxDozens(e.target.value)} placeholder="0" style={{ maxWidth: 120 }} />
@@ -2042,14 +2044,17 @@ function BusinessConfig({ config, onSave }: { config: BizConfig; onSave: (patch:
       </CfgGroup>
 
       {/* Tienda cerrada */}
-      <CfgGroup label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="moon" size={14} />Tienda cerrada <HelpTip align="left" text="Este mensaje se le muestra al cliente cuando cierras la tienda (por vacaciones, etc.). Para cerrarla, usa el interruptor de arriba." /></span>} hint="Se muestra a los clientes cuando cierras la tienda (arriba).">
+      <CfgGroup label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="moon" size={14} />Tienda cerrada <HelpTip align="left" text="Este mensaje se le muestra al cliente cuando cierras la tienda (por vacaciones, etc.). Para cerrarla, abre Operaciones › Calendario y reparto." /></span>} hint="Se muestra a los clientes cuando cierras la tienda desde Calendario y reparto.">
         <CfgField label="Mensaje">
           <textarea className="field" value={closedMessage} onChange={(e) => setClosedMessage(e.target.value)} rows={2} placeholder="Estamos cerrados por vacaciones. Volvemos el 15." style={{ width: "100%", resize: "vertical" }} />
         </CfgField>
       </CfgGroup>
 
+</>) },
+        { key: "soporte", label: "Integraciones y copias", content: extras },
+      ]} />
       <button onClick={save} className="btn btn-terracotta" disabled={busy} style={{ padding: 13, fontSize: 14 }}>
-        {busy ? "Guardando…" : saved ? "✓ Guardado" : "Guardar ajustes"}
+        {busy ? "Guardando…" : saved ? "✓ Guardado" : "Guardar ajustes del negocio"}
       </button>
     </div>
   );
@@ -2145,15 +2150,7 @@ function NegocioTab({ onSave }: { onSave: (patch: Record<string, unknown>) => Pr
     return data.error || "No se pudo quitar el evento de prueba.";
   }
 
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
-      <BusinessConfig config={cfg} onSave={onSave} />
-      {/* La prueba del calendario vive con los ajustes del negocio y no con los
-          productos: es de la misma familia que Zelle o el costo de envío —algo
-          que se enchufa una vez y luego no se toca. */}
-      <PruebaCalendario probar={probar} quitar={quitar} />
-    </div>
-  );
+  return <BusinessConfig config={cfg} onSave={onSave} extras={<><PruebaCalendario probar={probar} quitar={quitar} /><BackupStatus /></>} />;
 }
 
 /**
@@ -2164,12 +2161,10 @@ function NegocioTab({ onSave }: { onSave: (patch: Record<string, unknown>) => Pr
  * la misma portada.
  */
 function PaginaTab({ textActions, onSaveConfig }: { textActions: TextActions; onSaveConfig: (patch: Record<string, unknown>) => Promise<boolean> }) {
-  return (
-    <>
-      <SiteMediaConfig onSave={onSaveConfig} />
-      <TextosTab actions={textActions} />
-    </>
-  );
+  return <WorkTabs label="Editar contenido web" items={[
+    { key: "textos", label: "Textos e idiomas", content: <TextosTab actions={textActions} /> },
+    { key: "fotos", label: "Fotos y galería", content: <SiteMediaConfig onSave={onSaveConfig} /> },
+  ]} />;
 }
 
 /**
