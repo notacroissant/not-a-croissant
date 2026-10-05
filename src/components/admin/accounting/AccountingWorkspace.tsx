@@ -62,8 +62,20 @@ export default function AccountingWorkspace({ view = "summary", onView, paymentQ
   };
   const report = useMemo(() => data ? ledgerReport(data.accounts, data.entries, from, to) : null, [data, from, to]);
   const movements = useMemo(() => report?.period.filter(e => (!accountId || e.lines.some(l => l.accountId === accountId)) && (!origin || e.origin === origin) && normalized(`${e.description} ${e.reference || ""} ${e.contact || ""}`).includes(normalized(query))) || [], [report, accountId, origin, query]);
-  if (!data || !report) return <div className={styles.workspace}><p role="status">{error || "Cargando tu contabilidad…"}</p>{error && <button className="btn" onClick={() => void load()}>Volver a intentar</button>}</div>;
-  if (costsOnly) return <div className={styles.workspace}><div className={styles.actions}><button className="btn" disabled={busy} onClick={() => void load()}>Actualizar compras</button><a className="btn" href="/app/admin?s=gastos">Registrar factura en Finanzas →</a></div>{error && <p role="alert" className={styles.warning}>{error}</p>}<IngredientCosts data={data} demo={!!demoData} /></div>;
+  if (!data || !report) return <div className={styles.workspace}><p role="status">{error || (costsOnly ? "Cargando recetas y costos…" : "Cargando tu contabilidad…")}</p>{error && <button className="btn" onClick={() => void load()}>Volver a intentar</button>}</div>;
+  if (costsOnly) return <div className={styles.workspace}>
+    <div className={styles.actions}>
+      <button className="btn" disabled={busy} onClick={() => void load()}>Actualizar compras</button>
+      <button className="btn" onClick={() => setDialog({ type: "invoice" })}>Añadir compra de materiales</button>
+    </div>
+    <p className={styles.caption}>Las compras sirven para calcular el costo de tus productos. Se mantienen separadas del informe de ventas de la tienda.</p>
+    {error && <p role="alert" className={styles.warning}>{error}</p>}
+    {!!data.invoiceDrafts?.length && <details className={styles.details}><summary>Compras pendientes de revisar · {data.invoiceDrafts.length}</summary>{data.invoiceDrafts.map(d => <div className={styles.issue} key={d.id}><span>{d.invoice.supplier || "Compra subida"} · {d.invoice.number || "Sin número"}</span><button className="btn" onClick={() => setDialog({ type: "invoice", draft: d })}>Revisar compra</button></div>)}</details>}
+    <IngredientCosts data={data} demo={!!demoData} />
+    <Sheet open={dialog?.type === "invoice"} onClose={() => { if (!busy) setDialog(null); }} title="Compra para calcular costos">
+      {dialog?.type === "invoice" && <InvoiceCapture data={data} initialDraft={dialog.draft} demo={!!demoData} run={run} onDone={() => { setDialog(null); void load(); }} onRefresh={() => void load()} />}
+    </Sheet>
+  </div>;
   const pendingBills = data.bills.filter(b => !b.cancelledAt && b.paidCents < b.amountCents), due = pendingBills.filter(b => b.direction === "payable").reduce((s, b) => s + b.amountCents - b.paidCents, 0), receivable = data.receivables.reduce((s, r) => s + r.amountCents, 0) + pendingBills.filter(b => b.direction === "receivable").reduce((s, b) => s + b.amountCents - b.paidCents, 0);
   const exportBook = () => download(`NOT-libro-${from}-${to}.csv`, ledgerCsv(data.accounts, movements));
   return <div className={styles.workspace}>

@@ -78,11 +78,11 @@ export const ROLE_TAGLINE: Record<GuideRole, string> = {
 export const TOUR: Record<GuideRole, TourStep[]> = {
   admin: [
     { title: "Este es tu panel", body: "Te enseño lo básico en unos toques. Puedes saltártelo y volver a verlo cuando quieras desde Ayuda." },
-    { anchor: "hoy", title: "Hoy", body: "Tu resumen del día: tareas pendientes, solicitudes web y producción. El calendario y la apertura se gestionan desde Producción." },
-    { anchor: "pedidos", title: "Pedidos", body: "Todos los pedidos y las fichas de tus clientes. Avanzas el estado con el botón grande, confirmas fechas y cargas los de Instagram o boca a boca con “+ Pedido manual”." },
-    { anchor: "produccion", title: "Producción", body: "Elige la fecha, consulta las unidades previstas y abre el obrador para preparar los pedidos. Calendario y reparto reúne los horarios y días disponibles." },
-    { anchor: "tienda", title: "Productos y costos", body: "Productos y precios, recetas, ingredientes y packaging. Aquí también editas el contenido de la web y las promociones." },
-    { anchor: "cuentas", title: "Finanzas", body: "Resumen de cuentas, libro de movimientos, saldos por cobrar y pagar, e informes. Los cobros se importan y los extractos se concilian sin duplicar ingresos." },
+    { anchor: "hoy", title: "Hoy", body: "Tu resumen del día: tareas pendientes, solicitudes web y producción. El calendario y la apertura se gestionan desde Operaciones." },
+    { anchor: "pedidos", title: "Operaciones", body: "Gestiona pedidos, revisa cobros pendientes y organiza la producción y el calendario de reparto." },
+    { anchor: "clientes", title: "Clientes", body: "Consulta clientes, atiende consultas web, gestiona socios y alianzas y prepara promociones." },
+    { anchor: "tienda", title: "Tienda", body: "Productos y precios, recetas, ingredientes y packaging. Aquí también editas el contenido de la web." },
+    { anchor: "cuentas", title: "Ventas", body: "Consulta los cobros y devoluciones de los pedidos, sus comisiones y los productos más vendidos. Puedes filtrar pedidos online o manuales y exportar el historial cargado." },
     { anchor: "ajustes", title: "Configuración", body: "Lo que se toca una vez: los datos del negocio, quién puede entrar al panel, y el registro de quién hizo qué." },
     { title: "Eso es todo", body: "Cuando dudes de algo, en Ayuda tienes esta guía completa. A hornear 🥐" },
   ],
@@ -119,9 +119,9 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
     {
       id: "costos",
       heading: "Recetas, ingredientes y packaging",
-      lead: "En Productos y costos calculas la masa, las unidades y las docenas con sus envases.",
+      lead: "En Tienda calculas la masa, las unidades y las docenas con sus envases.",
       can: ["Editas las recetas existentes sin tener que volver a introducirlas.", "Vinculas ingredientes con las compras registradas y añades cajas y stickers."],
-      howTo: [{ goal: "Completar el costo de una docena", steps: ["Abre Productos y costos › Recetas, ingredientes y packaging.", "Revisa el rendimiento de la receta y los ingredientes vinculados.", "Añade el envase y su cantidad para consultar el costo completo de materiales."] }],
+      howTo: [{ goal: "Completar el costo de una docena", steps: ["Abre Tienda › Recetas, ingredientes y packaging.", "Revisa el rendimiento de la receta y los ingredientes vinculados.", "Añade el envase y su cantidad para consultar el costo completo de materiales."] }],
     },
     {
       id: "hoy",
@@ -153,7 +153,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Cerrar un día que no horneas",
           steps: [
-            "En Producción › Calendario y reparto, busca «Los próximos días».",
+            "En Operaciones › Calendario y reparto, busca «Los próximos días».",
             "Toca el día: queda tachado y en gris.",
             "Desde ese momento la web deja de tomar pedidos para ese día.",
             "Para volver a abrirlo, tócalo otra vez.",
@@ -172,7 +172,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Cerrar la tienda unos días",
           steps: [
-            "En Producción › Calendario y reparto, usa el interruptor de Tienda abierta / cerrada.",
+            "En Operaciones › Calendario y reparto, usa el interruptor de Tienda abierta / cerrada.",
             "Antes de cerrarla, escribe el mensaje que quieres que vea la gente en Configuración › Negocio.",
             "Con la tienda cerrada nadie puede hacer un pedido nuevo. Los que ya están siguen su curso normal.",
           ],
@@ -255,7 +255,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Cobrarle a un mayorista (un café, un negocio)",
           steps: [
-            "Una sola vez, en Productos y costos › Productos: a cada producto ponle su “Precio mayorista”. Es una segunda lista, no un descuento — no sale en la tienda.",
+            "Una sola vez, en Tienda › Productos: a cada producto ponle su “Precio mayorista”. Es una segunda lista, no un descuento — no sale en la tienda.",
             "Carga el pedido con “+ Pedido manual” y toca “Poner mayorista” arriba de los productos: los precios cambian a la lista mayorista delante de ti.",
             "La próxima vez que elijas a ese mismo cliente de la lista de sugerencias, el pedido arranca mayorista solo. La marca se pone una vez.",
             "Para cobrarlo, abre “Gestionar” y toca “Enviar factura”. La manda Stripe.",
@@ -308,8 +308,8 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
     },
     {
       id: "pagos",
-      heading: "Por cobrar y pagar",
-      lead: "Pedidos por cobrar, facturas de proveedores y vencimientos, con sus pagos parciales.",
+      heading: "Cobros pendientes",
+      lead: "Pedidos con Zelle por revisar y facturas de clientes pendientes de cobro.",
       diagram: "dinero",
       can: [
         "Ves el comprobante que subió el cliente y, si el dinero llegó, marcas el pedido como pagado.",
@@ -319,7 +319,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Cobrar un pago por Zelle",
           steps: [
-            "Entra en Finanzas › Por cobrar y pagar y abre Revisar comprobantes Zelle y facturas de Stripe.",
+            "Entra en Operaciones › Cobros pendientes para revisar Zelle y facturas de Stripe.",
             "Abre el comprobante y compruébalo contra tu cuenta de Zelle de verdad.",
             "Comprueba remitente, importe y fecha en tu banco, y toca “Confirmar ingreso en el banco”. El cliente recibe la confirmación.",
           ],
@@ -346,35 +346,15 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       ],
     },
     {
-      id: "ventas",
-      heading: "Informes contables",
-      lead: "Resultado, balance y movimiento de efectivo de los asientos registrados, en USD.",
-      can: [
-        "El resultado por fechas: cobros netos de devoluciones menos gastos y comisiones reales.",
-        "Balance de activos, deudas y capital, con el resultado acumulado.",
-        "Mayor por cuenta, balance de comprobación y movimiento de efectivo.",
-        "Exportas el diario en CSV y cierras períodos después de revisar los avisos y conciliar.",
-      ],
+      id: "ventas", heading: "Ventas de la tienda",
+      lead: "Cobros y devoluciones de los pedidos gestionados en la web, sin movimientos bancarios.",
+      can: ["Filtras entre compras online, pedidos manuales o todos los pedidos del panel.", "Consultas productos vendidos, métodos de pago y comisiones reales o estimadas.", "Cargas más historial antes de exportar los pedidos en CSV."],
+      howTo: [{ goal: "Revisar las ventas", steps: ["Abre Ventas y comprueba si el historial está completo.", "Elige el origen y el período; las devoluciones se descuentan del pedido original.", "Descarga el CSV de los pedidos cargados cuando necesites el detalle."] }],
     },
     {
-      id: "gastos",
-      heading: "Movimientos",
-      lead: "El libro de ingresos, gastos, transferencias, préstamos y aportes, con sus comprobantes.",
-      can: [
-        "Registras cada movimiento con fecha, cuenta, categoría, contacto y comprobante opcional.",
-        "Los cobros de Stripe y los pedidos pagados fuera de Stripe se importan sin contarlos dos veces.",
-        "Importas el extracto CSV del banco y concilias sus filas contra el libro. Una importación no crea cobros.",
-      ],
-      howTo: [
-        {
-          goal: "Cargar un gasto",
-          steps: [
-            "Entra en Finanzas › Movimientos y toca Registrar movimiento.",
-            "Elige Gasto, introduce el importe en USD, la cuenta de pago, categoría y fecha.",
-            "Si tienes la factura a mano, súbele la foto: dentro de tres meses no vas a acordarte.",
-          ],
-        },
-      ],
+      id: "socios", heading: "Socios y alianzas",
+      lead: "Los grupos y equipos de cada alianza, sus miembros y las solicitudes SOCIO.",
+      can: ["Gestionas invitaciones individuales o en lote con revisión previa.", "Revisas carnets y apruebas o rechazas solicitudes.", "Vinculas los descuentos a cada grupo desde Promociones."],
     },
     {
       id: "productos",
@@ -387,7 +367,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       ],
       cant: [
         "Los ajustes del negocio (Zelle, envío, tope de docenas) ya no están aquí: están en Configuración › Negocio.",
-        "La apertura, los días y el reparto están en Producción › Calendario y reparto.",
+        "La apertura, los días y el reparto están en Operaciones › Calendario y reparto.",
       ],
       howTo: [
         {
@@ -420,7 +400,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Que se pueda pedir media docena sola",
           steps: [
-            "Abre el producto en Productos y costos › Productos y comprueba que tenga precio de ½ docena. Sin ese precio, la tienda ni ofrece la media.",
+            "Abre el producto en Tienda › Productos y comprueba que tenga precio de ½ docena. Sin ese precio, la tienda ni ofrece la media.",
             "En “Mínimo (doc)” escribe ½ y guarda.",
             "La frase gris de debajo tiene que decir “La media docena se vende sola”.",
           ],
@@ -505,9 +485,9 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         "Pones a qué Zelle te pagan y a nombre de quién: es lo que ve el cliente al pagar.",
         "Escribes tus puntos de retiro, uno por línea.",
         "Fijas el costo de envío y el recargo por tarjeta.",
-        "En Producción › Calendario y reparto eliges los días habituales y habilitas o cierras fechas excepcionales. Guarda el calendario para aplicarlo a la tienda.",
+        "En Operaciones › Calendario y reparto eliges los días habituales y habilitas o cierras fechas excepcionales. Guarda el calendario para aplicarlo a la tienda.",
         "Una excepción de un solo pedido se acuerda desde su gestión sin abrir esa fecha a otros clientes.",
-        "Pones el tope de docenas por día, que es lo que llena los días en la agenda de Producción › Calendario y reparto.",
+        "Pones el tope de docenas por día, que es lo que llena los días en la agenda de Operaciones › Calendario y reparto.",
         "Eliges cuántos días tiene un cliente para pagar una factura de Stripe.",
         "Escribes el mensaje que se ve cuando cierras la tienda.",
       ],
@@ -525,7 +505,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
           goal: "Poner el tope de docenas que puedo hornear",
           steps: [
             "En «Producción», escribe cuántas docenas aceptas por día. Un 0 es sin límite.",
-            "Ve a Producción › Calendario y reparto: en «Los próximos días» cada día enseña cuánto llevas de ese tope.",
+            "Ve a Operaciones › Calendario y reparto: en «Los próximos días» cada día enseña cuánto llevas de ese tope.",
             "Cuando un día se llena, la web deja de tomar pedidos para esa fecha sola.",
           ],
         },
@@ -730,7 +710,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   { term: "Mínimo", def: "La cantidad más chica que un CLIENTE puede pedir de un producto. No te aplica a ti en el pedido manual." },
   { term: "Tope de docenas", def: "Cuántas docenas aceptas por día. Cuando se llena, la tienda deja de tomar pedidos para esa fecha." },
   { term: "Badge", def: "La etiqueta de un cliente en su ficha. “Nuevo” y “Frecuente” se ponen solos; el resto los pones tú." },
-  { term: "Mayorista", def: "Un cliente que compra para revender (un café, un negocio) y paga la segunda lista de precios, la que pones en cada producto dentro de Productos y costos › Productos. Se marca en el pedido, no en la tienda: los mayoristas no compran por la web." },
+  { term: "Mayorista", def: "Un cliente que compra para revender (un café, un negocio) y paga la segunda lista de precios, la que pones en cada producto dentro de Tienda › Productos. Se marca en el pedido, no en la tienda: los mayoristas no compran por la web." },
   { term: "Factura (Stripe)", def: "La que le mandas a un cliente desde “Gestionar” en su pedido. La crea y la manda Stripe con tus ajustes; la web sólo se la pide y luego se entera de si la pagaron." },
   { term: "Propina", def: "Lo que un cliente pagó de más y tú decidiste quedarte. Se anota desde su comprobante y cuenta como una venta más: entra en lo cobrado, en el ticket promedio y en el desglose por método. Se guarda aparte del total del pedido para que editarlo o reembolsarlo no la borre, y en Ventas se ve además en su propia línea." },
   { term: "Diferencia por cobrar", def: "Lo que falta de un pedido que creció después de haberse pagado. La app NUNCA la cobra sola: la anota, la enseña en la tarjeta del pedido, y la cobras tú por fuera." },
