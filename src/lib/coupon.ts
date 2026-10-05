@@ -43,6 +43,7 @@ export function couponFromData(code: string, d: Record<string, unknown>): Coupon
     : "percent";
   return {
     code,
+    memberGroupId: typeof d.memberGroupId === "string" ? d.memberGroupId : "",
     partner: typeof d.partner === "string" ? d.partner.slice(0, 80) : "",
     startsAt: typeof d.startsAt === "number" ? d.startsAt : null,
     type,

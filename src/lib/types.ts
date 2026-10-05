@@ -174,6 +174,7 @@ export interface Order {
   paymentReminderAt?: number | null;
   /** Discount code applied to this order (uppercase), or null. */
   couponCode?: string | null;
+  couponMembership?: { memberId: string; groupId: string; partner: string; team: string } | null;
   /** Discount applied in cents (already subtracted from totalCents), or 0. */
   discountCents?: number;
   /** Internal note written by the obrador (not shown to the customer). */
@@ -246,6 +247,8 @@ export interface Order {
 export type CouponType = "percent" | "fixed" | "shipping";
 
 export interface Coupon {
+  /** Server-enforced membership group; empty for public coupons. */
+  memberGroupId?: string;
   /** Internal campaign/partner label; does not verify membership. */
   partner?: string;
   startsAt?: number | null;

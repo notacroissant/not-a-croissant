@@ -57,6 +57,8 @@ export type AuditAction =
   | "texts.reset"
   | "product.save"
   | "product.delete"
+  | "member.manage"
+  | "member.invite"
   | "coupon.save"
   | "coupon.delete"
   | "expense.save"

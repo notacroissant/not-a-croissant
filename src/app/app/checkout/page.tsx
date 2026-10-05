@@ -238,8 +238,10 @@ export default function CheckoutPage() {
     setCouponBusy(true);
     setCouponError("");
     try {
+      const token = await getToken();
       const res = await fetch(
-        `/api/coupons/validate?code=${encodeURIComponent(code)}&itemsCents=${totalCents}&feeCents=${deliveryFee}`
+        `/api/coupons/validate?code=${encodeURIComponent(code)}&itemsCents=${totalCents}&feeCents=${deliveryFee}`,
+        { headers: token ? { Authorization: `Bearer ${token}` } : {} }
       );
       const data = await res.json();
       if (latestCouponCart.current !== cartKey) {
