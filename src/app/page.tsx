@@ -55,6 +55,15 @@ function Photo({
 // Optional hero background video (mp4/webm URL). Falls back to the still image.
 const HERO_VIDEO = process.env.NEXT_PUBLIC_HERO_VIDEO || "";
 
+// Verbatim excerpts from customer messages supplied by the owner, previously
+// shared in the brand's Instagram stories. Keep the original language and do
+// not infer ratings, customer names or purchase verification from screenshots.
+const CUSTOMER_TESTIMONIALS = [
+  { id: "taste-of-home", lang: "es", quote: "estoy en usa hace 5 años y es la primera vez que como medialunas tan ricas como las de casa!" },
+  { id: "comfort", lang: "es", quote: "Un total mimo al alma. Mil mil mil gracias!!!!" },
+  { id: "order-again", lang: "en", quote: "They were so good!!! We loved them! Definitely will order more soon" },
+] as const;
+
 // Re-render at most every 10 min so photo changes from the admin show up.
 export const revalidate = 600;
 
@@ -228,6 +237,24 @@ export default async function HomePage() {
         </div>
       </Reveal>
 
+      <section id="testimonials" className="landing-testimonials" aria-labelledby="testimonials-title">
+        <div className="brand-eyebrow">{t("landing.testimonials.eyebrow")}</div>
+        <h2 id="testimonials-title" className="display">{t("landing.testimonials.title")}</h2>
+        <p className="landing-testimonials-intro">{t("landing.testimonials.intro")}</p>
+        <div className="landing-testimonials-grid">
+          {CUSTOMER_TESTIMONIALS.map((review) => (
+            <figure className="landing-testimonial" key={review.id}>
+              <span className="landing-testimonial-mark" aria-hidden="true">“</span>
+              <blockquote lang={review.lang}><p>{review.quote}</p></blockquote>
+              <figcaption>{t("landing.testimonials.source")}</figcaption>
+            </figure>
+          ))}
+        </div>
+        <a className="landing-testimonials-link" href="https://www.instagram.com/notacroissantnyc/" target="_blank" rel="noopener noreferrer">
+          {t("landing.testimonials.instagram")}<Icon name="arrowRight" size={18} />
+        </a>
+      </section>
+
       {/* GALLERY — real photos uploaded from the admin ("Fotos de la página") */}
       {media.gallery.length > 0 && (
         <section id="gallery" style={{ padding: "90px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
@@ -294,20 +321,6 @@ export default async function HomePage() {
           </div>
         </div>
       </Reveal>
-
-      {/* SOCIAL PROOF. Era el final de "cómo se pide"; ahora es lo único que
-          queda aquí, y se queda a propósito: una frase de alguien que ya la
-          probó, justo antes de que la página pida algo. */}
-      <section style={{ padding: "100px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
-        <Reveal style={{ margin: "0 auto", maxWidth: 720, textAlign: "center" }}>
-          <div className="serif-italic" style={{ fontSize: 30, lineHeight: 1.35, color: "var(--ink)" }}>
-            {t("landing.how.quote")}
-          </div>
-          <div style={{ marginTop: 16, fontSize: 13, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: "var(--text-faint)" }}>
-            {t("landing.how.quoteAuthor")}
-          </div>
-        </Reveal>
-      </section>
 
       {/* NEWSLETTER */}
       <Reveal as="section" style={{ padding: "90px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", textAlign: "center", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>

@@ -22,6 +22,22 @@
 .landing-page #how { padding-top: 40px; border-top: 1px solid var(--line-strong); }
 .landing-page #how .three-col { gap: 20px; }
 .landing-page .special-order { border-top-color: var(--line-strong); }
+.landing-testimonials { padding: 80px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2)); background: var(--brand-mahogany); color: var(--brand-champagne); scroll-margin-top: 100px; }
+.landing-testimonials .brand-eyebrow { color: inherit; }
+.landing-testimonials h2 { max-width: 720px; margin: 16px 0; font-size: clamp(32px,5vw,50px); line-height: 1.08; }
+.landing-testimonials-intro { max-width: 640px; margin: 0 0 32px; font-size: 15px; line-height: 1.6; }
+.landing-testimonials-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.landing-testimonial { display: flex; flex-direction: column; min-width: 0; margin: 0; padding: clamp(22px,3vw,32px); border-radius: var(--radius-card); background: var(--brand-paper); color: var(--brand-mahogany); }
+.landing-testimonial-mark { height: 40px; font-family: Georgia, serif; font-size: 64px; line-height: 1; }
+.landing-testimonial blockquote { margin: 18px 0 28px; }
+.landing-testimonial blockquote p { margin: 0; font-size: clamp(19px,1.8vw,23px); font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
+.landing-testimonial figcaption { margin-top: auto; padding-top: 16px; border-top: 1px solid rgb(var(--ink-rgb) / .15); font-size: 12px; line-height: 1.5; }
+.landing-testimonials-link { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 24px; color: inherit; text-decoration: underline; text-underline-offset: 5px; font-size: 14px; }
+.landing-testimonials :focus-visible { outline-color: var(--brand-champagne); }
+@media (max-width: 860px) {
+  .landing-testimonials-grid { grid-template-columns: 1fr; }
+  .landing-testimonial blockquote { margin-bottom: 22px; }
+}
 @media (max-width: 860px) {
   .landing-hero-inner { grid-template-columns: 1fr; min-height: 0; }
   .landing-hero-copy { padding: 40px 24px 32px; }

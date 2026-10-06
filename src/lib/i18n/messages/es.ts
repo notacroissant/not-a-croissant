@@ -445,6 +445,11 @@ export const es = {
   "landing.story.body2": "Llevaba doce años trabajando en gastronomía. Siempre me había gustado cocinar, pero sobre todo ver la reacción de alguien al probar algo hecho con cariño. Eso es lo que quería llevar a este proyecto: que se notaran las manos, el tiempo y el cuidado detrás de cada medialuna.",
   "landing.story.body3": "El nombre llegó con una idea clara: que quien la probara supiera que no era un croissant. Era una medialuna, con su propia identidad. Así fue tomando forma Not a Croissant, entre recetas, dudas y nuevas pruebas, con las ganas de compartirla en Nueva York y conseguir que la gente volviera por otra.",
 
+  "landing.testimonials.eyebrow": "De nuestros clientes",
+  "landing.testimonials.title": "Lo que nos cuentan nuestros clientes",
+  "landing.testimonials.intro": "Pequeños mensajes que significan mucho para nosotros. Fragmentos en su idioma original, compartidos en nuestras historias de Instagram.",
+  "landing.testimonials.source": "Mensaje de cliente · Compartido en Instagram",
+  "landing.testimonials.instagram": "Nuestro Instagram · @notacroissantnyc",
   "landing.gallery.eyebrow": "Recién hechas, todas las semanas.",
   "landing.gallery.title": "De nuestro horno",
   "landing.process.eyebrow": "El proceso",
@@ -463,8 +468,6 @@ export const es = {
   "landing.how.card2.body": "Elige una fecha con al menos 24 horas de anticipación. El retiro se paga al pedir; el delivery se paga después de confirmar la fecha.",
   "landing.how.card3.title": "Retiro o envío",
   "landing.how.card3.body": "Retiras en NYC en un punto confirmado. Delivery disponible según la fecha y la cantidad del pedido — te lo confirmamos al coordinar.",
-  "landing.how.quote": "“Probé un montón de facturas. Esta me hizo callar en la mitad de un bocado.”",
-  "landing.how.quoteAuthor": "Primera cata — Brooklyn, NY",
 
   "landing.order.eyebrow": "Haz tu pedido",
   "landing.order.title": "¿Quieres una? Hablemos.",

@@ -443,6 +443,11 @@ export const en: Messages = {
   "landing.story.body2": "I had spent twelve years working in hospitality. I had always loved cooking, especially seeing someone’s reaction to food made with care. That was what I wanted to bring to this project: for you to notice the hands, time and attention behind every medialuna.",
   "landing.story.body3": "The name came from a clear idea: whoever tried one should know it wasn’t a croissant. It was a medialuna, with an identity of its own. That is how Not a Croissant took shape, through recipes, questions and more experiments, with the wish to share it in New York and give people a reason to come back for another.",
 
+  "landing.testimonials.eyebrow": "From our customers",
+  "landing.testimonials.title": "What our customers are saying",
+  "landing.testimonials.intro": "Little messages that mean a lot to us. Excerpts in their original language, shared in our Instagram stories.",
+  "landing.testimonials.source": "Customer message · Shared on Instagram",
+  "landing.testimonials.instagram": "Our Instagram · @notacroissantnyc",
   "landing.gallery.eyebrow": "Fresh-made, every single week.",
   "landing.gallery.title": "From our oven",
   "landing.process.eyebrow": "The Process",
@@ -461,8 +466,6 @@ export const en: Messages = {
   "landing.how.card2.body": "Choose a preferred date at least 24 hours ahead. Pickup is paid at checkout; delivery is paid after we confirm the date.",
   "landing.how.card3.title": "Pickup or delivery",
   "landing.how.card3.body": "Pick up in NYC at a confirmed location. Delivery available depending on your date and order size — we'll confirm when we reach out.",
-  "landing.how.quote": "“I've had a lot of pastries. This one made me stop talking mid-bite.”",
-  "landing.how.quoteAuthor": "Early taster — Brooklyn, NY",
 
   "landing.order.eyebrow": "Place your order",
   "landing.order.title": "Want one? Let's talk.",
