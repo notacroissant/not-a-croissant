@@ -439,10 +439,11 @@ export const es = {
   "landing.badge.paused": "Pre-órdenes en pausa",
 
   "landing.story.eyebrow": "Nuestra historia",
-  "landing.story.title1": "Doce años de experiencia.",
-  "landing.story.title2": "Una idea propia.",
-  "landing.story.body": "Después de doce años en la gastronomía, nació el deseo de crear algo propio: Not a Croissant. Un proyecto en Nueva York con la medialuna en el centro y una idea sencilla: que deje de ser un descubrimiento ocasional y se convierta en algo que quieras volver a buscar.",
-  "landing.story.body2": "La hacemos a mano, con una receta propia, tiempo y cariño en cada tanda. Queremos compartir lo que nos gusta de la medialuna: el primer bocado, el café que la acompaña y las ganas de repetir. Así empieza nuestra historia, una medialuna a la vez.",
+  "landing.story.title1": "Una KitchenAid.",
+  "landing.story.title2": "Y muchas pruebas.",
+  "landing.story.body": "Soy Will. NOT empezó con una KitchenAid y mis primeras pruebas de medialunas. Hubo masas demasiado pegajosas, dudas sobre qué harina utilizar y recetas que fui ajustando. Entre amasados, pliegues y tiempos de fermentación, aquellas pruebas se convirtieron en una obsesión: hacer las mejores medialunas que pudiera compartir con la gente que tengo cerca.",
+  "landing.story.body2": "Llevaba doce años trabajando en gastronomía. Siempre me había gustado cocinar, pero sobre todo ver la reacción de alguien al probar algo hecho con cariño. Eso es lo que quería llevar a este proyecto: que se notaran las manos, el tiempo y el cuidado detrás de cada medialuna.",
+  "landing.story.body3": "El nombre llegó con una idea clara: que quien la probara supiera que no era un croissant. Era una medialuna, con su propia identidad. Así fue tomando forma Not a Croissant, entre recetas, dudas y nuevas pruebas, con las ganas de compartirla en Nueva York y conseguir que la gente volviera por otra.",
 
   "landing.gallery.eyebrow": "Recién hechas, todas las semanas.",
   "landing.gallery.title": "De nuestro horno",
