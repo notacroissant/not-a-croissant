@@ -33,4 +33,10 @@
 
 .utilityAction { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 10px 12px; min-height: 44px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
 .utilityAction:hover { background: var(--cream-alt); }
-.orderPage :global(.admin-pills) { display: none; }
+/* Every section uses the same compact header and optional global search. */
+.main.main :global(.admin-header-actions) { flex-wrap: nowrap; }
+.main.main :global(.admin-utilities) > div { width: min(300px, calc(100vw - 32px)); box-sizing: border-box; max-height: min(70dvh, 560px); overflow-y: auto; overscroll-behavior: contain; }
+.sectionHelp { padding: 0 12px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.main .sectionHelp summary { display: block; border: 0; border-radius: 0; text-align: left; min-height: 44px; padding: 12px 0; box-sizing: border-box; font-size: 13px; cursor: pointer; color: var(--ink); }
+.sectionHelp p { font-size: 12px; line-height: 1.5; margin: 0 0 12px; }
+@media(max-width:380px) { .newOrder span { display: none; } .main.main .newOrder { width: 44px; min-height: 44px; padding: 10px; justify-content: center; } }

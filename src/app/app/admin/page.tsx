@@ -40,7 +40,7 @@ import { deliveryDateWarning, effectiveTimeSlot, timeSlotLabel, type TimeSlot } 
 import TodayProduction from "@/components/admin/TodayProduction";
 import { isTestOrder, kitchenDate } from "@/lib/kitchen";
 import { useKitchenToday } from "@/components/kitchen/useKitchenToday";
-import AdminBar, { AdminPills, AdminSidebar } from "@/components/admin/AdminBar";
+import AdminBar, { AdminSidebar } from "@/components/admin/AdminBar";
 import {
   GROUP_OF,
   navFor,
@@ -182,19 +182,6 @@ function GlobalSearchResults({ orders, query: rawQ, onPickOrder, onPickCustomer,
   );
 }
 
-/** Orientation header shown at the top of every section's content. */
-function TabIntro({ section }: { section: Section }) {
-  const info = SECTION_INFO[section];
-  return (
-    <div style={{ flex: "none", marginBottom: 2 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-        <p style={{ fontSize: 13, margin: 0, color: "var(--text-faint)", lineHeight: 1.5 }}>{info.desc}</p>
-        <HelpTip text={info.help} align="left" />
-      </div>
-    </div>
-  );
-}
-
 export default function AdminPage() {
   const { user, profile, loading, isAdmin, isEditor, isStaff, getToken } = useAuth();
   const router = useRouter();
@@ -218,7 +205,7 @@ export default function AdminPage() {
   // the same result twice still re-triggers the effect.
   const [gq, setGq] = useState("");
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
-  const compactWorkspace = section === "pedidos" || section === "clientes";
+  useEffect(() => { setGlobalSearchOpen(false); setGq(""); }, [section]);
   const [orderSeed, setOrderSeed] = useState<{ q: string; n: number; filter?: StatusFilter } | null>(null);
   useEffect(() => {
     const url = new URL(window.location.href), q = url.searchParams.get("q");
@@ -685,7 +672,7 @@ export default function AdminPage() {
       {user && <PanelTour role={isEditor ? "editor" : "admin"} uid={user.uid} />}
       <div className="admin-workspace">
       <AdminSidebar nav={nav} section={section} badgeOf={sectionBadge} onPick={setSection} />
-      <div className={`admin-main ${workspaceStyles.main} ${compactWorkspace ? workspaceStyles.orderPage : ""}`}>
+      <div className={`admin-main ${workspaceStyles.main}`}>
       <header className="admin-header">
         <div>
           <span className="admin-eyebrow">NOT. / {groupMeta.label}</span>
@@ -694,23 +681,29 @@ export default function AdminPage() {
           </h1>
         </div>
         <div className="admin-header-actions">
-          {isAdmin && <button className="btn btn-terracotta" onClick={() => setManualOpenNonce(Date.now())}><Icon name="plus" size={16} /> Pedido</button>}
-          {isAdmin && section === "produccion" && <Link href="/app/obrador" className="btn admin-open-kitchen"><Icon name="flame" size={16} /> Obrador</Link>}
-          <details className="admin-utilities" onKeyDown={e => { if (e.key === "Escape") { e.currentTarget.open = false; e.currentTarget.querySelector("summary")?.focus(); } }}>
-            <summary aria-label={compactWorkspace ? `Más opciones de ${section}` : "Ayuda y tienda"}><Icon name="dots" size={20} /></summary>
-            <div>{compactWorkspace && <><button className={workspaceStyles.utilityAction} onClick={e => { setGlobalSearchOpen(true); e.currentTarget.closest("details")!.open = false; }}>Buscar en todo el panel</button>{groupMeta.sections.filter(s => s.key !== section).map(s => <button key={s.key} className={workspaceStyles.utilityAction} onClick={e => { e.currentTarget.closest("details")!.open = false; setSection(s.key); }}>{s.label}{sectionBadge(s.key) ? ` · ${sectionBadge(s.key)}` : ""}</button>)}</>}<Link href="/app/ayuda"><Icon name="chat" size={16} /> Ayuda del panel</Link><Link href="/app"><Icon name="store" size={16} /> Ver tienda</Link></div>
+          {isAdmin && <button className={`btn btn-terracotta ${workspaceStyles.newOrder}`} aria-label="Crear pedido" onClick={() => setManualOpenNonce(Date.now())}><Icon name="plus" size={16} /><span>Pedido</span></button>}
+          <details key={section} className="admin-utilities" onKeyDown={e => { if (e.key === "Escape") { e.currentTarget.open = false; e.currentTarget.querySelector("summary")?.focus(); } }}>
+            <summary aria-label={`Más opciones de ${SECTION_INFO[section].title.toLowerCase()}`}><Icon name="dots" size={20} /></summary>
+            <div>
+              <button className={workspaceStyles.utilityAction} onClick={e => { setGlobalSearchOpen(true); e.currentTarget.closest("details")!.open = false; }}>Buscar en todo el panel</button>
+              {groupMeta.sections.filter(s => s.key !== section).map(s => <button key={s.key} className={workspaceStyles.utilityAction} onClick={e => { e.currentTarget.closest("details")!.open = false; setSection(s.key); }}>{s.label}{sectionBadge(s.key) ? ` · ${sectionBadge(s.key)}` : ""}</button>)}
+              {isAdmin && section === "produccion" && <Link href="/app/obrador"><Icon name="flame" size={16} /> Abrir obrador</Link>}
+              <details className={workspaceStyles.sectionHelp}><summary>Ayuda de esta sección</summary><p>{SECTION_INFO[section].desc}</p><p>{SECTION_INFO[section].help}</p></details>
+              <Link href="/app/ayuda"><Icon name="chat" size={16} /> Ayuda del panel</Link>
+              <Link href="/app"><Icon name="store" size={16} /> Ver tienda</Link>
+            </div>
           </details>
         </div>
       </header>
 
       {/* Find a task or a record; each role sees only its allowed destinations. */}
-      {(!compactWorkspace || globalSearchOpen) && <div className="admin-search">
+      {globalSearchOpen && <div className="admin-search">
         <Icon name="search" size={18} />
         <input
           className="field"
           type="search"
           aria-label="Buscar en el panel"
-          autoFocus={compactWorkspace && globalSearchOpen}
+          autoFocus
           placeholder={isEditor ? "Buscar productos, fotos, contenido…" : "Buscar pedidos, clientes o una tarea…"}
           onKeyDown={(e) => { if (e.key === "Escape") { setGq(""); setGlobalSearchOpen(false); } }}
           value={gq}
@@ -734,7 +727,7 @@ export default function AdminPage() {
             }}
           />
         )}
-        {compactWorkspace && <button className="btn" aria-label="Cerrar búsqueda global" onClick={() => { setGq(""); setGlobalSearchOpen(false); }}><Icon name="x" size={16} /></button>}
+        <button className="btn" aria-label="Cerrar búsqueda global" onClick={() => { setGq(""); setGlobalSearchOpen(false); }}><Icon name="x" size={16} /></button>
       </div>}
 
       {isAdmin && unreadOrders.length > 0 && <div className="card" role="status" style={{ margin: "0 16px 10px", padding: 12, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", borderLeft: "4px solid var(--terracotta)" }}>
@@ -742,11 +735,8 @@ export default function AdminPage() {
         <button className="btn btn-primary" onClick={() => openOrder(unreadOrders[0])}>Abrir el más reciente →</button>
         {unreadOrders.length > 1 && <button className="btn" onClick={() => { setSection("pedidos"); setOrderSeed({ q: "", filter: "new", n: Date.now() }); }}>Ver nuevos</button>}
       </div>}
-      {/* Las secciones del grupo abierto. */}
-      <AdminPills sections={groupMeta.sections} section={section} badgeOf={sectionBadge} onPick={setSection} />
 
       <div className="admin-scroll" ref={contentRef}>
-        {ready && !compactWorkspace && <TabIntro section={section} />}
         {isAdmin && orderFeed.error && <p className="card" role="alert" style={{ padding: 16 }}>{orderFeed.error}</p>}
         {isAdmin && orderFeed.incompleteWork && <div className="card" role="status" style={{ padding: 16 }}><p>Hay más pedidos activos o por cobrar pendientes de cargar. Los contadores y las listas todavía son parciales.</p><button className="btn" onClick={orderFeed.loadMoreWork}>Cargar más pedidos pendientes</button></div>}
         <PreorderInbox

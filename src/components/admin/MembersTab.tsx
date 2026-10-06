@@ -54,7 +54,7 @@ export default function MembersTab({ onGroupsChange }: { onGroupsChange?: (group
     });
   }
   return <section className="card" aria-label="Socios y equipos" style={{ padding: 20, display: 'grid', gap: 16 }}>
-    <header><h2 style={{ margin: 0 }}>Socios y equipos</h2><p>Añade solo miembros autorizados por el partner. Cada persona deberá tener una cuenta con el correo invitado y verificarlo para activar su membresía.</p></header>
+    <p style={{ margin: 0, fontSize: 13 }}>Añade solo miembros autorizados por el partner. Cada persona deberá tener una cuenta con el correo invitado y verificarlo para activar su membresía.</p>
     {error && <p role="alert" style={{ color: 'var(--terracotta)' }}>{error}</p>}
     {notice && <p role="status">{notice}</p>}
     <WorkTabs disabled={busy} label="Gestión de socios" items={[
