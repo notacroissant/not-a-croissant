@@ -254,7 +254,7 @@ export const es = {
   "account.subError": "No se pudo guardar. Prueba de nuevo.",
   "account.subPickPrompt": "Elige al menos un producto para activarla.",
   "account.refTitle": "Invita a un amigo",
-  "account.refBody": "Comparte tu código y tu amigo tiene 10% de descuento en su pedido.",
+  "account.refBody": "Comparte tu código: tu amigo obtiene un 10% en su primer pedido. Un descuento de bienvenida por cliente, con cuenta y correo verificado. No puedes usar tu propio código.",
   "account.refShare": "Compartir",
   "account.refCopied": "✓ Copiado",
   "account.refUsesZero": "Todavía nadie lo usó — ¡sé el primero en compartirlo!",

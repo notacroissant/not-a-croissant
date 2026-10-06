@@ -252,7 +252,7 @@ export const en: Messages = {
   "account.subError": "Couldn't save. Try again.",
   "account.subPickPrompt": "Pick at least one product to start it.",
   "account.refTitle": "Invite a friend",
-  "account.refBody": "Share your code and your friend gets 10% off their order.",
+  "account.refBody": "Share your code: your friend gets 10% off their first order. One welcome discount per customer, with an account and verified email. You cannot use your own code.",
   "account.refShare": "Share",
   "account.refCopied": "✓ Copied",
   "account.refUsesZero": "No one has used it yet — be the first to share it!",

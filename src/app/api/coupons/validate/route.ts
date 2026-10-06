@@ -1,3 +1,4 @@
+import { checkReferral } from "@/lib/referralServer";
 import { NextResponse } from "next/server";
 import { couponMembership, verifiedMemberAccount } from "@/lib/membersServer";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
@@ -30,6 +31,13 @@ export async function GET(req: Request) {
   const snap = await adminDb().doc(`coupons/${code}`).get();
   if (!snap.exists) return NextResponse.json({ valid: false, reason: "Ese cupón no existe." });
 
+  const referrerUid = snap.data()?.referrerUid;
+  if (typeof referrerUid === "string" && referrerUid) {
+    const decoded = await verifyBearer(req.headers.get("authorization"));
+    const account = decoded && decoded.guest !== true ? await verifiedMemberAccount(decoded.uid) : null;
+    const check = await checkReferral(referrerUid, account);
+    if (check.reason) return NextResponse.json({ valid: false, reason: check.reason });
+  }
   const coupon = couponFromData(code, snap.data() as Record<string, unknown>);
   if (coupon.memberGroupId) {
     const decoded = await verifyBearer(req.headers.get("authorization"));
