@@ -214,7 +214,7 @@ export default async function HomePage() {
             {t("landing.story.title2")}
           </h2>
           <p style={{ margin: "26px 0 0", fontSize: 17, lineHeight: 1.65, color: "rgb(var(--ink-rgb) / .8)", maxWidth: 480 }}>
-            {t("landing.story.body")}
+            {t("landing.story.origin")}
           </p>
           <p style={{ margin: "18px 0 0", fontSize: 17, lineHeight: 1.65, color: "rgb(var(--ink-rgb) / .8)", maxWidth: 480 }}>
             {t("landing.story.body2")}

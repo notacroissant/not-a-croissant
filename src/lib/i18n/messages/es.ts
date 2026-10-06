@@ -441,7 +441,7 @@ export const es = {
   "landing.story.eyebrow": "Nuestra historia",
   "landing.story.title1": "Cómo nació",
   "landing.story.title2": "Not a Croissant.",
-  "landing.story.body": "Soy Will. Empecé probando recetas de medialunas con una intención sencilla: hacer algo que disfrutaran las personas que tenía cerca. Fui probando harinas, ajustando masas y aprendiendo sobre los pliegues y la fermentación. Hubo dudas, errores y muchas pruebas. Poco a poco, hacer medialunas se convirtió en una obsesión y en un proyecto al que quería darle forma.",
+  "landing.story.origin": "Empecé probando recetas de medialunas con una intención sencilla: hacer algo que disfrutaran las personas que tenía cerca. Fui probando harinas, ajustando masas y aprendiendo sobre los pliegues y la fermentación. Hubo dudas, errores y muchas pruebas. Poco a poco, hacer medialunas se convirtió en una obsesión y en un proyecto al que quería darle forma.",
   "landing.story.body2": "Llevaba doce años trabajando en gastronomía. Siempre me había gustado cocinar, pero sobre todo ver la reacción de alguien al probar algo hecho con cariño. Eso es lo que quería llevar a este proyecto: que se notaran las manos, el tiempo y el cuidado detrás de cada medialuna.",
   "landing.story.body3": "El nombre llegó con una idea clara: que quien la probara supiera que no era un croissant. Era una medialuna, con su propia identidad. Así fue tomando forma Not a Croissant, entre recetas, dudas y nuevas pruebas, con las ganas de compartirla en Nueva York y conseguir que la gente volviera por otra.",
 
