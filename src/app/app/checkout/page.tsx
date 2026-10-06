@@ -18,6 +18,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { fmtCents, fmtQtyUnit, isPickupDateValid, minPickupDate } from "@/lib/format";
 import { useAgenda, avisoDeFecha, primerosLibres } from "@/components/useAgenda";
+import { deliveryMinimumMissing, deliveryMinimumMessage, MIN_DELIVERY_MEDIALUNAS } from "@/lib/deliveryMinimum";
 import { halfDozenRuleOk, soloHalfOk } from "@/lib/catalog";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import type { CouponType, DeliveryAddress, Order, PaymentMethod } from "@/lib/types";
@@ -163,6 +164,8 @@ export default function CheckoutPage() {
       ),
     [lines, catalog]
   );
+  const deliveryMissing = deliveryMinimumMissing(fulfillment, lines.map(line => ({ qty: line.qty, dozenFactor: catalog.find(p => p.id === line.productId)?.dozenFactor ?? 0 })));
+  const deliveryWarning = deliveryMissing > 0 ? deliveryMinimumMessage(deliveryMissing, locale) : "";
   // ── Qué días se puede pedir ──────────────────────────────────────────
   //
   // Un día cerrado o completo se dice AQUÍ, con el carrito ya hecho, y no
@@ -200,9 +203,10 @@ export default function CheckoutPage() {
   }
 
   const contactOk = !!user && !isGuest || (guestName.trim().length >= 2 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.trim()));
-  const canSubmit = hasItems && contactOk && dateOk && addressOk && phoneOk && store.preordersOpen && !store.loading && !store.error && ruleOk && !avisoFecha;
+  const canSubmit = hasItems && contactOk && dateOk && addressOk && phoneOk && store.preordersOpen && !store.loading && !store.error && ruleOk && !deliveryWarning && !avisoFecha;
   const productsReady = hasItems && ruleOk && store.preordersOpen && !store.loading && !store.error;
   const missing = !hasItems ? (locale === "en" ? "Choose at least one product." : "Elige al menos un producto.")
+    : deliveryWarning ? deliveryWarning
     : !ruleOk ? t("store.halfRule")
     : !contactOk ? (locale === "en" ? "Enter your name and a valid email." : "Completa tu nombre y un correo válido.")
     : !phoneOk ? (locale === "en" ? "Add your contact phone number." : "Añade tu teléfono de contacto.")
@@ -448,6 +452,13 @@ export default function CheckoutPage() {
         </div>
         </div>
 
+        {phase === "form" && deliveryWarning && <div className="card" style={{ padding: 16, border: "1px solid var(--terracotta)", display: "grid", gap: 10 }}>
+          <p role="status" style={{ margin: 0 }}>{deliveryWarning}</p>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            {quickStep === 1 && <button type="button" className="btn" onClick={() => setQuickStep(0)}>{locale === "en" ? "Add medialunas" : "Añadir medialunas"}</button>}
+            <button type="button" className="btn" onClick={() => chooseFulfillment("pickup")}>{locale === "en" ? "Choose pickup" : "Elegir pickup"}</button>
+          </div>
+        </div>}
         {phase === "form" && quickStep === 0 && <div className="quick-continue">
           {!productsReady && <p role="status">{storeClosed ? store.closedMessage : store.error ? t("ordering.unavailable") : !hasItems ? (locale === "en" ? "Add your medialunas to get started." : "Añade tus medialunas para comenzar.") : !ruleOk ? t("store.halfRule") : t("ordering.loading")}</p>}
           <button type="button" className="btn btn-terracotta" disabled={!productsReady} onClick={() => setQuickStep(1)}>{locale === "en" ? "Continue to my details →" : "Continuar con mis datos →"}</button>
@@ -492,7 +503,7 @@ export default function CheckoutPage() {
                 active={fulfillment === "delivery"}
                 onClick={() => chooseFulfillment("delivery")}
                 title={<IconLabel name="truck" size={13}>{t("checkout.deliveryTitle")}</IconLabel>}
-                sub={t("checkout.deliverySub")}
+                sub={`${t("checkout.deliverySub")} · ${locale === "en" ? "Minimum" : "Mínimo"} ${MIN_DELIVERY_MEDIALUNAS} medialunas`}
               />
             </div>
 
@@ -662,7 +673,7 @@ export default function CheckoutPage() {
             </div>
 
             </details>
-            {!canSubmit && missing && <p className="quick-hint" role="status">{missing}</p>}
+            {!canSubmit && missing && !deliveryWarning && <p className="quick-hint" role="status">{missing}</p>}
             {error && <div role="alert" style={{ fontSize: 13, color: "var(--terracotta)", flex: "none" }}>{error}</div>}
 
             <div style={{ marginTop: "auto", paddingTop: 6, flex: "none" }}>

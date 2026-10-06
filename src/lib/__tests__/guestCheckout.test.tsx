@@ -12,7 +12,7 @@ import { minPickupDate } from "../format";
 import { isDeliveryDate } from "../serviceSchedule";
 
 const mocks = vi.hoisted(() => ({
-  total: 3000,
+  total: 3000, qty: 1, dozenFactor: 1,
   guest: false,
   pathname: "/app/checkout",
   date: "2099-09-19", fulfillment: "pickup", maps: false, setPreferredDate: vi.fn(), setFulfillment: vi.fn(),
@@ -23,7 +23,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname, useRouter
 vi.mock("next/dynamic", () => ({ default: () => ({ clientSecret }: { clientSecret: string }) => createElement("div", { "data-payment": clientSecret }, "Stripe payment") }));
 vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({ user: mocks.guest ? { getIdToken: async () => "guest-id-token" } : null, profile: mocks.guest ? { guestContactEmail: "guest@example.com" } : null, isGuest: mocks.guest, ...mocks }) }));
 vi.mock("@/context/I18nContext", () => ({ useI18n: () => ({ locale: "es", t: (key: Parameters<typeof t>[1], vars?: Record<string, string | number>) => t("es", key, vars) }) }));
-vi.mock("@/context/CartContext", () => ({ useCart: () => ({ lines: [{ productId: "classic", name: "Clásicas", unit: "docena", qty: 1, lineTotalCents: 3000 }], totalCents: mocks.total, hasItems: true, clear: mocks.clear, catalog: [{ id: "classic", dozenFactor: 1 }], preferredDate: mocks.date, setPreferredDate: mocks.setPreferredDate, fulfillment: mocks.fulfillment, setFulfillment: mocks.setFulfillment, timeSlot: "morning", setTimeSlot: vi.fn() }) }));
+vi.mock("@/context/CartContext", () => ({ useCart: () => ({ lines: [{ productId: "classic", name: "Clásicas", unit: "docena", qty: mocks.qty, lineTotalCents: 3000 }], totalCents: mocks.total, hasItems: true, clear: mocks.clear, catalog: [{ id: "classic", dozenFactor: mocks.dozenFactor }], preferredDate: mocks.date, setPreferredDate: mocks.setPreferredDate, fulfillment: mocks.fulfillment, setFulfillment: mocks.setFulfillment, timeSlot: "morning", setTimeSlot: vi.fn() }) }));
 vi.mock("@/lib/maps", () => ({ mapsEnabled: () => mocks.maps, ensureMaps: async () => { throw new Error("Maps SDK unavailable"); } }));
 vi.mock("@/components/useStoreConfig", () => ({ useStoreConfig: () => ({ ...publicStoreConfig(), preordersOpen: true, loading: false, error: false }) }));
 vi.mock("@/components/useAgenda", () => ({ useAgenda: () => ({ dias: [] }), avisoDeFecha: () => null, primerosLibres: () => [] }));
@@ -33,7 +33,7 @@ vi.mock("@/components/portal/QuickOrderProducts", () => ({ default: () => create
 vi.mock("@/components/portal/useZelleUpload", () => ({ useZelleUpload: () => vi.fn() }));
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
-  mocks.total = 3000;
+  mocks.total = 3000; mocks.qty = 1; mocks.dozenFactor = 1;
   mocks.guest = false;
   mocks.pathname = "/app/checkout";
   mocks.date = "2099-09-19";
@@ -285,4 +285,35 @@ it("requires checking the coupon again after the cart changes", async () => {
   await act(async () => root.render(createElement(CheckoutPage)));
   expect(host.textContent).toContain("Tu pedido cambió");
   expect(host.textContent).not.toContain(t('es','checkout.couponApplied',{code:'PARTNER5'}));
+});
+
+
+it.each(["/app/checkout", "/app/order"])("blocks delivery below 12 pieces in %s and unlocks it at 12 without losing details", async path => {
+  mocks.pathname = path; mocks.fulfillment = "delivery"; mocks.qty = 11; mocks.dozenFactor = 1 / 12;
+  await act(async () => root.render(createElement(CheckoutPage)));
+  if (path === "/app/order") {
+    const next = [...host.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes('Continuar con mis datos'))!;
+    await act(async () => next.click());
+  }
+  await fillManualDelivery();
+  expect(host.textContent).toContain("Te falta 1 medialuna");
+  expect(submit().disabled).toBe(true);
+  await act(async () => submit().click());
+  expect(mocks.beginGuest).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+  mocks.qty = 12;
+  await act(async () => root.render(createElement(CheckoutPage)));
+  expect(host.textContent).not.toContain("Te falta 1 medialuna");
+  expect(submit().disabled).toBe(false);
+  expect(host.querySelector<HTMLInputElement>('input[autocomplete="name"]')?.value).toBe("Guest customer");
+});
+
+it("lets a smaller order choose pickup without the delivery minimum", async () => {
+  mocks.fulfillment = "pickup"; mocks.qty = 3; mocks.dozenFactor = 1 / 12;
+  await act(async () => root.render(createElement(CheckoutPage)));
+  await fill('input[autocomplete="name"]', "Guest customer");
+  await fill('input[type="email"]', "guest@example.com");
+  await fill('input[type="tel"]', "2125551234");
+  expect(submit().disabled).toBe(false);
+  expect(host.textContent).not.toContain("Te faltan");
 });

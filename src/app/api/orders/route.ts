@@ -1,3 +1,4 @@
+import { deliveryMinimumMissing, deliveryMinimumMessage } from "@/lib/deliveryMinimum";
 import { couponMembership, verifiedMemberAccount } from "@/lib/membersServer";
 import { checkShopper } from "@/lib/botProtection";
 import { deliveryDateWarning, deliverySchedule, isTimeSlot, type TimeSlot } from '@/lib/serviceSchedule';
@@ -307,6 +308,12 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     const p = catalogById[it.productId];
     return { qty: it.qty, dozenFactor: p?.dozenFactor ?? 0, soloOk: p ? soloHalfOk(p) : false };
   });
+  // All customer entry points share this check, including the private Zelle link.
+  // Count only normalized lines from the server catalog, before any charge/reservation.
+  const deliveryMissing = deliveryMinimumMissing(fulfillment, ruleLines);
+  if (deliveryMissing > 0) {
+    return NextResponse.json({ error: deliveryMinimumMessage(deliveryMissing), code: "DELIVERY_MINIMUM", missingUnits: deliveryMissing }, { status: 400 });
+  }
   // Per-product minimum (the pastry cream is made from scratch, so it goes in
   // threes). Customer-only, like the half-dozen rule — manual-order skips it.
   const qtyById: Record<string, number> = {};
