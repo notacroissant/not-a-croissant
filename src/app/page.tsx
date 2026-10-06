@@ -12,7 +12,8 @@ import { bindText } from "@/lib/i18n/siteText";
 import { getServerLocale } from "@/lib/i18n/server";
 import { getSiteMedia } from "@/lib/firebase/siteMediaServer";
 import { getActiveCatalog } from "@/lib/firebase/catalogServer";
-import { menuLine, priceLabel, productName } from "@/lib/catalog";
+import { MIN_LEAD_HOURS, menuLine, priceLabel, productName } from "@/lib/catalog";
+import { MIN_DELIVERY_MEDIALUNAS } from "@/lib/deliveryMinimum";
 import { canOptimize } from "@/lib/imageHost";
 import Icon from "@/components/ui/Icon";
 import "./landing.css";
@@ -166,12 +167,12 @@ export default async function HomePage() {
             {
               n: "01",
               title: t("ordering.step1Title"),
-              body: t("ordering.step1Body"),
+              body: t("ordering.step1Body", { minimum: MIN_DELIVERY_MEDIALUNAS }),
             },
             {
               n: "02",
               title: t("ordering.step2Title"),
-              body: t("ordering.step2Body"),
+              body: t("ordering.step2Body", { hours: MIN_LEAD_HOURS }),
             },
             {
               n: "03",
