@@ -1,0 +1,28 @@
+.page { padding: 8px 20px 32px; flex: 1; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; }
+.page > * { flex-shrink: 0; min-width: 0; }
+.identity { padding: 20px; display: flex; align-items: center; gap: 16px; }
+.identity > div:last-child { min-width: 0; overflow-wrap: anywhere; }
+.identity strong { font-size: 20px; }
+.identity p { margin: 5px 0 10px; color: var(--text-muted); font-size: 14px; }
+.avatar { width: 52px; height: 52px; flex: none; border-radius: 50%; background: var(--cream-alt); display: grid; place-items: center; font-size: 24px; font-weight: 700; }
+.badge { display: inline-block; border-radius: 999px; padding: 4px 10px; background: var(--cream-alt); font-size: 12px; }
+.shortcuts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.shortcuts a { padding: 18px; border: 1px solid var(--line-strong); border-radius: 14px; text-decoration: none; color: var(--ink); background: var(--cream-alt); }
+.shortcuts strong, .shortcuts span { display: block; }
+.shortcuts span { font-size: 13px; line-height: 1.5; color: var(--text-muted); margin-top: 8px; }
+.section { overflow: hidden; }
+.sectionHeader { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; }
+.sectionHeader h2 { font-size: 17px; margin: 0; }
+.form { padding: 0 18px 18px; display: grid; gap: 14px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.actions button { min-height: 44px; }
+.preference { padding: 16px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; border-top: 1px solid var(--line-strong); }
+.extras { display: grid; gap: 12px; }
+.disclosure { border: 1px solid var(--line-strong); border-radius: 14px; overflow: hidden; }
+.disclosure summary { cursor: pointer; padding: 18px; font-weight: 600; }
+.disclosure > div { margin: 0 12px 12px; }
+.team { display: grid; gap: 10px; }
+.logout { align-self: flex-start; min-height: 44px; color: var(--text-muted); }
+.feedback { padding: 0 18px 14px; color: var(--ink); font-size: 13px; }
+.error { border-left: 3px solid #a12622; padding: 12px; margin: 0; color: #a12622; }
+@media (max-width: 420px) { .shortcuts { grid-template-columns: 1fr; } .page { padding-inline: 16px; } }

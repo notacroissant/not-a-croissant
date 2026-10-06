@@ -1,6 +1,4 @@
 "use client";
-import GuestOrderNotice from "@/components/portal/GuestOrderNotice";
-
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -11,208 +9,107 @@ import { useI18n } from "@/context/I18nContext";
 import type { Locale } from "@/lib/i18n";
 import PageHeader from "@/components/ui/PageHeader";
 import SectionLabel from "@/components/ui/SectionLabel";
+import GuestOrderNotice from "@/components/portal/GuestOrderNotice";
 import SubscriptionCard from "@/components/portal/SubscriptionCard";
 import ReferralCard from "@/components/portal/ReferralCard";
 import { formatAddress } from "@/lib/format";
 import type { DeliveryAddress } from "@/lib/types";
 import { IconLabel } from "@/components/ui/Icon";
+import styles from "./account.module.css";
 
 export default function AccountPage() {
   const { user, profile, isAdmin, isDriver, isGuest, logout } = useAuth();
   const { locale, setLocale, t } = useI18n();
-  const router = useRouter();
-
+  const router = useRouter(), en = locale === "en";
   const name = profile?.name || user?.displayName || t("account.customerFallback");
   const email = profile?.guestContactEmail || profile?.email || user?.email || "";
   const notify = profile?.notifyBatches ?? true;
-
-  // Editable profile fields (seeded from the live profile).
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ name: "", phone: "", defaultPickup: "" });
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-
+  const [saving, setSaving] = useState(false), [saved, setSaved] = useState(false);
+  const [error, setError] = useState(""), [preferenceBusy, setPreferenceBusy] = useState(false);
+  const [subscriptionOpen, setSubscriptionOpen] = useState(false), [referralOpen, setReferralOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   useEffect(() => {
-    if (profile) {
-      setForm({
-        name: profile.name || "",
-        phone: profile.phone || "",
-        defaultPickup: profile.defaultPickup || "",
-      });
-    }
-  }, [profile]);
+    if (!editing) setForm({ name: profile?.name || "", phone: profile?.phone || "", defaultPickup: profile?.defaultPickup || "" });
+  }, [profile, editing]);
 
   async function saveProfile() {
-    if (!user) return;
-    setSaving(true);
-    setSaved(false);
+    if (!user || !form.name.trim()) return;
+    setSaving(true); setSaved(false); setError("");
     try {
-      await updateDoc(doc(db, "users", user.uid), {
-        name: form.name.trim(),
-        phone: form.phone.trim() || null,
-        defaultPickup: form.defaultPickup.trim() || null,
-      });
-      setSaved(true);
-      setEditing(false);
-      setTimeout(() => setSaved(false), 2500);
-    } finally {
-      setSaving(false);
-    }
+      await updateDoc(doc(db, "users", user.uid), { name: form.name.trim(), phone: form.phone.trim() || null, defaultPickup: form.defaultPickup.trim() || null });
+      setSaved(true); setEditing(false);
+    } catch { setError(t("common.genericError")); } finally { setSaving(false); }
   }
-
   async function toggleNotify() {
-    if (!user) return;
-    await updateDoc(doc(db, "users", user.uid), { notifyBatches: !notify });
+    if (!user || preferenceBusy) return;
+    setPreferenceBusy(true); setError("");
+    try { await updateDoc(doc(db, "users", user.uid), { notifyBatches: !notify }); }
+    catch { setError(t("common.genericError")); } finally { setPreferenceBusy(false); }
   }
-
   async function chooseLocale(l: Locale) {
-    setLocale(l); // applies instantly (also for guests) + remembers the choice
-    if (user) await updateDoc(doc(db, "users", user.uid), { locale: l });
+    if (preferenceBusy) return;
+    setPreferenceBusy(true); setError("");
+    try { if (user) await updateDoc(doc(db, "users", user.uid), { locale: l }); setLocale(l); }
+    catch { setError(t("common.genericError")); } finally { setPreferenceBusy(false); }
   }
-
   async function doLogout() {
-    await logout();
-    router.replace("/login");
+    setLoggingOut(true); setError("");
+    try { await logout(); router.replace("/login"); }
+    catch { setError(t("common.genericError")); setLoggingOut(false); }
   }
 
-  return (
-    <>
-      <PageHeader eyebrow={t("account.eyebrow")} title={t("account.title")} subtitle={name} />
-      {/* Una lista de texto no se ensancha: una línea de 1200px se lee peor
-          que una de 720. En un monitor, columna centrada. */}
-      <div className="pane-narrow" style={{ padding: "8px 20px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 12, overflowY: "auto" }}>
-        <GuestOrderNotice />
-        {/* profile card */}
-        <div className="card" style={{ padding: 18, display: "flex", gap: 14, alignItems: "center", flex: "none" }}>
-          <div style={{ width: 52, height: 52, borderRadius: "50%", background: "var(--cream-alt)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22 }}>
-            {name.charAt(0).toUpperCase() || "👩"}
-          </div>
-          <div>
-            <div style={{ fontWeight: 700, fontSize: 16 }}>{name}</div>
-            <div style={{ fontSize: 12.5, color: "var(--text-faint)" }}>{email}</div>
-          </div>
+  return <>
+    <PageHeader eyebrow={t("account.eyebrow")} title={t("account.title")} />
+    <div className={`pane-narrow ${styles.page}`}>
+      <GuestOrderNotice />
+      {error && <p role="alert" className={styles.error}>{error}</p>}
+      <section className={`card ${styles.identity}`} aria-label={en ? "Your account" : "Tu cuenta"}>
+        <div className={styles.avatar} aria-hidden="true">{name.charAt(0).toUpperCase()}</div>
+        <div><strong>{name}</strong><p>{email}</p><span className={styles.badge}>{isGuest ? (en ? "Guest" : "Invitado") : (en ? "Account" : "Cuenta")}</span></div>
+      </section>
+      <nav className={styles.shortcuts} aria-label={en ? "Account shortcuts" : "Accesos de tu cuenta"}>
+        <Link href="/app/orders"><strong>{en ? "My orders" : "Mis pedidos"} →</strong><span>{en ? "Status, payments and receipts" : "Estado, pagos y comprobantes"}</span></Link>
+        <Link href="/socio"><strong>SOCIO →</strong><span>{en ? "Membership card and application status" : "Carnet y estado de tu solicitud"}</span></Link>
+      </nav>
+
+      <section className={`card ${styles.section}`} aria-labelledby="account-details">
+        <header className={styles.sectionHeader}><h2 id="account-details">{en ? "Personal details" : "Datos personales"}</h2>{!editing && <button className="btn" onClick={() => { setEditing(true); setSaved(false); setError(""); }}>{t("common.edit")}</button>}</header>
+        {!editing ? <>
+          <Row label={t("account.nameRow")} value={profile?.name || "—"} border />
+          <Row label={t("account.phoneRow")} value={profile?.phone || t("account.noPhone")} border />
+          <Row label={t("account.pickupRow")} value={profile?.defaultPickup || t("account.noPickup")} />
+        </> : <form className={styles.form} onSubmit={e => { e.preventDefault(); void saveProfile(); }}>
+          <Field label={t("account.fieldName")} value={form.name} onChange={name => setForm(f => ({...f, name}))} placeholder={t("account.namePlaceholder")} />
+          <Field label={t("account.fieldPhone")} value={form.phone} onChange={phone => setForm(f => ({...f, phone}))} placeholder={t("common.phonePlaceholder")} />
+          <Field label={t("account.fieldPickup")} value={form.defaultPickup} onChange={defaultPickup => setForm(f => ({...f, defaultPickup}))} placeholder={t("account.pickupPlaceholder")} />
+          <div className={styles.actions}><button type="submit" className="btn btn-primary" disabled={saving || !form.name.trim()}>{saving ? t("common.saving") : t("common.save")}</button><button type="button" className="btn" disabled={saving} onClick={() => { setEditing(false); setError(""); }}>{t("common.cancel")}</button></div>
+        </form>}
+        {saved && <p role="status" className={styles.feedback}>{t("account.saved")}</p>}
+      </section>
+      {user && <AddressCard uid={user.uid} initial={profile?.address ?? null} />}
+
+      <section className={`card ${styles.section}`} aria-labelledby="account-preferences">
+        <header className={styles.sectionHeader}><h2 id="account-preferences">{en ? "Preferences" : "Preferencias"}</h2></header>
+        <div className={styles.preference}><IconLabel name="globe" size={16}>{t("account.language")}</IconLabel><div className={styles.actions} role="group" aria-label={t("account.language")}>{([["es", "Español"], ["en", "English"]] as [Locale,string][]).map(([code,label]) => <button key={code} className={`btn ${locale === code ? "btn-primary" : ""}`} aria-pressed={locale === code} disabled={preferenceBusy} onClick={() => void chooseLocale(code)}>{label}</button>)}</div></div>
+        <div className={styles.preference}><IconLabel name="bell" size={16}>{t("account.notify")}</IconLabel><button role="switch" aria-checked={notify} aria-label={t("account.notify")} className={`btn ${notify ? "btn-primary" : ""}`} disabled={preferenceBusy || !user} onClick={() => void toggleNotify()}>{notify ? t("account.on") : t("account.off")}</button></div>
+      </section>
+
+      {!isGuest && <section className={styles.extras} aria-label={en ? "More account options" : "Más opciones de tu cuenta"}>
+        <details className={styles.disclosure} onToggle={e => setSubscriptionOpen(e.currentTarget.open)}><summary>{t("account.subTitle")}</summary>{subscriptionOpen && <SubscriptionCard />}</details>
+        <details className={styles.disclosure} onToggle={e => setReferralOpen(e.currentTarget.open)}><summary>{t("account.refTitle")}</summary>{referralOpen && <ReferralCard />}</details>
+      </section>}
+      {(isAdmin || isDriver || profile?.role === "kitchen") && <details className={styles.disclosure}>
+        <summary>{en ? "Team tools" : "Herramientas del equipo"}</summary><div className={styles.team}>
+          {(isAdmin || profile?.role === "kitchen") && <Link className="btn" href="/app/obrador">{en ? "Kitchen hub" : "Hub del obrador"}</Link>}
+          {isAdmin && <Link className="btn" href="/app/admin">{t("account.adminLink")}</Link>}
+          {isDriver && <Link className="btn" href="/app/driver">{t("account.driverLink")}</Link>}
         </div>
-
-        {/* editable profile */}
-        <div className="card" style={{ overflow: "hidden", flex: "none" }}>
-          {!editing ? (
-            <>
-              <div style={{ padding: "13px 18px 4px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)" }}>
-                  {t("account.data")}
-                </span>
-                <button onClick={() => setEditing(true)} className="btn" style={{ background: "transparent", color: "var(--terracotta)", padding: "8px 10px", margin: "-4px -2px", fontSize: 12.5, fontWeight: 700 }}>
-                  {t("common.edit")}
-                </button>
-              </div>
-              <Row label={<IconLabel name="user" size={12}>{t("account.nameRow")}</IconLabel>} value={profile?.name || "—"} border />
-              <Row label={<IconLabel name="phone" size={12}>{t("account.phoneRow")}</IconLabel>} value={profile?.phone || t("account.noPhone")} border />
-              <Row label={<IconLabel name="pin" size={12}>{t("account.pickupRow")}</IconLabel>} value={profile?.defaultPickup || t("account.noPickup")} border />
-              {saved && (
-                <div style={{ padding: "8px 18px", fontSize: 12, color: "var(--terracotta)", fontWeight: 700 }}>{t("account.saved")}</div>
-              )}
-            </>
-          ) : (
-            <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
-              <Field label={t("account.fieldName")} value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} placeholder={t("account.namePlaceholder")} />
-              <Field label={t("account.fieldPhone")} value={form.phone} onChange={(v) => setForm((f) => ({ ...f, phone: v }))} placeholder={t("common.phonePlaceholder")} />
-              <Field label={t("account.fieldPickup")} value={form.defaultPickup} onChange={(v) => setForm((f) => ({ ...f, defaultPickup: v }))} placeholder={t("account.pickupPlaceholder")} />
-              <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
-                <button onClick={saveProfile} className="btn btn-terracotta" disabled={saving} style={{ flex: 1, padding: 12, fontSize: 13.5 }}>
-                  {saving ? t("common.saving") : t("common.save")}
-                </button>
-                <button onClick={() => setEditing(false)} className="btn" style={{ padding: 12, fontSize: 13.5, background: "transparent", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "rgb(var(--ink-rgb) / .7)" }}>
-                  {t("common.cancel")}
-                </button>
-              </div>
-            </div>
-          )}
-          <div style={{ padding: "15px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14, borderTop: "1px solid rgb(var(--ink-rgb) / .08)" }}>
-            <IconLabel name="bell" size={13}><span style={{ fontWeight: 600 }}>{t("account.notify")}</span></IconLabel>
-            <button
-              onClick={toggleNotify}
-              className="btn"
-              style={{
-                background: notify ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .12)",
-                color: notify ? "#fff" : "var(--text-faint)",
-                padding: "9px 14px",
-                fontSize: 12.5,
-              }}
-            >
-              {notify ? t("account.on") : t("account.off")}
-            </button>
-          </div>
-          <div style={{ padding: "15px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14, borderTop: "1px solid rgb(var(--ink-rgb) / .08)" }}>
-            <IconLabel name="globe" size={13}><span style={{ fontWeight: 600 }}>{t("account.language")}</span></IconLabel>
-            <div style={{ display: "flex", gap: 6 }}>
-              {([["es", "Español"], ["en", "English"]] as [Locale, string][]).map(([code, label]) => (
-                <button
-                  key={code}
-                  onClick={() => chooseLocale(code)}
-                  className="btn"
-                  style={{
-                    background: locale === code ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .12)",
-                    color: locale === code ? "#fff" : "var(--text-faint)",
-                    padding: "9px 14px",
-                    fontSize: 12.5,
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* saved delivery address (pre-fills the delivery checkout) */}
-        {user && <AddressCard uid={user.uid} initial={profile?.address ?? null} />}
-
-        {/* weekly subscription (real — creates a reserved order every Monday) */}
-        {!isGuest && <SubscriptionCard />}
-
-        {/* invite-a-friend referral code */}
-        {!isGuest && <ReferralCard />}
-
-        {(isAdmin || profile?.role === "kitchen") && <Link href="/app/obrador" className="btn btn-primary" style={{ textAlign: "center", padding: 16 }}>Abrir hub del obrador</Link>}
-        {isAdmin && (
-          <Link
-            href="/app/admin"
-            className="btn btn-primary"
-            style={{ textAlign: "center", padding: 14, fontSize: 13.5, flex: "none" }}
-          >
-            <IconLabel name="flame" size={14}>{t("account.adminLink")}</IconLabel>
-          </Link>
-        )}
-        {isDriver && (
-          <Link
-            href="/app/driver"
-            className="btn"
-            style={{ textAlign: "center", padding: 14, fontSize: 13.5, background: "var(--terracotta)", color: "#fff", flex: "none" }}
-          >
-            <IconLabel name="truck" size={14}>{t("account.driverLink")}</IconLabel>
-          </Link>
-        )}
-
-        <button
-          onClick={doLogout}
-          className="btn"
-          style={{
-            marginTop: "auto",
-            flexShrink: 0,
-            textAlign: "center",
-            border: "1px solid rgb(var(--ink-rgb) / .25)",
-            background: "transparent",
-            borderRadius: 999,
-            padding: 14,
-            fontSize: 13.5,
-            color: "rgb(var(--ink-rgb) / .7)",
-          }}
-        >
-          {t("account.logout")}
-        </button>
-      </div>
-    </>
-  );
+      </details>}
+      <button onClick={() => void doLogout()} disabled={loggingOut} className={`btn ${styles.logout}`}>{loggingOut ? "…" : t("account.logout")}</button>
+    </div>
+  </>;
 }
 
 function AddressCard({ uid, initial }: { uid: string; initial: DeliveryAddress | null }) {
@@ -227,6 +124,7 @@ function AddressCard({ uid, initial }: { uid: string; initial: DeliveryAddress |
   });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
 
   // Sync when the profile loads (or changes) and we're not mid-edit.
   useEffect(() => {
@@ -240,13 +138,14 @@ function AddressCard({ uid, initial }: { uid: string; initial: DeliveryAddress |
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initial]);
+  }, [initial, editing]);
 
   const canSave = a.line1.trim() !== "" && a.city.trim() !== "" && a.zip.trim() !== "";
 
   async function save() {
     setSaving(true);
     setSaved(false);
+    setError("");
     try {
       const address: DeliveryAddress = {
         line1: a.line1.trim(),
@@ -255,14 +154,14 @@ function AddressCard({ uid, initial }: { uid: string; initial: DeliveryAddress |
         zip: a.zip.trim(),
         instructions: a.instructions.trim() || null,
         // Coords are resolved at checkout via the map picker.
-        lat: initial?.lat ?? null,
-        lng: initial?.lng ?? null,
+        lat: a.line1.trim() === initial?.line1 && a.city.trim() === initial?.city && a.zip.trim() === initial?.zip ? initial.lat ?? null : null,
+        lng: a.line1.trim() === initial?.line1 && a.city.trim() === initial?.city && a.zip.trim() === initial?.zip ? initial.lng ?? null : null,
       };
       await updateDoc(doc(db, "users", uid), { address });
       setSaved(true);
       setEditing(false);
       setTimeout(() => setSaved(false), 2500);
-    } finally {
+    } catch { setError(t("common.genericError")); } finally {
       setSaving(false);
     }
   }
@@ -280,6 +179,7 @@ function AddressCard({ uid, initial }: { uid: string; initial: DeliveryAddress |
         )}
       </div>
 
+      {error && <p role="alert" className={styles.error}>{error}</p>}
       {!editing ? (
         <div style={{ padding: "4px 18px 16px", fontSize: 13.5, color: hasAddr ? "var(--ink)" : "var(--text-faint)" }}>
           {hasAddr ? formatAddress(initial as DeliveryAddress) : t("account.noAddress")}
@@ -302,7 +202,7 @@ function AddressCard({ uid, initial }: { uid: string; initial: DeliveryAddress |
             <button onClick={save} className="btn btn-terracotta" disabled={saving || !canSave} style={{ flex: 1, padding: 12, fontSize: 13.5 }}>
               {saving ? t("common.saving") : t("delivery.saveAddress")}
             </button>
-            <button onClick={() => setEditing(false)} className="btn" style={{ padding: 12, fontSize: 13.5, background: "transparent", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "rgb(var(--ink-rgb) / .7)" }}>
+            <button disabled={saving} onClick={() => { setEditing(false); setError(""); }} className="btn" style={{ padding: 12, fontSize: 13.5, background: "transparent", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "rgb(var(--ink-rgb) / .7)" }}>
               {t("common.cancel")}
             </button>
           </div>
@@ -331,6 +231,9 @@ function Row({ label, value, border }: { label: React.ReactNode; value: string; 
         borderBottom: border ? "1px solid rgb(var(--ink-rgb) / .08)" : "none",
         display: "flex",
         justifyContent: "space-between",
+        gap: 16,
+        flexWrap: "wrap",
+        overflowWrap: "anywhere",
         fontSize: 14,
       }}
     >
