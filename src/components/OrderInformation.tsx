@@ -25,7 +25,7 @@ export function FulfillmentInfo({ store, locale, zelleOnly = false }: { store: S
       </div>
       <div>
         <dt>{t("ordering.delivery", { fee: fmtCents(store.deliveryFeeCents) })}</dt>
-        <dd>{locale === 'en' ? 'Regular delivery days' : 'Reparto habitual'}: {deliveryDaysLabel(store, locale)}. {locale === 'en' ? 'Additional dates may be enabled.' : 'Puede haber fechas excepcionales habilitadas.'}</dd>
+        <dd>{locale === 'en' ? 'Delivery days' : 'Días de reparto'}: {deliveryDaysLabel(store, locale)}.</dd>
         <dd>{locale === 'en' ? `Minimum ${MIN_DELIVERY_MEDIALUNAS} medialunas in total. Mix any varieties.` : `Mínimo ${MIN_DELIVERY_MEDIALUNAS} medialunas en total. Puedes combinar variedades.`}</dd>
         <dd>{t("ordering.deliveryCoordinate")}</dd>
       </div>
@@ -40,7 +40,14 @@ export default function OrderInformation({ store, locale, choose = false }: { st
   const dozens = catalog.filter(p => p.active !== false).reduce((n, p) => n + (qty[p.id] || 0) * p.dozenFactor, 0);
   const deliveryMissing = deliveryMinimumMissing(fulfillment, catalog.filter(p => p.active !== false).map(p => ({ qty: qty[p.id] || 0, dozenFactor: p.dozenFactor })));
   const minDate = minPickupDate();
-  const dates = primerosLibres(dias.filter(d => fulfillment !== 'delivery' || isDeliveryDate(d.fecha, store)), dozens, 3, minDate);
+  const pickupDates = primerosLibres(dias, dozens, 3, minDate);
+  const deliveryDates = primerosLibres(dias.filter(d => isDeliveryDate(d.fecha, store)), Math.max(dozens, MIN_DELIVERY_MEDIALUNAS / 12), 3, minDate);
+  // The homepage has no fulfillment selector: label both calendars explicitly
+  // instead of inheriting the cart's default pickup dates as generic availability.
+  const dateGroups = [
+    { kind: 'pickup', title: 'ordering.nextPickupDates' as const, dates: pickupDates },
+    { kind: 'delivery', title: 'ordering.nextDeliveryDates' as const, dates: deliveryDates },
+  ].filter(group => !choose || group.kind === fulfillment);
   const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string | number>) => translate(locale, key, vars);
   const label = (date: string) => new Date(date + "T12:00:00Z").toLocaleDateString(locale === "en" ? "en-US" : "es-US", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
   const warning = deliveryDateWarning(preferredDate, fulfillment, store, locale) || preferredDate && (!isPickupDateValid(preferredDate)
@@ -56,13 +63,15 @@ export default function OrderInformation({ store, locale, choose = false }: { st
           <p className="order-info-note">{t("ordering.lead", { hours: MIN_LEAD_HOURS })}</p>
           {choose && <div className="order-fulfillment" role="group" aria-label={t("ordering.fulfillment")}><button type="button" aria-pressed={fulfillment === 'pickup'} onClick={() => setFulfillment('pickup')}>{t("checkout.pickupTitle")}</button><button type="button" aria-pressed={fulfillment === 'delivery'} onClick={() => setFulfillment('delivery')}>{t("checkout.deliveryTitle")}</button></div>}
           {choose && deliveryMissing > 0 && <p role="status" className="order-info-note">{deliveryMinimumMessage(deliveryMissing, locale)}</p>}
-          <strong>{t("ordering.nextDates")}</strong>
           {cargando ? <p role="status">{t("ordering.loadingDates")}</p>
             : error ? <p role="status">{t("ordering.dateUnavailable")}</p>
-            : dates.length ? <div className="order-date-options">{dates.map(date => choose
-              ? <button key={date} type="button" className="dia-chip" aria-pressed={preferredDate === date} onClick={() => setPreferredDate(date)}>{label(date)}</button>
-              : <span key={date} className="dia-chip">{label(date)}</span>)}</div>
-            : <p>{t("ordering.noDates")}</p>}
+            : dateGroups.map(group => <div key={group.kind} role="group" aria-label={t(group.title)}>
+              <strong>{t(group.title)}</strong>
+              {group.dates.length ? <div className="order-date-options">{group.dates.map(date => choose
+                ? <button key={date} type="button" className="dia-chip" aria-pressed={preferredDate === date} onClick={() => setPreferredDate(date)}>{label(date)}</button>
+                : <span key={date} className="dia-chip">{label(date)}</span>)}</div>
+                : <p>{t("ordering.noDates")}</p>}
+            </div>)}
           {choose && <>
             <label className="order-date-label">{t("checkout.preferredDate")}
               <input className="field" type="date" min={minDate} value={preferredDate} onChange={e => setPreferredDate(e.target.value)} />

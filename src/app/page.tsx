@@ -216,6 +216,9 @@ export default async function HomePage() {
           <p style={{ margin: "26px 0 0", fontSize: 17, lineHeight: 1.65, color: "rgb(var(--ink-rgb) / .8)", maxWidth: 480 }}>
             {t("landing.story.body")}
           </p>
+          <p style={{ margin: "18px 0 0", fontSize: 17, lineHeight: 1.65, color: "rgb(var(--ink-rgb) / .8)", maxWidth: 480 }}>
+            {t("landing.story.body2")}
+          </p>
         </div>
         <div className="nac-zoom landing-feature-photo">
           <Photo src={media.storyUrl} alt="Medialuna detail" sizes="(min-width: 860px) 50vw, 100vw" />
@@ -391,4 +394,3 @@ export default async function HomePage() {
     </main>
   );
 }
-

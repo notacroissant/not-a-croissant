@@ -1,0 +1,71 @@
+// @vitest-environment jsdom
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import OrderInformation from '@/components/OrderInformation';
+import { publicStoreConfig } from '../storeConfig';
+
+const state = vi.hoisted(() => ({ fulfillment: 'pickup', loading: false, error: false, capacity: null as number | null }));
+vi.mock('@/context/CartContext', () => ({ useCart: () => ({
+  qty: {}, catalog: [], fulfillment: state.fulfillment, preferredDate: '',
+  setPreferredDate: vi.fn(), setFulfillment: vi.fn(), timeSlot: '', setTimeSlot: vi.fn(),
+}) }));
+vi.mock('@/components/useStoreConfig', () => ({ useStoreConfig: vi.fn() }));
+vi.mock('@/components/TimeSlotPicker', () => ({ default: () => null }));
+vi.mock('@/lib/format', async importOriginal => ({
+  ...await importOriginal<typeof import('../format')>(), minPickupDate: () => '2026-10-06',
+}));
+vi.mock('@/components/useAgenda', async importOriginal => ({
+  ...await importOriginal<typeof import('@/components/useAgenda')>(),
+  useAgenda: () => ({ cargando: state.loading, error: state.error, dias: [
+    { fecha: '2026-10-06', estado: 'libre', quedan: null },
+    { fecha: '2026-10-07', estado: 'libre', quedan: null },
+    { fecha: '2026-10-10', estado: 'libre', quedan: state.capacity },
+    { fecha: '2026-10-11', estado: 'libre', quedan: null },
+    { fecha: '2026-10-17', estado: 'lleno', quedan: 0 },
+  ] }),
+}));
+let host: HTMLDivElement, root: Root;
+beforeEach(() => {
+  Object.assign(state, { fulfillment: 'pickup', loading: false, error: false, capacity: null });
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+});
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+async function render(choose = false, locale: 'es' | 'en' = 'en') {
+  await act(async () => root.render(createElement(OrderInformation, {
+    store: { ...publicStoreConfig(), preordersOpen: true, loading: false, error: false, deliveryDays: [0, 6], deliveryExceptions: {} },
+    locale, choose,
+  })));
+}
+it('separates homepage pickup dates from weekend delivery regardless of cart selection', async () => {
+  for (const fulfillment of ['pickup', 'delivery']) {
+    state.fulfillment = fulfillment;
+    await render();
+    const pickup = host.querySelector('[aria-label="Next pickup dates"]')!;
+    const delivery = host.querySelector('[aria-label="Next delivery dates"]')!;
+    expect(pickup.textContent).toContain('Oct 6');
+    expect(delivery.textContent).toContain('Oct 10');
+    expect(delivery.textContent).toContain('Oct 11');
+    expect(delivery.textContent).not.toContain('Oct 6');
+    expect(delivery.textContent).not.toContain('Oct 7');
+    expect(delivery.textContent).not.toContain('Oct 17');
+    expect(host.textContent).not.toContain('Additional dates may be enabled');
+  }
+});
+it('requires capacity for a full delivery minimum even before a cart is filled', async () => {
+  state.capacity = 0.5;
+  await render();
+  expect(host.querySelector('[aria-label="Next delivery dates"]')!.textContent).not.toContain('Oct 10');
+  expect(host.querySelector('[aria-label="Next pickup dates"]')!.textContent).toContain('Oct 10');
+});
+it('labels the selected shop calendar and hides date suggestions on lookup failure', async () => {
+  state.fulfillment = 'delivery';
+  await render(true, 'es');
+  expect(host.querySelector('[aria-label="Próximas fechas para retiro"]')).toBeNull();
+  expect(host.querySelector('[aria-label="Próximas fechas para delivery"]')).not.toBeNull();
+  state.error = true;
+  await render(true, 'es');
+  expect(host.querySelector('.order-date-options')).toBeNull();
+  expect(host.textContent).toContain('No pudimos consultar el cupo');
+});
