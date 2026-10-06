@@ -217,8 +217,8 @@ export default function PreorderForm({ text, menu, specialInquiry = false }: { t
             into horizontal scroll on a 360px phone. */}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <div style={{ minWidth: 0 }}>
-            <div style={labelStyle}>{t("preorder.date")}</div>
-            <input required type="date" aria-label={t("preorder.date")} min={minPickupDate()} style={{ ...inputStyle, maxWidth: "100%" }} value={form.date} onChange={upd("date")} />
+            <div style={labelStyle}>{t(specialInquiry ? "ordering.specialDate" : "preorder.date")}</div>
+            <input required type="date" aria-label={t(specialInquiry ? "ordering.specialDate" : "preorder.date")} min={minPickupDate()} style={{ ...inputStyle, maxWidth: "100%" }} value={form.date} onChange={upd("date")} />
           </div>
           <div style={{ minWidth: 0 }}>
             <div style={labelStyle}>{t("preorder.fulfillment")}</div>
@@ -253,11 +253,11 @@ export default function PreorderForm({ text, menu, specialInquiry = false }: { t
           </div>
         </div>
         <div>
-          <div style={labelStyle}>{t("preorder.notes")}</div>
-          <textarea aria-label={t("preorder.notes")} maxLength={1000} rows={3} style={{ ...inputStyle, resize: "vertical" }} value={form.notes} onChange={upd("notes")} />
+          <div style={labelStyle}>{t(specialInquiry ? "ordering.specialNotes" : "preorder.notes")}</div>
+          <textarea aria-label={t(specialInquiry ? "ordering.specialNotes" : "preorder.notes")} maxLength={1000} placeholder={specialInquiry ? t("ordering.specialNotesHint") : undefined} rows={3} style={{ ...inputStyle, resize: "vertical" }} value={form.notes} onChange={upd("notes")} />
         </div>
         <div style={{ fontSize: 12.5, color: "var(--gold)" }}>
-          <IconLabel name="alert" size={12}>{t("preorder.leadTime")}</IconLabel>
+          <IconLabel name="alert" size={12}>{t(specialInquiry ? "ordering.specialLead" : "preorder.leadTime")}</IconLabel>
         </div>
         <button
           type="submit"
