@@ -55,13 +55,11 @@ function Photo({
 // Optional hero background video (mp4/webm URL). Falls back to the still image.
 const HERO_VIDEO = process.env.NEXT_PUBLIC_HERO_VIDEO || "";
 
-// Verbatim excerpts from customer messages supplied by the owner, previously
-// shared in the brand's Instagram stories. Keep the original language and do
-// not infer ratings, customer names or purchase verification from screenshots.
+// Real customer excerpts; translations follow the selected page language.
 const CUSTOMER_TESTIMONIALS = [
-  { id: "taste-of-home", lang: "es", quote: "estoy en usa hace 5 años y es la primera vez que como medialunas tan ricas como las de casa!" },
-  { id: "comfort", lang: "es", quote: "Un total mimo al alma. Mil mil mil gracias!!!!" },
-  { id: "order-again", lang: "en", quote: "They were so good!!! We loved them! Definitely will order more soon" },
+  { id: "home", originalLanguage: "es", key: "landing.testimonials.home" },
+  { id: "comfort", originalLanguage: "es", key: "landing.testimonials.comfort" },
+  { id: "again", originalLanguage: "en", key: "landing.testimonials.again" },
 ] as const;
 
 // Re-render at most every 10 min so photo changes from the admin show up.
@@ -237,24 +235,6 @@ export default async function HomePage() {
         </div>
       </Reveal>
 
-      <section id="testimonials" className="landing-testimonials" aria-labelledby="testimonials-title">
-        <div className="brand-eyebrow">{t("landing.testimonials.eyebrow")}</div>
-        <h2 id="testimonials-title" className="display">{t("landing.testimonials.title")}</h2>
-        <p className="landing-testimonials-intro">{t("landing.testimonials.intro")}</p>
-        <div className="landing-testimonials-grid">
-          {CUSTOMER_TESTIMONIALS.map((review) => (
-            <figure className="landing-testimonial" key={review.id}>
-              <span className="landing-testimonial-mark" aria-hidden="true">“</span>
-              <blockquote lang={review.lang}><p>{review.quote}</p></blockquote>
-              <figcaption>{t("landing.testimonials.source")}</figcaption>
-            </figure>
-          ))}
-        </div>
-        <a className="landing-testimonials-link" href="https://www.instagram.com/notacroissantnyc/" target="_blank" rel="noopener noreferrer">
-          {t("landing.testimonials.instagram")}<Icon name="arrowRight" size={18} />
-        </a>
-      </section>
-
       {/* GALLERY — real photos uploaded from the admin ("Fotos de la página") */}
       {media.gallery.length > 0 && (
         <section id="gallery" style={{ padding: "90px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
@@ -321,6 +301,24 @@ export default async function HomePage() {
           </div>
         </div>
       </Reveal>
+
+      <section id="testimonials" className="landing-testimonials" aria-labelledby="testimonials-title">
+        <h2 id="testimonials-title" className="brand-eyebrow">{t("landing.testimonials.title")}</h2>
+        <div className="landing-testimonials-quotes">
+          {CUSTOMER_TESTIMONIALS.map((review) => (
+            <figure className="landing-testimonial" key={review.id}>
+              <blockquote className="serif-italic" lang={locale}><p>“{t(review.key)}”</p></blockquote>
+              <figcaption>
+                {t("landing.testimonials.source")}
+                {review.originalLanguage !== locale && <span className="landing-testimonial-translation">{t("landing.testimonials.translated")}</span>}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+        <a className="landing-testimonials-link" href="https://www.instagram.com/notacroissantnyc/" target="_blank" rel="noopener noreferrer">
+          {t("landing.testimonials.instagram")}<Icon name="arrowRight" size={18} />
+        </a>
+      </section>
 
       {/* NEWSLETTER */}
       <Reveal as="section" style={{ padding: "90px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", textAlign: "center", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
