@@ -7,15 +7,20 @@ import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import type { Locale } from "@/lib/i18n";
-import PageHeader from "@/components/ui/PageHeader";
+import dynamic from "next/dynamic";
 import SectionLabel from "@/components/ui/SectionLabel";
 import GuestOrderNotice from "@/components/portal/GuestOrderNotice";
-import SubscriptionCard from "@/components/portal/SubscriptionCard";
-import ReferralCard from "@/components/portal/ReferralCard";
+const SubscriptionCard = dynamic(() => import("@/components/portal/SubscriptionCard"), { loading: () => <OptionLoading /> });
+const ReferralCard = dynamic(() => import("@/components/portal/ReferralCard"), { loading: () => <OptionLoading /> });
 import { formatAddress } from "@/lib/format";
 import type { DeliveryAddress } from "@/lib/types";
 import { IconLabel } from "@/components/ui/Icon";
 import styles from "./account.module.css";
+
+function OptionLoading() {
+  const { locale } = useI18n();
+  return <p role="status" className={styles.loading}>{locale === "en" ? "Loading options…" : "Cargando opciones…"}</p>;
+}
 
 export default function AccountPage() {
   const { user, profile, isAdmin, isDriver, isGuest, logout } = useAuth();
@@ -61,20 +66,21 @@ export default function AccountPage() {
   }
 
   return <>
-    <PageHeader eyebrow={t("account.eyebrow")} title={t("account.title")} />
     <div className={`pane-narrow ${styles.page}`}>
+      <header className={styles.heading}><h1>{t("account.title")}</h1><Link href="/app/orders">{en ? "View orders" : "Ver pedidos"} →</Link></header>
       <GuestOrderNotice />
       {error && <p role="alert" className={styles.error}>{error}</p>}
-      <section className={`card ${styles.identity}`} aria-label={en ? "Your account" : "Tu cuenta"}>
+      <section className={styles.identity} aria-label={en ? "Your account" : "Tu cuenta"}>
         <div className={styles.avatar} aria-hidden="true">{name.charAt(0).toUpperCase()}</div>
-        <div><strong>{name}</strong><p>{email}</p><span className={styles.badge}>{isGuest ? (en ? "Guest" : "Invitado") : (en ? "Account" : "Cuenta")}</span></div>
+        <div><strong>{name}</strong><p>{email}</p>{isGuest && <span className={styles.badge}>{en ? "Guest" : "Invitado"}</span>}</div>
       </section>
       <nav className={styles.shortcuts} aria-label={en ? "Account shortcuts" : "Accesos de tu cuenta"}>
         <Link href="/app/orders"><strong>{en ? "My orders" : "Mis pedidos"} →</strong><span>{en ? "Status, payments and receipts" : "Estado, pagos y comprobantes"}</span></Link>
         <Link href="/socio"><strong>SOCIO →</strong><span>{en ? "Membership card and application status" : "Carnet y estado de tu solicitud"}</span></Link>
       </nav>
 
-      <section className={`card ${styles.section}`} aria-labelledby="account-details">
+      <details className={styles.disclosure}><summary>{en ? "Personal details" : "Datos personales"}</summary>
+      <section className={styles.section} aria-labelledby="account-details">
         <header className={styles.sectionHeader}><h2 id="account-details">{en ? "Personal details" : "Datos personales"}</h2>{!editing && <button className="btn" onClick={() => { setEditing(true); setSaved(false); setError(""); }}>{t("common.edit")}</button>}</header>
         {!editing ? <>
           <Row label={t("account.nameRow")} value={profile?.name || "—"} border />
@@ -88,23 +94,26 @@ export default function AccountPage() {
         </form>}
         {saved && <p role="status" className={styles.feedback}>{t("account.saved")}</p>}
       </section>
-      {user && <AddressCard uid={user.uid} initial={profile?.address ?? null} />}
+      </details>
+      {user && <details className={styles.disclosure}><summary>{en ? "Delivery address" : "Dirección de entrega"}</summary><AddressCard uid={user.uid} initial={profile?.address ?? null} /></details>}
 
-      <section className={`card ${styles.section}`} aria-labelledby="account-preferences">
+      <details className={styles.disclosure}><summary>{en ? "Language and notifications" : "Idioma y notificaciones"}</summary>
+      <section className={styles.section} aria-labelledby="account-preferences">
         <header className={styles.sectionHeader}><h2 id="account-preferences">{en ? "Preferences" : "Preferencias"}</h2></header>
         <div className={styles.preference}><IconLabel name="globe" size={16}>{t("account.language")}</IconLabel><div className={styles.actions} role="group" aria-label={t("account.language")}>{([["es", "Español"], ["en", "English"]] as [Locale,string][]).map(([code,label]) => <button key={code} className={`btn ${locale === code ? "btn-primary" : ""}`} aria-pressed={locale === code} disabled={preferenceBusy} onClick={() => void chooseLocale(code)}>{label}</button>)}</div></div>
         <div className={styles.preference}><IconLabel name="bell" size={16}>{t("account.notify")}</IconLabel><button role="switch" aria-checked={notify} aria-label={t("account.notify")} className={`btn ${notify ? "btn-primary" : ""}`} disabled={preferenceBusy || !user} onClick={() => void toggleNotify()}>{notify ? t("account.on") : t("account.off")}</button></div>
       </section>
 
+      </details>
       {!isGuest && <section className={styles.extras} aria-label={en ? "More account options" : "Más opciones de tu cuenta"}>
         <details className={styles.disclosure} onToggle={e => setSubscriptionOpen(e.currentTarget.open)}><summary>{t("account.subTitle")}</summary>{subscriptionOpen && <SubscriptionCard />}</details>
         <details className={styles.disclosure} onToggle={e => setReferralOpen(e.currentTarget.open)}><summary>{t("account.refTitle")}</summary>{referralOpen && <ReferralCard />}</details>
       </section>}
       {(isAdmin || isDriver || profile?.role === "kitchen") && <details className={styles.disclosure}>
         <summary>{en ? "Team tools" : "Herramientas del equipo"}</summary><div className={styles.team}>
-          {(isAdmin || profile?.role === "kitchen") && <Link className="btn" href="/app/obrador">{en ? "Kitchen hub" : "Hub del obrador"}</Link>}
-          {isAdmin && <Link className="btn" href="/app/admin">{t("account.adminLink")}</Link>}
-          {isDriver && <Link className="btn" href="/app/driver">{t("account.driverLink")}</Link>}
+          {(isAdmin || profile?.role === "kitchen") && <Link prefetch={false} className="btn" href="/app/obrador">{en ? "Kitchen hub" : "Hub del obrador"}</Link>}
+          {isAdmin && <Link prefetch={false} className="btn" href="/app/admin">{t("account.adminLink")}</Link>}
+          {isDriver && <Link prefetch={false} className="btn" href="/app/driver">{t("account.driverLink")}</Link>}
         </div>
       </details>}
       <button onClick={() => void doLogout()} disabled={loggingOut} className={`btn ${styles.logout}`}>{loggingOut ? "…" : t("account.logout")}</button>

@@ -26,3 +26,30 @@
 .feedback { padding: 0 18px 14px; color: var(--ink); font-size: 13px; }
 .error { border-left: 3px solid #a12622; padding: 12px; margin: 0; color: #a12622; }
 @media (max-width: 420px) { .shortcuts { grid-template-columns: 1fr; } .page { padding-inline: 16px; } }
+
+/* Keep the account overview compact, with one visual hierarchy. */
+.page { gap: 0; padding-top: 24px; max-width: 720px; }
+.heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+.heading h1 { margin: 0; font-size: clamp(28px, 5vw, 36px); line-height: 1.15; }
+.heading a { color: var(--ink); font-size: 13px; white-space: nowrap; }
+.identity { padding: 0 0 24px; border: 0; background: transparent; box-shadow: none; }
+.identity strong { font-size: 18px; }
+.identity p { margin-bottom: 0; }
+.avatar { background: var(--ink); color: var(--cream-alt); width: 44px; height: 44px; font-size: 20px; }
+.shortcuts { gap: 10px; margin-bottom: 24px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.shortcuts a { padding: 16px 14px; border-radius: 12px; background: var(--cream-alt); }
+.shortcuts strong { font-size: 15px; }
+.shortcuts span { font-size: 12px; margin-top: 5px; }
+.disclosure { border: 0; border-top: 1px solid var(--line-strong); border-radius: 0; overflow: visible; }
+.disclosure summary { padding: 20px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 15px; list-style: none; }
+.disclosure summary::-webkit-details-marker { display: none; }
+.disclosure summary::after { content: '+'; font-size: 22px; font-weight: 400; }
+.disclosure[open] > summary::after { content: '−'; }
+.disclosure summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.disclosure > div { margin: 0 0 16px; }
+.extras { gap: 0; }
+.sectionHeader { padding: 4px 0 12px; }
+.sectionHeader h2 { font-size: 14px; font-weight: 500; color: var(--text-muted); }
+.preference { padding-inline: 0; }
+.logout { margin-top: 24px; }
+.loading { padding: 12px 0; color: var(--text-muted); }
