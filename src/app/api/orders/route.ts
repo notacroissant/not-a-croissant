@@ -1,3 +1,4 @@
+import { checkReferral, releaseReferral } from "@/lib/referralServer";
 import { deliveryMinimumMissing, deliveryMinimumMessage } from "@/lib/deliveryMinimum";
 import { couponMembership, verifiedMemberAccount } from "@/lib/membersServer";
 import { checkShopper } from "@/lib/botProtection";
@@ -382,7 +383,7 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     if (!validCouponCode(rawCoupon)) return NextResponse.json({ error: "Código de cupón inválido." }, { status: 400 });
     const couponRef = adminDb().doc(`coupons/${rawCoupon}`);
     const initialCoupon = (await couponRef.get()).data();
-    const account = initialCoupon?.memberGroupId && decoded.guest !== true ? await verifiedMemberAccount(decoded.uid) : null;
+    const account = (initialCoupon?.memberGroupId || initialCoupon?.referrerUid) && decoded.guest !== true ? await verifiedMemberAccount(decoded.uid) : null;
     let reserveError: string | null = null;
     const reserved = await adminDb().runTransaction(async (tx) => {
       const attempt = request ? await readOrderRequest(tx, request) : null;
@@ -413,15 +414,18 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
         membership = await couponMembership(tx, coupon.memberGroupId, account);
         if (!membership) { reserveError = "Necesitas una cuenta verificada con membresía activa para este cupón."; return null; }
       }
-      // Referral codes can't be redeemed by their own owner.
-      if (data?.referrerUid === decoded.uid) {
-        reserveError = "Ese código es tuyo — compartilo con un amigo 😉";
-        return null;
+      let referralClaimKeys: string[] = [];
+      if (typeof data?.referrerUid === "string" && data.referrerUid) {
+        if (!request) { reserveError = "Actualiza la página e intenta aplicar el referido otra vez."; return null; }
+        const referral = await checkReferral(data.referrerUid, account, tx);
+        if (referral.reason) { reserveError = referral.reason; return null; }
+        referralClaimKeys = referral.keys;
       }
       const discount = discountFor(coupon, itemsCents, deliveryFeeCents);
       if (!discount) { reserveError = "Ese cupón no aplica a este pedido."; return null; }
+      for (const key of referralClaimKeys) tx.create(adminDb().doc(`referralRedemptions/${key}`), { couponCode: rawCoupon, orderId: request!.orderId, createdAt: Date.now() });
       tx.update(couponRef, { usedCount: coupon.usedCount + 1 });
-      if (request) tx.update(request.ref, { couponCode: rawCoupon, discountCents: discount, couponMembership: membership });
+      if (request) tx.update(request.ref, { couponCode: rawCoupon, discountCents: discount, couponMembership: membership, referralClaimKeys });
       return discount;
     });
     if (reserved === null) {
@@ -440,8 +444,9 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
           if (attempt?.owner !== request.owner || attempt.response || attempt.couponCode !== couponCode) return;
           const couponRef = adminDb().doc(`coupons/${couponCode}`);
           const coupon = await tx.get(couponRef);
+          releaseReferral(tx, attempt.referralClaimKeys);
           if (coupon.exists) tx.update(couponRef, { usedCount: FieldValue.increment(-1) });
-          tx.update(request.ref, { couponCode: null });
+          tx.update(request.ref, { couponCode: null, referralClaimKeys: [] });
         });
       } else await adminDb().doc(`coupons/${couponCode}`).update({ usedCount: FieldValue.increment(-1) });
     } catch (e) {
