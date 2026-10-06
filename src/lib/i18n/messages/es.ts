@@ -241,7 +241,7 @@ export const es = {
   "account.addAddress": "Agregar",
   "account.noAddress": "Sin dirección guardada — agregala para pedir más rápido.",
   "account.subTitle": "Suscripción semanal",
-  "account.subBody": "Tus medialunas de cada semana, reservadas solas. Cada lunes te armamos el pedido y pagas recién ahí; si una semana no quieres, no pagas y listo.",
+  "account.subBody": "Cada lunes creamos tu pedido semanal, pendiente de pago. Puedes pausar la suscripción aquí. Para cancelar un pedido ya creado, contáctanos con su número.",
   "account.subActive": "Activa",
   "account.subPaused": "Pausada",
   "account.subChoose": "Elige tus productos",

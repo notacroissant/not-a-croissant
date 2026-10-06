@@ -239,7 +239,7 @@ export const en: Messages = {
   "account.addAddress": "Add",
   "account.noAddress": "No saved address — add one to order faster.",
   "account.subTitle": "Weekly subscription",
-  "account.subBody": "Your weekly medialunas, reserved automatically. Every Monday we build your order and you pay then; skip a week by simply not paying.",
+  "account.subBody": "Every Monday we create your weekly order, pending payment. You can pause the subscription here. To cancel an order already created, contact us with its order number.",
   "account.subActive": "Active",
   "account.subPaused": "Paused",
   "account.subChoose": "Pick your products",
