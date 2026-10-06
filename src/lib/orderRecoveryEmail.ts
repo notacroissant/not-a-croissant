@@ -8,7 +8,7 @@ export async function ensureOrderRecoveryEmail(orderId: string, userId: string) 
   try {
     const order = (await adminDb().doc(`orders/${orderId}`).get()).data();
     if (!order || order.userId !== userId || order.customerConfirmationEmailAllowed !== true || !order.customerEmail) return;
-    const mail = orderConfirmationEmail(order.orderNum, order.totalCents, order.paymentMethod === "zelle", normalizeLocale(order.locale) ?? "es", order.checkoutMode === "zelle-link" ? order.fulfillment : undefined);
+    const mail = orderConfirmationEmail(order.orderNum, order.totalCents, order.paymentMethod === "zelle", normalizeLocale(order.locale) ?? "es", order.fulfillment);
     await sendEmail({ orderId, dedupeKey: "order-created-customer", to: order.customerEmail, ...mail });
   } catch (error) {
     // Checkout must still return its committed order. A later replay or the

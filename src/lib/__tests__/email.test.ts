@@ -2,8 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 
 // email.ts is server-only and reads the site URL from the env.
 vi.mock("server-only", () => ({}));
+const delivery = vi.hoisted(() => ({ send: vi.fn(async (..._args: unknown[]) => true), guest: vi.fn(async (): Promise<string | null> => null) }));
+vi.mock("../emailDelivery", () => ({ sendTrackedEmail: delivery.send }));
+vi.mock("../guest", () => ({ guestLinkForEmail: delivery.guest }));
+vi.mock("../correosServer", () => ({ correoApagado: vi.fn(async () => false) }));
 
 import {
+  sendEmail,
   escapeHtml,
   newOrderAdminEmail,
   announcementEmail,
@@ -278,5 +283,59 @@ describe("cada plantilla dice qué correo es", () => {
     const sinPlantilla: CorreoId[] = ["aviso-error"];
     const huerfanos = CORREOS.filter((c) => !deLasPlantillas.has(c.id) && !sinPlantilla.includes(c.id));
     expect(huerfanos.map((c) => c.id)).toEqual([]);
+  });
+});
+
+
+describe("customer email accuracy", () => {
+  it.each(["es", "en"] as const)("does not claim payment or a new 72-hour wait on receipt (%s)", locale => {
+    for (const isZelle of [true, false]) {
+      const mail = orderConfirmationEmail("NAC-123", 3000, isZelle, locale, "pickup");
+      expect(mail.body).not.toMatch(/72|Recibimos tu pago|We received your.*payment/);
+      expect(mail.body).toContain("$30.00");
+    }
+  });
+  it.each([true, false])("delivery asks customers to wait before paying, including regular checkout (%s)", zelle => {
+    expect(orderConfirmationEmail("NAC-1", 4000, zelle, "en", "delivery").body).toContain("Please do not pay yet");
+    expect(orderConfirmationEmail("NAC-1", 4000, zelle, "es", "delivery").body).toContain("Todavía no envíes el pago");
+  });
+  it("distinguishes manual refunds from online refunds in the body and inbox preview", () => {
+    const manual = [refundEmail("NAC-1", 500, true, false, "en"), orderCancelledEmail("NAC-1", 3000, false, "en")];
+    for (const mail of manual) {
+      expect(mail.body).toContain("does not confirm that the money has been returned");
+      expect(mail.preview).toContain("to be arranged");
+    }
+    expect(refundEmail("NAC-1", 500, true, true, "en").body).toContain("We initiated");
+    expect(orderEditedEmail("NAC-1", [], 2500, {refundCents:500, refundOnline:false}, "es").body).toContain("no se ha devuelto automáticamente");
+  });
+  it("does not promise automatic cancellation for all weekly deliveries", () => {
+    expect(subscriptionOrderEmail("NAC-1", 3000, "id", "en").body).not.toContain("cancels itself");
+  });
+  it("uses the subscription reason and selected language in welcome emails", () => {
+    for (const locale of ["es", "en"] as const) {
+      const mail = newsletterWelcomeEmail(locale);
+      const html = shell(mail.body, mail.preview, locale, mail.footerNote);
+      expect(html).toContain(`lang="${locale}"`);
+      expect(html).not.toContain("automatically for your order");
+      expect(html).not.toContain("automáticamente por tu pedido");
+    }
+  });
+  it("keeps a working private order link in HTML and plain text", async () => {
+    const link = "https://notacroissant.com/guest#test-private-token";
+    delivery.guest.mockResolvedValueOnce(link);
+    await sendEmail({orderId:"order-test", to:"customer@example.com", ...orderConfirmationEmail("NAC-1",3000,true,"en","pickup")});
+    const payload = delivery.send.mock.calls.at(-1)![0] as unknown as { html:string; text:string };
+    expect(payload.html).toContain(`href="${link}"`);
+    expect(payload.text).toContain(link);
+    expect(payload.html).not.toContain('/app/orders"');
+    expect(payload.html).not.toContain("Unsubscribe");
+  });
+  it("shows a visible unsubscribe link as well as one-click headers", async () => {
+    const url = "https://notacroissant.com/api/unsubscribe?e=test&t=signed";
+    await sendEmail({to:"customer@example.com", ...newsletterWelcomeEmail("en"), unsubscribeUrl:url});
+    const payload = delivery.send.mock.calls.at(-1)![0] as unknown as { html:string; text:string; headers:Record<string,string> };
+    expect(payload.html).toContain("Unsubscribe from these updates");
+    expect(payload.text).toContain(url);
+    expect(payload.headers["List-Unsubscribe"]).toBe(`<${url}>`);
   });
 });
