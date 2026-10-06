@@ -437,9 +437,9 @@ export const en: Messages = {
   "landing.badge.paused": "Pre-orders paused",
 
   "landing.story.eyebrow": "Our story",
-  "landing.story.title1": "A KitchenAid.",
-  "landing.story.title2": "And a lot of practice.",
-  "landing.story.body": "I’m Will. NOT began with a KitchenAid and my first attempts at making medialunas. There was dough that was far too sticky, questions about which flour to use, and recipes I kept adjusting. Between kneading, folding and figuring out proofing times, those experiments became an obsession: making the best medialunas I could share with the people close to me.",
+  "landing.story.title1": "How it began.",
+  "landing.story.title2": "Not a Croissant.",
+  "landing.story.body": "I’m Will. I started trying medialuna recipes with a simple intention: to make something the people close to me would enjoy. I tried different flours, adjusted the dough and learned about folding and proofing. There were questions, mistakes and plenty of experiments. Little by little, making medialunas became an obsession and a project I wanted to build.",
   "landing.story.body2": "I had spent twelve years working in hospitality. I had always loved cooking, especially seeing someone’s reaction to food made with care. That was what I wanted to bring to this project: for you to notice the hands, time and attention behind every medialuna.",
   "landing.story.body3": "The name came from a clear idea: whoever tried one should know it wasn’t a croissant. It was a medialuna, with an identity of its own. That is how Not a Croissant took shape, through recipes, questions and more experiments, with the wish to share it in New York and give people a reason to come back for another.",
 
