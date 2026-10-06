@@ -92,12 +92,12 @@ export function navFor(editor: boolean) {
 // "?" with a fuller explanation. Keeps the panel self-explanatory for the team.
 export const SECTION_INFO: Record<Section, { title: string; desc: string; help: string }> = {
   produccion: {
-    title: "Plan de producción",
+    title: "Producción",
     desc: "Unidades por preparar, hornear y entregar en la fecha elegida.",
-    help: "Consulta lo previsto por día y abre el obrador para preparar y marcar los pedidos listos. Separa las unidades para horno de las congeladas. El calendario de apertura y reparto está en la pestaña contigua.",
+    help: "Consulta lo previsto por día y abre el obrador para preparar y marcar los pedidos listos. Separa las unidades para horno de las congeladas. Abre Calendario y reparto desde el menú de opciones de esta sección.",
   },
   costos: {
-    title: "Recetas, ingredientes y packaging",
+    title: "Recetas y costos",
     desc: "Costo por unidad, docena y masa, con ingredientes y envases.",
     help: "Usa tus recetas guardadas y vincula las compras con cada ingrediente. Añade cajas, stickers y otros envases para completar el costo. Las compras de materiales se consultan aquí para calcular precios; no se mezclan con los ingresos de los pedidos.",
   },
@@ -124,7 +124,7 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
   clientes: {
     title: "Clientes",
     desc: "Fichas de tus clientes con badges, notas y contacto.",
-    help: "Cada ficha muestra cuánto compró, sus badges y su historial. Los badges “Nuevo” y “Frecuente” se asignan solos; el resto los pones tú con un toque. Puedes dejar notas internas, corregir sus datos a mano y escribirle por WhatsApp. Las consultas de la web, los socios y las promociones tienen pestañas propias en esta área.",
+    help: "Cada ficha muestra cuánto compró, sus badges y su historial. Los badges “Nuevo” y “Frecuente” se asignan solos; el resto los pones tú con un toque. Puedes dejar notas internas, corregir sus datos a mano y escribirle por WhatsApp. Abre Consultas web, Socios y alianzas o Promociones desde el menú de opciones.",
   },
   pagos: {
     title: "Cobros pendientes",
@@ -132,7 +132,7 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     help: "Esta cola contiene pagos de pedidos gestionados en la web. Abre el pedido para gestionar diferencias, cancelaciones o reembolsos. Revisa el comprobante y comprueba el ingreso en tu banco antes de confirmar un Zelle: la imagen por sí sola no acredita el pago.",
   },
   ventas: {
-    title: "Ventas de la tienda",
+    title: "Ventas",
     desc: "Cobros, devoluciones, comisiones y productos vendidos en los pedidos del panel.",
     help: "Consulta los pedidos gestionados en la web y filtra entre compras online y pedidos manuales. Los importes reflejan el historial cargado; amplíalo desde esta pantalla antes de exportar. Las devoluciones se descuentan del pedido original. Las comisiones estimadas se identifican y el resultado no representa el beneficio del negocio ni los depósitos bancarios.",
   },
