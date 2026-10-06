@@ -333,7 +333,7 @@ export default async function HomePage() {
             {t("landing.faq.title")}
           </h2>
         </Reveal>
-        <Faq text={text} menu={products.map((p) => menuLine(p, locale))} />
+        <Faq text={text} />
       </section>
 
       {/* FOOTER */}
