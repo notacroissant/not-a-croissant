@@ -1,6 +1,7 @@
 "use client";
 
 import { MIN_LEAD_HOURS } from "@/lib/catalog";
+import { MIN_DELIVERY_MEDIALUNAS } from "@/lib/deliveryMinimum";
 import { useState } from "react";
 import type { MessageKey } from "@/lib/i18n";
 import { bindText, type SiteTextData } from "@/lib/i18n/siteText";
@@ -17,6 +18,7 @@ const FAQ_KEYS: { q: MessageKey; a: MessageKey }[] = [
   { q: "faq.q7", a: "ordering.faqSpecial" },
   { q: "faq.q8", a: "ordering.faqPrices" },
   { q: "faq.q9", a: "ordering.faqPayment" },
+  { q: "ordering.faqRecoveryQuestion", a: "ordering.faqRecovery" },
 ];
 
 /**
@@ -37,7 +39,7 @@ export default function Faq({ text, menu }: { text: SiteTextData; menu: string[]
 
   const [open, setOpen] = useState(0);
   const list = menu.join(". ");
-  const vars = { list, n: menu.length, hours: MIN_LEAD_HOURS };
+  const vars = { list, n: menu.length, hours: MIN_LEAD_HOURS, minimum: MIN_DELIVERY_MEDIALUNAS };
   return (
     <>
       {FAQ_KEYS.map((f, i) => {
