@@ -12,16 +12,20 @@ import { waLink } from '@/lib/whatsapp';
 import DeleteAccountBlock, { type DeleteAccountActions } from './DeleteAccountBlock';
 import WorkTabs from './WorkTabs';
 import OrderSummaryRow from './OrderSummaryRow';
-import { IconLabel } from '@/components/ui/Icon';
+import Icon, { IconLabel, type IconName } from '@/components/ui/Icon';
 import HelpTip from '@/components/ui/HelpTip';
 import styles from './customersWorkspace.module.css';
 interface BadgeActions { list: () => Promise<Badge[]>; save: (patch: Record<string, unknown>) => Promise<boolean>; remove: (id:string) => Promise<boolean> }
 interface MetaActions { list: () => Promise<CustomerMeta[]>; save: (patch: Record<string, unknown>) => Promise<boolean> }
 type Patch = Partial<CustomerMeta> & { name?: string; phone?: string; email?: string };
 const date = (ms: number) => new Intl.DateTimeFormat('es-US', { timeZone:'America/New_York', month:'short', day:'numeric', year:'numeric' }).format(ms);
+const BADGE_ICONS: Record<string, IconName> = { vip:'sparkle', frecuente:'repeat', nuevo:'user', debe:'alert', mayorista:'box' };
 function BadgePill({badge,active=true,onClick}: {badge:Badge;active?:boolean;onClick?:()=>void}) {
- const style = {border:`1px solid ${badge.color}`,borderRadius:20,padding:'3px 8px',fontSize:11,background:active?'var(--cream-alt)':'transparent',color:'var(--ink)'};
- return onClick ? <button type="button" style={style} aria-pressed={active} onClick={onClick}>{badge.label}</button> : <span style={style}>{badge.label}</span>;
+ const color = /^#[0-9a-f]{6}$/i.test(badge.color) ? badge.color : '#8a6a52';
+ const builtin = Object.hasOwn(BADGE_ICONS,badge.id);
+ const style = !builtin && active ? {backgroundColor:`${color}22`,borderColor:color} : undefined;
+ const content = <><Icon name={onClick ? (active?'check':'plus') : (BADGE_ICONS[badge.id]||'tag')} size={14}/>{badge.label}</>;
+ return onClick ? <button type="button" className={styles.badge} data-tone={badge.id} data-active={active} style={style} aria-pressed={active} onClick={onClick}>{content}</button> : <span className={styles.badge} data-tone={badge.id} data-active={active} style={style}>{content}</span>;
 }
 export default function CustomersWorkspace({orders,onOpen,badgeActions,metaActions,accountActions,seed}: {orders:Order[];onOpen:(o:Order)=>void;badgeActions:BadgeActions;metaActions:MetaActions;accountActions:DeleteAccountActions;seed?:{q:string;n:number}|null}) {
  const [q,setQ]=useState(''),[view,setView]=useState('all'),[tag,setTag]=useState(''),[sort,setSort]=useState('recent');
@@ -45,9 +49,15 @@ export default function CustomersWorkspace({orders,onOpen,badgeActions,metaActio
   {error&&<div role="alert" className={styles.notice}>{error} <button className="btn" onClick={()=>setAttempt(a=>a+1)}>Reintentar</button></div>}
   {!loaded&&!error&&<p role="status">Cargando notas y etiquetas…</p>}
   <div hidden={!!current}>
-   <header className={styles.heading}><div><h2>Clientes</h2><p>Contactos e historial de quienes han hecho pedidos.</p></div><BadgeManager custom={custom} actions={badgeActions} onReload={async()=>setCustom(await badgeActions.list())}/></header>
-   <nav className={styles.filters} aria-label="Vistas de clientes">{[['all','Todos'],['active','Con pedidos activos'],['pending','Por cobrar'],['wholesale','Mayoristas']].map(([key,label])=><button key={key} aria-pressed={view===key} onClick={()=>setView(key)}>{label} <strong>{customers.filter(c=>byView(c,key)).length}</strong></button>)}</nav>
-   <div className={styles.toolbar}><label><span className="sr-only">Buscar clientes</span><input className="field" placeholder="Nombre, teléfono, email o nº de pedido…" value={q} onChange={e=>setQ(e.target.value)}/></label><label>Etiqueta<select className="field" value={tag} onChange={e=>setTag(e.target.value)}><option value="">Todas</option>{allBadges.map(b=><option key={b.id} value={b.id}>{b.label}</option>)}</select></label><label>Orden<select className="field" value={sort} onChange={e=>setSort(e.target.value)}><option value="recent">Actividad reciente</option><option value="name">Nombre A–Z</option><option value="value">Mayor importe cobrado</option></select></label></div>
+   <nav className={styles.filters} aria-label="Vistas de clientes">{[['all','Todos'],['active','Activos'],['pending','Por cobrar'],['wholesale','Mayoristas']].map(([key,label])=><button key={key} aria-pressed={view===key} onClick={()=>setView(key)}>{label} <strong>{customers.filter(c=>byView(c,key)).length}</strong></button>)}</nav>
+   <div className={styles.toolbar}>
+    <label className={styles.search}><span className="sr-only">Buscar clientes</span><input className="field" type="search" placeholder="Buscar cliente o contacto…" value={q} onChange={e=>setQ(e.target.value)}/></label>
+    <details className={styles.more}><summary>Opciones{(tag||sort!=='recent')?' ·':''}</summary><div className={styles.options}>
+     <label>Etiqueta<select className="field" value={tag} onChange={e=>setTag(e.target.value)}><option value="">Todas</option>{allBadges.map(b=><option key={b.id} value={b.id}>{b.label}</option>)}</select></label>
+     <label>Orden<select className="field" value={sort} onChange={e=>setSort(e.target.value)}><option value="recent">Actividad reciente</option><option value="name">Nombre A–Z</option><option value="value">Mayor importe cobrado</option></select></label>
+     <div className={styles.manage}><BadgeManager custom={custom} actions={badgeActions} onReload={async()=>setCustom(await badgeActions.list())}/></div>
+    </div></details>
+   </div>
    <div className={styles.results}><span role="status">{shown.length} {shown.length===1?'cliente':'clientes'}</span>{(q||tag||view!=='all'||sort!=='recent')&&<button className="btn" onClick={()=>{setQ('');setTag('');setView('all');setSort('recent');}}>Restablecer vista</button>}</div>
    <div className={styles.list}><div className={styles.columns} aria-hidden="true"><span>Cliente / contacto</span><span>Pedidos</span><span>Cobrado neto</span><span>Por cobrar</span><span>Último pedido</span></div>{shown.map(c=><button key={c.key} className={styles.row} aria-label={`Abrir cliente ${c.name}`} onClick={e=>{returnFocus.current=e.currentTarget;setSelected(c.key);}}><span className={styles.identity}><strong>{c.name||'Sin nombre'}</strong><small>{c.email||c.phone||'Sin contacto'}</small><span className={styles.tags}>{c.badges.slice(0,3).map(id=>{const badge=allBadges.find(b=>b.id===id);return badge?<BadgePill key={id} badge={badge}/>:null;})}{c.deletedAt&&<small>Cuenta eliminada</small>}</span></span><span><small className={styles.mobileLabel}>Pedidos</small><strong>{c.count}</strong><small>{c.active} activos</small></span><span><small className={styles.mobileLabel}>Cobrado neto</small>{fmtCents(c.paidCents)}</span><span><small className={styles.mobileLabel}>Por cobrar</small><strong>{fmtCents(c.pendingCents)}</strong><small>{c.pending} pendientes</small></span><span><small className={styles.mobileLabel}>Último pedido</small>{date(c.lastAt)}<small className={styles.open}>Abrir ficha →</small></span></button>)}</div>
    {!shown.length&&<p className={styles.empty}>No hay clientes en esta vista. Prueba otra búsqueda o filtro.</p>}
