@@ -7,6 +7,7 @@ import { useCart } from "@/context/CartContext";
 import { useAgenda, primerosLibres, avisoDeFecha } from "./useAgenda";
 import { useStoreConfig, type StoreConfig } from "./useStoreConfig";
 import { fmtCents, minPickupDate, isPickupDateValid } from "@/lib/format";
+import { MIN_DELIVERY_MEDIALUNAS, deliveryMinimumMissing, deliveryMinimumMessage } from "@/lib/deliveryMinimum";
 import { MIN_LEAD_HOURS } from "@/lib/catalog";
 import { t as translate, type Locale } from "@/lib/i18n";
 
@@ -25,6 +26,7 @@ export function FulfillmentInfo({ store, locale, zelleOnly = false }: { store: S
       <div>
         <dt>{t("ordering.delivery", { fee: fmtCents(store.deliveryFeeCents) })}</dt>
         <dd>{locale === 'en' ? 'Regular delivery days' : 'Reparto habitual'}: {deliveryDaysLabel(store, locale)}. {locale === 'en' ? 'Additional dates may be enabled.' : 'Puede haber fechas excepcionales habilitadas.'}</dd>
+        <dd>{locale === 'en' ? `Minimum ${MIN_DELIVERY_MEDIALUNAS} medialunas in total. Mix any varieties.` : `Mínimo ${MIN_DELIVERY_MEDIALUNAS} medialunas en total. Puedes combinar variedades.`}</dd>
         <dd>{t("ordering.deliveryCoordinate")}</dd>
       </div>
       {!zelleOnly && store.cardFeePct > 0 && <div><dd>{t("ordering.cardFee", { pct: store.cardFeePct })}</dd></div>}
@@ -36,6 +38,7 @@ export default function OrderInformation({ store, locale, choose = false }: { st
   const { qty, catalog, preferredDate, setPreferredDate, fulfillment, setFulfillment, timeSlot, setTimeSlot } = useCart();
   const { dias, cargando, error } = useAgenda(!store.loading && !store.error && store.preordersOpen);
   const dozens = catalog.filter(p => p.active !== false).reduce((n, p) => n + (qty[p.id] || 0) * p.dozenFactor, 0);
+  const deliveryMissing = deliveryMinimumMissing(fulfillment, catalog.filter(p => p.active !== false).map(p => ({ qty: qty[p.id] || 0, dozenFactor: p.dozenFactor })));
   const minDate = minPickupDate();
   const dates = primerosLibres(dias.filter(d => fulfillment !== 'delivery' || isDeliveryDate(d.fecha, store)), dozens, 3, minDate);
   const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string | number>) => translate(locale, key, vars);
@@ -52,6 +55,7 @@ export default function OrderInformation({ store, locale, choose = false }: { st
         : <>
           <p className="order-info-note">{t("ordering.lead", { hours: MIN_LEAD_HOURS })}</p>
           {choose && <div className="order-fulfillment" role="group" aria-label={t("ordering.fulfillment")}><button type="button" aria-pressed={fulfillment === 'pickup'} onClick={() => setFulfillment('pickup')}>{t("checkout.pickupTitle")}</button><button type="button" aria-pressed={fulfillment === 'delivery'} onClick={() => setFulfillment('delivery')}>{t("checkout.deliveryTitle")}</button></div>}
+          {choose && deliveryMissing > 0 && <p role="status" className="order-info-note">{deliveryMinimumMessage(deliveryMissing, locale)}</p>}
           <strong>{t("ordering.nextDates")}</strong>
           {cargando ? <p role="status">{t("ordering.loadingDates")}</p>
             : error ? <p role="status">{t("ordering.dateUnavailable")}</p>
