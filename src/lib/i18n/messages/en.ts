@@ -466,8 +466,6 @@ export const en: Messages = {
   "landing.how.card2.body": "Choose a preferred date at least 24 hours ahead. Pickup is paid at checkout; delivery is paid after we confirm the date.",
   "landing.how.card3.title": "Pickup or delivery",
   "landing.how.card3.body": "Pick up in NYC at a confirmed location. Delivery available depending on your date and order size — we'll confirm when we reach out.",
-  "landing.how.quote": "“I've had a lot of pastries. This one made me stop talking mid-bite.”",
-  "landing.how.quoteAuthor": "Early taster — Brooklyn, NY",
 
   "landing.order.eyebrow": "Place your order",
   "landing.order.title": "Want one? Let's talk.",

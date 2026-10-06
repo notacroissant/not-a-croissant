@@ -322,20 +322,6 @@ export default async function HomePage() {
         </div>
       </Reveal>
 
-      {/* SOCIAL PROOF. Era el final de "cómo se pide"; ahora es lo único que
-          queda aquí, y se queda a propósito: una frase de alguien que ya la
-          probó, justo antes de que la página pida algo. */}
-      <section style={{ padding: "100px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
-        <Reveal style={{ margin: "0 auto", maxWidth: 720, textAlign: "center" }}>
-          <div className="serif-italic" style={{ fontSize: 30, lineHeight: 1.35, color: "var(--ink)" }}>
-            {t("landing.how.quote")}
-          </div>
-          <div style={{ marginTop: 16, fontSize: 13, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: "var(--text-faint)" }}>
-            {t("landing.how.quoteAuthor")}
-          </div>
-        </Reveal>
-      </section>
-
       {/* NEWSLETTER */}
       <Reveal as="section" style={{ padding: "90px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", textAlign: "center", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
         <div className="brand-eyebrow" style={{ marginBottom: 16 }}>

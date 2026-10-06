@@ -468,8 +468,6 @@ export const es = {
   "landing.how.card2.body": "Elige una fecha con al menos 24 horas de anticipación. El retiro se paga al pedir; el delivery se paga después de confirmar la fecha.",
   "landing.how.card3.title": "Retiro o envío",
   "landing.how.card3.body": "Retiras en NYC en un punto confirmado. Delivery disponible según la fecha y la cantidad del pedido — te lo confirmamos al coordinar.",
-  "landing.how.quote": "“Probé un montón de facturas. Esta me hizo callar en la mitad de un bocado.”",
-  "landing.how.quoteAuthor": "Primera cata — Brooklyn, NY",
 
   "landing.order.eyebrow": "Haz tu pedido",
   "landing.order.title": "¿Quieres una? Hablemos.",
