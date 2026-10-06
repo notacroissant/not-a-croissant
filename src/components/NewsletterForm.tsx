@@ -19,7 +19,7 @@ export default function NewsletterForm({ text }: { text: SiteTextData }) {
       const res = await fetch("/api/newsletter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, locale: text.locale }),
       });
       setState(res.ok ? "done" : "error");
     } catch {

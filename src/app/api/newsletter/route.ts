@@ -19,8 +19,9 @@ export async function POST(req: Request) {
   if (!rl.ok) return tooManyRequests(rl.retryAfterSec);
 
   let email = "";
+  let requestedLocale: unknown;
   try {
-    ({ email } = await req.json());
+    ({ email, locale: requestedLocale } = await req.json());
   } catch {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
   }
@@ -34,10 +35,10 @@ export async function POST(req: Request) {
   // subscribers (don't re-email on a repeat submit).
   const ref = adminDb().doc(`subscribers/${encodeURIComponent(email)}`);
   const existing = await ref.get();
-  await ref.set({ email, createdAt: FieldValue.serverTimestamp() }, { merge: true });
+  const locale = normalizeLocale(typeof requestedLocale === "string" ? requestedLocale : null) ?? normalizeLocale(req.headers.get("accept-language")) ?? "es";
+  await ref.set({ email, locale, createdAt: FieldValue.serverTimestamp() }, { merge: true });
 
   if (!existing.exists) {
-    const locale = normalizeLocale(req.headers.get("accept-language")) ?? "es";
     const mail = newsletterWelcomeEmail(locale);
     // Con enlace de baja, como el resto de los correos de lista. Cualquiera
     // puede escribir aquí el correo de otro —esto es un formulario público— así

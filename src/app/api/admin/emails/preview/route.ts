@@ -39,7 +39,7 @@ export const runtime = "nodejs";
 const NUM = "NAC-EJEMPLO";
 const TOTAL = 4800;
 
-function armar(id: CorreoId, locale: Locale): { subject: string; body: string; preview?: string } | null {
+function armar(id: CorreoId, locale: Locale): { subject: string; body: string; preview?: string; footerNote?: string; locale?: Locale } | null {
   switch (id) {
     case "pedido-recibido":
       return orderConfirmationEmail(NUM, TOTAL, true, locale);
@@ -48,7 +48,7 @@ function armar(id: CorreoId, locale: Locale): { subject: string; body: string; p
     case "pago-confirmado":
       return paymentConfirmedEmail(NUM, TOTAL, locale);
     case "fecha-confirmada":
-      return dateConfirmedEmail(NUM, "sábado 12 de septiembre", "pickup", true, "ejemplo", locale);
+      return dateConfirmedEmail(NUM, locale === "en" ? "Saturday, October 10" : "sábado 10 de octubre", "pickup", true, "ejemplo", locale);
     case "estado-listo":
       return statusChangeEmail(NUM, 2, "pickup", locale);
     case "estado-en-camino":
@@ -130,6 +130,6 @@ export async function GET(req: Request) {
 
   return NextResponse.json({
     asunto: mail.subject,
-    html: shell(mail.body, mail.preview, locale),
+    html: shell(mail.body, mail.preview, mail.locale ?? locale, mail.footerNote),
   });
 }

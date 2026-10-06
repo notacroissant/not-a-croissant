@@ -325,6 +325,7 @@ export async function POST(req: Request) {
       next.totalCents,
       {
         refundCents: outcome.kind === "refund" ? outcome.cents : 0,
+        refundOnline: esOnline && Boolean(order.stripePaymentIntentId),
         dueCents: outcome.kind === "due" ? outcome.cents : 0,
       },
       order.locale
