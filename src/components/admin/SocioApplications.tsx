@@ -14,6 +14,7 @@ function Applications({ groups, onChange }: { groups: MemberGroup[]; onChange: (
   const [rows, setRows] = useState<Application[]>([]), [cursor, setCursor] = useState<string | null>(null);
   const [selected, setSelected] = useState<Application | null>(null), [image, setImage] = useState('');
   const [groupId, setGroupId] = useState(''), [memberCode, setMemberCode] = useState(''), [expiry, setExpiry] = useState(''), [confirmed, setConfirmed] = useState(false), [note, setNote] = useState('');
+  const [rejecting, setRejecting] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   async function api(query = '', body?: Record<string, unknown>) {
     const res = await fetch(`/api/admin/member-applications${query}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${await getToken()}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
@@ -26,7 +27,7 @@ function Applications({ groups, onChange }: { groups: MemberGroup[]; onChange: (
     if (!selected) return;
     await run(async () => {
       await api('', { action, id: selected.id, revision: selected.revision, groupId, memberCode, expiresAt: couponDateBoundary(expiry, true), confirmed, note });
-      setSelected(null); setImage(''); setNotice(action === 'approve' ? 'Membresía activada. La imagen se eliminó; los datos quedan vinculados a su cuenta y grupo.' : 'Solicitud devuelta para corregir. La imagen se eliminó.');
+      setSelected(null); setRejecting(false); setImage(''); setNotice(action === 'approve' ? 'Membresía activada. La imagen se eliminó; los datos quedan vinculados a su cuenta y grupo.' : 'Solicitud rechazada. El cliente verá el motivo en SOCIO y podrá enviar un nuevo carnet. La imagen se eliminó.');
       await load(); await onChange();
     });
   }
@@ -35,10 +36,22 @@ function Applications({ groups, onChange }: { groups: MemberGroup[]; onChange: (
     <button className="btn" disabled={busy} onClick={() => void run(() => load())}>Actualizar solicitudes</button>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {!rows.length && <p>No hay solicitudes pendientes.</p>}
-    {rows.map(m => <article key={m.id} style={{ borderTop: '1px solid var(--line-strong)', paddingTop: 12, overflowWrap: 'anywhere' }}><strong>{m.name}</strong><p>{m.email}<br />{m.club} · {m.memberCode}</p><button className="btn" disabled={busy} onClick={() => void run(async () => { setSelected(m); setImage(''); setGroupId(''); setMemberCode(m.memberCode); setConfirmed(false); setNote(''); setExpiry(''); const data = await api(`?image=${m.id}`); setImage(data.image); })}>Revisar carnet</button></article>)}
+    {rows.map(m => <article key={m.id} style={{ borderTop: '1px solid var(--line-strong)', paddingTop: 12, overflowWrap: 'anywhere' }}><strong>{m.name}</strong><p>{m.email}<br />{m.club} · {m.memberCode}</p><button className="btn" disabled={busy} onClick={() => void run(async () => { setSelected(m); setRejecting(false); setImage(''); setGroupId(''); setMemberCode(m.memberCode); setConfirmed(false); setNote(''); setExpiry(''); const data = await api(`?image=${m.id}`); setImage(data.image); })}>Revisar carnet</button></article>)}
     {cursor && <button className="btn" disabled={busy} onClick={() => void run(() => load(cursor))}>Cargar más solicitudes</button>}
     {selected && <section className="card" aria-label="Revisión de carnet" style={{ padding: 16, display: 'grid', gap: 12 }}>
       <h3>{selected.name} · {selected.email}</h3>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button className="btn" style={{ color: '#a12622', borderColor: '#a12622' }} disabled={busy} aria-expanded={rejecting} aria-controls="socio-rejection" onClick={() => setRejecting(true)}>Rechazar solicitud</button>
+        <button className="btn" disabled={busy} onClick={() => { setSelected(null); setRejecting(false); setImage(''); }}>Cerrar revisión</button>
+      </div>
+      {rejecting && <section id="socio-rejection" aria-label="Rechazar solicitud" style={{ padding: 16, border: '1px solid #a12622', borderRadius: 12, display: 'grid', gap: 12 }}>
+        <label>Motivo del rechazo (obligatorio)<textarea autoFocus className="field" maxLength={300} value={note} onChange={e => setNote(e.target.value)} disabled={busy} aria-describedby="socio-rejection-help" placeholder="Por ejemplo: el carnet no es legible o la membresía no está vigente." /></label>
+        <p id="socio-rejection-help" style={{ margin: 0, fontSize: 13 }}>El cliente verá este motivo al entrar en SOCIO y podrá presentar un nuevo carnet. No se activará la membresía y se eliminará la imagen enviada.</p>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn" style={{ background: '#a12622', color: '#fff', borderColor: '#a12622' }} disabled={busy || !note.trim()} onClick={() => void review('reject')}>{busy ? 'Guardando…' : 'Confirmar rechazo'}</button>
+          <button className="btn" disabled={busy} onClick={() => setRejecting(false)}>Volver a la revisión</button>
+        </div>
+      </section>}
       {image && <img src={image} alt={`Carnet enviado por ${selected.name}`} style={{ width: '100%', maxHeight: 500, objectFit: 'contain' }} />}
       <p>Club indicado: {selected.club}. Selecciona abajo el grupo real del club para mantener las cuentas separadas.</p>
       <label>Grupo verificado<select className="field" value={groupId} onChange={e => setGroupId(e.target.value)} disabled={busy}><option value="">Selecciona el equipo de SOCIO</option>{groups.filter(g => g.partner.trim().toUpperCase() === 'SOCIO').map(g => <option value={g.id} key={g.id}>{g.partner} · {g.team || 'General'}</option>)}</select></label>
@@ -47,10 +60,7 @@ function Applications({ groups, onChange }: { groups: MemberGroup[]; onChange: (
       <label>Válida hasta (opcional)<input className="field" type="date" value={expiry} onChange={e => setExpiry(e.target.value)} disabled={busy} /></label>
       <p style={{ fontSize: 12 }}>No deduzcas el vencimiento de una fecha sin etiqueta del carnet. Vacío = hasta suspender la membresía.</p>
       <label style={{ display: 'flex', alignItems: 'start', gap: 8 }}><input type="checkbox" checked={confirmed} disabled={busy} onChange={e => setConfirmed(e.target.checked)} />Verifiqué con SOCIO que esta persona es titular de este ID y tiene membresía vigente.</label>
-      <button className="btn btn-primary" disabled={busy || !image || !groupId || !confirmed} onClick={() => void review('approve')}>Aprobar y vincular a su cuenta</button>
-      <label>Si debe corregir algo, indica el motivo<textarea className="field" maxLength={300} value={note} onChange={e => setNote(e.target.value)} disabled={busy} /></label>
-      <button className="btn" disabled={busy || !note.trim()} onClick={() => void review('reject')}>Devolver para corregir</button>
-      <button className="btn" disabled={busy} onClick={() => { setSelected(null); setImage(''); }}>Cerrar revisión</button>
+      <button className="btn btn-primary" disabled={busy || rejecting || !image || !groupId || !confirmed} onClick={() => void review('approve')}>Aprobar y vincular a su cuenta</button>
     </section>}
   </div>;
 }
