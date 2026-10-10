@@ -219,6 +219,24 @@ export const es = {
   "orders.trackWaiting": "Esperando la ubicación del repartidor…",
 
   // Cuenta
+  "account.refShareError": "No pudimos compartir ni copiar el código. Puedes seleccionar y copiar el código mostrado.",
+  "account.refCopy": "Copiar",
+  "account.refShareReady": "Código comprobado. Pulsa Compartir para continuar.",
+  "account.refCopyReady": "Código comprobado. Pulsa Copiar para guardar el mensaje.",
+  "account.refCheckError": "No pudimos comprobar el código. Inténtalo de nuevo antes de compartirlo.",
+  "account.refChecking": "Comprobando…",
+  "account.refExpires": "Válido hasta {date} (hora de Nueva York).",
+  "account.refRemaining": "Usos disponibles: {n}",
+  "account.refUnavailable": "Este código no está disponible para compartir.",
+  "account.refScheduled": "Este código todavía no está vigente y no se puede compartir.",
+  "account.refPaused": "Este código está pausado y no se puede compartir.",
+  "account.refExhausted": "Este código ya utilizó todos sus descuentos y no se puede compartir.",
+  "account.refExpired": "Este código venció y ya no se puede compartir.",
+  "account.subIncrease": "Aumentar cantidad de {name}",
+  "account.subDecrease": "Reducir cantidad de {name}",
+  "account.subLastOrderBlocked": "El último pedido semanal no se creó: {reason}",
+  "account.subRemoveUnavailable": "Quitar productos no disponibles",
+  "account.subMinimum": "Mínimo: {qty}",
   "account.title": "Mi cuenta",
   "account.language": "Idioma",
   "account.eyebrow": "Tú",
@@ -289,6 +307,12 @@ export const es = {
   "delivery.errConfirm": "Confirma tu dirección en el mapa antes de continuar.",
 
   // Login
+  "login.backToSignIn": "Volver a iniciar sesión",
+  "login.resetSent": "Si hay una cuenta asociada a ese correo, recibirás un enlace para restablecer la contraseña. Revisa también la carpeta de spam.",
+  "login.resetSend": "Enviar enlace",
+  "login.resetBody": "Introduce tu correo y te enviaremos un enlace para crear una nueva contraseña.",
+  "login.resetTitle": "Recupera tu acceso",
+  "login.forgotPassword": "¿Olvidaste tu contraseña?",
   "login.errInvalidCred": "Email o contraseña incorrectos.",
   "login.errEmailInUse": "Ese email ya tiene una cuenta.",
   "login.errWeakPassword": "La contraseña debe tener al menos 6 caracteres.",
@@ -317,6 +341,13 @@ export const es = {
   "login.backToSite": "← Volver al sitio",
 
   // Confirmación de pedido
+  "confirm.zellePendingGuest": "Pago por Zelle pendiente. Abre el enlace privado de tu correo para subir el comprobante y consultar su revisión.",
+  "confirm.retry": "Volver a comprobar",
+  "confirm.cancelledBody": "El pedido fue cancelado o reembolsado. Puedes consultar sus detalles en Mis pedidos.",
+  "confirm.cancelledTitle": "Este pedido está cerrado",
+  "confirm.unavailableBody": "Comprueba el enlace o abre Mis pedidos para consultar su estado. Si tienes productos en el carrito, siguen guardados.",
+  "confirm.unavailableTitle": "No pudimos mostrar este pedido",
+  "confirm.checking": "Comprobando tu pedido…",
   "confirm.reservedTitle1": "¡Reserva",
   "confirm.reservedTitle2": "hecha!",
   "confirm.receivedTitle1": "¡Pedido",
@@ -341,6 +372,8 @@ export const es = {
   "pay.title": "Pagar",
   "pay.startError": "No se pudo iniciar el pago.",
   "pay.notFound": "No encontramos el pedido.",
+  "pay.loadError": "No pudimos cargar el pedido. Comprueba tu conexión y vuelve a intentarlo.",
+  "pay.retry": "Volver a intentar",
   "pay.alreadyPaid": "Este pedido ya está pagado.",
   "pay.reservedGuard": "Tu pedido está reservado. Cuando confirmemos la fecha de entrega vas a poder pagar aquí.",
   "pay.delivery": "Entrega",
@@ -357,6 +390,7 @@ export const es = {
   "pay.changeMethod": "← Cambiar método de pago",
 
   // Checkout
+  "checkout.reserveGuestRest": "Confirmamos la entrega y te enviamos un enlace privado por correo para seguir el pedido y pagar con tarjeta o Zelle.",
   "checkout.title": "Checkout",
   "checkout.titlePay": "Pago",
   "checkout.titleZelle": "Pago con Zelle",
@@ -560,7 +594,7 @@ export const es = {
   "legal.back": "← Volver al sitio",
   "legal.updatedLabel": "Última actualización:",
   "legal.updatedDate": "21 de julio de 2026",
-  "legal.disclaimer": "Este documento es informativo y puede actualizarse. Para dudas escríbenos. Te recomendamos revisar estos términos con un profesional antes de considerarlos definitivos.",
+  "legal.disclaimer": "Este documento es informativo y puede actualizarse. Para dudas escríbenos.",
   "legal.contact.h": "Contacto",
   "legal.contact.mid": "o a",
 

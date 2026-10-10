@@ -177,13 +177,14 @@ export default function WebsiteSales({ orders: allOrders, onOpen }: { orders: Or
           )}
           <div style={{ display: "flex", justifyContent: "space-between" }}>
             <span style={{ color: "rgb(var(--ink-rgb) / .7)", display: "inline-flex", alignItems: "center", gap: 6 }}>
-              Comisiones {analytics.estimatedFees ? `(incluye ${analytics.estimatedFees} estimadas)` : "registradas"}
-              <HelpTip text={`Se usa la comisión registrada por Stripe. Cuando falta, se estima ${STRIPE_PCT}% + ${STRIPE_FIXED_CENTS}¢ para tarjetas; la tarifa real puede variar. Zelle y efectivo no se estiman.`} />
+              Comisiones {analytics.estimatedFees ? `(incluye ${analytics.estimatedFees} estimadas)` : analytics.unverifiedFees ? "comprobadas hasta ahora" : "registradas"}
+              <HelpTip text={`Se usa la comisión registrada por Stripe. Cuando falta en un cobro online confirmado, se estima ${STRIPE_PCT}% + ${STRIPE_FIXED_CENTS}¢; la tarifa real puede variar. Las facturas pagadas fuera de Stripe no llevan comisión. Una factura sin origen de pago confirmado queda pendiente de verificar.`} />
             </span>
             <span style={{ fontWeight: 700 }}>− {fmtCents(analytics.fees)}</span>
           </div>
+          {analytics.unverifiedFees > 0 && <p role="status" style={{ fontSize: 12, margin: 0 }}>{analytics.unverifiedFees} {analytics.unverifiedFees === 1 ? "factura tiene su comisión pendiente" : "facturas tienen sus comisiones pendientes"} de verificar. El total mostrado aún no incluye esos gastos.</p>}
           <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, borderTop: "1px dashed rgb(var(--ink-rgb) / .25)", paddingTop: 6 }}>
-            <span>Ingreso después de comisiones</span>
+            <span>{analytics.unverifiedFees ? "Ingreso provisional después de comisiones" : "Ingreso después de comisiones"}</span>
             <span style={{ color: "var(--terracotta)" }}>{fmtCents(analytics.revenue - analytics.fees)}</span>
           </div>
           <div style={{ fontSize: 11.5, color: "var(--text-faint)" }}>Importe orientativo de los pedidos. No representa el beneficio del negocio ni un depósito bancario.</div>

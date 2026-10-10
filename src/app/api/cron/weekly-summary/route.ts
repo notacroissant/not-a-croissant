@@ -12,6 +12,7 @@ import { lineTotalCents } from "@/lib/catalog";
 import { nextOrderNum } from "@/lib/orderNum";
 import { DEFAULT_DELIVERY_FEE_CENTS, totalStripeFeeCents } from "@/lib/fees";
 import { normalizeLocale } from "@/lib/i18n";
+import { validateSubscriptionSelection, type SubscriptionIssue } from "@/lib/subscriptionRules";
 import type { Order, OrderItem } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -114,18 +115,28 @@ export async function GET(req: Request) {
 
       for (const sd of subsSnap.docs) {
         try {
-          const sub = sd.data() as { uid: string; items?: Record<string, number>; fulfillment?: string; timeSlot?: unknown };
+          const sub = sd.data() as { uid: string; items?: Record<string, number>; fulfillment?: string; timeSlot?: unknown; lastOrderIssue?: SubscriptionIssue | null };
           if (done.has(sub.uid)) continue;
           const prof = (await db.doc(`users/${sub.uid}`).get()).data();
           if (!prof?.email) continue;
 
+          const fulfillment = sub.fulfillment === "delivery" ? "delivery" : "pickup";
+          const selection = validateSubscriptionSelection(sub.items ?? {}, Object.values(catalog), fulfillment);
+          const issue: SubscriptionIssue | null = selection.issue
+            ?? (fulfillment === "delivery" && !prof.address?.line1 ? { code: "MISSING_ADDRESS" } : null);
+          if (issue) {
+            // Do not turn a saved selection into a partial or larger order when
+            // the catalog changes. Keep the reason visible in My account.
+            await sd.ref.set({ lastOrderIssue: issue, lastOrderIssueAt: now }, { merge: true });
+            console.warn("[cron] subscription needs review", sd.id, issue.code);
+            continue;
+          }
+
           const orderItems: OrderItem[] = [];
           let itemsCents = 0;
           let dozens = 0;
-          for (const [pid, raw] of Object.entries(sub.items ?? {})) {
+          for (const [pid, qty] of Object.entries(selection.items)) {
             const p = catalog[pid];
-            const qty = Math.round(Number(raw));
-            if (!p || p.active === false || !Number.isFinite(qty) || qty <= 0) continue;
             const line = lineTotalCents(p, qty);
             orderItems.push({ productId: pid, name: p.nameEs, emoji: p.emoji, unit: p.unit, qty, unitPriceCents: p.priceCents, lineTotalCents: line });
             itemsCents += line;
@@ -133,7 +144,6 @@ export async function GET(req: Request) {
           }
           if (orderItems.length === 0) continue;
 
-          const fulfillment = sub.fulfillment === "delivery" && prof.address?.line1 ? "delivery" : "pickup";
           const serviceDate = weeklyServiceDate(fridayStr, fulfillment, cfg);
           if (!serviceDate) {
             console.warn("[cron] no service date for subscription", sd.id);
@@ -181,6 +191,10 @@ export async function GET(req: Request) {
             notes: null,
             createdAt: now,
           });
+          if (sub.lastOrderIssue) {
+            await sd.ref.set({ lastOrderIssue: null, lastOrderIssueAt: null }, { merge: true })
+              .catch(e => console.error("[cron] could not clear subscription review", sd.id, e));
+          }
           const mail = subscriptionOrderEmail(orderNum, totalCents, ref.id, locale);
           await sendEmail({ orderId: ref.id, to: prof.email, ...mail });
           subOrders++;

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -22,6 +22,8 @@ const StripePayment = dynamic(() => import("@/components/portal/StripePayment"),
   loading: () => <div className="skeleton" style={{ height: 180, borderRadius: 14 }} />,
 });
 
+type PaymentScope = { orderId: string | null; controller: AbortController; busy: boolean };
+
 function PayInner() {
   const params = useSearchParams();
   const orderId = params.get("order");
@@ -33,6 +35,8 @@ function PayInner() {
 
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
+  const [readFailed, setReadFailed] = useState(false);
+  const [readAttempt, setReadAttempt] = useState(0);
   const [phase, setPhase] = useState<"choose" | "card" | "zelle">("choose");
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -40,37 +44,79 @@ function PayInner() {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  // A query-only navigation can keep this component mounted. Every asynchronous
+  // completion must still belong to the same loaded order and request scope.
+  const paymentScope = useRef<PaymentScope | null>(null);
+  const visibleOrderId = useRef(orderId);
+  visibleOrderId.current = orderId;
+  const isCurrent = useCallback((scope: PaymentScope) =>
+    paymentScope.current === scope && visibleOrderId.current === scope.orderId && !scope.controller.signal.aborted, []);
 
   useEffect(() => {
-    if (!orderId) {
+    const scope: PaymentScope = { orderId, controller: new AbortController(), busy: false };
+    paymentScope.current = scope;
+    const close = () => {
+      scope.controller.abort();
+      if (paymentScope.current === scope) paymentScope.current = null;
+    };
+    setLoading(true);
+    setReadFailed(false);
+    setOrder(null);
+    setPhase("choose");
+    setClientSecret(null);
+    setError("");
+    setFile(null);
+    setPreview(null);
+    setBusy(false);
+    if (!orderId || !/^[a-zA-Z0-9_-]{1,128}$/.test(orderId)) {
       setLoading(false);
-      return;
+      return close;
     }
     getDoc(doc(db, "orders", orderId))
       .then((snap) => {
+        if (!isCurrent(scope)) return;
         if (snap.exists()) {
-          const found = { id: snap.id, ...(snap.data() as Omit<Order, "id">) };
+          const found = { ...(snap.data() as Omit<Order, "id">), id: snap.id };
           setOrder(found);
           if (found.checkoutMode === "zelle-link") setPhase("zelle");
         }
       })
-      .finally(() => setLoading(false));
-  }, [orderId]);
+      .catch(() => { if (isCurrent(scope)) setReadFailed(true); })
+      .finally(() => { if (isCurrent(scope)) setLoading(false); });
+    return close;
+  }, [orderId, readAttempt, isCurrent]);
+
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
   async function payWith(method: "card" | "zelle") {
-    if (!orderId) return;
+    const scope = paymentScope.current;
+    if (!orderId || order?.id !== orderId || !scope || scope.orderId !== orderId || !isCurrent(scope) || scope.busy) return;
+    scope.busy = true;
     setBusy(true);
     setError("");
     try {
       const token = await getToken();
+      if (!isCurrent(scope)) return;
       if (!token) throw new Error(t("common.sessionExpired"));
       const res = await fetch("/api/orders/pay", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ orderId, method }),
+        signal: scope.controller.signal,
       });
       const data = await res.json();
+      if (!isCurrent(scope)) return;
       if (!res.ok) throw new Error([data.error, data.detail].filter(Boolean).join(" · ") || t("pay.startError"));
+      if (data.alreadyPaid) {
+        router.push(`/app/confirm?order=${encodeURIComponent(orderId)}`);
+        return;
+      }
+      if (!Number.isSafeInteger(data.totalCents) || data.totalCents < 0 ||
+        !Number.isSafeInteger(data.cardFeeCents) || data.cardFeeCents < 0 ||
+        (method === "card" && !data.clientSecret)) throw new Error(t("pay.startError"));
+      setOrder(current => current?.id === orderId ? {
+        ...current, paymentMethod: method, totalCents: data.totalCents, cardFeeCents: data.cardFeeCents,
+      } : current);
       if (method === "card") {
         setClientSecret(data.clientSecret);
         setPhase("card");
@@ -78,23 +124,29 @@ function PayInner() {
         setPhase("zelle");
       }
     } catch (e) {
-      setError((e as Error).message);
+      if (isCurrent(scope)) setError((e as Error).message);
     } finally {
-      setBusy(false);
+      scope.busy = false;
+      if (isCurrent(scope)) setBusy(false);
     }
   }
 
   async function sendProof() {
-    if (!orderId || !file) return;
+    const scope = paymentScope.current;
+    if (!orderId || order?.id !== orderId || !file || !scope || scope.orderId !== orderId || !isCurrent(scope) || scope.busy) return;
+    scope.busy = true;
     setBusy(true);
     setError("");
     try {
       await uploadProof(orderId, file);
-      router.push(`/app/orders`);
+      // Firebase's upload helper is not cancellable. It may finish for the
+      // original order, but must not navigate or update a different order.
+      if (isCurrent(scope)) router.push(`/app/orders`);
     } catch (e) {
-      setError((e as Error).message);
+      if (isCurrent(scope)) setError((e as Error).message);
     } finally {
-      setBusy(false);
+      scope.busy = false;
+      if (isCurrent(scope)) setBusy(false);
     }
   }
 
@@ -106,6 +158,7 @@ function PayInner() {
   );
 
   if (loading) return <div style={{ flex: 1, display: "grid", placeItems: "center" }}><div className="spinner" /></div>;
+  if (readFailed) return wrap(<><p role="alert">{t("pay.loadError")}</p><button className="btn" onClick={() => setReadAttempt(value => value + 1)}>{t("pay.retry")}</button></>);
   if (!order) return wrap(<p style={{ color: "var(--text-faint)" }}>{t("pay.notFound")} <Link href="/app/orders" style={{ color: "var(--terracotta)", fontWeight: 700 }}>{t("common.myOrders")}</Link></p>);
 
   if (order.cancelledAt || order.paymentStatus === "refunded") return wrap(<p>{locale === "en" ? "This order is closed." : "Este pedido está cerrado."}</p>);
@@ -130,6 +183,7 @@ function PayInner() {
     );
   }
 
+  const renderedScope = paymentScope.current;
   return wrap(
     <>
       <div className="card" style={{ padding: "14px 18px", flex: "none" }}>
@@ -171,7 +225,7 @@ function PayInner() {
             clientSecret={clientSecret}
             totalCents={order.totalCents}
             returnUrl={(typeof window !== "undefined" ? window.location.origin : "") + `/app/confirm?order=${order.id}`}
-            onSuccess={() => router.push(`/app/confirm?order=${order.id}`)}
+            onSuccess={() => { if (renderedScope && isCurrent(renderedScope)) router.push(`/app/confirm?order=${order.id}`); }}
           />
           {order.checkoutMode !== "zelle-link" && <ChangeMethod onClick={() => { setPhase("choose"); setError(""); }} />}
         </>

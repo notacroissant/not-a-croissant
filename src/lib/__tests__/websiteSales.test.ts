@@ -29,6 +29,20 @@ describe('website sales scope and money', () => {
     expect(websitePayment(order({ stripeFeeCents: 0 }))).toMatchObject({ fee: 0, estimated: false });
     expect(websitePayment(order({ paymentMethod: 'zelle' }))).toMatchObject({ fee: 0, estimated: false });
   });
+  it('never estimates a card fee for an externally paid invoice', () => {
+    const invoice = { stripeInvoiceId: 'in_1', stripeInvoiceStatus: 'paid' };
+    expect(websitePayment(order({ ...invoice, stripeInvoicePaymentSource: 'external' }))).toMatchObject({ fee: 0, estimated: false });
+    expect(websitePayment(order({ ...invoice, stripeInvoicePaymentSource: 'external', stripeFeeCents: 204 }))).toMatchObject({ fee: 0, estimated: false });
+    expect(websitePayment(order({ ...invoice, stripeInvoicePaymentSource: 'stripe', paymentMethod: 'zelle' }))).toMatchObject({ fee: 204, estimated: true });
+    expect(websitePayment(order(invoice))).toMatchObject({ fee: 0, estimated: false });
+  });
+  it('labels missing historical invoice fees as unverified, including refunded orders', () => {
+    const unknown = order({ paymentStatus: 'refunded', stripeInvoiceId: 'in_old', stripeInvoiceStatus: 'paid' });
+    expect(websitePayment(unknown)).toMatchObject({ fee: 0, estimated: false, feeUnverified: true });
+    expect(websiteSalesSummary([unknown], 0, now)).toMatchObject({ unverifiedFees: 1 });
+    expect(websitePayment({ ...unknown, stripeInvoicePaymentSource: 'stripe' })).toMatchObject({ estimated: true, fee: 204, feeUnverified: false });
+    expect(websitePayment({ ...unknown, stripeFeeCents: 117 })).toMatchObject({ feeUnverified: false, fee: 117 });
+  });
   it('does not invent a payment date for historical or future-dated orders', () => {
     const rows = [order({ paidAt: null }), order({ paidAt: now + 1000 })];
     expect(websiteSalesSummary(rows, 30, now).net).toBe(0);

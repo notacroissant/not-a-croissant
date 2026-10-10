@@ -8,13 +8,17 @@ import { stripe } from "./stripe";
 import { auditLog } from "./audit";
 import { ACCOUNT_TYPES, DEFAULT_ACCOUNTS, defaultLedgerConfig, dayStart, entryMovement, ledgerToday, makeSimpleLines, orderReceivable, reverseLines, signedLine, validLedgerDate, validLines, validateSimpleAccounts, type AccountingData, type Bill, type EntryKind, type LedgerAccount, type LedgerConfig, type LedgerEntry, type LedgerIssue, type StatementRow } from "./accounting";
 import { onlineOrder, projectExpense, projectOrder, projectRefund, projectStripe, type Projection, type SourceEntry } from "./accountingSources";
-import { invoiceIdentity, validatePurchaseInvoice, type InvoiceDraft } from "./purchaseInvoice";
+import { invoiceIdentity, validatePurchaseInvoice, type InvoiceDraft, type InvoiceRecordRef, type PurchaseInvoice } from "./purchaseInvoice";
+import { canCorrectInvoice, invoiceCorrectionLineMap } from "./invoiceCorrections";
+import { ingredientCost, type BaseUnit, type IngredientLink } from "./ingredientCosts";
+import { packagingPurchaseCost, type PackagingLink } from "./packagingCosts";
 import type { Expense, Order } from "./types";
 import { newYorkDateTime, paymentDate } from "./paymentDate";
 
 type Actor = { uid: string; email?: string };
 type Config = LedgerConfig & { syncToken?: string | null; syncUntil?: number; complete?: boolean; stripeReadAt?: number };
 type Body = Record<string, unknown>;
+type MutationResult = { id?: string; preservedCostLinks?: number; costLinksToReview?: number };
 const LIMIT = 20_000;
 export class AccountingError extends Error { constructor(message: string, public status = 400) { super(message); } }
 function fail(message: string, status = 400): never { throw new AccountingError(message, status); }
@@ -168,6 +172,63 @@ async function matchInTransaction(tx: Transaction, db: Firestore, rowId: string,
   return () => { tx.create(matchRef, { rowId: row.id, entryId: entry.id, accountId: row.accountId }); tx.update(ref, { status: "matched", entryId: entry.id }); };
 }
 
+async function invoiceToCorrect(tx: Transaction, db: Firestore, source: InvoiceRecordRef) {
+  if (!source || !["entry", "bill"].includes(source.sourceType)) fail("Origen de factura inválido.");
+  const ref = db.doc(`${source.sourceType === "entry" ? "accountingEntries" : "accountingBills"}/${idOf(source.sourceId)}`);
+  const snapshot = await tx.get(ref);
+  const record = snapshot.exists ? { ...snapshot.data(), id: snapshot.id } as LedgerEntry | Bill : undefined;
+  if (!canCorrectInvoice(source.sourceType, record)) fail("Solo puedes reemplazar una factura anulada, sin pagos pendientes de anular y sin otra corrección registrada.", 409);
+  return { ref, record: record! };
+}
+
+async function originalInvoiceDraft(tx: Transaction, db: Firestore, record: LedgerEntry | Bill) {
+  const snapshots = record.invoiceDraftId
+    ? [await tx.get(db.doc(`accountingInvoiceDrafts/${idOf(record.invoiceDraftId)}`))]
+    : (await tx.get(db.collection("accountingInvoiceDrafts").where("postedId", "==", record.id).limit(2))).docs;
+  const original = snapshots.length === 1 && snapshots[0].exists ? { ...snapshots[0].data(), id: snapshots[0].id } as InvoiceDraft : undefined;
+  if (!original || original.status !== "posted" || original.postedId !== record.id || !/^[a-f0-9]{64}$/.test(original.sha256) || original.receiptUrl !== record.receiptUrl) fail("No se encontró el original archivado de esta factura. Revisa su comprobante antes de corregirla.", 409);
+  return original;
+}
+
+/** Plan all cost-link writes before committing the replacement. Old links stay
+ * with the inactive source as evidence and never contribute a second cost. */
+async function correctionCostLinks(tx: Transaction, db: Firestore, source: InvoiceRecordRef, target: InvoiceRecordRef, original: PurchaseInvoice, corrected: PurchaseInvoice, actor: Actor) {
+  const refs = original.items.flatMap((_, index) => {
+    const id = ledgerHash(JSON.stringify([source.sourceType, source.sourceId, index]));
+    return [db.doc(`costIngredientLinks/${id}`), db.doc(`costPackagingLinks/${id}`)];
+  });
+  const links = refs.length ? await tx.getAll(...refs) : [];
+  const catalogRefs = links.flatMap((snap, index) => {
+    const link = snap.data(), id = index % 2 === 0 ? link?.ingredientId : link?.materialId;
+    return id ? [db.doc(`${index % 2 === 0 ? "costIngredients" : "costPackagingMaterials"}/${idOf(id)}`)] : [];
+  });
+  const catalog = new Map((catalogRefs.length ? await tx.getAll(...catalogRefs) : []).map(s => [s.ref.path, s]));
+  const lineMap = invoiceCorrectionLineMap(original, corrected), writes: (() => void)[] = [];
+  let preservedCostLinks = 0, costLinksToReview = 0;
+  links.forEach((snap, index) => {
+    const ingredient = index % 2 === 0, oldIndex = Math.floor(index / 2), nextIndex = lineMap.get(oldIndex);
+    const link = snap.data() as IngredientLink & PackagingLink | undefined;
+    if (!link || !(ingredient ? link.ingredientId : link.materialId)) return;
+    const other = links[ingredient ? index + 1 : index - 1]?.data();
+    const materialId = ingredient ? link.ingredientId! : link.materialId!;
+    const item = catalog.get(`${ingredient ? "costIngredients" : "costPackagingMaterials"}/${materialId}`);
+    let valid = nextIndex !== undefined && item?.exists && link.sourceType === source.sourceType && link.sourceId === source.sourceId && link.lineIndex === oldIndex && !(ingredient ? other?.materialId : other?.ingredientId);
+    if (valid) {
+      try {
+        if (ingredient) ingredientCost(corrected, nextIndex!, link.content, link.contentUnit, item!.data()!.baseUnit as BaseUnit);
+        else packagingPurchaseCost(corrected, nextIndex!, link.unitsPerPurchaseUnit);
+      } catch { valid = false; }
+    }
+    if (!valid) { costLinksToReview++; return; }
+    const id = ledgerHash(JSON.stringify([target.sourceType, target.sourceId, nextIndex]));
+    const value = { ...target, lineIndex: nextIndex!, version: 1, updatedAt: Date.now(), updatedBy: actor.uid, copiedFrom: snap.id,
+      ...(ingredient ? { ingredientId: link.ingredientId, content: link.content, contentUnit: link.contentUnit } : { materialId: link.materialId, unitsPerPurchaseUnit: link.unitsPerPurchaseUnit }) };
+    writes.push(() => tx.create(db.doc(`${ingredient ? "costIngredientLinks" : "costPackagingLinks"}/${id}`), value));
+    preservedCostLinks++;
+  });
+  return { writes, preservedCostLinks, costLinksToReview };
+}
+
 /** Every administrative mutation uses the same config revision transaction,
  * serializing period closing, partial payments and idempotency checks. */
 export async function mutateLedger(body: Body, actor: Actor, db = adminDb()) {
@@ -178,18 +239,34 @@ export async function mutateLedger(body: Body, actor: Actor, db = adminDb()) {
     // Keep one transaction's reads in order. A failed concurrent query must not
     // keep running against a transaction that the SDK has already rolled back.
     const [saved, cfg] = await tx.getAll(reqRef, configRef(db));
-    if (saved.exists) { if (saved.data()?.fingerprint !== fingerprint) fail("Ese identificador ya se usó para otro movimiento.", 409); return saved.data()?.result as { id?: string }; }
+    if (saved.exists) { if (saved.data()?.fingerprint !== fingerprint) fail("Ese identificador ya se usó para otro movimiento.", 409); return saved.data()?.result as MutationResult; }
     const c = cfg.data() as Config; unlocked(c);
     const accountSnap = await tx.get(db.collection("accountingAccounts"));
     const accounts = accountSnap.docs.map(d => ({ ...d.data(), id: d.id }) as LedgerAccount);
-    let out: { id?: string } = {};
+    let out: MutationResult = {};
     const writes: (() => void)[] = [];
     const post = (entry: SourceEntry, id = requestId) => {
       if (!validLines(entry.lines, accounts)) fail("El asiento debe cuadrar: el total del debe y del haber tiene que ser igual.");
       const complete: LedgerEntry = clean({ ...entry, id, createdAt: Date.now(), createdBy: actor.email || actor.uid });
       writes.push(() => tx.create(db.doc(`accountingEntries/${id}`), complete)); out = { id }; return complete;
     };
-    if (action === "invoice" || action === "dismiss-invoice") {
+    if (action === "correct-invoice") {
+      const source: InvoiceRecordRef = { sourceType: body.sourceType as InvoiceRecordRef["sourceType"], sourceId: idOf(body.id) };
+      const { ref, record } = await invoiceToCorrect(tx, db, source);
+      const pending = record.correctionDraftId ? (await tx.get(db.doc(`accountingInvoiceDrafts/${idOf(record.correctionDraftId)}`))).data() as InvoiceDraft | undefined : undefined;
+      if (pending && ["review", "failed"].includes(pending.status) && pending.replacementOf?.sourceType === source.sourceType && pending.replacementOf.sourceId === source.sourceId) out = { id: pending.id };
+      else {
+        const original = await originalInvoiceDraft(tx, db, record);
+        const draft: InvoiceDraft = clean({ id: requestId, status: "review", receiptUrl: original.receiptUrl, storagePath: original.storagePath, sha256: original.sha256, createdAt: Date.now(), invoice: record.invoice!, warnings: [], replacementOf: source, originalDraftId: original.id, sourceSupplier: original.sourceSupplier, sourceItems: original.sourceItems });
+        writes.push(() => { tx.create(db.doc(`accountingInvoiceDrafts/${requestId}`), { ...draft, createdBy: actor.uid }); tx.update(ref, { correctionDraftId: requestId }); });
+        out = { id: requestId };
+      }
+      if (body.duplicateDraftId) {
+        const duplicateRef = db.doc(`accountingInvoiceDrafts/${idOf(body.duplicateDraftId)}`), duplicate = (await tx.get(duplicateRef)).data() as InvoiceDraft | undefined;
+        if (!duplicate || !["review", "failed"].includes(duplicate.status) || duplicate.duplicateId !== source.sourceId || duplicate.replacementOf) fail("El borrador duplicado cambió. Actualiza la factura antes de continuar.", 409);
+        writes.push(() => tx.update(duplicateRef, { status: "dismissed", correctionDraftId: out.id }));
+      }
+    } else if (action === "invoice" || action === "dismiss-invoice") {
       const draftRef = db.doc(`accountingInvoiceDrafts/${idOf(body.draftId)}`), draft = (await tx.get(draftRef)).data() as InvoiceDraft | undefined;
       if (!draft || !["review", "failed"].includes(draft.status)) fail("Esta factura ya fue registrada o todavía se está leyendo.", 409);
       if (action === "dismiss-invoice") writes.push(() => tx.update(draftRef, { status: "dismissed" }));
@@ -202,26 +279,46 @@ export async function mutateLedger(body: Body, actor: Actor, db = adminDb()) {
         const category = accounts.find(a => a.id === body.categoryId && a.type === "expense" && !a.archived);
         if (!category || !["paid", "payable"].includes(String(body.mode))) fail("Selecciona categoría y estado de pago.");
         if (body.mode === "payable" && !invoice.dueDate) fail("Indica el vencimiento de la factura por pagar.");
+        const replacement = draft.replacementOf ? await invoiceToCorrect(tx, db, draft.replacementOf) : null;
+        if (replacement) {
+          const original = await originalInvoiceDraft(tx, db, replacement.record);
+          if (replacement.record.correctionDraftId !== draft.id || original.id !== draft.originalDraftId || original.sha256 !== draft.sha256 || original.receiptUrl !== draft.receiptUrl) fail("La corrección no coincide con el original archivado. Actualiza la factura.", 409);
+        }
         const identity = invoiceIdentity(invoice), keys = [`file:${draft.sha256}`, ...(identity ? [`number:${identity}`] : [])];
         const refs = keys.map(key => db.doc(`accountingInvoiceKeys/${ledgerHash(key)}`));
         const existing = await tx.getAll(...refs);
-        if (existing.some(s => s.exists)) fail("Esta factura ya está registrada. Revisa el libro o las cuentas pendientes.", 409);
+        const ownsKey = (value: FirebaseFirestore.DocumentData | undefined) => replacement && value?.recordId === draft.replacementOf!.sourceId && value.mode === (draft.replacementOf!.sourceType === "entry" ? "paid" : "payable");
+        if (existing.some(s => s.exists && !ownsKey(s.data()))) fail("Esta factura ya está registrada. Revisa el libro o las cuentas pendientes.", 409);
+        // The old number may have been a transcription error. Release only the
+        // uniqueness index owned by this invoice; its original history remains.
+        const oldIdentity = replacement ? invoiceIdentity(replacement.record.invoice!) : null;
+        if (oldIdentity && oldIdentity !== identity) {
+          const oldRef = db.doc(`accountingInvoiceKeys/${ledgerHash(`number:${oldIdentity}`)}`), old = await tx.get(oldRef);
+          if (old.exists && ownsKey(old.data())) writes.push(() => tx.delete(oldRef));
+        }
         // Also recognize invoices entered manually before document capture existed.
         if (invoice.number) {
           const bills = await tx.get(db.collection("accountingBills").where("reference", "==", invoice.number).limit(101));
           const entries = await tx.get(db.collection("accountingEntries").where("reference", "==", invoice.number).limit(101));
           if (bills.size > 100 || entries.size > 100 || [...bills.docs, ...entries.docs].some(d => invoiceIdentity({ ...invoice, supplier: d.data().contact || "" }) === identity && !d.data().cancelledAt && !d.data().reversedBy && !d.data().reversalOf)) fail("Ya existe una factura con ese proveedor y número. Revisa la cuenta existente.", 409);
         }
+        const history = { invoiceDraftId: draft.id, ...(draft.replacementOf ? { replacementOf: draft.replacementOf } : {}) };
+        const target: InvoiceRecordRef = { sourceType: body.mode === "paid" ? "entry" : "bill", sourceId: requestId };
+        const costLinks = replacement ? await correctionCostLinks(tx, db, draft.replacementOf!, target, replacement.record.invoice!, invoice, actor) : null;
         if (body.mode === "paid") {
           const date = openDate(body.paymentDate, c), account = accounts.find(a => a.id === body.accountId && a.money && !a.archived);
           if (!account || date < invoice.date) fail("Revisa la cuenta y la fecha del pago.");
-          post({ date, description: `Factura · ${invoice.supplier}${invoice.number ? ` · ${invoice.number}` : ""}`, kind: "expense", origin: "manual", invoice, contact: invoice.supplier, reference: invoice.number, receiptUrl: draft.receiptUrl, lines: makeSimpleLines("expense", invoice.totalCents!, account.id, category.id) });
+          post({ ...history, date, description: `Factura · ${invoice.supplier}${invoice.number ? ` · ${invoice.number}` : ""}`, kind: "expense", origin: "manual", invoice, contact: invoice.supplier, reference: invoice.number, receiptUrl: draft.receiptUrl, lines: makeSimpleLines("expense", invoice.totalCents!, account.id, category.id) });
         } else {
-          const bill: Bill = { id: requestId, direction: "payable", contact: invoice.supplier, reference: invoice.number, description: `Factura de ${invoice.supplier}`, date: invoice.date, dueDate: invoice.dueDate, amountCents: invoice.totalCents!, paidCents: 0, categoryId: category.id, receiptUrl: draft.receiptUrl, invoice };
+          const bill: Bill = { ...history, id: requestId, direction: "payable", contact: invoice.supplier, reference: invoice.number, description: `Factura de ${invoice.supplier}`, date: invoice.date, dueDate: invoice.dueDate, amountCents: invoice.totalCents!, paidCents: 0, categoryId: category.id, receiptUrl: draft.receiptUrl, invoice };
           writes.push(() => tx.create(db.doc(`accountingBills/${requestId}`), { ...bill, createdAt: Date.now(), createdBy: actor.uid })); out = { id: requestId };
         }
+        if (replacement && costLinks) {
+          writes.push(...costLinks.writes, () => tx.update(replacement.ref, { replacedBy: target }));
+          out = { ...out, preservedCostLinks: costLinks.preservedCostLinks, costLinksToReview: costLinks.costLinksToReview };
+        }
         if (body.rememberItems === true) writes.push(() => rememberInvoiceItems(tx, db, draft, invoice, actor.uid));
-        writes.push(() => { for (const ref of refs) tx.create(ref, { recordId: requestId, draftId: draft.id, mode: body.mode }); tx.update(draftRef, { status: "posted", postedId: requestId, invoice, postedAt: Date.now(), postedBy: actor.uid }); });
+        writes.push(() => { refs.forEach((ref, index) => { const key = { recordId: requestId, draftId: draft.id, mode: body.mode }; if (existing[index].exists) tx.set(ref, key); else tx.create(ref, key); }); tx.update(draftRef, { status: "posted", postedId: requestId, invoice, postedAt: Date.now(), postedBy: actor.uid }); });
       }
     } else if (action === "entry") {
       const kind = short(body.kind) as EntryKind, date = openDate(body.date, c), description = short(body.description);

@@ -1,11 +1,14 @@
 import type { Order } from "./types";
 
-/** Paid invoices need no polling once the order agrees. Voided invoices are terminal. */
-export function invoiceNeedsSync(o: Pick<Order, "stripeInvoiceId" | "stripeInvoiceStatus" | "paymentStatus" | "cancelledAt">): boolean {
+/** Recover old paid invoices too, until their actual settlement source is known. */
+export function invoiceNeedsSync(o: Pick<Order, "stripeInvoiceId" | "stripeInvoiceStatus" | "stripeInvoicePaymentSource" | "paymentStatus" | "cancelledAt">): boolean {
   if (!o.stripeInvoiceId || o.stripeInvoiceStatus === "void") return false;
-  // Preserve closed orders, but still reveal a Stripe invoice that was paid later.
-  if (o.cancelledAt || o.paymentStatus === "refunded") return o.stripeInvoiceStatus !== "paid";
-  return o.stripeInvoiceStatus !== "paid" || o.paymentStatus !== "paid";
+  const sourceKnown = o.stripeInvoicePaymentSource === "stripe" || o.stripeInvoicePaymentSource === "external";
+  // Closed orders still need payment-source/fee metadata. Synchronization must
+  // preserve their closed state while recovering that historical information.
+  if (o.cancelledAt || o.paymentStatus === "refunded") return o.stripeInvoiceStatus !== "paid" || !sourceKnown;
+  return o.stripeInvoiceStatus !== "paid" || o.paymentStatus !== "paid" ||
+    !sourceKnown;
 }
 
 export const INVOICE_SYNC_BATCH = 10;

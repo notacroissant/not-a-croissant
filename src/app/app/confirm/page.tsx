@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { doc, getDoc } from "firebase/firestore";
@@ -15,55 +15,92 @@ import GuestOrderNotice from "@/components/portal/GuestOrderNotice";
 import Chip from "@/components/ui/Chip";
 import Icon from "@/components/ui/Icon";
 import type { Order } from "@/lib/types";
+import { consumeCheckoutOrder } from "@/lib/checkoutCart";
+import { CONFIRM_TOKEN_WAIT_MS, CONFIRM_PAYMENT_WAIT_MS, CONFIRM_ORDER_WAIT_MS, withConfirmationDeadline } from "@/lib/confirmationLoad";
 
 function ConfirmInner() {
   const params = useSearchParams();
   const orderId = params.get("order");
-  const { clear } = useCart();
-  const { getToken } = useAuth();
+  const { clear, lines } = useCart();
+  const { getToken, isGuest } = useAuth();
   const { t, locale } = useI18n();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
-
-  // Cart is empty after a successful order (covers the wallet-redirect flow too).
-  useEffect(() => {
-    clear();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const [loadError, setLoadError] = useState<"missing" | "unavailable" | "cancelled" | null>(null);
+  const [retry, setRetry] = useState(0);
+  const current = useRef({ clear, lines, getToken });
+  current.current = { clear, lines, getToken };
 
   useEffect(() => {
-    if (!orderId) {
+    setOrder(null);
+    setLoadError(null);
+    if (!orderId || !/^[a-zA-Z0-9_-]{1,128}$/.test(orderId)) {
+      setLoadError("missing");
       setLoading(false);
       return;
     }
-    let cancelled = false;
+    setLoading(true);
+    const lifecycle = new AbortController(), paymentRequest = new AbortController();
     (async () => {
       // Safety net: reconcile the payment against Stripe first, so a missed webhook
       // never leaves a genuinely-paid order stuck as "pending". Best-effort.
       try {
-        const token = await getToken();
+        const token = await withConfirmationDeadline(current.current.getToken(), CONFIRM_TOKEN_WAIT_MS, lifecycle.signal);
+        if (lifecycle.signal.aborted) return;
         if (token) {
-          await fetch("/api/orders/confirm-payment", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-            body: JSON.stringify({ orderId }),
-          });
+          try {
+            await withConfirmationDeadline(fetch("/api/orders/confirm-payment", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ orderId }),
+              signal: paymentRequest.signal,
+            }), CONFIRM_PAYMENT_WAIT_MS, lifecycle.signal);
+          } finally { paymentRequest.abort(); }
         }
       } catch {
         // ignore — fall through to read whatever state exists
       }
+      if (lifecycle.signal.aborted) return;
       try {
-        const snap = await getDoc(doc(db, "orders", orderId));
-        if (!cancelled && snap.exists()) setOrder({ id: snap.id, ...(snap.data() as Omit<Order, "id">) });
+        const snap = await withConfirmationDeadline(getDoc(doc(db, "orders", orderId)), CONFIRM_ORDER_WAIT_MS, lifecycle.signal);
+        if (lifecycle.signal.aborted) return;
+        if (!snap.exists()) {
+          setLoadError("missing");
+          return;
+        }
+        const loaded = { ...(snap.data() as Omit<Order, "id">), id: snap.id };
+        if (loaded.cancelledAt || loaded.paymentStatus === "refunded") {
+          setLoadError("cancelled");
+          return;
+        }
+        setOrder(loaded);
+        // A same-tab Stripe return may clear the checkout it belongs to. Matching
+        // products alone would also erase a new, identical basket from an old URL.
+        if (consumeCheckoutOrder(orderId, current.current.lines, loaded.items)) {
+          current.current.clear();
+        }
+      } catch {
+        if (!lifecycle.signal.aborted) setLoadError("unavailable");
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!lifecycle.signal.aborted) setLoading(false);
       }
     })();
     return () => {
-      cancelled = true;
+      lifecycle.abort();
+      paymentRequest.abort();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orderId]);
+  }, [orderId, retry]);
+
+  if (loading) return <div role="status" style={{ flex: 1, display: "grid", placeContent: "center", justifyItems: "center", gap: 16, padding: 32 }}><div className="spinner" /><p>{t("confirm.checking")}</p></div>;
+  if (loadError || !order) return (
+    <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", padding: 32, gap: 16 }}>
+      <h1 className="display" style={{ fontSize: 28 }}>{t(loadError === "cancelled" ? "confirm.cancelledTitle" : "confirm.unavailableTitle")}</h1>
+      <p role="alert" style={{ maxWidth: 420, lineHeight: 1.6 }}>{t(loadError === "cancelled" ? "confirm.cancelledBody" : "confirm.unavailableBody")}</p>
+      {loadError === "unavailable" && <button type="button" className="btn btn-primary" onClick={() => setRetry(n => n + 1)}>{t("confirm.retry")}</button>}
+      <Link href="/app/orders" className="btn btn-primary">{t("confirm.viewStatus")}</Link>
+      <Link href="/app">{t("confirm.keepShopping")}</Link>
+    </div>
+  );
 
   const reserved = !!order && order.fulfillment === "delivery" && order.paymentStatus !== "paid" && !order.confirmedDate;
   const paid = order?.paymentStatus === "paid";
@@ -91,12 +128,9 @@ function ConfirmInner() {
       <div className="display" style={{ fontSize: 28, lineHeight: 1.05 }}>
         {confirmed ? (locale === "en" ? "Order confirmed" : "Pedido confirmado") : reserved ? <>{t("confirm.reservedTitle1")}<br />{t("confirm.reservedTitle2")}</> : <>{t("confirm.receivedTitle1")}<br />{t("confirm.receivedTitle2")}</>}
       </div>
-      {loading ? (
-        <div className="spinner" />
-      ) : (
         <>
           <div className="serif-italic" style={{ fontSize: 17, color: "var(--terracotta)" }}>
-            {order ? t("confirm.orderLine", { num: order.orderNum, total: fmtCents(order.totalCents) }) : t("confirm.registered")}
+            {t("confirm.orderLine", { num: order.orderNum, total: fmtCents(order.totalCents) })}
           </div>
           {reserved ? (
             <Chip tone="amber" icon={<Icon name="lock" size={13} stroke={2.2} />}>{t("confirm.chipReserved")}</Chip>
@@ -108,11 +142,10 @@ function ConfirmInner() {
             <Chip tone="blue" icon={<Icon name="bank" size={13} stroke={2} />}>{t("confirm.chipZelle")}</Chip>
           ) : null}
         </>
-      )}
       <div style={{ fontSize: 13.5, lineHeight: 1.6, color: "rgb(var(--ink-rgb) / .7)" }}>
         {reserved ? (
           <>
-            <b>{t("confirm.reservedBodyBold")}</b> {order?.checkoutMode === "zelle-link" ? (locale === "en" ? "We will confirm your delivery and send you a link with Zelle payment instructions." : "Confirmaremos la entrega y te enviaremos un enlace con las instrucciones para pagar por Zelle.") : t("confirm.reservedBodyRest")}
+            <b>{t("confirm.reservedBodyBold")}</b> {order?.checkoutMode === "zelle-link" ? (locale === "en" ? "We will confirm your delivery and send you a link with Zelle payment instructions." : "Confirmaremos la entrega y te enviaremos un enlace con las instrucciones para pagar por Zelle.") : t(isGuest ? "checkout.reserveGuestRest" : "confirm.reservedBodyRest")}
           </>
         ) : confirmed ? (
           <>{locale === "en" ? "Your order is booked for the date below." : "Tu pedido queda reservado para la fecha indicada."}</>
@@ -140,7 +173,7 @@ function ConfirmInner() {
             <br />
             {order.zelleProofUrl
               ? t("confirm.zelleReceived")
-              : t("confirm.zellePending")}
+              : t(isGuest ? "confirm.zellePendingGuest" : "confirm.zellePending")}
           </>
         )}
       </div>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
+import { referralOffer } from "@/lib/referralOffer";
 
 export const runtime = "nodejs";
 
@@ -55,21 +56,29 @@ export async function GET(req: Request) {
    */
   const couponRef = db.doc(`coupons/${code}`);
   const coupon = await couponRef.get();
+  const now = Date.now();
+  let couponData = coupon.data() ?? {};
   if (!coupon.exists) {
-    await couponRef.set({
+    couponData = {
       code,
       type: "percent",
       value: 10,
       active: true,
       minCents: 0,
-      expiresAt: Date.now() + REFERIDO_DIAS * 24 * 60 * 60 * 1000,
+      expiresAt: now + REFERIDO_DIAS * 24 * 60 * 60 * 1000,
       usageLimit: REFERIDO_USOS,
       usedCount: 0,
       referrerUid: decoded.uid,
-      createdAt: Date.now(),
-    });
+      createdAt: now,
+    };
+    await couponRef.set(couponData);
   }
 
-  const uses = coupon.exists ? Number(coupon.data()?.usedCount) || 0 : 0;
-  return NextResponse.json({ code, uses });
+  const offer = referralOffer(code, couponData, now);
+  // A profile's saved code is not permission to share someone else's coupon.
+  if (couponData.referrerUid !== decoded.uid) {
+    offer.status = "unavailable";
+    offer.canShare = false;
+  }
+  return NextResponse.json(offer, { headers: { "Cache-Control": "private, no-store" } });
 }

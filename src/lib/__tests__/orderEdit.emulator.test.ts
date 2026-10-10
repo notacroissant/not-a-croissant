@@ -20,12 +20,15 @@ vi.mock("server-only", () => ({}));
  */
 const HAY_EMULADOR = !!process.env.FIRESTORE_EMULATOR_HOST;
 
-const refundsCreate = vi.fn(async () => ({ id: "re_test" }));
-vi.mock("@/lib/stripe", () => ({ stripe: { refunds: { create: refundsCreate } } }));
+const refundsCreate = vi.fn(async (a: { amount: number; payment_intent: string }) => ({ id: "re_test", amount: a.amount, currency: "usd", payment_intent: a.payment_intent, status: "succeeded" }));
+const cancelIntent = vi.fn(async (id: string) => ({ id, status: "canceled" }));
+const retrieveIntent = vi.fn(async (id: string) => ({ id, status: "succeeded", currency: "usd", amount_received: 6000 }));
+vi.mock("@/lib/stripe", () => ({ stripe: { refunds: { create: refundsCreate }, paymentIntents: { cancel: cancelIntent, retrieve: retrieveIntent } } }));
 
 const sendEmail = vi.fn(async () => ({ ok: true }));
 vi.mock("@/lib/email", () => ({
   sendEmail,
+  refundEmail: () => ({ subject: "Test refund", body: "", locale: "es" }),
   orderEditedEmail: (orderNum: string) => ({ subject: orderNum, preview: "", body: "", locale: "es" }),
 }));
 
@@ -36,9 +39,11 @@ vi.mock("@/lib/firebase/admin", async () => {
 
 import { CATALOG_BY_ID, lineTotalCents } from "../catalog";
 import type { Order, OrderItem } from "../types";
+import { paymentOutcome } from "../orderEdit";
 
 let db: FirebaseFirestore.Firestore;
 let POST: (req: Request) => Promise<Response>;
+let REFUND: (req: Request) => Promise<Response>;
 
 const ORDER_ID = "order-edit-emu";
 
@@ -108,11 +113,12 @@ beforeAll(async () => {
   const { adminDb } = await import("../firebase/admin");
   db = adminDb();
   ({ POST } = await import("@/app/api/admin/orders/edit/route"));
+  ({ POST: REFUND } = await import("@/app/api/orders/refund/route"));
 });
 
 beforeEach(async () => {
   if (!HAY_EMULADOR) return;
-  refundsCreate.mockClear();
+  refundsCreate.mockClear(); cancelIntent.mockClear(); retrieveIntent.mockClear();
   await db.doc(`orders/${ORDER_ID}`).delete().catch(() => {});
   for (const id of Object.keys(CATALOG_BY_ID)) await db.doc(`products/${id}`).delete().catch(() => {});
 });
@@ -158,25 +164,28 @@ describe.skipIf(!HAY_EMULADOR)("editar un pedido contra Firestore", () => {
     expect((await pedido()).items.map((i) => i.productId)).toEqual(["cf"]);
   });
 
-  it("bajar un pedido pagado con tarjeta devuelve la diferencia y anota lo cobrado", async () => {
+  it.each(["card", "zelle"] as const)("reembolsar primero y editar después conserva cobro, saldo y stock sin devolver dos veces (%s)", async paymentMethod => {
     await sembrar([linea("cf", 2)], { cf: 10 }, {
-      paymentMethod: "card",
-      paymentStatus: "paid",
-      stripePaymentIntentId: "pi_test",
+      paymentMethod, paymentStatus: "paid", stripePaymentIntentId: paymentMethod === "card" ? "pi_test" : null,
     });
-    const res = await editar({ items: [{ productId: "cf", qty: 1 }] });
-    expect(res.status).toBe(200);
-    expect(refundsCreate).toHaveBeenCalledWith({ payment_intent: "pi_test", amount: 3000 });
-    const o = await pedido();
-    expect(o.totalCents).toBe(3000);
-    expect(o.refundedCents).toBe(3000);
-    expect(o.chargedCents).toBe(6000); // la factura bajó; lo cobrado queda anotado
-    expect(o.balanceDueCents).toBe(0);
-    // Y volver a guardar lo mismo no devuelve una segunda vez.
-    refundsCreate.mockClear();
-    const otra = await editar({ items: [{ productId: "cf", qty: 1 }] });
-    expect((await otra.json()).unchanged).toBe(true);
+    const edit = { items: [{ productId: "cf", qty: 1 }] };
+    expect(paymentOutcome(await pedido(), 3000)).toEqual({ kind: "refund", cents: 3000 });
+    const blocked = await editar(edit);
+    expect(blocked.status).toBe(409);
+    expect((await blocked.json()).error).toContain("Reembolsar");
     expect(refundsCreate).not.toHaveBeenCalled();
+    expect((await pedido()).totalCents).toBe(6000); expect(await stockDe("cf")).toBe(10);
+    const response = await REFUND(new Request("http://test/api/orders/refund", {
+      method: "POST", body: JSON.stringify({ orderId: ORDER_ID, amountCents: 3000, expectedRefundedCents: 0 }),
+    }));
+    expect(response.status).toBe(200);
+    expect(paymentOutcome(await pedido(), 3000)).toEqual({ kind: "none" });
+    expect((await editar(edit)).status).toBe(200);
+    const o = await pedido();
+    expect(o).toMatchObject({ totalCents: 3000, refundedCents: 3000, chargedCents: 6000, balanceDueCents: 0, paymentStatus: "paid" });
+    expect(await stockDe("cf")).toBe(11);
+    expect((await (await editar(edit)).json()).unchanged).toBe(true);
+    expect(refundsCreate).toHaveBeenCalledTimes(paymentMethod === "card" ? 1 : 0);
   });
 
   it("subir un pedido pagado NO cobra: deja la diferencia anotada", async () => {
@@ -251,6 +260,88 @@ describe.skipIf(!HAY_EMULADOR)("editar un pedido contra Firestore", () => {
     const res = await editar({ items: [{ productId: "cf", qty: 5 }] });
     expect(res.status).toBe(409);
     expect(await stockDe("cf")).toBe(10);
+  });
+
+  it("un fallo al confirmar la edición revierte pedido y stock juntos", async () => {
+    await sembrar([linea("cf", 2)], { cf: 10 });
+    const original = db.runTransaction.bind(db);
+    const spy = vi.spyOn(db, "runTransaction").mockImplementationOnce(async callback => original(async tx => {
+      await callback(tx);
+      throw new Error("Test: interrupted edit commit");
+    }));
+    try {
+      expect((await editar({ items: [{ productId: "cf", qty: 3 }] })).status).toBe(500);
+      expect(await stockDe("cf")).toBe(10);
+      expect((await pedido()).totalCents).toBe(6000);
+      expect((await pedido()).items[0].qty).toBe(2);
+    } finally { spy.mockRestore(); }
+  });
+
+  it("dos ediciones simultáneas solo descuentan el stock de la edición ganadora", async () => {
+    await sembrar([linea("cf", 2)], { cf: 10 });
+    const responses = await Promise.all([
+      editar({ items: [{ productId: "cf", qty: 3 }] }), editar({ items: [{ productId: "cf", qty: 4 }] }),
+    ]);
+    expect(responses.map(response => response.status).sort()).toEqual([200, 409]);
+    const final = await pedido();
+    expect(await stockDe("cf")).toBe(10 - (final.items[0].qty - 2));
+    expect(final.totalCents).toBe(final.items[0].qty * 3000);
+  }, 60000);
+
+  it("una devolución reservada después de leer la edición impide guardar una edición vieja", async () => {
+    await sembrar([linea("cf", 2)], { cf: 10 }, { paymentStatus: "paid", paymentMethod: "card", stripePaymentIntentId: "pi_test" });
+    let entered!: () => void, release!: () => void;
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    const finish = new Promise<void>(resolve => { release = resolve; });
+    refundsCreate.mockImplementationOnce(async args => {
+      entered(); await finish;
+      return { id: "re_test", amount: args.amount, currency: "usd", payment_intent: args.payment_intent, status: "succeeded" };
+    });
+    let pendingRefund: Promise<Response> | undefined;
+    const catalog = await import("../firebase/catalogServer");
+    const spy = vi.spyOn(catalog, "getCatalogById").mockImplementationOnce(async () => {
+      pendingRefund = REFUND(new Request("http://test/api/orders/refund", {
+        method: "POST", body: JSON.stringify({ orderId: ORDER_ID, amountCents: 1000, expectedRefundedCents: 0 }),
+      }));
+      await started;
+      return CATALOG_BY_ID;
+    });
+    try {
+      expect((await editar({ items: [{ productId: "cf", qty: 3 }] })).status).toBe(409);
+      expect(await stockDe("cf")).toBe(10); expect((await pedido()).totalCents).toBe(6000);
+    } finally { release(); spy.mockRestore(); }
+    expect((await pendingRefund!).status).toBe(200);
+    expect((await pedido()).refundedCents).toBe(1000);
+    expect((await pedido()).totalCents).toBe(6000);
+  }, 60000);
+
+  it("un pendiente cancela su secreto antiguo antes de cambiar y guarda una referencia vacía", async () => {
+    await sembrar([linea("cf", 2)], { cf: 10 }, { paymentMethod: "card", stripePaymentIntentId: "pi_pending" });
+    expect((await editar({ items: [{ productId: "cf", qty: 3 }] })).status).toBe(200);
+    expect(cancelIntent).toHaveBeenCalledWith("pi_pending", {}, expect.objectContaining({ idempotencyKey: expect.any(String) }));
+    expect((await pedido()).stripePaymentIntentId).toBeNull();
+    expect((await pedido()).totalCents).toBe(9000); expect(await stockDe("cf")).toBe(9);
+  });
+
+  it("si falta stock después de cancelar el secreto, conserva el pedido y no deja otro importe cobrable", async () => {
+    await sembrar([linea("cf", 2)], { cf: 0 }, { paymentMethod: "card", stripePaymentIntentId: "pi_pending" });
+    expect((await editar({ items: [{ productId: "cf", qty: 3 }] })).status).toBe(409);
+    expect(cancelIntent).toHaveBeenCalledTimes(1);
+    expect((await pedido()).totalCents).toBe(6000); expect(await stockDe("cf")).toBe(0);
+    // The saved old ID is harmless: cancellation is terminal. A subsequent
+    // edit/pay can recognize it instead of trying to charge another amount.
+    cancelIntent.mockRejectedValueOnce(new Error("Test: already canceled"));
+    retrieveIntent.mockResolvedValueOnce({ id: "pi_pending", status: "canceled", currency: "usd", amount_received: 0 });
+    expect((await editar({ items: [{ productId: "cf", qty: 1 }] })).status).toBe(200);
+    expect((await pedido()).stripePaymentIntentId).toBeNull(); expect(await stockDe("cf")).toBe(1);
+  });
+
+  it("un PI que puede estar cobrado bloquea la edición antes de tocar stock", async () => {
+    await sembrar([linea("cf", 2)], { cf: 10 }, { paymentMethod: "card", stripePaymentIntentId: "pi_processing" });
+    cancelIntent.mockRejectedValueOnce(new Error("Test: processing"));
+    retrieveIntent.mockResolvedValueOnce({ id: "pi_processing", status: "processing", currency: "usd", amount_received: 0 });
+    expect((await editar({ items: [{ productId: "cf", qty: 3 }] })).status).toBe(409);
+    expect((await pedido()).totalCents).toBe(6000); expect(await stockDe("cf")).toBe(10);
   });
 
   describe("cambiar de retiro a domicilio, y al revés", () => {

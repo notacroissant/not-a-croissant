@@ -619,10 +619,15 @@ export default function AdminPage() {
     });
     return res.ok;
   }
+  async function resolutionAction(path: string, orderId: string, extra: Record<string, unknown>) {
+    const error = await postAdmin(path, { orderId, ...extra });
+    if (error) throw new Error(error);
+    return true;
+  }
   const orderActions = {
     saveNote: (o: Order, note: string) => orderAction("/api/orders/note", o.id, { note }),
-    cancel: (o: Order) => orderAction("/api/orders/cancel", o.id),
-    refund: (o: Order, amountCents?: number) => orderAction("/api/orders/refund", o.id, amountCents != null ? { amountCents } : undefined),
+    cancel: (o: Order) => resolutionAction("/api/orders/cancel", o.id, { expectedRefundedCents: o.refundedCents ?? 0 }),
+    refund: (o: Order, amountCents?: number) => resolutionAction("/api/orders/refund", o.id, { expectedRefundedCents: o.refundedCents ?? 0, ...(amountCents != null ? { amountCents } : {}) }),
     confirmDate: (o: Order, date: string, timeSlot: TimeSlot | null) => orderAction("/api/orders/confirm-date", o.id, { date, timeSlot }),
     invoice: async (o: Order) => {
       const token = await getToken();

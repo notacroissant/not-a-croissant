@@ -13,7 +13,7 @@ vi.mock("@/lib/firebase/admin", () => ({
   },
   adminAuth: () => ({ getUser: async () => ({ email: "test@example.com", emailVerified: true, providerData: [{ providerId: "password" }] }) }),
   verifyBearer: async (header: string | null) => header?.startsWith("Bearer ")
-    ? { uid: header.slice(7), email: "test@example.com", email_verified: false, guest: header.slice(7).startsWith("guest_") } : null,
+    ? { uid: header.slice(7), email: "test@example.com", name: header.slice(7) === "renamed-customer" ? "Old token name" : undefined, email_verified: false, guest: header.slice(7).startsWith("guest_") } : null,
 }));
 const external = vi.hoisted(() => ({
   mail: vi.fn(async (_args?: Record<string, unknown>) => true), limit: vi.fn(async (_key: string) => ({ ok: true, retryAfterSec: 60 })),
@@ -64,6 +64,20 @@ beforeEach(async () => {
 });
 
 describe.skipIf(!emulator)("order reservation through the public order API", () => {
+  it("uses the current account name even when the authentication token still has the old name", async () => {
+    const profile = db.doc("users/renamed-customer");
+    await profile.set({ name: "Original profile name", role: "customer", locale: "es" });
+    const first = await request("renamed-customer");
+    expect(first.status).toBe(200);
+    const previous = await first.json();
+    expect((await db.doc(`orders/${previous.orderId}`).get()).data()?.customerName).toBe("Original profile name");
+    await profile.update({ name: "Updated profile name" });
+    const second = await request("renamed-customer");
+    expect(second.status).toBe(200);
+    const updated = await second.json();
+    expect((await db.doc(`orders/${updated.orderId}`).get()).data()?.customerName).toBe("Updated profile name");
+  });
+
   it("enforces membership when calling order creation directly and saves attribution", async () => {
     const { membershipId } = await import("../membersServer");
     const groupId = "a".repeat(64), id = membershipId(groupId, "test@example.com");

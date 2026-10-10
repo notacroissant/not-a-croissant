@@ -13,6 +13,7 @@ import { db } from "@/lib/firebase/client";
 import { allowsHalfDozen, buildCatalog, lineTotalCents, snapQty } from "@/lib/catalog";
 import { isPreparation, type Preparation } from "@/lib/kitchen";
 import { isTimeSlot, type TimeSlot } from '@/lib/serviceSchedule';
+import { invalidateCheckoutCart } from "@/lib/checkoutCart";
 import type { OrderItem, Product } from "@/lib/types";
 
 /** Quantities keyed by product id. */
@@ -144,12 +145,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
    * actually allows: halves only for products the owner priced by the ½ dozen,
    * so a stale or crafted 0.5 can't survive here either.
    */
-  const setQty = (id: string, next: number) =>
+  const setQty = (id: string, next: number) => {
+    invalidateCheckoutCart();
     setQtyState((st) => {
       const p = catalog.find((x) => x.id === id);
       const raw = Math.max(0, next);
       return { ...st, [id]: p ? snapQty(p, raw) : Math.floor(raw) };
     });
+  };
 
   /** Drop halves that are no longer sellable (the owner removed the ½ price). */
   const sanitize = (next: CartQty): CartQty => {
@@ -175,8 +178,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, catalog]);
 
-  const setCart = (next: CartQty) => setQtyState(sanitize({ ...EMPTY, ...next }));
-  const clear = () => { setQtyState(EMPTY); setPreferredDate(""); setTimeSlot(null); setFulfillment("pickup"); };
+  const setCart = (next: CartQty) => { invalidateCheckoutCart(); setQtyState(sanitize({ ...EMPTY, ...next })); };
+  const clear = () => { invalidateCheckoutCart(); setQtyState(EMPTY); setPreferredDate(""); setTimeSlot(null); setFulfillment("pickup"); };
 
   const { count, totalCents, lines } = useMemo(() => {
     let count = 0;
@@ -206,11 +209,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const value: CartContextValue = {
     qty,
     preferredDate,
-    setPreferredDate,
+    setPreferredDate: value => { if (value !== preferredDate) invalidateCheckoutCart(); setPreferredDate(value); },
     timeSlot,
-    setTimeSlot,
+    setTimeSlot: value => { if (value !== timeSlot) invalidateCheckoutCart(); setTimeSlot(value); },
     fulfillment,
-    setFulfillment,
+    setFulfillment: value => { if (value !== fulfillment) invalidateCheckoutCart(); setFulfillment(value); },
     setQty,
     setCart,
     clear,

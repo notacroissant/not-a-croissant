@@ -5,6 +5,7 @@ import { storage } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { compressImage, DOC_OPTS } from "@/lib/imageCompress";
 import { receiptImageHash } from "@/lib/receiptHash";
+import { zelleReceiptPath } from "@/lib/zelleReceiptPath";
 
 /**
  * Adjuntar el comprobante de un Zelle desde el panel.
@@ -12,7 +13,7 @@ import { receiptImageHash } from "@/lib/receiptHash";
  * El del cliente (useZelleUpload) no vale aquí: manda el URL a una ruta que
  * exige que el pedido sea SUYO, y un pedido cargado a mano no es de nadie.
  *
- * El archivo va a `zelle-proofs/{uid del obrador}/{pedido}/`, bajo la cuenta de
+ * El archivo va a una versión nueva dentro de `zelle-proofs/{uid del obrador}/`, bajo la cuenta de
  * quien lo sube y no bajo la del cliente. No es capricho: las reglas de Storage
  * dejan escribir sólo dentro de la carpeta de uno mismo, así que cualquier otra
  * ruta exigiría publicar reglas nuevas — y una tienda que ya está cobrando no
@@ -41,7 +42,7 @@ export function useZelleProofAdmin() {
     let url: string;
     try {
       const snap = await uploadBytes(
-        storageRef(storage, `zelle-proofs/${user.uid}/${orderId}/comprobante.${ext}`),
+        storageRef(storage, zelleReceiptPath(user.uid, orderId, ext)),
         small,
         { contentType: small.type }
       );

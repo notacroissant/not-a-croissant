@@ -305,7 +305,7 @@ describe.skipIf(!HAY_EMULADOR)("facturar un pedido por Stripe", () => {
     await sembrar();
     S.finalize.mockImplementationOnce(async id => {
       const { POST: cancel } = await import("@/app/api/orders/cancel/route");
-      const response = await cancel(new Request("http://test/api/orders/cancel", { method: "POST", body: JSON.stringify({ orderId: ORDER_ID }) }));
+      const response = await cancel(new Request("http://test/api/orders/cancel", { method: "POST", body: JSON.stringify({ orderId: ORDER_ID, expectedRefundedCents: 0 }) }));
       expect(response.status).toBe(409);
       expect((await pedido()).cancelledAt).toBeNull();
       return { id, status: "open" };

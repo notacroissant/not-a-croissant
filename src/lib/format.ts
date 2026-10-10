@@ -1,6 +1,7 @@
 import { CATALOG_BY_ID, MIN_LEAD_HOURS } from "./catalog";
 import type { DeliveryAddress, OrderItem } from "./types";
 import type { Locale } from "./i18n";
+import { validServiceDate } from "./serviceSchedule";
 
 // Money lives in ./money so the catalog can format prices without importing
 // this file (which imports the catalog). Re-exported so callers don't care.
@@ -70,10 +71,19 @@ export function describeItems(
     .join(" · ");
 }
 
-/** The earliest valid pickup date given the 72-hour rule (yyyy-mm-dd, local). */
+/** Earliest candidate date in New York. A date alone does not define a delivery instant. */
 export function minPickupDate(now: Date = new Date()): string {
   const d = new Date(now.getTime() + MIN_LEAD_HOURS * 60 * 60 * 1000);
-  return toDateInput(d);
+  return newYorkDateInput(d);
+}
+
+/** The bakery's calendar date, independent of the customer or server timezone. */
+export function newYorkDateInput(date: Date): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(p => p.type === type)!.value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
 export function toDateInput(d: Date): string {
@@ -83,15 +93,9 @@ export function toDateInput(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-/** True when the chosen date satisfies the minimum lead time. */
+/** Validate the candidate day; exact lead time also needs a defined service hour. */
 export function isPickupDateValid(dateStr: string, now: Date = new Date()): boolean {
-  if (!dateStr) return false;
-  const chosen = new Date(dateStr + "T00:00:00");
-  const min = new Date(now.getTime() + MIN_LEAD_HOURS * 60 * 60 * 1000);
-  // Compare on the day boundary — a date at least the min lead time out counts.
-  const chosenDay = new Date(chosen.getFullYear(), chosen.getMonth(), chosen.getDate());
-  const minDay = new Date(min.getFullYear(), min.getMonth(), min.getDate());
-  return chosenDay.getTime() >= minDay.getTime();
+  return validServiceDate(dateStr) && dateStr >= minPickupDate(now);
 }
 
 /** One-line address string, e.g. "123 Bedford Ave, Apt 4 · Brooklyn 11211". */

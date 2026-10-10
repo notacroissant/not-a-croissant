@@ -4,8 +4,10 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useI18n } from "@/context/I18nContext";
-import { fmtCents } from "@/lib/format";
-import { lineTotalCents } from "@/lib/catalog";
+import { fmtCents, fmtQtyUnit } from "@/lib/format";
+import { lineTotalCents, minQtyOf, productName, smallestStep, snapQty, stepDown } from "@/lib/catalog";
+import { MAX_SUBSCRIPTION_QTY, subscriptionIssueMessage, validateSubscriptionSelection, type SubscriptionIssue } from "@/lib/subscriptionRules";
+import type { Product } from "@/lib/types";
 import { IconLabel } from "@/components/ui/Icon";
 
 /**
@@ -26,34 +28,56 @@ export default function SubscriptionCard() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  const [lastOrderIssue, setLastOrderIssue] = useState<SubscriptionIssue | null>(null);
 
   useEffect(() => {
+    let live = true;
     void (async () => {
       try {
         const token = await getToken();
         if (!token) return;
         const res = await fetch("/api/subscription", { headers: { Authorization: `Bearer ${token}` } });
         const data = await res.json().catch(() => ({}));
+        if (!live) return;
+        if (!res.ok) throw new Error(data.error || t("account.subError"));
         const sub = data?.subscription;
         if (sub) {
           setItems(sub.items ?? {});
           setFulfillment(sub.fulfillment === "delivery" ? "delivery" : "pickup");
           setActive(sub.active === true);
+          setLastOrderIssue(sub.lastOrderIssue ?? null);
         }
+      } catch (e) {
+        if (live) setErr((e as Error).message);
       } finally {
-        setLoaded(true);
+        if (live) setLoaded(true);
       }
     })();
+    return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!msg) return;
+    const timer = setTimeout(() => setMsg(""), 2500);
+    return () => clearTimeout(timer);
+  }, [msg]);
 
   const totalCents = products.reduce((a, p) => a + lineTotalCents(p, items[p.id] || 0), 0);
   const hasItems = Object.values(items).some((n) => n > 0);
   const hasAddress = Boolean(profile?.address?.line1);
+  const selection = validateSubscriptionSelection(items, catalog, fulfillment);
+  const issue: SubscriptionIssue | null = selection.issue
+    ?? (fulfillment === "delivery" && !hasAddress ? { code: "MISSING_ADDRESS" } : null);
+  const unavailableIds = Object.keys(items).filter(id => items[id] > 0 && !products.some(p => p.id === id));
 
-  function bump(id: string, delta: number) {
+  function bump(product: Product, direction: -1 | 1) {
     setItems((it) => {
-      const next = Math.max(0, (it[id] || 0) + delta);
+      const id = product.id;
+      const step = smallestStep(product);
+      const next = direction > 0
+        ? Math.min(MAX_SUBSCRIPTION_QTY, snapQty(product, (it[id] || 0) + step))
+        : stepDown(product, it[id] || 0, step);
       const copy = { ...it };
       if (next === 0) delete copy[id];
       else copy[id] = next;
@@ -62,8 +86,8 @@ export default function SubscriptionCard() {
   }
 
   async function save(nextActive: boolean) {
-    if (nextActive && !hasItems) {
-      setErr(t("account.subPickPrompt"));
+    if (nextActive && issue) {
+      setErr(subscriptionIssueMessage(issue, locale));
       return;
     }
     setBusy(true);
@@ -74,13 +98,13 @@ export default function SubscriptionCard() {
       const res = await fetch("/api/subscription", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ items, fulfillment, active: nextActive }),
+        body: JSON.stringify({ items, fulfillment, active: nextActive, locale }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || t("account.subError"));
+      if (!res.ok) throw new Error(data.issue ? subscriptionIssueMessage(data.issue, locale) : data.error || t("account.subError"));
       setActive(nextActive);
+      if (nextActive) setLastOrderIssue(null);
       setMsg(t("account.subSaved"));
-      setTimeout(() => setMsg(""), 2500);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -133,19 +157,25 @@ export default function SubscriptionCard() {
           <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
             {products.map((p) => (
               <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 13 }}>
-                <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {p.emoji} {locale === "en" ? p.nameEn || p.nameEs : p.nameEs}
-                </span>
-                <button onClick={() => bump(p.id, -1)} className="btn" style={{ width: 30, height: 30, borderRadius: 999, padding: 0, background: "#fff", border: "1px solid var(--line)", color: "var(--terracotta)" }}>−</button>
-                <span style={{ minWidth: 16, textAlign: "center", fontWeight: 700 }}>{items[p.id] || 0}</span>
-                <button onClick={() => bump(p.id, 1)} className="btn" style={{ width: 30, height: 30, borderRadius: 999, padding: 0, background: "#fff", border: "1px solid var(--line)", color: "var(--terracotta)" }}>＋</button>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.emoji} {productName(p, locale)}</div>
+                  <div style={{ fontSize: 10.5, color: "var(--text-faint)", marginTop: 2 }}>{t("account.subMinimum", { qty: fmtQtyUnit(p.unit, minQtyOf(p), locale) })}</div>
+                </div>
+                <button onClick={() => bump(p, -1)} aria-label={t("account.subDecrease", { name: productName(p, locale) })} disabled={busy || !(items[p.id] > 0)} className="btn" style={{ width: 30, height: 30, borderRadius: 999, padding: 0, background: "#fff", border: "1px solid var(--line)", color: "var(--terracotta)" }}>−</button>
+                <span style={{ minWidth: 34, textAlign: "center", fontWeight: 700 }}>{fmtQtyUnit(p.unit, items[p.id] || 0, locale)}</span>
+                <button onClick={() => bump(p, 1)} aria-label={t("account.subIncrease", { name: productName(p, locale) })} disabled={busy || (items[p.id] || 0) >= MAX_SUBSCRIPTION_QTY || minQtyOf(p) > MAX_SUBSCRIPTION_QTY} className="btn" style={{ width: 30, height: 30, borderRadius: 999, padding: 0, background: "#fff", border: "1px solid var(--line)", color: "var(--terracotta)" }}>＋</button>
               </div>
             ))}
           </div>
+          {unavailableIds.length > 0 && (
+            <button className="btn" disabled={busy} onClick={() => setItems(current => Object.fromEntries(Object.entries(current).filter(([id]) => !unavailableIds.includes(id))))} style={{ marginTop: 8, fontSize: 12 }}>
+              {t("account.subRemoveUnavailable")}
+            </button>
+          )}
 
           <div style={{ display: "flex", gap: 6, marginTop: 12 }}>
-            {chip(fulfillment === "pickup", <IconLabel name="pin" size={13}>Pickup</IconLabel>, () => setFulfillment("pickup"))}
-            {chip(fulfillment === "delivery", <IconLabel name="truck" size={13}>Delivery</IconLabel>, () => setFulfillment("delivery"), !hasAddress)}
+            {chip(fulfillment === "pickup", <IconLabel name="pin" size={13}>Pickup</IconLabel>, () => setFulfillment("pickup"), busy)}
+            {chip(fulfillment === "delivery", <IconLabel name="truck" size={13}>Delivery</IconLabel>, () => setFulfillment("delivery"), busy || !hasAddress)}
           </div>
           {!hasAddress && (
             <div style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 5 }}>{t("account.subNeedsAddr")}</div>
@@ -157,11 +187,13 @@ export default function SubscriptionCard() {
               <span style={{ color: "var(--terracotta)" }}>{fmtCents(totalCents)}</span>
             </div>
           )}
+          {issue && <div role="status" style={{ fontSize: 12, color: "var(--terracotta)", marginTop: 10 }}>{subscriptionIssueMessage(issue, locale)}</div>}
+          {lastOrderIssue && <div role="status" style={{ fontSize: 12, color: "var(--terracotta)", marginTop: 10 }}>{t("account.subLastOrderBlocked", { reason: subscriptionIssueMessage(lastOrderIssue, locale) })}</div>}
 
           <div style={{ display: "flex", gap: 8, marginTop: 13 }}>
             {active ? (
               <>
-                <button onClick={() => save(true)} className="btn btn-terracotta" disabled={busy} style={{ flex: 1, padding: 11, fontSize: 13 }}>
+                <button onClick={() => save(true)} className="btn btn-terracotta" disabled={busy || Boolean(issue)} style={{ flex: 1, padding: 11, fontSize: 13 }}>
                   {busy ? "…" : t("account.subSave")}
                 </button>
                 <button onClick={() => save(false)} className="btn" disabled={busy} style={{ padding: 11, fontSize: 13, background: "transparent", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "rgb(var(--ink-rgb) / .7)" }}>
@@ -169,7 +201,7 @@ export default function SubscriptionCard() {
                 </button>
               </>
             ) : (
-              <button onClick={() => save(true)} className="btn btn-terracotta" disabled={busy} style={{ flex: 1, padding: 11, fontSize: 13 }}>
+              <button onClick={() => save(true)} className="btn btn-terracotta" disabled={busy || Boolean(issue)} style={{ flex: 1, padding: 11, fontSize: 13 }}>
                 {busy ? "…" : t("account.subActivate")}
               </button>
             )}

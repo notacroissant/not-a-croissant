@@ -25,6 +25,14 @@ describe("orderStripeFeeCents", () => {
 
   it("prefers the real fee Stripe reported", () => {
     expect(orderStripeFeeCents({ ...paidCard, stripeFeeCents: 99 })).toBe(99);
+    expect(orderStripeFeeCents({ ...paidCard, stripeFeeCents: 0 })).toBe(0);
+  });
+
+  it("uses the verified invoice source for legacy nominal methods", () => {
+    const invoice = { ...paidCard, stripeInvoiceId: "in_1", stripeInvoiceStatus: "paid" };
+    expect(orderStripeFeeCents({ ...invoice, stripeInvoicePaymentSource: "external", stripeFeeCents: 99 })).toBe(0);
+    expect(orderStripeFeeCents({ ...invoice, paymentMethod: "zelle", stripeInvoicePaymentSource: "stripe" })).toBe(105);
+    expect(orderStripeFeeCents(invoice)).toBe(0);
   });
 
   it("charges nothing for offline payments", () => {

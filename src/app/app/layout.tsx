@@ -6,6 +6,7 @@ import { useAuth } from "@/context/AuthContext";
 import AppHeader from "@/components/ui/AppHeader";
 import TabBar from "@/components/portal/TabBar";
 import InstalarApp from "@/components/portal/InstalarApp";
+import { isRouteWithin, loginUrl } from "@/lib/nav";
 import "./workspace.css";
 import "./storefront.css";
 
@@ -52,13 +53,12 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
 
   useEffect(() => {
     if (!loading && !user && !esPublica) {
-      const next = encodeURIComponent(pathname);
-      router.replace(`/login?next=${next}`);
+      router.replace(loginUrl(pathname, window.location.search, window.location.hash));
     }
   }, [loading, user, router, pathname, esPublica]);
 
   const storefront = !["/app/admin", "/app/obrador", "/app/driver", "/app/ayuda"].some(p => pathname.startsWith(p));
-  const showTabs = !NO_TABS.some((p) => pathname.startsWith(p));
+  const showTabs = !NO_TABS.some((p) => isRouteWithin(pathname, p));
   // La tienda se pinta aunque no haya sesión; lo demás espera a saber quién es.
   const puedePintar = esPublica ? !loading || seCansoDeEsperar : !loading && !!user;
 

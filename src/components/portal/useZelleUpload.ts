@@ -5,10 +5,11 @@ import { storage } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { compressImage, DOC_OPTS } from "@/lib/imageCompress";
 import { receiptImageHash } from "@/lib/receiptHash";
+import { zelleReceiptPath } from "@/lib/zelleReceiptPath";
 
 /**
  * Shared Zelle receipt upload: validates the image, stores it under
- * `zelle-proofs/{uid}/{orderId}/`, then records the URL on the order via the
+ * a separate version in `zelle-proofs/{uid}/{orderId}--{uuid}/`, then records the URL via the
  * server (orders are Admin-SDK-write-only). Used by checkout and "Mis pedidos".
  *
  * The uid is in the PATH on purpose: it's what lets the Storage rules tell whose
@@ -34,7 +35,7 @@ export function useZelleUpload() {
     const ext = (small.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "jpg";
     let url: string;
     try {
-      const snap = await uploadBytes(storageRef(storage, `zelle-proofs/${user.uid}/${orderId}/comprobante.${ext}`), small, {
+      const snap = await uploadBytes(storageRef(storage, zelleReceiptPath(user.uid, orderId, ext)), small, {
         contentType: small.type,
       });
       url = await getDownloadURL(snap.ref);
@@ -59,7 +60,7 @@ function storageErrorMessage(e: unknown): string {
   const code = (e as { code?: string })?.code || "";
   switch (code) {
     case "storage/unauthorized":
-      return "No se pudo subir: revisa las reglas de Storage (deploy pendiente).";
+      return "No se pudo guardar el comprobante. Actualiza el pedido e intenta de nuevo; si continúa, escríbenos.";
     case "storage/unauthenticated":
       return "Sesión expirada. Inicia sesión de nuevo e intenta otra vez.";
     case "storage/retry-limit-exceeded":

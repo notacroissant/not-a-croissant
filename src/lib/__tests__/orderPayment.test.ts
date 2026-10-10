@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { aplicarCambio, bloqueoDeCambio, cobradoPorStripe, ESTADOS_A_MANO, MAX_PROPINA_CENTS, METODOS_A_MANO, propinaBlocker, topeDePropina } from "../orderPayment";
+import { aplicarCambio, bloqueoDeCambio, cobradoPorStripe, ESTADOS_A_MANO, MAX_PROPINA_CENTS, METODOS_A_MANO, pagoDeFacturaPorRevisar, propinaBlocker, topeDePropina } from "../orderPayment";
 import type { Order } from "../types";
 
 function pedido(over: Partial<Order> = {}): Order {
@@ -65,10 +65,23 @@ describe("lo que NO se deja hacer", () => {
     expect(bloqueoDeCambio(o, { paymentStatus: "pending" })).toBeNull();
   });
 
-  it("una factura de Stripe pagada también cuenta como cobro real", () => {
-    const o = pedido({ paymentMethod: "card", stripeInvoiceStatus: "paid" });
+  it.each(["zelle", "cash", "card", "other"] as const)("una factura cobrada online manda sobre la etiqueta %s", paymentMethod => {
+    const o = pedido({ paymentMethod, stripeInvoiceId: "in_1", stripeInvoiceStatus: "paid", stripeInvoicePaymentSource: "stripe" });
     expect(cobradoPorStripe(o)).toBe(true);
-    expect(bloqueoDeCambio(o, { paymentMethod: "cash" })).toMatch(/Stripe/i);
+    expect(bloqueoDeCambio(o, { paymentMethod: paymentMethod === "cash" ? "zelle" : "cash" })).toMatch(/Stripe/i);
+  });
+
+  it("paid no prueba un cobro online y las facturas externas no se devuelven por Stripe", () => {
+    const o = pedido({ paymentMethod: "card", paymentStatus: "paid", stripeInvoiceId: "in_1", stripeInvoiceStatus: "paid" });
+    expect(cobradoPorStripe(o)).toBe(false);
+    expect(pagoDeFacturaPorRevisar(o)).toBe(true);
+    expect(bloqueoDeCambio(o, { paymentMethod: "cash" })).toMatch(/Comprueba primero/);
+    expect(cobradoPorStripe({ ...o, stripeInvoicePaymentSource: "external" })).toBe(false);
+    expect(pagoDeFacturaPorRevisar({ ...o, stripeInvoicePaymentSource: "external" })).toBe(false);
+  });
+
+  it("un cargo directo se comprueba aunque conserve una etiqueta manual", () => {
+    expect(cobradoPorStripe(pedido({ paymentMethod: "zelle", stripePaymentIntentId: "pi_paid" }))).toBe(true);
   });
 
   it("un pedido cancelado no se toca", () => {

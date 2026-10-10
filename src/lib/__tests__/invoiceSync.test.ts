@@ -9,15 +9,20 @@ describe("invoice reconciliation candidates", () => {
     expect(invoiceNeedsSync({ ...invoice, paymentStatus: "paid" })).toBe(true);
     expect(invoiceNeedsSync({ ...invoice, stripeInvoiceStatus: undefined })).toBe(true);
   });
-  it("stops polling an invoice once both payment states agree", () => {
-    expect(invoiceNeedsSync({ ...invoice, stripeInvoiceStatus: "paid", paymentStatus: "paid" })).toBe(false);
+  it("recovers paid historical invoices until their payment source is known", () => {
+    expect(invoiceNeedsSync({ ...invoice, stripeInvoiceStatus: "paid", paymentStatus: "paid" })).toBe(true);
+    expect(invoiceNeedsSync({ ...invoice, stripeInvoiceStatus: "paid", paymentStatus: "paid", stripeInvoicePaymentSource: "unknown" })).toBe(true);
+    expect(invoiceNeedsSync({ ...invoice, stripeInvoiceStatus: "paid", paymentStatus: "paid", stripeInvoicePaymentSource: "stripe" })).toBe(false);
+    expect(invoiceNeedsSync({ ...invoice, stripeInvoiceStatus: "paid", paymentStatus: "paid", stripeInvoicePaymentSource: "external" })).toBe(false);
   });
   it("does not poll non-invoices or settled terminal invoices", () => {
     expect(invoiceNeedsSync({ ...invoice, stripeInvoiceId: null })).toBe(false);
     expect(invoiceNeedsSync({ ...invoice, cancelledAt: 1 })).toBe(true);
-    expect(invoiceNeedsSync({ ...invoice, cancelledAt: 1, stripeInvoiceStatus: "paid" })).toBe(false);
+    expect(invoiceNeedsSync({ ...invoice, cancelledAt: 1, stripeInvoiceStatus: "paid" })).toBe(true);
+    expect(invoiceNeedsSync({ ...invoice, cancelledAt: 1, stripeInvoiceStatus: "paid", stripeInvoicePaymentSource: "stripe" })).toBe(false);
     expect(invoiceNeedsSync({ ...invoice, paymentStatus: "refunded" })).toBe(true);
-    expect(invoiceNeedsSync({ ...invoice, paymentStatus: "refunded", stripeInvoiceStatus: "paid" })).toBe(false);
+    expect(invoiceNeedsSync({ ...invoice, paymentStatus: "refunded", stripeInvoiceStatus: "paid" })).toBe(true);
+    expect(invoiceNeedsSync({ ...invoice, paymentStatus: "refunded", stripeInvoiceStatus: "paid", stripeInvoicePaymentSource: "external" })).toBe(false);
     expect(invoiceNeedsSync({ ...invoice, stripeInvoiceStatus: "void" })).toBe(false);
   });
 });

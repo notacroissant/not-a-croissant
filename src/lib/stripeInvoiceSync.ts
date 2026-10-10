@@ -2,7 +2,7 @@ import "server-only";
 import type Stripe from "stripe";
 import { adminDb } from "./firebase/admin";
 import { stripe } from "./stripe";
-import { invoiceFeeOf } from "./stripeInvoice";
+import { invoiceFeeOf, invoicePaymentSourceOf } from "./stripeInvoice";
 import { auditLog, type AuditActor } from "./audit";
 import { cobroCubreElPedido, faltaPorCobrar, webhookMayApply } from "./payments";
 import type { Order } from "./types";
@@ -38,6 +38,7 @@ export async function syncStripeInvoice(invoiceId: string, options: SyncOptions 
   if (invoice.id !== invoiceId) throw new Error("Stripe devolvió una factura distinta");
   const ref = await orderFor(invoice, options.orderId);
   if (!ref) return { matched: false, paid: false, invoiceId };
+  const payment = invoice.status === "paid" ? await invoicePaymentSourceOf(invoice) : null;
   const result = await adminDb().runTransaction(async tx => {
     const snap = await tx.get(ref);
     if (!snap.exists) return null;
@@ -53,11 +54,18 @@ export async function syncStripeInvoice(invoiceId: string, options: SyncOptions 
       stripeInvoiceUrl: invoice.hosted_invoice_url ?? order.stripeInvoiceUrl ?? null,
       stripeInvoiceCheckedAt: Date.now(),
       stripeInvoiceSyncStartedAt: startedAt,
+      stripeInvoicePaymentSource: payment?.source ?? null,
+      stripeInvoicePaymentIntentId: payment?.paymentIntentId ?? null,
     };
+    if (payment?.source === "external") patch.stripeFeeCents = 0;
     let review: string | null = null;
     if (invoice.status === "paid") {
       if (order.cancelledAt || order.paymentStatus === "refunded") {
-        review = "La factura figura pagada en Stripe, pero el pedido está cancelado o reembolsado. Revisa este caso.";
+        // Refunding a charge does not reopen its invoice. Recover metadata on
+        // an already-known paid/refunded invoice without flagging a new payment.
+        review = order.paymentStatus === "refunded" && order.stripeInvoiceStatus === "paid"
+          ? (payment?.source === "unknown" ? payment.reason : null)
+          : "La factura figura pagada en Stripe, pero el pedido está cancelado o reembolsado. Revisa este caso.";
       } else if (invoice.currency !== "usd" || !Number.isSafeInteger(invoice.amount_paid) || invoice.amount_remaining !== 0) {
         review = "Revisa la moneda y el importe cobrado de esta factura antes de confirmar el pedido.";
       } else if (!cobroCubreElPedido(invoice.amount_paid, order.totalCents) && order.paymentStatus !== "paid") {
@@ -65,7 +73,12 @@ export async function syncStripeInvoice(invoiceId: string, options: SyncOptions 
         review = "La factura está pagada, pero su importe no cubre el total actual del pedido.";
       } else {
         const paidAt = invoice.status_transitions?.paid_at;
-        if (!order.paidAt && typeof paidAt === "number" && paidAt > 0) Object.assign(patch, { paidAt: paidAt * 1000, paidAtSource: "stripe" });
+        if (!order.paidAt && typeof paidAt === "number" && paidAt > 0) patch.paidAt = paidAt * 1000;
+        if (payment?.source === "stripe" || payment?.source === "external") {
+          patch.paidAtSource = payment.source === "stripe" ? "stripe" : "manual";
+          if (typeof order.chargedCents !== "number") patch.chargedCents = invoice.amount_paid;
+        }
+        if (payment?.source === "unknown") review = payment.reason;
         if (webhookMayApply(order.paymentStatus, "paid")) {
           patch.paymentStatus = "paid";
           patch.balanceDueCents = 0;
@@ -76,21 +89,21 @@ export async function syncStripeInvoice(invoiceId: string, options: SyncOptions 
     }
     patch.stripeInvoiceSyncReview = review;
     tx.update(ref, patch);
-    return { order, patch, review, changed: patch.paymentStatus === "paid" || order.stripeInvoiceStatus !== invoice.status || (order.stripeInvoiceSyncReview ?? null) !== review };
+    return { order, patch, review, changed: patch.paymentStatus === "paid" || order.stripeInvoiceStatus !== invoice.status || order.stripeInvoicePaymentSource !== patch.stripeInvoicePaymentSource || (order.stripeInvoiceSyncReview ?? null) !== review };
   });
   if (!result) return { matched: true, paid: false, invoiceId, superseded: true };
   if (result.changed) await auditLog({
     action: "order.invoice.sync", actor: options.actor ?? SYSTEM,
     summary: `Actualizó desde Stripe la factura del pedido ${result.order.orderNum}: ${invoice.status === "paid" ? "pagada" : invoice.status}${result.review ? " · requiere revisión" : ""}`,
-    meta: { orderId: ref.id, invoiceId, invoiceStatus: invoice.status, amountPaidCents: invoice.amount_paid, paymentStatus: result.patch.paymentStatus ?? result.order.paymentStatus, review: result.review },
+    meta: { orderId: ref.id, invoiceId, invoiceStatus: invoice.status, amountPaidCents: invoice.amount_paid, paymentStatus: result.patch.paymentStatus ?? result.order.paymentStatus, paymentSource: payment?.source ?? null, review: result.review },
     flagged: !!result.review,
   });
   // Persist the paid status first. Reading a fee must never hold up reconciliation.
-  if (invoice.status === "paid" && !result.review && typeof result.order.stripeFeeCents !== "number") {
-    const fee = await invoiceFeeOf(invoice);
+  if (invoice.status === "paid" && payment?.source === "stripe" && typeof result.order.stripeFeeCents !== "number") {
+    const fee = await invoiceFeeOf(invoice, payment);
     if (fee !== null) await adminDb().runTransaction(async tx => {
       const current = await tx.get(ref);
-      if (current.data()?.stripeInvoiceId === invoiceId && current.data()?.paymentStatus === "paid" && typeof current.data()?.stripeFeeCents !== "number") tx.update(ref, { stripeFeeCents: fee });
+      if (current.data()?.stripeInvoiceId === invoiceId && current.data()?.stripeInvoicePaymentSource === "stripe" && typeof current.data()?.stripeFeeCents !== "number") tx.update(ref, { stripeFeeCents: fee });
     });
   }
   return { matched: true, paid: (result.patch.paymentStatus ?? result.order.paymentStatus) === "paid", invoiceId, invoiceStatus: invoice.status, review: result.review };
