@@ -29,7 +29,7 @@ src/
     app/                     Protected portal  (/app/*)
       layout.tsx             Auth guard + mobile app shell + tab bar
       page.tsx               Shop (catalog + cart steppers)
-      checkout/page.tsx      Fulfillment + 72h rule + Stripe / Zelle (receipt upload)
+      checkout/page.tsx      Fulfillment + New York lead time + Stripe / Zelle (receipt upload)
       confirm/page.tsx       Success screen
       orders/page.tsx        My orders — live progress + "Repetir" + Zelle receipt upload
       account/page.tsx       Editable profile (name/phone/pickup) + notices
@@ -46,6 +46,21 @@ src/
 firestore.rules              Security rules (customers see own orders; admins advance status)
 scripts/seed.mjs             Seed products + order counter
 ```
+
+## Ordering lead time
+
+New customer reservations require **24 elapsed hours before the selected day
+starts in `America/New_York`**. The current morning/midday choices are preferences
+without configured clock times, so midnight is a conservative cutoff, not an
+appointment. This can make the next calendar day unavailable even when a later
+hour that day would be more than 24 hours away.
+
+The public calendars, checkout, inquiry form and weekly subscription generation
+use the same cutoff. The server checks again inside the reservation transaction.
+The calculation handles New York daylight saving changes and includes the exact
+24-hour boundary. Open forms refresh their dates at the cutoff and on return to
+the tab. Retrying an identical submitted request recovers its existing result;
+confirming or paying an existing order does not start a new 24-hour wait.
 
 ## Setup
 

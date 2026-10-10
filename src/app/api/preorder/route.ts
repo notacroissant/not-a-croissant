@@ -41,8 +41,8 @@ export async function POST(req: Request) {
   }
   const parsedDate = new Date(date + "T12:00:00Z");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsedDate.getTime())
-    || parsedDate.toISOString().slice(0, 10) !== date || !isPickupDateValid(date)) {
-    return NextResponse.json({ error: "Elige una fecha con al menos 24 horas de anticipación" }, { status: 400 });
+    || parsedDate.toISOString().slice(0, 10) !== date || !isPickupDateValid(date, new Date(Date.now()))) {
+    return NextResponse.json({ error: "Elige una fecha con al menos 24 horas antes del inicio del día en Nueva York." }, { status: 400 });
   }
   if (body.fulfillment !== "pickup" && body.fulfillment !== "delivery") {
     return NextResponse.json({ error: "Elige retiro o entrega" }, { status: 400 });
@@ -58,15 +58,16 @@ export async function POST(req: Request) {
   };
   const db = adminDb();
   const ref = db.collection("preorders").doc();
-  // Check the closure in the same transaction as the write, including clients
-  // that loaded the form before the shop was closed.
-  const accepted = await db.runTransaction(async (tx) => {
+  // Check closure and lead time in the same transaction as the write,
+  // including forms left open and delayed or retried transactions.
+  const unavailable = await db.runTransaction(async (tx) => {
     const cfg = (await tx.get(db.doc("config/store"))).data() ?? {};
-    if (cfg.preordersOpen === false) return false;
+    if (cfg.preordersOpen === false) return "No estamos recibiendo solicitudes en este momento.";
+    if (!isPickupDateValid(date, new Date(Date.now()))) return "Elige una fecha con al menos 24 horas antes del inicio del día en Nueva York.";
     tx.create(ref, data);
-    return true;
+    return null;
   });
-  if (!accepted) return NextResponse.json({ error: "No estamos recibiendo solicitudes en este momento." }, { status: 409 });
+  if (unavailable) return NextResponse.json({ error: unavailable }, { status: 409 });
 
   // Persist first. A delivery failure must never make the visitor submit again.
   // Await the notifications so the runtime cannot end while they are in flight.

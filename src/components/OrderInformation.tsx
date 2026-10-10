@@ -6,7 +6,8 @@ import Link from "next/link";
 import { useCart } from "@/context/CartContext";
 import { useAgenda, primerosLibres, avisoDeFecha } from "./useAgenda";
 import { useStoreConfig, type StoreConfig } from "./useStoreConfig";
-import { fmtCents, minPickupDate, isPickupDateValid } from "@/lib/format";
+import { usePickupDateLimit } from "./usePickupDateLimit";
+import { fmtCents, isPickupDateValid } from "@/lib/format";
 import { MIN_DELIVERY_MEDIALUNAS, deliveryMinimumMissing, deliveryMinimumMessage } from "@/lib/deliveryMinimum";
 import { MIN_LEAD_HOURS } from "@/lib/catalog";
 import { t as translate, type Locale } from "@/lib/i18n";
@@ -39,7 +40,7 @@ export default function OrderInformation({ store, locale, choose = false }: { st
   const { dias, cargando, error } = useAgenda(!store.loading && !store.error && store.preordersOpen);
   const dozens = catalog.filter(p => p.active !== false).reduce((n, p) => n + (qty[p.id] || 0) * p.dozenFactor, 0);
   const deliveryMissing = deliveryMinimumMissing(fulfillment, catalog.filter(p => p.active !== false).map(p => ({ qty: qty[p.id] || 0, dozenFactor: p.dozenFactor })));
-  const minDate = minPickupDate();
+  const { minDate, now } = usePickupDateLimit();
   const pickupDates = primerosLibres(dias, dozens, 3, minDate);
   const deliveryDates = primerosLibres(dias.filter(d => isDeliveryDate(d.fecha, store)), Math.max(dozens, MIN_DELIVERY_MEDIALUNAS / 12), 3, minDate);
   // The homepage has no fulfillment selector: label both calendars explicitly
@@ -50,8 +51,9 @@ export default function OrderInformation({ store, locale, choose = false }: { st
   ].filter(group => !choose || group.kind === fulfillment);
   const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string | number>) => translate(locale, key, vars);
   const label = (date: string) => new Date(date + "T12:00:00Z").toLocaleDateString(locale === "en" ? "en-US" : "es-US", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-  const warning = deliveryDateWarning(preferredDate, fulfillment, store, locale) || preferredDate && (!isPickupDateValid(preferredDate)
-    ? t("ordering.lead", { hours: MIN_LEAD_HOURS }) : avisoDeFecha(dias, preferredDate, dozens, locale));
+  const dateOk = !preferredDate || isPickupDateValid(preferredDate, now);
+  const warning = !dateOk ? t("ordering.dateLeadError", { date: minDate })
+    : deliveryDateWarning(preferredDate, fulfillment, store, locale) || preferredDate && avisoDeFecha(dias, preferredDate, dozens, locale);
 
   return (
     <section className="order-info" aria-label={t("ordering.details")}>
@@ -60,7 +62,7 @@ export default function OrderInformation({ store, locale, choose = false }: { st
         : store.error ? <p role="status">{t("ordering.unavailable")}</p>
         : !store.preordersOpen ? <div role="status"><strong>{t("store.closedTitle")}</strong><p>{store.closedMessage}</p></div>
         : <>
-          <p className="order-info-note">{t("ordering.lead", { hours: MIN_LEAD_HOURS })}</p>
+          <p className="order-info-note">{t("ordering.availableDatesNotice", { hours: MIN_LEAD_HOURS })}</p>
           {choose && <div className="order-fulfillment" role="group" aria-label={t("ordering.fulfillment")}><button type="button" aria-pressed={fulfillment === 'pickup'} onClick={() => setFulfillment('pickup')}>{t("checkout.pickupTitle")}</button><button type="button" aria-pressed={fulfillment === 'delivery'} onClick={() => setFulfillment('delivery')}>{t("checkout.deliveryTitle")}</button></div>}
           {choose && deliveryMissing > 0 && <p role="status" className="order-info-note">{deliveryMinimumMessage(deliveryMissing, locale)}</p>}
           {cargando ? <p role="status">{t("ordering.loadingDates")}</p>
@@ -74,7 +76,7 @@ export default function OrderInformation({ store, locale, choose = false }: { st
             </div>)}
           {choose && <>
             <label className="order-date-label">{t("checkout.preferredDate")}
-              <input className="field" type="date" min={minDate} value={preferredDate} onChange={e => setPreferredDate(e.target.value)} />
+              <input className="field" type="date" min={minDate} value={preferredDate} aria-invalid={!dateOk} onChange={e => setPreferredDate(e.target.value)} />
             </label>
             {warning && <p role="status" style={{ color: "var(--terracotta)", fontWeight: 600 }}>{warning}</p>}
             <TimeSlotPicker value={timeSlot} onChange={setTimeSlot} locale={locale} />

@@ -26,7 +26,7 @@ export async function runBackup() {
     const [download] = await bucket.file(path).download();
     const verified = readBackup(download.toString("utf8"), db);
     if (verified.sha256 !== file.sha256) throw new Error("El archivo guardado no coincide con la copia.");
-    if (!await finish({ state: "ok", leaseUntil: 0, lastSuccessAt: Date.now(), lastVerifiedAt: Date.now(), documentCount: verified.documents.length, version: 2, path, sha256: verified.sha256, error: null })) return { state: "running" };
+    if (!await finish({ state: "ok", leaseUntil: 0, lastSuccessAt: Date.now(), backupCreatedAt: verified.createdAt, lastVerifiedAt: Date.now(), documentCount: verified.documents.length, version: 2, path, sha256: verified.sha256, error: null })) return { state: "running" };
     // Only prune after a new copy has been saved AND read back successfully.
     const [files] = await bucket.getFiles({ prefix: "backups/backup-" }).catch(() => [[]]);
     for (const old of files) {
@@ -44,5 +44,9 @@ export async function runBackup() {
 
 export async function backupStatus() {
   const d = (await adminDb().doc("systemHealth/backup").get()).data();
-  return { state: d?.state ?? "unknown", lastSuccessAt: d?.lastSuccessAt ?? null, lastVerifiedAt: d?.lastVerifiedAt ?? null, documentCount: d?.documentCount ?? null, error: d?.error ?? null, stale: !d?.lastSuccessAt || Date.now() - d.lastSuccessAt > 36 * 3_600_000 };
+  const createdAt = d?.backupCreatedAt ?? d?.lastSuccessAt;
+  return { state: d?.state ?? "unknown", lastSuccessAt: d?.lastSuccessAt ?? null, lastVerifiedAt: d?.lastVerifiedAt ?? null, documentCount: d?.documentCount ?? null, error: d?.error ?? null, stale: !createdAt || Date.now() - createdAt > 36 * 3_600_000,
+    lastRestoreVerifiedAt: d?.lastRestoreVerifiedAt ?? null,
+    restoredBackup: d?.restoredBackup ? { createdAt: d.restoredBackup.createdAt, sha256: d.restoredBackup.sha256, documentCount: d.restoredBackup.documentCount } : null,
+  };
 }

@@ -16,7 +16,6 @@ vi.mock("@/lib/correosServer", () => ({ destinatariosDeAvisos: async () => [] })
 vi.mock("@/lib/push", () => ({ sendAdminPush: state.push }));
 vi.mock("@/lib/email", () => ({ sendEmail: state.email, weeklySummaryEmail: () => ({}), subscriptionOrderEmail: () => ({ subject: "Test weekly order", html: "Test" }) }));
 vi.mock("@/lib/orderNum", () => ({ nextOrderNum: async () => "TEST-1" }));
-vi.mock("@/lib/serviceSchedule", () => ({ weeklyServiceDate: () => "2026-10-16", isTimeSlot: () => false }));
 
 import { POST } from "@/app/api/subscription/route";
 import { GET as weekly } from "@/app/api/cron/weekly-summary/route";
@@ -59,6 +58,7 @@ const runWeekly = () => weekly(new Request("https://example.test/api/cron/weekly
 
 beforeEach(() => {
   vi.clearAllMocks(); state.docs.clear();
+  vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-10-12T13:00:00Z"));
   state.catalog = structuredClone(CATALOG_BY_ID);
   state.catalogRead.mockImplementation(async () => state.catalog);
   state.reserve.mockImplementation(async (ref: ReturnType<typeof doc>, data: Record<string, unknown>) => ref.set(data));
@@ -67,7 +67,7 @@ beforeEach(() => {
   state.docs.set("users/test-customer", { email: "customer@example.test", name: "Test", address: { line1: "Test address" } });
   state.docs.set("config/store", { deliveryFeeCents: 1000 });
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 describe("subscription activation", () => {
   it("rejects the audited one-piece delivery before saving a subscription or reserving an order", async () => {
@@ -150,5 +150,44 @@ describe("weekly catalog revalidation", () => {
     expect(saved()?.lastOrderIssue).not.toBeNull();
     expect((await submit({ cp: 3 }, "pickup")).status).toBe(200);
     expect(saved()?.lastOrderIssue).toBeNull();
+  });
+});
+
+describe("weekly service lead time", () => {
+  it("skips Saturday when a late Friday run leaves fewer than 24 hours", async () => {
+    vi.mocked(Date.now).mockReturnValue(Date.parse("2026-10-16T19:00:00Z"));
+    await submit({ dl: 12 });
+    expect(await (await runWeekly()).json()).toMatchObject({ subOrders: 1 });
+    expect(state.reserve.mock.calls[0][1]).toMatchObject({ pickupDate: "2026-10-18", confirmedDate: "2026-10-18", subscriptionWeek: "2026-10-16" });
+  });
+
+  it("does not create a late order when the only enabled delivery day is too soon", async () => {
+    vi.mocked(Date.now).mockReturnValue(Date.parse("2026-10-16T19:00:00Z"));
+    state.docs.set("config/store", { deliveryDays: [6] });
+    await submit({ dl: 12 });
+    expect(await (await runWeekly()).json()).toMatchObject({ subOrders: 0 });
+    expect(state.reserve).not.toHaveBeenCalled();
+    expect(state.email).not.toHaveBeenCalled();
+    expect(state.push).toHaveBeenCalledWith("Suscripción sin fecha disponible", expect.stringContaining("24 horas"), expect.anything());
+  });
+
+  it.each([
+    ["2026-10-15T04:00:00.000Z", 1],
+    ["2026-10-15T04:00:00.001Z", 0],
+    ["2026-10-16T13:00:00.000Z", 0],
+  ])("keeps the Friday pickup batch and the inclusive cutoff at %s", async (at, count) => {
+    vi.mocked(Date.now).mockReturnValue(Date.parse(at));
+    await submit({ dl: 12 }, "pickup");
+    expect(await (await runWeekly()).json()).toMatchObject({ subOrders: count });
+    expect(state.reserve).toHaveBeenCalledTimes(count);
+    if (count) expect(state.reserve.mock.calls[0][1]).toMatchObject({ pickupDate: "2026-10-16", subscriptionWeek: "2026-10-16" });
+    else expect(state.email).not.toHaveBeenCalled();
+  });
+
+  it("uses Friday in New York when UTC has already moved into Saturday", async () => {
+    vi.mocked(Date.now).mockReturnValue(Date.parse("2026-10-17T02:30:00Z"));
+    await submit({ dl: 12 });
+    expect(await (await runWeekly()).json()).toMatchObject({ subOrders: 1 });
+    expect(state.reserve.mock.calls[0][1]).toMatchObject({ pickupDate: "2026-10-18", subscriptionWeek: "2026-10-16" });
   });
 });

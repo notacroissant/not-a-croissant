@@ -1,6 +1,8 @@
-import { describe, it, expect } from "vitest";
-import { fmtCents, fmtCentsShort, fmtQty, fmtQtyUnit, parseQty, isPickupDateValid, minPickupDate, newYorkDateInput, formatAddress, mapsUrl, describeItems } from "../format";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { fmtCents, fmtCentsShort, fmtQty, fmtQtyUnit, parseQty, isPickupDateValid, minPickupDate, newYorkDateInput, newYorkDateStart, nextPickupDateChangeAt, formatAddress, mapsUrl, describeItems } from "../format";
 import type { DeliveryAddress, OrderItem } from "../types";
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("money formatting", () => {
   it("fmtCents always shows two decimals", () => {
@@ -15,39 +17,97 @@ describe("money formatting", () => {
   });
 });
 
-describe("isPickupDateValid (24h rule)", () => {
-  const now = new Date("2026-01-01T12:00:00");
-  it("rejects dates less than 24h out", () => {
+describe("24 real hours before the selected New York day starts", () => {
+  const now = new Date("2026-01-01T12:00:00Z");
+  it("rejects tomorrow when its midnight is less than 24 hours away", () => {
     expect(isPickupDateValid("2026-01-01", now)).toBe(false);
+    expect(isPickupDateValid("2026-01-02", now)).toBe(false);
+    expect(minPickupDate(now)).toBe("2026-01-03");
   });
-  it("accepts dates at least 24h out (by day boundary)", () => {
-    expect(isPickupDateValid("2026-01-02", now)).toBe(true);
+  it("accepts a day whose New York midnight is at least 24 hours away", () => {
+    expect(isPickupDateValid("2026-01-03", now)).toBe(true);
     expect(isPickupDateValid("2026-01-10", now)).toBe(true);
   });
-  it("rejects empty input", () => {
-    expect(isPickupDateValid("", now)).toBe(false);
+  it.each([
+    ["2026-10-10T03:59:59.999Z", true, "2026-10-11"],
+    ["2026-10-10T04:00:00.000Z", true, "2026-10-11"],
+    ["2026-10-10T04:00:00.001Z", false, "2026-10-12"],
+  ])("enforces the inclusive millisecond boundary at %s", (at, valid, minimum) => {
+    expect(isPickupDateValid("2026-10-11", new Date(at))).toBe(valid);
+    expect(minPickupDate(new Date(at))).toBe(minimum);
+  });
+  it("exposes the exact next change for a form left open across the cutoff", () => {
+    const now = new Date("2026-10-10T03:00:00Z");
+    const change = nextPickupDateChangeAt(now)!;
+    expect(change).toBe(Date.parse("2026-10-10T04:00:00.001Z"));
+    expect(minPickupDate(new Date(change - 1))).toBe("2026-10-11");
+    expect(minPickupDate(new Date(change))).toBe("2026-10-12");
   });
 });
 
-describe("New York candidate dates", () => {
+describe("New York service dates", () => {
   it("keeps the local evening date when UTC is already tomorrow", () => {
     const now = new Date("2026-10-10T02:30:00Z");
     expect(newYorkDateInput(now)).toBe("2026-10-09");
-    expect(minPickupDate(now)).toBe("2026-10-10");
+    expect(minPickupDate(now)).toBe("2026-10-11");
     expect(isPickupDateValid("2026-10-09", now)).toBe(false);
-    expect(isPickupDateValid("2026-10-10", now)).toBe(true);
+    expect(isPickupDateValid("2026-10-10", now)).toBe(false);
+    expect(isPickupDateValid("2026-10-11", now)).toBe(true);
   });
 
-  it("uses New York DST when deriving the candidate day", () => {
-    expect(minPickupDate(new Date("2026-03-08T04:30:00Z"))).toBe("2026-03-09");
-    expect(minPickupDate(new Date("2026-11-01T04:30:00Z"))).toBe("2026-11-01");
+  it("does not accept the 23-hour spring day as 24 hours", () => {
+    const spring = newYorkDateStart("2026-03-08")!;
+    expect(spring).toBe(Date.parse("2026-03-08T05:00:00Z"));
+    expect(newYorkDateStart("2026-03-09")! - spring).toBe(23 * 60 * 60 * 1000);
+    expect(isPickupDateValid("2026-03-09", new Date(spring))).toBe(false);
+    expect(minPickupDate(new Date(spring))).toBe("2026-03-10");
+    expect(minPickupDate(new Date("2026-03-08T04:00:00.000Z"))).toBe("2026-03-09");
+    expect(minPickupDate(new Date("2026-03-08T04:00:00.001Z"))).toBe("2026-03-10");
+  });
+
+  it("accepts the 25-hour autumn day without making today available", () => {
+    const autumn = newYorkDateStart("2026-11-01")!;
+    expect(autumn).toBe(Date.parse("2026-11-01T04:00:00Z"));
+    expect(newYorkDateStart("2026-11-02")! - autumn).toBe(25 * 60 * 60 * 1000);
+    expect(isPickupDateValid("2026-11-02", new Date(autumn))).toBe(true);
+    expect(isPickupDateValid("2026-11-01", new Date(autumn))).toBe(false);
+    expect(minPickupDate(new Date("2026-11-01T04:30:00Z"))).toBe("2026-11-02");
+    const change = nextPickupDateChangeAt(new Date(autumn))!;
+    expect(change).toBe(Date.parse("2026-11-01T05:00:00.001Z"));
+    expect(minPickupDate(new Date(change - 1))).toBe("2026-11-02");
+    expect(minPickupDate(new Date(change))).toBe("2026-11-03");
+  });
+
+  it.each(["UTC", "Pacific/Honolulu", "Asia/Tokyo"])("does not use the runtime timezone %s", timezone => {
+    vi.stubEnv("TZ", timezone);
+    expect(minPickupDate(new Date("2026-10-10T02:30:00Z"))).toBe("2026-10-11");
+    expect(newYorkDateStart("2026-11-02")).toBe(Date.parse("2026-11-02T05:00:00Z"));
+  });
+
+  it("keeps leap days and year transitions as calendar dates", () => {
+    expect(minPickupDate(new Date("2028-02-28T05:00:00Z"))).toBe("2028-02-29");
+    expect(minPickupDate(new Date("2026-12-31T05:00:00Z"))).toBe("2027-01-01");
+    expect(minPickupDate(new Date("2026-12-31T05:00:00.001Z"))).toBe("2027-01-02");
   });
 
   it("rejects impossible calendar dates rather than normalizing them", () => {
     const now = new Date("2026-01-01T00:00:00Z");
-    for (const date of ["2026-02-30", "2026-13-01", "2026-2-03", "2026-00-10"]) {
+    for (const date of ["", "2026-02-30", "2026-13-01", "2026-2-03", "2026-00-10", "Infinity", "2026-10-11T00:00:00Z"]) {
       expect(isPickupDateValid(date, now)).toBe(false);
+      expect(newYorkDateStart(date)).toBeNull();
     }
+  });
+
+  it.each([NaN, Infinity, -Infinity, 8_640_000_000_000_000])("fails closed for an invalid or unsupported clock %s", value => {
+    const now = new Date(value);
+    expect(minPickupDate(now)).toBe("");
+    expect(isPickupDateValid("2026-10-11", now)).toBe(false);
+    expect(nextPickupDateChangeAt(now)).toBeNull();
+  });
+
+  it("does not produce an invalid five-digit year at the last supported date", () => {
+    expect(minPickupDate(new Date("9999-12-30T06:00:00Z"))).toBe("");
+    expect(newYorkDateStart("10000-01-01")).toBeNull();
   });
 });
 

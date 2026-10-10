@@ -2,7 +2,9 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { minPickupDate } from "@/lib/format";
+import { isPickupDateValid, minPickupDate } from "@/lib/format";
+import { MIN_LEAD_HOURS } from "@/lib/catalog";
+import { usePickupDateLimit } from "./usePickupDateLimit";
 import { usePreordersOpen } from "./usePreordersOpen";
 import { bindText, type SiteTextData } from "@/lib/i18n/siteText";
 import { IconLabel } from "@/components/ui/Icon";
@@ -35,6 +37,7 @@ export default function PreorderForm({ text, menu, specialInquiry = false }: { t
   const { t } = bindText(text);
 
   const preordersOpen = usePreordersOpen();
+  const { minDate, now: dateNow, refresh: refreshDateLimit } = usePickupDateLimit();
   const PRODUCTS = menu;
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
   const [state, setState] = useState<"idle" | "loading" | "done" | "error">("idle");
@@ -49,9 +52,12 @@ export default function PreorderForm({ text, menu, specialInquiry = false }: { t
   const sending = useRef(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [products, setProducts] = useState<string[]>([""]);
+  const dateOk = !form.date || isPickupDateValid(form.date, dateNow);
 
-  const upd = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+  const upd = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     setForm((f) => ({ ...f, [k]: e.target.value }));
+    if (k === "date") { setErrorMessage(""); setState(current => current === "error" ? "idle" : current); }
+  };
 
   const setProduct = (i: number, v: string) =>
     setProducts((ps) => ps.map((p, idx) => (idx === i ? v : p)));
@@ -62,6 +68,12 @@ export default function PreorderForm({ text, menu, specialInquiry = false }: { t
     e.preventDefault();
     if (sending.current) return;
     setErrorMessage("");
+    const currentDate = refreshDateLimit();
+    if (!isPickupDateValid(form.date, currentDate)) {
+      setErrorMessage(t("ordering.dateLeadError", { date: minPickupDate(currentDate) }));
+      setState("error");
+      return;
+    }
     const chosen = products.map((p) => p.trim()).filter(Boolean);
     if (chosen.length === 0) {
       setState("error");
@@ -218,7 +230,7 @@ export default function PreorderForm({ text, menu, specialInquiry = false }: { t
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <div style={{ minWidth: 0 }}>
             <div style={labelStyle}>{t(specialInquiry ? "ordering.specialDate" : "preorder.date")}</div>
-            <input required type="date" aria-label={t(specialInquiry ? "ordering.specialDate" : "preorder.date")} min={minPickupDate()} style={{ ...inputStyle, maxWidth: "100%" }} value={form.date} onChange={upd("date")} />
+            <input required type="date" aria-label={t(specialInquiry ? "ordering.specialDate" : "preorder.date")} min={minDate} aria-invalid={!dateOk} style={{ ...inputStyle, maxWidth: "100%" }} value={form.date} onChange={upd("date")} />
           </div>
           <div style={{ minWidth: 0 }}>
             <div style={labelStyle}>{t("preorder.fulfillment")}</div>
@@ -252,17 +264,19 @@ export default function PreorderForm({ text, menu, specialInquiry = false }: { t
             </div>
           </div>
         </div>
+        {!dateOk && <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--gold)" }}>{t("ordering.dateLeadError", { date: minDate })}</p>}
         <div>
           <div style={labelStyle}>{t(specialInquiry ? "ordering.specialNotes" : "preorder.notes")}</div>
           <textarea aria-label={t(specialInquiry ? "ordering.specialNotes" : "preorder.notes")} maxLength={1000} placeholder={specialInquiry ? t("ordering.specialNotesHint") : undefined} rows={3} style={{ ...inputStyle, resize: "vertical" }} value={form.notes} onChange={upd("notes")} />
         </div>
         <div style={{ fontSize: 12.5, color: "var(--gold)" }}>
-          <IconLabel name="alert" size={12}>{t(specialInquiry ? "ordering.specialLead" : "preorder.leadTime")}</IconLabel>
+          <IconLabel name="alert" size={12}>{t("ordering.availableDatesNotice", { hours: MIN_LEAD_HOURS })}</IconLabel>
+          {specialInquiry && <p style={{ margin: "8px 0 0" }}>{t("ordering.specialLead")}</p>}
         </div>
         <button
           type="submit"
           className="btn"
-          disabled={state === "loading"}
+          disabled={state === "loading" || !dateOk}
           style={{ background: "var(--terracotta)", color: "var(--cream)", padding: 17, fontSize: 15, letterSpacing: ".04em" }}
         >
           {state === "loading" ? t("preorder.sending") : t(specialInquiry ? "ordering.specialSubmit" : "preorder.submit")}

@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { initializeApp, getApps } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 
@@ -62,8 +62,110 @@ beforeEach(async () => {
   external.create.mockReset();
   external.cancel.mockClear();
 });
+afterEach(() => vi.restoreAllMocks());
 
 describe.skipIf(!emulator)("order reservation through the public order API", () => {
+  it.each(["pickup", "delivery"])("rejects a %s date with less than 24 hours before its New York midnight", async fulfillment => {
+    await db.doc("coupons/TOO_LATE").set({ active: true, type: "fixed", value: 100, usageLimit: 1, usedCount: 0 });
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-10-10T04:00:00.001Z"));
+    const response = await request("late-customer", { pickupDate: "2026-10-11", fulfillment, paymentMethod: "card", couponCode: "TOO_LATE" });
+    expect(response.status).toBe(400);
+    expect(await response.json()).not.toHaveProperty("clientSecret");
+    expect((await db.collection("orders").get()).empty).toBe(true);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(10);
+    expect((await db.doc("coupons/TOO_LATE").get()).data()?.usedCount).toBe(0);
+    expect(external.create).not.toHaveBeenCalled();
+    expect(external.mail).not.toHaveBeenCalled();
+  });
+
+  it("accepts the exact cutoff and replays the committed order after that cutoff passes", async () => {
+    const deadline = Date.parse("2026-10-10T04:00:00.000Z");
+    const clock = vi.spyOn(Date, "now").mockReturnValue(deadline);
+    external.create.mockResolvedValue({ id: "pi_deadline", client_secret: "secret_deadline" });
+    const payload = { requestId: "deadline-replay-123456", pickupDate: "2026-10-11", paymentMethod: "card" };
+    const first = await request("deadline-customer", payload);
+    expect(first.status).toBe(200);
+    const result = await first.json();
+    expect(result).toMatchObject({ clientSecret: "secret_deadline", requiresPayment: true });
+    clock.mockReturnValue(deadline + 1);
+    const replay = await request("deadline-customer", payload);
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual(result);
+    expect((await db.collection("orders").get()).size).toBe(1);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(9);
+    expect(external.create).toHaveBeenCalledTimes(1);
+    expect(external.cancel).not.toHaveBeenCalled();
+    expect((await request("another-customer", { pickupDate: payload.pickupDate })).status).toBe(400);
+  });
+
+  it("cancels an unexposed Stripe intent and releases its coupon if the date expires during preparation", async () => {
+    const deadline = Date.parse("2026-10-10T04:00:00.000Z");
+    await db.doc("coupons/ONCE").set({ active: true, type: "fixed", value: 100, usageLimit: 1, usedCount: 0 });
+    const clock = vi.spyOn(Date, "now").mockReturnValue(deadline - 1);
+    external.create.mockImplementationOnce(async () => {
+      clock.mockReturnValue(deadline + 1);
+      return { id: "pi_expired_date", client_secret: "must_never_be_exposed" };
+    });
+    const payload = { requestId: "expired-during-stripe-123456", pickupDate: "2026-10-11", paymentMethod: "card", couponCode: "ONCE" };
+    const first = await request("late-reservation", payload);
+    expect(first.status).toBe(409);
+    const result = await first.json();
+    expect(result).toMatchObject({ error: expect.stringContaining("24 horas") });
+    expect(result).not.toHaveProperty("clientSecret");
+    expect(JSON.stringify(result)).not.toContain("must_never_be_exposed");
+    const replay = await request("late-reservation", payload);
+    expect(replay.status).toBe(409);
+    expect(await replay.json()).toEqual(result);
+    expect(external.create).toHaveBeenCalledTimes(1);
+    expect(external.cancel).toHaveBeenCalledExactlyOnceWith("pi_expired_date");
+    expect(external.mail).not.toHaveBeenCalled();
+    expect((await db.collection("orders").get()).empty).toBe(true);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(10);
+    expect((await db.doc("coupons/ONCE").get()).data()?.usedCount).toBe(0);
+    expect((await db.doc("counters/order-user-late-reservation").get()).exists).toBe(false);
+    expect((await db.doc("counters/order-day-2026-10-11").get()).exists).toBe(false);
+  });
+
+  it("also enforces lead time when an automatic order calls the reservation helper directly", async () => {
+    const { saveReservedOrder, OrderReservationError } = await import("../orderReservation");
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-10-10T04:00:00.001Z"));
+    await expect(saveReservedOrder(db.doc("orders/late-weekly"), {
+      userId: "weekly-customer", fulfillment: "pickup", pickupDate: "2026-10-11", confirmedDate: "2026-10-11", subscription: true, dozens: 1,
+      items: [{ productId: "cf", name: "Classic", emoji: "", unit: "dozen", qty: 1, unitPriceCents: 3000, lineTotalCents: 3000 }],
+    })).rejects.toBeInstanceOf(OrderReservationError);
+    expect((await db.collection("orders").get()).empty).toBe(true);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(10);
+    expect((await db.doc("counters/order-user-weekly-customer").get()).exists).toBe(false);
+  });
+
+  it("uses a fresh clock when Firestore retries a reservation across the cutoff", async () => {
+    const { saveReservedOrder, OrderReservationError } = await import("../orderReservation");
+    const deadline = Date.parse("2026-10-10T04:00:00.000Z");
+    const clock = vi.spyOn(Date, "now").mockReturnValue(deadline - 1);
+    const run = db.runTransaction.bind(db);
+    let attempts = 0;
+    vi.spyOn(db, "runTransaction").mockImplementation((callback, options) => run(async tx => {
+      attempts++;
+      const result = await callback(tx);
+      if (attempts === 1) {
+        // Inject Firestore's retryable ABORTED result before commit, after
+        // the first attempt has queued writes. The real SDK rolls them back.
+        clock.mockReturnValue(deadline + 1);
+        throw Object.assign(new Error("Test-only transaction conflict"), { code: 10 });
+      }
+      return result;
+    }, options));
+    await expect(saveReservedOrder(db.doc("orders/retried-weekly"), {
+      userId: "retry-weekly-customer", fulfillment: "pickup", pickupDate: "2026-10-11", confirmedDate: "2026-10-11", subscription: true, dozens: 1,
+      items: [{ productId: "cf", name: "Classic", emoji: "", unit: "dozen", qty: 1, unitPriceCents: 3000, lineTotalCents: 3000 }],
+    })).rejects.toBeInstanceOf(OrderReservationError);
+    expect(attempts).toBe(2);
+    expect((await db.collection("orders").get()).empty).toBe(true);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(10);
+    expect((await db.doc("counters/order-user-retry-weekly-customer").get()).exists).toBe(false);
+    expect((await db.doc("counters/order-day-2026-10-11").get()).exists).toBe(false);
+  });
+
   it("uses the current account name even when the authentication token still has the old name", async () => {
     const profile = db.doc("users/renamed-customer");
     await profile.set({ name: "Original profile name", role: "customer", locale: "es" });

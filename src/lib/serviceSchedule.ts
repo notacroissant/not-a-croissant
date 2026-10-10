@@ -38,14 +38,14 @@ export function isDeliveryDate(date: string, schedule: DeliverySchedule): boolea
   return schedule.deliveryDays.includes(new Date(date + "T12:00:00Z").getUTCDay());
 }
 /** A weekly reservation stays within its batch week; never invent an exception. */
-export function weeklyServiceDate(batchDate: string, fulfillment: string, raw: Record<string, unknown>): string | null {
+export function weeklyServiceDate(batchDate: string, fulfillment: string, raw: Record<string, unknown>, isEligible: (date: string) => boolean = () => true): string | null {
   if (!validServiceDate(batchDate)) return null;
   const blocked = Array.isArray(raw.blockedDates) ? raw.blockedDates : [];
   const schedule = deliverySchedule(raw);
   const start = new Date(batchDate + "T12:00:00Z");
   for (let offset = 0; offset < (fulfillment === "delivery" ? 7 : 1); offset++) {
     const date = new Date(start.getTime() + offset * 86400000).toISOString().slice(0, 10);
-    if (!blocked.includes(date) && (fulfillment !== "delivery" || isDeliveryDate(date, schedule))) return date;
+    if (!blocked.includes(date) && (fulfillment !== "delivery" || isDeliveryDate(date, schedule)) && isEligible(date)) return date;
   }
   return null;
 }
