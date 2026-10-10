@@ -307,6 +307,8 @@ export const en: Messages = {
   // Login
   "login.backToSignIn": "Back to sign in",
   "login.resetSent": "If an account is associated with that email, you will receive a password reset link. Check your spam folder too.",
+  "login.errResetUnavailable": "We could not request your password reset email. Please wait a moment and try again.",
+  "login.errResetVerification": "Refresh this page and request your password reset email again.",
   "login.resetSend": "Send reset link",
   "login.resetBody": "Enter your email and we will send a link to create a new password.",
   "login.resetTitle": "Recover your access",

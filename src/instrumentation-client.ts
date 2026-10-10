@@ -4,6 +4,7 @@ import { initBotId } from "botid/client/core";
 // private order links and staff operations remain outside this challenge.
 initBotId({
   protect: [
+    "/api/auth/password-reset",
     "/api/guest/session",
     "/api/orders",
     "/api/orders/zelle-proof",

@@ -11,6 +11,8 @@ import type { MessageKey } from "@/lib/i18n";
 import { GoogleGlyph } from "@/components/ui/BrandGlyphs";
 
 function friendlyError(code: string, t: (key: MessageKey) => string): string {
+  if (code.includes("reset-verification-required")) return t("login.errResetVerification");
+  if (code.includes("reset-unavailable")) return t("login.errResetUnavailable");
   if (code.includes("invalid-credential") || code.includes("wrong-password"))
     return t("login.errInvalidCred");
   if (code.includes("email-already-in-use")) return t("login.errEmailInUse");
