@@ -1,9 +1,9 @@
 name: Publicar reglas de Firebase
 
 # Las reglas de Firestore y Storage viven en este repo, pero Vercel solo despliega
-# la web: hasta ahora había que pegarlas a mano en la consola, y una regla escrita
-# y no publicada no protege nada. Esto las publica solo, y únicamente cuando alguno
-# de esos archivos cambió.
+# la web. Cada push publica únicamente los tipos que cambiaron. La configuración
+# compartida y este workflow publican ambas reglas; los índices solo se publican
+# cuando cambia firestore.indexes.json o se piden explícitamente a mano.
 #
 # Si falta la credencial, este workflow FALLA. Antes avisaba y terminaba en verde,
 # para que un repo sin configurar no pareciera roto — y el resultado fue que estuvo
@@ -22,17 +22,101 @@ on:
       - .github/workflows/firebase-rules.yml
   # También se puede lanzar a mano desde la pestaña Actions.
   workflow_dispatch:
+    inputs:
+      scope:
+        description: Alcance de publicación (firestore publica solo sus reglas)
+        required: true
+        default: rules
+        type: choice
+        options:
+          - rules
+          - storage
+          - firestore
+          - indexes
+          - all
 
 jobs:
   deploy-rules:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determinar el alcance
+        id: scope
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          DISPATCH_SCOPE: ${{ inputs.scope }}
+        run: |
+          set -euo pipefail
+          firestore_rules=false
+          storage_rules=false
+          indexes=false
+          case "$EVENT_NAME" in
+            workflow_dispatch)
+              # El lanzamiento manual depende solo del input, nunca del diff.
+              case "$DISPATCH_SCOPE" in
+                rules) firestore_rules=true; storage_rules=true ;;
+                storage) storage_rules=true ;;
+                firestore) firestore_rules=true ;;
+                indexes) indexes=true ;;
+                all) firestore_rules=true; storage_rules=true; indexes=true ;;
+                *) echo "::error::Alcance manual inválido."; exit 1 ;;
+              esac
+              ;;
+            push)
+              if [[ ! "$BASE_SHA" =~ ^[0-9a-fA-F]{40}$ || ! "$HEAD_SHA" =~ ^[0-9a-fA-F]{40}$ ]]; then
+                echo "::error::El push no contiene una base y un head válidos. No se publicará un alcance estimado."
+                exit 1
+              fi
+              git cat-file -e "${HEAD_SHA}^{commit}"
+              if [[ "$BASE_SHA" == 0000000000000000000000000000000000000000 ]]; then
+                # Primer push de la rama: todos los archivos parten de un árbol vacío.
+                base=$(git hash-object -w -t tree /dev/null)
+              else
+                base="$BASE_SHA"
+                # Un force-push puede dejar el commit anterior fuera del historial
+                # alcanzable. Se busca ese SHA exacto; si falta, el job debe fallar.
+                if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+                  git fetch --no-tags origin "$base"
+                fi
+                git cat-file -e "${base}^{commit}"
+              fi
+              # before→head incluye TODO el push, no solo su último commit.
+              # -z evita interpretar como rutas separadas un nombre con saltos de línea.
+              git diff --name-only --no-renames -z "$base" "$HEAD_SHA" -- > "$RUNNER_TEMP/firebase-changed-files"
+              while IFS= read -r -d '' path; do
+                case "$path" in
+                  firestore.rules) firestore_rules=true ;;
+                  storage.rules) storage_rules=true ;;
+                  firestore.indexes.json) indexes=true ;;
+                  firebase.json|.github/workflows/firebase-rules.yml) firestore_rules=true; storage_rules=true ;;
+                esac
+              done < "$RUNNER_TEMP/firebase-changed-files"
+              ;;
+            *) echo "::error::Evento no admitido para publicar Firebase."; exit 1 ;;
+          esac
+          any=false
+          if [[ "$firestore_rules" == true || "$storage_rules" == true || "$indexes" == true ]]; then
+            any=true
+          fi
+          {
+            echo "firestore_rules=$firestore_rules"
+            echo "storage_rules=$storage_rules"
+            echo "indexes=$indexes"
+            echo "any=$any"
+          } >> "$GITHUB_OUTPUT"
+          echo "Alcance: reglas Firestore=$firestore_rules, reglas Storage=$storage_rules, índices=$indexes"
 
       # Se comprueban los DOS secretos. Sin PROJECT_ID el despliegue también falla,
       # pero con un error de firebase-tools sobre un proyecto vacío; es mucho más
       # útil leer cuál secreto falta y dónde se configura.
       - name: ¿Están configurados los secretos?
+        if: steps.scope.outputs.any == 'true'
         env:
           KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           PROJECT: ${{ secrets.FIREBASE_PROJECT_ID }}
@@ -45,28 +129,30 @@ jobs:
             faltan="${faltan:+$faltan y }FIREBASE_PROJECT_ID"
           fi
           if [ -n "$faltan" ]; then
-            echo "::error::Falta $faltan — las reglas NO se publicaron. Se configura una sola vez: ver LAUNCH.md §2a (GitHub → Settings → Secrets and variables → Actions)."
+            echo "::error::Falta $faltan — no se publicó el alcance solicitado. Se configura una sola vez: ver LAUNCH.md §2a (GitHub → Settings → Secrets and variables → Actions)."
             exit 1
           fi
 
       - name: Setup Node
+        if: steps.scope.outputs.any == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
       - name: Escribir la credencial
+        id: credentials
+        if: steps.scope.outputs.any == 'true'
         env:
           KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
+          umask 077
           printf '%s' "$KEY" > "$RUNNER_TEMP/service-account.json"
 
-      # Firestore y Storage se publican por SEPARADO, y Firestore primero.
-      # Juntos en una sola orden, cualquier problema con Storage —un permiso que
-      # falta en la cuenta de servicio, el bucket sin crear— tira abajo la orden
-      # entera y deja también las reglas de Firestore sin publicar. Y son las de
-      # Firestore las que protegen los pedidos, los clientes y las cuentas:
-      # perderlas por un permiso de Storage es perder lo importante por lo otro.
-      - name: Publicar reglas e índices de Firestore
+      # Los tres tipos son independientes: un fallo no omite los demás tipos
+      # seleccionados, pero mantiene el job en rojo. Nunca se continúa sin una
+      # credencial escrita correctamente ni después de cancelar el workflow.
+      - name: Publicar reglas de Firestore
+        if: ${{ !cancelled() && steps.credentials.outcome == 'success' && steps.scope.outputs.firestore_rules == 'true' }}
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/service-account.json
           PROJECT: ${{ secrets.FIREBASE_PROJECT_ID }}
@@ -75,19 +161,15 @@ jobs:
           # la cuenta de servicio en el entorno, y `@13` significa instalar lo
           # que se haya publicado hoy con acceso a esa llave.
           if ! npx --yes firebase-tools@13.35.1 deploy \
-            --only firestore:rules,firestore:indexes \
+            --only firestore:rules \
             --project "$PROJECT" \
             --non-interactive; then
-            echo "::error::Si el error dice 403 «The caller does not have permission», no es el archivo de reglas: a la cuenta de servicio le faltan roles. Google Cloud → IAM → la cuenta firebase-adminsdk-…, agregar Administrador de reglas de Firebase (roles/firebaserules.admin) y Administrador de índices de Cloud Datastore (roles/datastore.indexAdmin). Ver LAUNCH.md §2a."
+            echo "::error::Falló la publicación de reglas de Firestore. Si el error dice 403 «The caller does not have permission», comprueba el rol Administrador de reglas de Firebase (roles/firebaserules.admin) de la cuenta de servicio. Ver LAUNCH.md §2a."
             exit 1
           fi
 
-      # Falla el job si falla, pero DESPUÉS de que Firestore ya esté publicado.
-      # El aviso explica el fallo más probable, que no es un error del archivo de
-      # reglas sino un permiso: firebase-tools comprueba la API de Storage antes
-      # de subir nada, y esa comprobación necesita un rol que la cuenta de
-      # servicio no trae de fábrica.
       - name: Publicar reglas de Storage
+        if: ${{ !cancelled() && steps.credentials.outcome == 'success' && steps.scope.outputs.storage_rules == 'true' }}
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/service-account.json
           PROJECT: ${{ secrets.FIREBASE_PROJECT_ID }}
@@ -96,7 +178,24 @@ jobs:
             --only storage \
             --project "$PROJECT" \
             --non-interactive; then
-            echo "::error::Las reglas de Firestore SÍ se publicaron; las de Storage no. Un 403 aquí es un rol que le falta a la cuenta de servicio en Google Cloud → IAM: sobre serviceusage.googleapis.com pide Consumidor de Uso de Servicios (roles/serviceusage.serviceUsageConsumer); sobre firebasestorage.defaultBucket.get pide Administrador de Firebase Storage (roles/firebasestorage.admin). Ver LAUNCH.md §2a."
+            echo "::error::Falló la publicación de reglas de Storage. Un 403 puede indicar que falta un rol en Google Cloud → IAM: sobre serviceusage.googleapis.com pide Consumidor de Uso de Servicios (roles/serviceusage.serviceUsageConsumer); sobre firebasestorage.defaultBucket.get pide Administrador de Firebase Storage (roles/firebasestorage.admin). Ver LAUNCH.md §2a."
+            exit 1
+          fi
+
+      # Los índices van aparte y solo con alcance explícito. Si Firebase detecta
+      # índices u overrides remotos que el JSON no contiene, su comprobación debe
+      # fallar de forma visible: este workflow no autoriza eliminarlos.
+      - name: Publicar índices de Firestore
+        if: ${{ !cancelled() && steps.credentials.outcome == 'success' && steps.scope.outputs.indexes == 'true' }}
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/service-account.json
+          PROJECT: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: |
+          if ! npx --yes firebase-tools@13.35.1 deploy \
+            --only firestore:indexes \
+            --project "$PROJECT" \
+            --non-interactive; then
+            echo "::error::Falló la publicación de índices. Revisa el error anterior: las diferencias remotas, incluidos field overrides, requieren revisión explícita y no se borran automáticamente."
             exit 1
           fi
 
@@ -104,4 +203,4 @@ jobs:
       # aunque el paso anterior falle.
       - name: Borrar la credencial
         if: always()
-        run: rm -f "$RUNNER_TEMP/service-account.json"
+        run: rm -f "$RUNNER_TEMP/service-account.json" "$RUNNER_TEMP/firebase-changed-files"
