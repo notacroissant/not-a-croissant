@@ -5,6 +5,7 @@ import { bloqueoDeFecha, docenasSinPagar, MAX_DOCENAS_SIN_PAGAR, normalizarBloqu
 import { deliveryDateWarning, deliverySchedule } from './serviceSchedule';
 import type { OrderItem } from "@/lib/types";
 import { completeOrderRequest, readOrderRequest, type OrderRequest } from "@/lib/orderRequest";
+import { isPickupDateValid } from "@/lib/format";
 
 export class OrderReservationError extends Error {}
 
@@ -78,10 +79,17 @@ export async function saveReservedOrder(
       }
       stockWrites.push({ ref: productRef, qty: item.qty });
     }
+    // Recheck at the final reservation, including delayed checkout/cron work
+    // and transaction retries. Existing request replays are resolved before
+    // creating a new reservation; confirmations and payments do not come here.
+    const now = Date.now();
+    if (!data.pickupDate || !isPickupDateValid(data.pickupDate, new Date(now))) {
+      throw new OrderReservationError("Elige una fecha con al menos 24 horas antes del inicio del día en Nueva York.");
+    }
     // All reads precede writes. No external calls or outer state mutation:
     // Firestore may retry this callback.
-    tx.set(userLock, { updatedAt: Date.now() });
-    if (dayLock) tx.set(dayLock, { updatedAt: Date.now() });
+    tx.set(userLock, { updatedAt: now });
+    if (dayLock) tx.set(dayLock, { updatedAt: now });
     for (const stock of stockWrites) tx.update(stock.ref, { stock: FieldValue.increment(-stock.qty) });
     tx.create(ref, data);
     if (attempt) completeOrderRequest(tx, attempt.request, attempt.response);

@@ -2,6 +2,7 @@ import { CATALOG_BY_ID, MIN_LEAD_HOURS } from "./catalog";
 import type { DeliveryAddress, OrderItem } from "./types";
 import type { Locale } from "./i18n";
 import { validServiceDate } from "./serviceSchedule";
+import { parseNewYorkDateTime } from "./paymentDate";
 
 // Money lives in ./money so the catalog can format prices without importing
 // this file (which imports the catalog). Re-exported so callers don't care.
@@ -71,14 +72,40 @@ export function describeItems(
     .join(" · ");
 }
 
-/** Earliest candidate date in New York. A date alone does not define a delivery instant. */
+const PICKUP_LEAD_MS = MIN_LEAD_HOURS * 60 * 60 * 1000;
+
+/** The start of a service date, not an invented pickup or delivery appointment. */
+export function newYorkDateStart(date: string): number | null {
+  return validServiceDate(date) ? parseNewYorkDateTime(`${date}T00:00`) : null;
+}
+
+/**
+ * There must be 24 real hours before the selected day starts in New York.
+ * Adding a calendar day is not the same as adding 24 hours across DST.
+ */
 export function minPickupDate(now: Date = new Date()): string {
-  const d = new Date(now.getTime() + MIN_LEAD_HOURS * 60 * 60 * 1000);
-  return newYorkDateInput(d);
+  const cutoff = new Date(now.getTime() + PICKUP_LEAD_MS);
+  if (!Number.isFinite(cutoff.getTime())) return "";
+  const date = newYorkDateInput(cutoff);
+  const start = newYorkDateStart(date);
+  if (start === null) return "";
+  if (start >= cutoff.getTime()) return date;
+  // Advance the calendar label, then interpret midnight in New York again.
+  const following = new Date(`${date}T12:00:00Z`);
+  following.setUTCDate(following.getUTCDate() + 1);
+  const next = following.toISOString().slice(0, 10);
+  return newYorkDateStart(next) === null ? "" : next;
+}
+
+/** First millisecond when the current minimum date becomes too soon. */
+export function nextPickupDateChangeAt(now: Date = new Date()): number | null {
+  const start = newYorkDateStart(minPickupDate(now));
+  return start === null ? null : start - PICKUP_LEAD_MS + 1;
 }
 
 /** The bakery's calendar date, independent of the customer or server timezone. */
 export function newYorkDateInput(date: Date): string {
+  if (!Number.isFinite(date.getTime())) return "";
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",
   }).formatToParts(date);
@@ -93,9 +120,11 @@ export function toDateInput(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-/** Validate the candidate day; exact lead time also needs a defined service hour. */
+/** Inclusive at exactly 24 hours before the selected New York midnight. */
 export function isPickupDateValid(dateStr: string, now: Date = new Date()): boolean {
-  return validServiceDate(dateStr) && dateStr >= minPickupDate(now);
+  const start = newYorkDateStart(dateStr);
+  const cutoff = now.getTime() + PICKUP_LEAD_MS;
+  return start !== null && Number.isFinite(cutoff) && start >= cutoff;
 }
 
 /** One-line address string, e.g. "123 Bedford Ave, Apt 4 · Brooklyn 11211". */

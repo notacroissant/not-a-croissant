@@ -175,8 +175,8 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     }
     ids.add(item.productId);
   }
-  if (typeof pickupDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(pickupDate) || !isPickupDateValid(pickupDate)) {
-    return NextResponse.json({ error: "Elige una fecha con al menos 24 horas de anticipación" }, { status: 400 });
+  if (typeof pickupDate !== "string" || !isPickupDateValid(pickupDate, new Date(Date.now()))) {
+    return NextResponse.json({ error: "Elige una fecha con al menos 24 horas antes del inicio del día en Nueva York." }, { status: 400 });
   }
   if (items.length > MAX_ITEMS) {
     return NextResponse.json({ error: "Demasiados productos en el pedido" }, { status: 400 });
@@ -334,14 +334,6 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
         error:
           "Media docena no se vende sola: suma hasta completar una docena (por ejemplo ½ de clásicas + ½ de rellenas).",
       },
-      { status: 400 }
-    );
-  }
-
-  // Enforce the minimum lead time whenever a preferred date is given (both flows).
-  if (pickupDate && !isPickupDateValid(pickupDate)) {
-    return NextResponse.json(
-      { error: "La fecha debe ser con al menos 24 horas de anticipación" },
       { status: 400 }
     );
   }

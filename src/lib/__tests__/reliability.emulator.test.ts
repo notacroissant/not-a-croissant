@@ -109,6 +109,18 @@ describe.skipIf(!enabled)("backups can be read and restored without touching the
     expect(await backupServer.backupStatus()).toMatchObject({ state: "ok", stale: false, documentCount: 1 });
     expect(files.size).toBe(1);
   });
+  it("keeps a previous restore tied to its original copy when a daily backup is newer", async () => {
+    const createdAt = Date.now() - 3 * 86_400_000;
+    const restoredBackup = { createdAt, sha256: "a".repeat(64), documentCount: 4 };
+    await db.doc("systemHealth/backup").set({ lastRestoreVerifiedAt: createdAt + 1000, restoredBackup,
+      lastSuccessAt: Date.now(), backupCreatedAt: createdAt });
+    expect((await backupServer.backupStatus()).stale).toBe(true);
+    await db.doc("orders/o1").set({ total: 3000 });
+    await backupServer.runBackup();
+    expect(await backupServer.backupStatus()).toMatchObject({ stale: false, documentCount: 1,
+      lastRestoreVerifiedAt: createdAt + 1000, restoredBackup });
+    expect((await db.doc("systemHealth/backup").get()).data()?.backupCreatedAt).toBeGreaterThan(createdAt);
+  });
   it("keeps the last good copy visible when a later backup cannot be encoded", async () => {
     await db.doc("orders/o1").set({ total: 3000 }); await backupServer.runBackup();
     const previous = await backupServer.backupStatus();

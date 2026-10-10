@@ -13,6 +13,7 @@ import { nextOrderNum } from "@/lib/orderNum";
 import { DEFAULT_DELIVERY_FEE_CENTS, totalStripeFeeCents } from "@/lib/fees";
 import { normalizeLocale } from "@/lib/i18n";
 import { validateSubscriptionSelection, type SubscriptionIssue } from "@/lib/subscriptionRules";
+import { isPickupDateValid, newYorkDateInput } from "@/lib/format";
 import type { Order, OrderItem } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -99,8 +100,9 @@ export async function GET(req: Request) {
       const cfg = ((await db.doc("config/store").get()).data() ?? {}) as Record<string, unknown>;
       const feeCents = typeof cfg.deliveryFeeCents === "number" ? cfg.deliveryFeeCents : DEFAULT_DELIVERY_FEE_CENTS;
 
-      // That week's Friday (cron runs Mondays → +4 days; if run on a Friday, today).
-      const friday = new Date(now);
+      // Use the bakery's calendar even if this cron is retried near UTC midnight.
+      // The batch remains anchored to Friday; eligibility below may skip a late run.
+      const friday = new Date(`${newYorkDateInput(new Date(now))}T12:00:00Z`);
       friday.setUTCDate(friday.getUTCDate() + ((5 - friday.getUTCDay() + 7) % 7));
       const fridayStr = friday.toISOString().slice(0, 10);
 
@@ -144,10 +146,11 @@ export async function GET(req: Request) {
           }
           if (orderItems.length === 0) continue;
 
-          const serviceDate = weeklyServiceDate(fridayStr, fulfillment, cfg);
+          const serviceDate = weeklyServiceDate(fridayStr, fulfillment, cfg,
+            date => isPickupDateValid(date, new Date(Date.now())));
           if (!serviceDate) {
             console.warn("[cron] no service date for subscription", sd.id);
-            void sendAdminPush("Suscripción sin fecha de reparto", "No hay un día habilitado esta semana. Revisa el calendario antes de crear el pedido.", { url: "/app/admin?s=negocio#reparto", type: "order" });
+            void sendAdminPush("Suscripción sin fecha disponible", "No hay una fecha habilitada con 24 horas antes del inicio del día en Nueva York. Revisa el calendario antes de crear el pedido.", { url: "/app/admin?s=negocio#reparto", type: "order" });
             continue;
           }
           const timeSlot = isTimeSlot(sub.timeSlot) ? sub.timeSlot : null;

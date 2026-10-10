@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { initializeApp, getApps } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 
@@ -50,8 +50,36 @@ beforeEach(async () => {
   notification.email.mockReset().mockResolvedValue(true);
   notification.push.mockClear();
 });
+afterEach(() => vi.restoreAllMocks());
 
 describe.skipIf(!emulator)("public requests and admin follow-up", () => {
+  it.each([
+    ["2026-10-10T04:00:00.000Z", 200],
+    ["2026-10-10T04:00:00.001Z", 400],
+  ])("enforces 24 hours before the date starts without requiring a time slot at %s", async (at, status) => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse(at));
+    const response = await submit({ ...data, date: "2026-10-11" });
+    expect(response.status).toBe(status);
+    expect((await db.collection("preorders").get()).size).toBe(status === 200 ? 1 : 0);
+    expect(notification.email).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+  });
+
+  it("rechecks the cutoff inside the transaction before saving a delayed inquiry", async () => {
+    const deadline = Date.parse("2026-10-10T04:00:00.000Z");
+    const clock = vi.spyOn(Date, "now").mockReturnValue(deadline);
+    const run = db.runTransaction.bind(db);
+    vi.spyOn(db, "runTransaction").mockImplementation((callback, options) => {
+      clock.mockReturnValue(deadline + 1);
+      return run(callback, options);
+    });
+    const response = await submit({ ...data, date: "2026-10-11" });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining("24 horas") });
+    expect((await db.collection("preorders").get()).empty).toBe(true);
+    expect(notification.email).not.toHaveBeenCalled();
+    expect(notification.push).not.toHaveBeenCalled();
+  });
+
   it("stores the request and waits for internal notifications before returning success", async () => {
     const response = await submit();
     expect(response.status).toBe(200);

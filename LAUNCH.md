@@ -213,9 +213,17 @@ CRON_SECRET                              (texto largo al azar; habilita la limpi
 
 - [ ] **Analytics**: en Vercel → tu proyecto → pestaña **Analytics** → **Enable**. Con eso empezás a
       ver visitas y páginas más vistas (el código ya está integrado).
-- [ ] **Backups**: corren solos todas las noches junto con la limpieza (guardan un JSON con todos los
-      datos en Storage → carpeta `backups/`, se conservan 30 días). Requiere `CRON_SECRET` seteada y
-      Storage habilitado. Para verificar: Firebase → Storage → carpeta `backups/` con el archivo del día.
+- [ ] **Backups**: corren todas las noches junto con la limpieza. Guardan documentos del negocio y
+      sus subcolecciones en Storage → `backups/`, con retención de 30 días. Requieren `CRON_SECRET`
+      y acceso al bucket configurado. El servidor vuelve a descargar el archivo y comprueba su
+      formato y SHA-256 antes de registrar el éxito. Revisa la fecha, el número de documentos y el
+      estado en **Negocio → Copias de seguridad**; que exista un archivo no demuestra que sea válido.
+      Las cuentas de Firebase Auth y los archivos de imágenes necesitan respaldos propios. El
+      formato excluye datos transitorios (`rateLimits`, `adminPushTokens`, `systemHealth`, `socioEvidence`)
+      y admite hasta 25.000 documentos / 50 MiB; superar un límite hace fallar la copia.
+      Para comprobar además que los documentos se pueden recuperar, usa el
+      [ensayo de restauración aislado](scripts/README-backup-verification.md). El panel registra qué
+      copia superó ese ensayo; las copias posteriores no heredan esa comprobación.
 - [ ] **Avisos de error**: si algo crítico falla en el servidor (ej. un pago que no se pudo registrar),
       te llega un email automático a `ADMIN_EMAILS` (máx. 5 por hora). No hay nada que configurar.
 - [ ] **Suscripción semanal y referidos**: ya activos, sin config. Los lunes se crean los pedidos de

@@ -9,27 +9,27 @@ import CheckoutPage from "@/app/app/checkout/page";
 import ConfirmPage from "@/app/app/confirm/page";
 import GuestOrderNotice from "@/components/portal/GuestOrderNotice";
 import GuestAccessPage from "@/app/guest/page";
-import { minPickupDate } from "../format";
+import { fmtCents, minPickupDate } from "../format";
 import { isDeliveryDate } from "../serviceSchedule";
 import { invalidateCheckoutCart } from "../checkoutCart";
 
 const mocks = vi.hoisted(() => ({
-  total: 3000, qty: 1, dozenFactor: 1,
+  total: 3000, cardFeePct: 0, qty: 1, dozenFactor: 1, storeOpen: true, scheduleWarning: null as string | null,
   guest: false,
   pathname: "/app/checkout", search: "",
   getDoc: vi.fn(),
-  date: "2099-09-19", fulfillment: "pickup", maps: false, setPreferredDate: vi.fn(), setFulfillment: vi.fn(),
+  date: "2099-09-19", fulfillment: "pickup", timeSlot: "morning" as "morning" | null, maps: false, setPreferredDate: vi.fn(), setFulfillment: vi.fn(),
   beginGuest: vi.fn(async () => "guest-id-token"), getToken: vi.fn(async () => null),
   openGuest: vi.fn(async () => {}), logout: vi.fn(async () => {}), push: vi.fn(), replace: vi.fn(), clear: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname, useSearchParams: () => new URLSearchParams(mocks.search), useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }));
-vi.mock("next/dynamic", () => ({ default: () => ({ clientSecret }: { clientSecret: string }) => createElement("div", { "data-payment": clientSecret }, "Stripe payment") }));
+vi.mock("next/dynamic", () => ({ default: () => ({ clientSecret, totalCents }: { clientSecret: string; totalCents: number }) => createElement("div", { "data-payment": clientSecret, "data-payment-total": totalCents }, "Stripe payment") }));
 vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({ user: mocks.guest ? { getIdToken: async () => "guest-id-token" } : null, profile: mocks.guest ? { guestContactEmail: "guest@example.com" } : null, isGuest: mocks.guest, ...mocks }) }));
 vi.mock("@/context/I18nContext", () => ({ useI18n: () => ({ locale: "es", t: (key: Parameters<typeof t>[1], vars?: Record<string, string | number>) => t("es", key, vars) }) }));
-vi.mock("@/context/CartContext", () => ({ useCart: () => ({ lines: [{ productId: "classic", name: "Clásicas", unit: "docena", qty: mocks.qty, lineTotalCents: 3000 }], totalCents: mocks.total, hasItems: true, clear: mocks.clear, catalog: [{ id: "classic", dozenFactor: mocks.dozenFactor }], preferredDate: mocks.date, setPreferredDate: mocks.setPreferredDate, fulfillment: mocks.fulfillment, setFulfillment: mocks.setFulfillment, timeSlot: "morning", setTimeSlot: vi.fn() }) }));
+vi.mock("@/context/CartContext", () => ({ useCart: () => ({ lines: [{ productId: "classic", name: "Clásicas", unit: "docena", qty: mocks.qty, lineTotalCents: mocks.total }], totalCents: mocks.total, hasItems: true, clear: mocks.clear, catalog: [{ id: "classic", dozenFactor: mocks.dozenFactor }], preferredDate: mocks.date, setPreferredDate: mocks.setPreferredDate, fulfillment: mocks.fulfillment, setFulfillment: mocks.setFulfillment, timeSlot: mocks.timeSlot, setTimeSlot: vi.fn() }) }));
 vi.mock("@/lib/maps", () => ({ mapsEnabled: () => mocks.maps, ensureMaps: async () => { throw new Error("Maps SDK unavailable"); } }));
-vi.mock("@/components/useStoreConfig", () => ({ useStoreConfig: () => ({ ...publicStoreConfig(), preordersOpen: true, loading: false, error: false }) }));
-vi.mock("@/components/useAgenda", () => ({ useAgenda: () => ({ dias: [] }), avisoDeFecha: () => null, primerosLibres: () => [] }));
+vi.mock("@/components/useStoreConfig", () => ({ useStoreConfig: () => ({ ...publicStoreConfig(), cardFeePct: mocks.cardFeePct, preordersOpen: mocks.storeOpen, loading: false, error: false }) }));
+vi.mock("@/components/useAgenda", () => ({ useAgenda: () => ({ dias: [] }), avisoDeFecha: () => mocks.scheduleWarning, primerosLibres: () => [] }));
 vi.mock("@/lib/firebase/client", () => ({ db: {} }));
 vi.mock("firebase/firestore", () => ({
   collection: (_db: unknown, name: string) => name, doc: (_db: unknown, ...parts: string[]) => parts.join("/"),
@@ -41,7 +41,7 @@ vi.mock("@/components/portal/QuickOrderProducts", () => ({ default: () => create
 vi.mock("@/components/portal/useZelleUpload", () => ({ useZelleUpload: () => vi.fn() }));
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
-  mocks.total = 3000; mocks.qty = 1; mocks.dozenFactor = 1;
+  mocks.total = 3000; mocks.cardFeePct = 0; mocks.qty = 1; mocks.dozenFactor = 1; mocks.storeOpen = true; mocks.scheduleWarning = null;
   mocks.guest = false;
   mocks.pathname = "/app/checkout";
   mocks.search = "";
@@ -51,14 +51,15 @@ beforeEach(() => {
   }) });
   mocks.date = "2099-09-19";
   mocks.fulfillment = "pickup";
+  mocks.timeSlot = "morning";
   mocks.maps = false;
   sessionStorage.clear(); localStorage.clear();
   vi.stubGlobal("crypto", { randomUUID, subtle: { digest: async (_algorithm: string, data: Uint8Array) => createHash("sha256").update(data).digest() } });
   vi.clearAllMocks(); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ orderId: "guest-order", orderNum: "TEST-1", requiresPayment: true, clientSecret: "test-client-secret" }))));
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ orderId: "guest-order", orderNum: "TEST-1", totalCents: 3000, requiresPayment: true, clientSecret: "test-client-secret" }))));
 });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 async function fill(selector: string, value: string) {
   const input = host.querySelector<HTMLInputElement>(selector)!;
   await act(async () => {
@@ -204,7 +205,7 @@ async function fillManualDelivery() {
 it("lets a guest submit a manual delivery address for server validation when Maps autocomplete is unavailable", async () => {
   mocks.fulfillment = "delivery";
   mocks.maps = true;
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ orderId: "delivery-order", orderNum: "DEL-1", requiresPayment: false })));
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ orderId: "delivery-order", orderNum: "DEL-1", totalCents: 3500, requiresPayment: false })));
   await act(async () => root.render(createElement(CheckoutPage)));
   await fillManualDelivery();
   expect(submit().disabled).toBe(false);
@@ -237,14 +238,14 @@ it("keeps a rebuilt identical basket when an earlier delivery reservation respon
   await fillManualDelivery();
   await act(async () => submit().click());
   invalidateCheckoutCart(); // A cart action in another tab creates a new revision.
-  await act(async () => finish(new Response(JSON.stringify({ orderId: "delivery-order", requiresPayment: false }))));
+  await act(async () => finish(new Response(JSON.stringify({ orderId: "delivery-order", totalCents: 3500, requiresPayment: false }))));
   expect(mocks.push).toHaveBeenCalledWith("/app/confirm?order=delivery-order");
   expect(mocks.clear).not.toHaveBeenCalled();
 });
 
 it("keeps the basket and allows retry when a successful order response lacks a valid identifier", async () => {
   mocks.fulfillment = "delivery";
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ requiresPayment: false })));
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ totalCents: 3500, requiresPayment: false })));
   await act(async () => root.render(createElement(CheckoutPage)));
   await fillManualDelivery();
   await act(async () => submit().click());
@@ -291,7 +292,7 @@ it("requires an explicit guest choice for a conflicting account and retains it i
 
 it("creates a Zelle-only link order as a guest without exposing card payment", async () => {
   mocks.pathname = "/app/order";
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ orderId: "link-order", orderNum: "TEST-LINK", requiresPayment: false, clientSecret: null })));
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ orderId: "link-order", orderNum: "TEST-LINK", totalCents: 3000, requiresPayment: false, clientSecret: null })));
   await act(async () => root.render(createElement(CheckoutPage)));
   expect(host.textContent).not.toContain("Stripe");
   expect(submit().textContent).toContain("Continuar con mis datos");
@@ -372,4 +373,319 @@ it("lets a smaller order choose pickup without the delivery minimum", async () =
   await fill('input[type="tel"]', "2125551234");
   expect(submit().disabled).toBe(false);
   expect(host.textContent).not.toContain("Te faltan");
+});
+
+async function readyNearCutoff(preferredDate = "2026-10-06") {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-10-05T03:59:59.999Z"));
+  mocks.date = preferredDate;
+  mocks.timeSlot = null;
+  await act(async () => root.render(createElement(CheckoutPage)));
+  await fill('input[autocomplete="name"]', "Guest customer");
+  await fill('input[type="email"]', "guest@example.com");
+  await fill('input[type="tel"]', "2125551234");
+  expect(submit().disabled).toBe(false);
+}
+
+it.each(["/app/checkout", "/app/order"])("expires an open date in %s at the exact cutoff without changing the customer's selection", async path => {
+  mocks.pathname = path;
+  await readyNearCutoff();
+  if (path === "/app/order") await act(async () => submit().click());
+  const date = () => host.querySelector<HTMLInputElement>('input[type="date"]')!;
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  expect(date().min).toBe("2026-10-06");
+  expect(submit().disabled).toBe(false);
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  expect(date().min).toBe("2026-10-07");
+  expect(date().value).toBe("2026-10-06");
+  expect(date().getAttribute("aria-invalid")).toBe("true");
+  expect(submit().disabled).toBe(true);
+  expect(host.textContent).toContain("2026-10-07");
+  expect(mocks.setPreferredDate).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("revalidates before guest authentication when the submit event beats a suspended cutoff timer", async () => {
+  await readyNearCutoff();
+  vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
+  expect(submit().disabled).toBe(false);
+  await act(async () => submit().click());
+  expect(mocks.beginGuest).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(submit().disabled).toBe(true);
+  expect(host.querySelector<HTMLInputElement>('input[type="date"]')!.min).toBe("2026-10-07");
+});
+
+it("revalidates after guest authentication if it crosses the cutoff before POST /api/orders", async () => {
+  await readyNearCutoff();
+  mocks.beginGuest.mockImplementationOnce(async () => {
+    vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
+    return "guest-id-token";
+  });
+  await act(async () => submit().click());
+  expect(mocks.beginGuest).toHaveBeenCalledTimes(1);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(submit().disabled).toBe(true);
+  expect(host.textContent).toContain("2026-10-07");
+  expect(host.textContent).not.toContain(t("es", "checkout.previousAttemptHint"));
+});
+
+it.each(["selected", "default"])("recovers an identical lost-response order with its %s date after the cutoff using the same request ID", async choice => {
+  await readyNearCutoff(choice === "default" ? "" : "2026-10-06");
+  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Network response lost"));
+  await act(async () => submit().click());
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+  expect(first).toMatchObject({ pickupDate: "2026-10-06", timeSlot: null });
+  vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  expect(host.querySelector<HTMLInputElement>('input[type="date"]')!.value).toBe("2026-10-06");
+  expect(submit().textContent).toBe(t("es", "checkout.checkPreviousAttempt"));
+  expect(submit().disabled).toBe(false);
+  expect(host.textContent).not.toContain(t("es", "ordering.dateLeadError", { date: "2026-10-07" }));
+  await act(async () => submit().click());
+  expect(fetch).toHaveBeenCalledTimes(2);
+  const retry = JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body));
+  expect(retry).toEqual(first);
+  expect(host.querySelector('[data-payment="test-client-secret"]')).not.toBeNull();
+  expect(mocks.setPreferredDate).not.toHaveBeenCalled();
+});
+
+it("restores the cutoff if a lost-response order's payload changes and creates a new ID only after an available date is chosen", async () => {
+  await readyNearCutoff();
+  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Network response lost"));
+  await act(async () => submit().click());
+  const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+  vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  expect(submit().disabled).toBe(false);
+  await fill('input[type="tel"]', "2125555678");
+  expect(submit().disabled).toBe(true);
+  expect(host.textContent).toContain(t("es", "ordering.dateLeadError", { date: "2026-10-07" }));
+  expect(host.textContent).not.toContain(t("es", "checkout.previousAttemptHint"));
+  await act(async () => submit().click());
+  expect(fetch).toHaveBeenCalledTimes(1);
+  mocks.date = "2026-10-07";
+  await act(async () => root.render(createElement(CheckoutPage)));
+  expect(submit().disabled).toBe(false);
+  await act(async () => submit().click());
+  expect(fetch).toHaveBeenCalledTimes(2);
+  const next = JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body));
+  expect(next).toMatchObject({ pickupDate: "2026-10-07", customerPhone: "2125555678" });
+  expect(next.requestId).not.toBe(first.requestId);
+});
+
+it("keeps an expired date blocked if the server confirms that the previous attempt never reserved an order", async () => {
+  await readyNearCutoff();
+  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Network response lost"));
+  await act(async () => submit().click());
+  const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+  vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ error: "Elige otra fecha." }), { status: 400 }));
+  await act(async () => submit().click());
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body))).toEqual(first);
+  expect(submit().disabled).toBe(true);
+  expect(host.querySelector<HTMLInputElement>('input[type="date"]')!.value).toBe("2026-10-06");
+  expect(host.textContent).not.toContain(t("es", "checkout.previousAttemptHint"));
+  expect(mocks.setPreferredDate).not.toHaveBeenCalled();
+});
+
+it.each(["capacity", "closure"])("lets the server recover an identical attempt after a later %s change", async change => {
+  await readyNearCutoff();
+  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Network response lost"));
+  await act(async () => submit().click());
+  const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+  if (change === "capacity") mocks.scheduleWarning = "Ese día ya está completo.";
+  else mocks.storeOpen = false;
+  vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  expect(submit().disabled).toBe(false);
+  expect(submit().textContent).toBe(t("es", "checkout.checkPreviousAttempt"));
+  expect(host.textContent).not.toContain("Ese día ya está completo.");
+  if (change === "closure") {
+    await act(async () => host.querySelector<HTMLButtonElement>(".quick-edit")!.click());
+    expect(submit().disabled).toBe(false);
+    await act(async () => submit().click());
+    expect(submit().textContent).toBe(t("es", "checkout.checkPreviousAttempt"));
+  }
+  await act(async () => submit().click());
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body))).toEqual(first);
+  expect(host.querySelector('[data-payment="test-client-secret"]')).not.toBeNull();
+});
+
+it.each(["selected", "default"])("recovers a sent %s date after unmount/remount across the cutoff only when all submitted data match", async choice => {
+  await readyNearCutoff(choice === "default" ? "" : "2026-10-06");
+  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Network response lost"));
+  await act(async () => submit().click());
+  const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+  expect(JSON.parse(sessionStorage.getItem("nac_checkout_attempt_v1")!)).toMatchObject({ requestId: first.requestId, sent: true, pickupDate: "2026-10-06" });
+  await act(async () => root.unmount());
+  vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
+  mocks.storeOpen = false;
+  mocks.scheduleWarning = "Ese día ya está completo.";
+  root = createRoot(host);
+  await act(async () => root.render(createElement(CheckoutPage)));
+  expect(host.querySelector<HTMLInputElement>('input[type="date"]')!.value).toBe("2026-10-06");
+  expect(host.querySelector<HTMLInputElement>('input[type="date"]')!.min).toBe("2026-10-07");
+  expect(submit().disabled).toBe(true);
+  await fill('input[autocomplete="name"]', "Guest customer");
+  await fill('input[type="email"]', "guest@example.com");
+  await fill('input[type="tel"]', "2125555678");
+  expect(submit().disabled).toBe(true);
+  expect(host.textContent).not.toContain(t("es", "checkout.previousAttemptHint"));
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await fill('input[type="tel"]', "2125551234");
+  expect(submit().disabled).toBe(false);
+  expect(submit().textContent).toBe(t("es", "checkout.checkPreviousAttempt"));
+  await act(async () => submit().click());
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body))).toEqual(first);
+  expect(host.querySelector('[data-payment="test-client-secret"]')).not.toBeNull();
+  expect(mocks.setPreferredDate).not.toHaveBeenCalled();
+});
+
+it("does not recover an unsent attempt after authentication crossed the cutoff and the page reloaded", async () => {
+  await readyNearCutoff();
+  mocks.beginGuest.mockImplementationOnce(async () => {
+    vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
+    return "guest-id-token";
+  });
+  await act(async () => submit().click());
+  expect(fetch).not.toHaveBeenCalled();
+  expect(JSON.parse(sessionStorage.getItem("nac_checkout_attempt_v1")!).sent).toBe(false);
+  await act(async () => root.unmount()); root = createRoot(host);
+  await act(async () => root.render(createElement(CheckoutPage)));
+  await fill('input[autocomplete="name"]', "Guest customer");
+  await fill('input[type="email"]', "guest@example.com");
+  await fill('input[type="tel"]', "2125551234");
+  expect(submit().disabled).toBe(true);
+  expect(host.textContent).not.toContain(t("es", "checkout.previousAttemptHint"));
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("can check a matching legacy v1 attempt after reload using the customer's explicit date", async () => {
+  await readyNearCutoff();
+  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Network response lost"));
+  await act(async () => submit().click());
+  const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+  const { fingerprint, requestId } = JSON.parse(sessionStorage.getItem("nac_checkout_attempt_v1")!);
+  sessionStorage.setItem("nac_checkout_attempt_v1", JSON.stringify({ fingerprint, requestId }));
+  await act(async () => root.unmount());
+  vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
+  root = createRoot(host);
+  await act(async () => root.render(createElement(CheckoutPage)));
+  await fill('input[autocomplete="name"]', "Guest customer");
+  await fill('input[type="email"]', "guest@example.com");
+  await fill('input[type="tel"]', "2125551234");
+  expect(submit().textContent).toBe(t("es", "checkout.checkPreviousAttempt"));
+  expect(submit().disabled).toBe(false);
+  await act(async () => submit().click());
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body))).toEqual(first);
+});
+
+it.each(["card", "zelle"])("uses the server's reserved total for %s and its summary when prices/config change before replay", async payment => {
+  if (payment === "zelle") mocks.pathname = "/app/order";
+  await readyNearCutoff();
+  if (payment === "zelle") await act(async () => submit().click());
+  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Network response lost"));
+  await act(async () => submit().click());
+  const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+  await act(async () => root.unmount());
+  vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
+  mocks.total = 2500;
+  mocks.cardFeePct = 4;
+  root = createRoot(host);
+  await act(async () => root.render(createElement(CheckoutPage)));
+  if (payment === "zelle") await act(async () => submit().click());
+  await fill('input[autocomplete="name"]', "Guest customer");
+  await fill('input[type="email"]', "guest@example.com");
+  await fill('input[type="tel"]', "2125551234");
+  expect(submit().textContent).toBe(t("es", "checkout.checkPreviousAttempt"));
+  expect(host.querySelector(".pane-side")!.textContent).toContain(fmtCents(2500));
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({
+    orderId: "guest-order", orderNum: "TEST-1", totalCents: 3000,
+    requiresPayment: payment === "card", clientSecret: payment === "card" ? "test-client-secret" : null,
+  })));
+  await act(async () => submit().click());
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body))).toEqual(first);
+  const summary = () => host.querySelector(".pane-side")!.textContent;
+  expect(summary()).toContain(fmtCents(3000));
+  expect(summary()).not.toContain(fmtCents(2500));
+  expect(summary()).not.toContain(fmtCents(2600));
+  expect(summary()).not.toContain(t("es", "checkout.cardFee", { pct: 4 }));
+  if (payment === "card") expect(host.querySelector("[data-payment]")!.getAttribute("data-payment-total")).toBe("3000");
+  else expect(host.textContent).toContain(t("es", "checkout.zellePayAmount", { total: fmtCents(3000) }));
+  mocks.total = 2000;
+  await act(async () => root.render(createElement(CheckoutPage)));
+  expect(summary()).toContain(fmtCents(3000));
+  expect(summary()).not.toContain(fmtCents(2000));
+});
+
+it.each([undefined, null, "3000", -1, 2.5, Number.MAX_SAFE_INTEGER + 1])("keeps an order recoverable instead of inventing a payment total when the response total is %s", async totalCents => {
+  await readyNearCutoff();
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({
+    orderId: "guest-order", orderNum: "TEST-1", totalCents, requiresPayment: true, clientSecret: "test-client-secret",
+  })));
+  await act(async () => submit().click());
+  expect(host.querySelector("[data-payment]")).toBeNull();
+  expect(mocks.push).not.toHaveBeenCalled();
+  expect(mocks.clear).not.toHaveBeenCalled();
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("es", "checkout.createError"));
+  expect(submit().textContent).toBe(t("es", "checkout.checkPreviousAttempt"));
+  expect(sessionStorage.getItem("nac_checkout_attempt_v1")).not.toBeNull();
+});
+
+it("accepts a zero total confirmed by the server without requiring a positive or live cart amount", async () => {
+  await readyNearCutoff();
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({
+    orderId: "free-order", orderNum: "FREE-1", totalCents: 0, requiresPayment: false, clientSecret: null,
+  })));
+  await act(async () => submit().click());
+  expect(mocks.push).toHaveBeenCalledWith("/app/confirm?order=free-order");
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(host.querySelector("[data-payment]")).toBeNull();
+});
+
+it("lets a reloaded Zelle link reach its details after closure, but only sends again after re-entering the exact prior payload", async () => {
+  mocks.pathname = "/app/order";
+  await readyNearCutoff("");
+  await act(async () => submit().click());
+  const fillNote = async () => {
+    const textarea = host.querySelector<HTMLTextAreaElement>("textarea")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, "A prior note");
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  await fillNote();
+  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Network response lost"));
+  await act(async () => submit().click());
+  const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+  expect(first).toMatchObject({ pickupDate: "2026-10-06", notes: "A prior note", checkoutMode: "zelle-link" });
+  expect(sessionStorage.getItem("nac_checkout_attempt_v1")).not.toContain("A prior note");
+  await act(async () => root.unmount());
+  vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
+  mocks.storeOpen = false;
+  root = createRoot(host);
+  await act(async () => root.render(createElement(CheckoutPage)));
+  expect(host.querySelector('[aria-current="step"]')?.textContent).toContain("Productos");
+  expect(submit().disabled).toBe(false);
+  await act(async () => submit().click());
+  expect(host.querySelector('[aria-current="step"]')?.textContent).toContain("Tus datos");
+  expect(submit().disabled).toBe(true);
+  await fill('input[autocomplete="name"]', "Guest customer");
+  await fill('input[type="email"]', "guest@example.com");
+  await fill('input[type="tel"]', "2125551234");
+  expect(submit().disabled).toBe(true); // The prior note still does not match.
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await fillNote();
+  expect(submit().disabled).toBe(false);
+  expect(submit().textContent).toBe(t("es", "checkout.checkPreviousAttempt"));
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({
+    orderId: "link-order", orderNum: "TEST-LINK", totalCents: 3000, requiresPayment: false, clientSecret: null,
+  })));
+  await act(async () => submit().click());
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body))).toEqual(first);
+  expect(host.textContent).toContain(t("es", "checkout.zellePayAmount", { total: fmtCents(3000) }));
 });

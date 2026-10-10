@@ -1,0 +1,113 @@
+name: Verify backup and isolated restore
+
+# A reviewed request marker runs ONCE when merged into main. Ordinary app pushes
+# and workflow edits do not trigger a production backup. Re-running a completed
+# request returns its original receipt, without another export or restore.
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/backup-verification-request.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-backup-verification
+  cancel-in-progress: false
+
+jobs:
+  verify-backup:
+    if: >-
+      github.repository == 'notacroissant/not-a-croissant' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # All package installation and emulator downloads finish BEFORE a step has
+      # Firebase credentials or a production dataset. No new package/lock change.
+      - name: Install reviewed application dependencies
+        run: npm ci
+      - name: Prepare pinned emulator tools without production credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          npm install --prefix "$RUNNER_TEMP/nac-firebase-tools" --no-audit --no-fund firebase-tools@13.35.1
+          "$RUNNER_TEMP/nac-firebase-tools/node_modules/.bin/firebase" setup:emulators:firestore
+          mkdir -m 700 "$RUNNER_TEMP/nac-backup-exercise"
+          cat > "$RUNNER_TEMP/nac-backup-exercise/firebase.json" <<'JSON'
+          {"emulators":{"firestore":{"host":"127.0.0.1","port":8187},"ui":{"enabled":false},"singleProjectMode":true}}
+          JSON
+
+      # cert() consumes the existing JSON in memory. No credential file, ADC,
+      # Vercel token, new role, or new service is created for this exercise.
+      - name: Create private backup and read back its stored generation
+        id: export
+        timeout-minutes: 7
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: node scripts/backup-exercise.mjs export
+
+      - name: Restore only into an empty local demo emulator
+        id: restore
+        if: steps.export.outputs.already_verified == 'false'
+        timeout-minutes: 7
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          node_binary=$(command -v node)
+          # The CLI and its child each receive a minimal environment. The child
+          # drops the emulator hub variables too, retaining exactly one host.
+          printf -v restore_command '%q ' env -i \
+            "PATH=$PATH" "RUNNER_TEMP=$RUNNER_TEMP" \
+            "FIRESTORE_EMULATOR_HOST=127.0.0.1:8187" \
+            "$node_binary" "$GITHUB_WORKSPACE/scripts/backup-exercise.mjs" restore
+          cd "$RUNNER_TEMP/nac-backup-exercise"
+          if ! env -i "PATH=$PATH" "JAVA_HOME=$JAVA_HOME" "RUNNER_TEMP=$RUNNER_TEMP" "CI=true" \
+            "$RUNNER_TEMP/nac-firebase-tools/node_modules/.bin/firebase" emulators:exec \
+            --only firestore --project demo-nac-backup-check --config firebase.json \
+            --log-verbosity SILENT "$restore_command" > emulator-output.log 2>&1; then
+            echo "::error::The isolated restore did not pass. Private emulator logs will be removed."
+            exit 1
+          fi
+          echo "Isolated restore completed; integrity result is ready for final verification."
+
+      - name: Record verified receipt or preserve the prior successful backup
+        if: always() && steps.export.outcome == 'success' && steps.export.outputs.already_verified == 'false'
+        timeout-minutes: 2
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          RESTORE_OUTCOME: ${{ steps.restore.outcome }}
+        run: node scripts/backup-exercise.mjs finalize
+
+      - name: Publish only a non-sensitive receipt
+        if: always() && steps.export.outcome == 'success'
+        run: node scripts/backup-exercise.mjs report
+
+      # There is deliberately no upload-artifact step. The temporary dataset,
+      # emulator database/logs, and local receipt never survive this job.
+      - name: Remove the temporary dataset and emulator logs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf -- "$RUNNER_TEMP/nac-backup-exercise"
+          rm -f -- "$GITHUB_WORKSPACE/firebase-debug.log" "$GITHUB_WORKSPACE/firestore-debug.log" "$GITHUB_WORKSPACE/ui-debug.log"

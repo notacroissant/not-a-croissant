@@ -19,15 +19,16 @@ import { useI18n } from "@/context/I18nContext";
 import { fmtCents, fmtQtyUnit, isPickupDateValid, minPickupDate } from "@/lib/format";
 import { useAgenda, avisoDeFecha, primerosLibres } from "@/components/useAgenda";
 import { deliveryMinimumMissing, deliveryMinimumMessage, MIN_DELIVERY_MEDIALUNAS } from "@/lib/deliveryMinimum";
-import { halfDozenRuleOk, soloHalfOk } from "@/lib/catalog";
+import { halfDozenRuleOk, MIN_LEAD_HOURS, soloHalfOk } from "@/lib/catalog";
 import { useStoreConfig } from "@/components/useStoreConfig";
-import type { CouponType, DeliveryAddress, Order, PaymentMethod } from "@/lib/types";
+import { usePickupDateLimit } from "@/components/usePickupDateLimit";
+import type { CouponType, DeliveryAddress, Order } from "@/lib/types";
 import { discountFor } from "@/lib/coupon";
 import DeliveryFields, { EMPTY_ADDR, type AddrState } from "@/components/portal/DeliveryFields";
 import { useZelleUpload } from "@/components/portal/useZelleUpload";
 import Icon, { IconLabel } from "@/components/ui/Icon";
 import SectionLabel from "@/components/ui/SectionLabel";
-import { checkoutRequestId, clearCheckoutAttempt } from "@/lib/checkoutAttempt";
+import { checkoutRequestId, clearCheckoutAttempt, hasRecoverableCheckoutAttempt, markCheckoutAttemptSent, recoverableCheckoutRequestId, rememberedSentPickupDate } from "@/lib/checkoutAttempt";
 import { checkoutCartIdentity, consumeCheckoutOrder, rememberCheckoutOrder } from "@/lib/checkoutCart";
 
 /** Map a stored delivery address to the editable checkout field state. */
@@ -74,7 +75,9 @@ export default function CheckoutPage() {
   // A cart built in the shop has already completed the products step.
   const [quickStep, setQuickStep] = useState(() => !zelleOnly && hasItems ? 1 : 0);
   const submitting = useRef(false);
-  const orderAttempt = useRef<{ payload: string; requestId: string } | null>(null);
+  const [orderAttempt, setOrderAttempt] = useState<{ payload: string; requestId: string; recoverable: boolean } | null>(null);
+  const [hasStoredAttempt, setHasStoredAttempt] = useState(false);
+  useEffect(() => { setHasStoredAttempt(hasRecoverableCheckoutAttempt()); }, [orderAttempt]);
   const { getToken, user, profile, isGuest, beginGuest } = useAuth();
   const [guestName, setGuestName] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
@@ -89,8 +92,15 @@ export default function CheckoutPage() {
     return p?.nameEn || fallback;
   };
 
-  const pickupDate = preferredDate || minPickupDate();
-  const setPickupDate = setPreferredDate;
+  const { minDate, now: dateNow, refresh: refreshDateLimit } = usePickupDateLimit();
+  // The date already shown in the form stays selected if its cutoff passes.
+  const [initialPickupDate, setInitialPickupDate] = useState(minDate);
+  useEffect(() => {
+    const remembered = rememberedSentPickupDate();
+    if (remembered) setInitialPickupDate(remembered);
+  }, []);
+  const pickupDate = preferredDate || initialPickupDate;
+  const setPickupDate = (date: string) => { setPreferredDate(date); setError(""); };
   const [selectedPayment, setPayment] = useState<Payment>("card");
   const payment: Payment = zelleOnly ? "zelle" : selectedPayment;
   const [notes, setNotes] = useState("");
@@ -139,7 +149,7 @@ export default function CheckoutPage() {
   }, [user, profile]);
 
   const [phase, setPhase] = useState<"form" | "pay" | "zelle">("form");
-  const [order, setOrder] = useState<{ orderId: string; orderNum: string; clientSecret: string | null } | null>(null);
+  const [order, setOrder] = useState<{ orderId: string; orderNum: string; clientSecret: string | null; totalCents: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -148,8 +158,7 @@ export default function CheckoutPage() {
     stepHeading.current?.focus({ preventScroll: true });
   }, [quickStep, phase, zelleOnly]);
 
-  const minDate = useMemo(() => minPickupDate(), []);
-  const dateOk = isPickupDateValid(pickupDate); // preferred date applies to both now
+  const dateOk = isPickupDateValid(pickupDate, dateNow);
   const phoneOk = phone.trim() !== ""; // needed to coordinate the final date
   const fieldsOk =
     addr.line1.trim() !== "" && addr.city.trim() !== "" && addr.zip.trim() !== "" && phoneOk;
@@ -187,7 +196,8 @@ export default function CheckoutPage() {
       }, 0),
     [lines, catalog]
   );
-  const avisoFecha = deliveryDateWarning(pickupDate, fulfillment, store, locale) || avisoDeFecha(agendaDias, pickupDate, docenasPedidas, locale);
+  const scheduleWarning = deliveryDateWarning(pickupDate, fulfillment, store, locale) || avisoDeFecha(agendaDias, pickupDate, docenasPedidas, locale);
+  const avisoFecha = !dateOk ? t("ordering.dateLeadError", { date: minDate }) : scheduleWarning;
   const otrosDias = useMemo(
     () => (avisoFecha ? primerosLibres(agendaDias.filter(d => fulfillment !== 'delivery' || isDeliveryDate(d.fecha, store)), docenasPedidas, 3, minDate) : []),
     [avisoFecha, agendaDias, docenasPedidas, minDate, fulfillment, store.deliveryDays, store.deliveryExceptions]
@@ -210,15 +220,13 @@ export default function CheckoutPage() {
   }
 
   const contactOk = !!user && !isGuest || (guestName.trim().length >= 2 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.trim()));
-  const canSubmit = hasItems && contactOk && dateOk && addressOk && phoneOk && store.preordersOpen && !store.loading && !store.error && ruleOk && !deliveryWarning && !avisoFecha;
-  const productsReady = hasItems && ruleOk && store.preordersOpen && !store.loading && !store.error;
   const missing = !hasItems ? (locale === "en" ? "Choose at least one product." : "Elige al menos un producto.")
     : deliveryWarning ? deliveryWarning
     : !ruleOk ? t("store.halfRule")
     : !contactOk ? (locale === "en" ? "Enter your name and a valid email." : "Completa tu nombre y un correo válido.")
     : !phoneOk ? (locale === "en" ? "Add your contact phone number." : "Añade tu teléfono de contacto.")
     : !addressOk ? (locale === "en" ? "Complete your street address, city and ZIP code." : "Completa la calle, la ciudad y el código postal.")
-    : !dateOk ? t("checkout.leadTime") : avisoFecha || (storeClosed ? store.closedMessage : store.error ? t("ordering.unavailable") : store.loading ? t("ordering.loading") : "");
+    : avisoFecha || (storeClosed ? store.closedMessage : store.error ? t("ordering.unavailable") : store.loading ? t("ordering.loading") : "");
   const isOnline = payment === "card";
   const deliveryFee = fulfillment === "delivery" ? store.deliveryFeeCents : 0;
   const couponCartKey = `${totalCents}:${deliveryFee}`;
@@ -241,6 +249,40 @@ export default function CheckoutPage() {
       ? Math.round((baseTotal * store.cardFeePct) / 100)
       : 0;
   const grandTotal = baseTotal + cardFee;
+
+  const orderPayload = {
+    items: lines.map((l) => ({ productId: l.productId, qty: l.qty })),
+    fulfillment,
+    timeSlot,
+    pickupDate: pickupDate || null,
+    address: fulfillment === "delivery" ? addr : null,
+    customerPhone: phone || null,
+    smsConsent,
+    smsConsentLocale: locale,
+    paymentMethod: zelleOnly ? "zelle" : fulfillment === "delivery" ? "card" : payment,
+    ...(zelleOnly ? { checkoutMode: "zelle-link" } : {}),
+    notes: notes || null,
+    couponCode: applicableCoupon?.code || null,
+  };
+  const serializedOrder = JSON.stringify({ order: orderPayload, guestContact: !user || isGuest ? { name: guestName.trim(), email: guestEmail.trim().toLowerCase() } : null });
+  useEffect(() => {
+    if (phase !== "form") return;
+    let current = true;
+    void recoverableCheckoutRequestId(serializedOrder).then(requestId => {
+      if (!current || !requestId) return;
+      setOrderAttempt(attempt => attempt?.payload === serializedOrder && attempt.recoverable ? attempt
+        : { payload: serializedOrder, requestId, recoverable: true });
+    });
+    return () => { current = false; };
+  }, [serializedOrder, phase]);
+  // A response may have been lost after the server reserved the order. Recover
+  // only that identical request; changing any submitted detail restores the cutoff.
+  const canRecoverAttempt = orderAttempt?.recoverable === true && orderAttempt.payload === serializedOrder;
+  const canSubmit = canRecoverAttempt || hasItems && contactOk && dateOk && addressOk && phoneOk && store.preordersOpen && !store.loading && !store.error && ruleOk && !deliveryWarning && !scheduleWarning;
+  // Re-entering the previous details is allowed after a closure. Sending them
+  // still needs the exact digest above, or all the rules for a new order.
+  const productsReady = hasStoredAttempt || orderAttempt?.recoverable === true || hasItems && ruleOk && store.preordersOpen && !store.loading && !store.error;
+  const displayedDateWarning = canRecoverAttempt ? null : avisoFecha;
 
   async function applyCoupon() {
     const code = couponInput.trim();
@@ -279,7 +321,14 @@ export default function CheckoutPage() {
   }
 
   async function placeOrder() {
-    if (submitting.current || !canSubmit || couponBusy) return;
+    if (submitting.current || couponBusy) return;
+    const recoveringAttempt = orderAttempt?.recoverable === true && orderAttempt.payload === serializedOrder;
+    const currentDate = refreshDateLimit();
+    if (!recoveringAttempt && !isPickupDateValid(pickupDate, currentDate)) {
+      setError(t("ordering.dateLeadError", { date: minPickupDate(currentDate) }));
+      return;
+    }
+    if (!canSubmit) return;
     submitting.current = true;
     setBusy(true);
     setError("");
@@ -289,40 +338,31 @@ export default function CheckoutPage() {
         ? await beginGuest({ name: guestName, email: guestEmail, phone, locale })
         : await getToken();
       if (!token) throw new Error(locale === "en" ? "Please try again." : "Inténtalo de nuevo.");
-      // Delivery reserves without paying (pay after we confirm the date).
-      const method: PaymentMethod = zelleOnly ? "zelle" : fulfillment === "delivery" ? "card" : payment;
-      const payload = {
-          items: lines.map((l) => ({ productId: l.productId, qty: l.qty })),
-          fulfillment,
-          timeSlot,
-          pickupDate: pickupDate || null, // preferred date (to be coordinated)
-          address: fulfillment === "delivery" ? addr : null,
-          customerPhone: phone || null,
-          smsConsent,
-          smsConsentLocale: locale,
-          paymentMethod: method,
-          ...(zelleOnly ? { checkoutMode: "zelle-link" } : {}),
-          notes: notes || null,
-          couponCode: applicableCoupon?.code || null,
-      };
-      const serialized = JSON.stringify({ order: payload, guestContact: !user || isGuest ? { name: guestName.trim(), email: guestEmail.trim().toLowerCase() } : null });
-      if (orderAttempt.current?.payload !== serialized) {
-        orderAttempt.current = { payload: serialized, requestId: await checkoutRequestId(serialized) };
+      let attempt = orderAttempt;
+      if (!attempt || attempt.payload !== serializedOrder) {
+        attempt = { payload: serializedOrder, requestId: await checkoutRequestId(serializedOrder), recoverable: false };
+        setOrderAttempt(attempt);
       }
+      // Authentication can take long enough to cross the cutoff after the click.
+      const requestDate = refreshDateLimit();
+      if (!recoveringAttempt && !isPickupDateValid(pickupDate, requestDate)) throw new Error(t("ordering.dateLeadError", { date: minPickupDate(requestDate) }));
+      markCheckoutAttemptSent(attempt.requestId, pickupDate);
+      setOrderAttempt({ ...attempt, recoverable: true });
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ ...payload, requestId: orderAttempt.current.requestId }),
+        body: JSON.stringify({ ...orderPayload, requestId: attempt.requestId }),
       });
       const data = await res.json();
       if (!res.ok) {
         if (!data.retryable) {
-          orderAttempt.current = null;
+          setOrderAttempt(null);
           clearCheckoutAttempt();
         }
         throw new Error([data.error, data.detail].filter(Boolean).join(" · ") || t("checkout.createError"));
       }
-      if (typeof data.orderId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(data.orderId)) throw new Error(t("checkout.createError"));
+      if (typeof data.orderId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(data.orderId)
+        || !Number.isSafeInteger(data.totalCents) || data.totalCents < 0) throw new Error(t("checkout.createError"));
       rememberCheckoutOrder(data.orderId, cartIdentity);
 
       // Save this address/phone to the profile so next time it pre-fills.
@@ -341,12 +381,12 @@ export default function CheckoutPage() {
 
       if (data.requiresPayment && data.clientSecret) {
         // Pickup, card/wallet → pay now.
-        setOrder({ orderId: data.orderId, orderNum: data.orderNum, clientSecret: data.clientSecret });
+        setOrder({ orderId: data.orderId, orderNum: data.orderNum, clientSecret: data.clientSecret, totalCents: data.totalCents });
         setPhase("pay");
         clearCheckoutAttempt();
       } else if (fulfillment === "pickup" && payment === "zelle") {
         // Pickup, Zelle → upload the receipt now.
-        setOrder({ orderId: data.orderId, orderNum: data.orderNum, clientSecret: null });
+        setOrder({ orderId: data.orderId, orderNum: data.orderNum, clientSecret: null, totalCents: data.totalCents });
         setPhase("zelle");
         clearCheckoutAttempt();
       } else {
@@ -419,29 +459,29 @@ export default function CheckoutPage() {
               <span>
                 {nameFor(l.productId, l.name)} × {fmtQtyUnit(l.unit, l.qty, locale)}
               </span>
-              <span style={{ fontWeight: 700 }}>{fmtCents(l.lineTotalCents)}</span>
+              {phase === "form" && <span style={{ fontWeight: 700 }}>{fmtCents(l.lineTotalCents)}</span>}
             </div>
           ))}
           <div style={{ borderTop: "1px dashed rgb(var(--ink-rgb) / .25)", paddingTop: 9, display: "flex", flexDirection: "column", gap: 6 }}>
-            {(deliveryFee > 0 || discountCents > 0) && (
+            {phase === "form" && (deliveryFee > 0 || discountCents > 0) && (
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "rgb(var(--ink-rgb) / .7)" }}>
                 <span>{t("checkout.subtotal")}</span>
                 <span>{fmtCents(totalCents)}</span>
               </div>
             )}
-            {deliveryFee > 0 && (
+            {phase === "form" && deliveryFee > 0 && (
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "rgb(var(--ink-rgb) / .7)" }}>
                 <IconLabel name="truck" size={12}><span>{t("checkout.shipping")}</span></IconLabel>
                 <span style={{ fontWeight: 700, color: "var(--ink)" }}>{fmtCents(deliveryFee)}</span>
               </div>
             )}
-            {discountCents > 0 && coupon && (
+            {phase === "form" && discountCents > 0 && coupon && (
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "var(--terracotta)" }}>
                 <IconLabel name="tag" size={12}><span>{coupon.code}</span></IconLabel>
                 <span style={{ fontWeight: 700 }}>−{fmtCents(discountCents)}</span>
               </div>
             )}
-            {cardFee > 0 && (
+            {phase === "form" && cardFee > 0 && (
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "rgb(var(--ink-rgb) / .7)" }}>
                 <IconLabel name="card" size={12}><span>{t("checkout.cardFee", { pct: store.cardFeePct })}</span></IconLabel>
                 <span style={{ fontWeight: 700, color: "var(--ink)" }}>{fmtCents(cardFee)}</span>
@@ -450,7 +490,7 @@ export default function CheckoutPage() {
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 15, fontWeight: 700 }}>
               <span>{t("common.total")}</span>
               <span style={{ color: "var(--terracotta)" }}>
-                {fmtCents(grandTotal)}
+                {fmtCents(order === null ? grandTotal : order.totalCents)}
               </span>
             </div>
           </div>
@@ -528,22 +568,21 @@ export default function CheckoutPage() {
                 className="field"
                 value={pickupDate}
                 min={minDate}
+                aria-invalid={!dateOk && !canRecoverAttempt}
                 onChange={(e) => setPickupDate(e.target.value)}
               />
+              <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 6 }}>
+                {t("ordering.availableDatesNotice", { hours: MIN_LEAD_HOURS })}
+              </div>
               <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 6 }}>
                 {zelleOnly && fulfillment === "pickup"
                   ? (locale === "en" ? "We confirm this date when your receipt is accepted, subject to availability." : "Confirmamos esta fecha al aceptar el comprobante, sujeto a disponibilidad.")
                   : t("checkout.dateTentative")}
               </div>
-              {!dateOk && (
-                <div style={{ fontSize: 11.5, color: "var(--terracotta)", marginTop: 4 }}>
-                  <IconLabel name="alert" size={12}>{t("checkout.leadTime")}</IconLabel>
-                </div>
-              )}
-              {dateOk && avisoFecha && (
-                <div style={{ marginTop: 6 }}>
+              {displayedDateWarning && (
+                <div style={{ marginTop: 6 }} role="status">
                   <div style={{ fontSize: 12, color: "var(--terracotta)", fontWeight: 600, lineHeight: 1.4 }}>
-                    <IconLabel name="alert" size={12}>{avisoFecha}</IconLabel>
+                    <IconLabel name="alert" size={12}>{displayedDateWarning}</IconLabel>
                   </div>
                   {/* Decir que no sin ofrecer un cuándo es perder al cliente.
                       Los primeros días que SÍ le caben, a un toque. */}
@@ -683,6 +722,7 @@ export default function CheckoutPage() {
             </div>
 
             </details>
+            {canRecoverAttempt && <p className="quick-hint" role="status">{t("checkout.previousAttemptHint")}</p>}
             {!canSubmit && missing && !deliveryWarning && <p className="quick-hint" role="status">{missing}</p>}
             {error && <div role="alert" style={{ fontSize: 13, color: "var(--terracotta)", flex: "none" }}>{error}</div>}
 
@@ -695,6 +735,8 @@ export default function CheckoutPage() {
               >
                 {busy
                   ? "..."
+                  : canRecoverAttempt
+                  ? t("checkout.checkPreviousAttempt")
                   : storeClosed
                   ? t("checkout.storeClosed")
                   : fulfillment === "delivery"
@@ -713,7 +755,7 @@ export default function CheckoutPage() {
             <div style={{ flex: "none", marginTop: 4 }}>
               <StripePayment
                 clientSecret={order.clientSecret}
-                totalCents={grandTotal}
+                totalCents={order.totalCents}
                 returnUrl={returnUrl}
                 onSuccess={() => {
                   clearCheckoutAttempt();
@@ -728,7 +770,7 @@ export default function CheckoutPage() {
             <ZelleProof
               orderId={order.orderId}
               orderNum={order.orderNum}
-              totalCents={grandTotal}
+              totalCents={order.totalCents}
               onDone={() => {
                 clearCheckoutAttempt();
                 clearOrderedCart(order.orderId);
