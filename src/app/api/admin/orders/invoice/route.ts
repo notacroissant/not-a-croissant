@@ -124,7 +124,7 @@ export async function POST(req: Request) {
         current.customerEmail !== order.customerEmail ||
         JSON.stringify(invoiceLines(current)) !== JSON.stringify(lines) ||
         invoiceFooter(current) !== invoiceFooter(order)) return false;
-      tx.update(ref, { stripeCustomerId: customerId, stripeInvoiceId: invoice.id, stripeInvoiceStatus: "draft" });
+      tx.update(ref, { stripeCustomerId: customerId, stripeInvoiceId: invoice.id, stripeInvoiceStatus: "draft", stripeInvoicePaymentSource: null, stripeInvoicePaymentIntentId: null, stripeInvoiceSyncReview: null });
       return true;
     });
     if (!claimed) {

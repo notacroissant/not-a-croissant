@@ -22,3 +22,14 @@ export function safeNext(raw: string | null | undefined, fallback = "/app"): str
   }
   return raw;
 }
+
+/** Preserve the whole in-app destination through authentication. */
+export function loginUrl(pathname: string, search = "", hash = ""): string {
+  return `/login?next=${encodeURIComponent(safeNext(`${pathname}${search}${hash}`))}`;
+}
+
+/** Match a route or a child segment, never a similarly named sibling. */
+export function isRouteWithin(pathname: string, route: string): boolean {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  return path === route || path.startsWith(`${route}/`);
+}

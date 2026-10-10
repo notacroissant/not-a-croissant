@@ -125,7 +125,7 @@ describe.skipIf(!HAY_EMULADOR)("las entregas en el calendario", () => {
     })).json()) as { orderId: string };
 
     SYNC.mockClear();
-    const res = await post(cancelar, "http://x/api/orders/cancel", { orderId });
+    const res = await post(cancelar, "http://x/api/orders/cancel", { orderId, expectedRefundedCents: 0 });
     expect(res.status).toBe(200);
     const o = ultimoSync()!;
     expect(o.cancelledAt).toBeTruthy();

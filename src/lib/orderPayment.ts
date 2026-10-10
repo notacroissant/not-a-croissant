@@ -71,6 +71,9 @@ export function propinaBlocker(o: Pick<Order, "totalCents">, cents: unknown): st
  *  3. **Tocar un pedido cancelado.** Su pago ya lo cerró la cancelación.
  */
 export function bloqueoDeCambio(o: Order, c: CambioDePago): string | null {
+  if (o.refundOperation && o.refundOperation.status !== "completed") {
+    return "Hay una devolución pendiente de terminar. Completa o revisa esa operación antes de cambiar el pago.";
+  }
   if (o.cancelledAt) {
     return "Este pedido está cancelado: su pago ya se cerró al cancelarlo.";
   }
@@ -88,16 +91,27 @@ export function bloqueoDeCambio(o: Order, c: CambioDePago): string | null {
   if (c.paymentMethod && c.paymentMethod !== o.paymentMethod && cobradoPorStripe(o)) {
     return "Este pedido lo cobró Stripe. Cambiarle el método no mueve el dinero, sólo rompe la cuenta de comisiones.";
   }
+  if (c.paymentMethod && c.paymentMethod !== o.paymentMethod && pagoDeFacturaPorRevisar(o)) {
+    return "Comprueba primero el pago de la factura en Stripe. Aún no se ha confirmado por dónde entró el dinero.";
+  }
   return null;
 }
 
 /** ¿El dinero de este pedido pasó de verdad por Stripe? */
 export function cobradoPorStripe(o: Order): boolean {
-  if (!POR_STRIPE.has(o.paymentMethod)) return false;
-  if (o.stripePaymentIntentId) return true;
-  // Una factura de Stripe pagada también es un cobro real, aunque el pedido
-  // llevara "card" sin PaymentIntent propio.
-  return o.stripeInvoiceStatus === "paid";
+  if (o.stripeInvoiceId && o.stripeInvoiceStatus !== "void") {
+    return o.stripeInvoicePaymentSource === "stripe";
+  }
+  // The chosen method can still say Zelle/cash on an old order. The payment
+  // reference, not that label, determines which gateway must be checked.
+  return !!o.stripePaymentIntentId;
+}
+
+/** A paid invoice alone does not say whether Stripe collected the money. */
+export function pagoDeFacturaPorRevisar(o: Order): boolean {
+  return !!o.stripeInvoiceId && o.stripeInvoiceStatus !== "void" &&
+    o.paymentStatus === "paid" &&
+    o.stripeInvoicePaymentSource !== "stripe" && o.stripeInvoicePaymentSource !== "external";
 }
 
 export interface ResultadoDeCambio {

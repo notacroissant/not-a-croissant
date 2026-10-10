@@ -24,3 +24,15 @@ it('filters customer orders separately from manual orders without querying bank 
   expect(select.value).toBe("app");
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it('shows an unresolved historical invoice fee as pending rather than a confirmed zero', async () => {
+  const order = { id: 'old-invoice', orderNum: 'OLD-1', customerName: 'Historical customer', totalCents: 3000, paidAt: Date.now(), paymentStatus: 'refunded', paymentMethod: 'card', stripeInvoiceId: 'in_old', stripeInvoiceStatus: 'paid', items: [] } as unknown as Order;
+  await act(async () => root.render(createElement(WebsiteSales, { orders: [order] })));
+  expect(host.textContent).toContain('comisión pendiente de verificar');
+  expect(host.textContent).toContain('Ingreso provisional después de comisiones');
+  expect(host.textContent).not.toContain('Comisiones registradas');
+
+  await act(async () => root.render(createElement(WebsiteSales, { orders: [{ ...order, stripeInvoicePaymentSource: 'stripe', stripeFeeCents: 117 }] })));
+  expect(host.textContent).not.toContain('comisión pendiente de verificar');
+  expect(host.textContent).toContain('Comisiones registradas');
+});

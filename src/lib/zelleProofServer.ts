@@ -13,6 +13,7 @@ import { scheduleOrder, ServiceScheduleError } from "./serviceScheduleServer";
 import { kitchenDate } from "./kitchen";
 import { sendEmail, zelleOrderConfirmedEmail } from "./email";
 import { sendAdminPush } from "./push";
+import { isZelleReceiptObjectPath } from "./zelleReceiptPath";
 import type { Order } from "./types";
 
 export class ZelleProofError extends Error {
@@ -45,8 +46,7 @@ export function receiptUrl(value: unknown, uid: string, orderId: string): string
       ? decodeURIComponent(url.pathname.split("/o/")[1] ?? "")
       : url.hostname === "storage.googleapis.com"
         ? decodeURIComponent(url.pathname.split("/").slice(2).join("/")) : "";
-    const prefix = `zelle-proofs/${uid}/${orderId}/`;
-    if (url.protocol !== "https:" || !esImagenDeCasa(value) || !object.startsWith(prefix) || !/^comprobante\.[a-z0-9]{2,8}$/.test(object.slice(prefix.length))) throw new Error();
+    if (url.protocol !== "https:" || !esImagenDeCasa(value) || !isZelleReceiptObjectPath(object, uid, orderId)) throw new Error();
     return value;
   } catch { throw new ZelleProofError("Comprobante inválido.", 400); }
 }

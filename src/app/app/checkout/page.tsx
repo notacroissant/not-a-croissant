@@ -28,6 +28,7 @@ import { useZelleUpload } from "@/components/portal/useZelleUpload";
 import Icon, { IconLabel } from "@/components/ui/Icon";
 import SectionLabel from "@/components/ui/SectionLabel";
 import { checkoutRequestId, clearCheckoutAttempt } from "@/lib/checkoutAttempt";
+import { checkoutCartIdentity, consumeCheckoutOrder, rememberCheckoutOrder } from "@/lib/checkoutCart";
 
 /** Map a stored delivery address to the editable checkout field state. */
 function addrFromDelivery(a: DeliveryAddress): AddrState {
@@ -64,6 +65,12 @@ export default function CheckoutPage() {
   const formPane = useRef<HTMLDivElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const { lines, totalCents, hasItems, clear, catalog, preferredDate, setPreferredDate, fulfillment, setFulfillment, timeSlot, setTimeSlot } = useCart();
+  const currentCart = useRef({ lines, clear });
+  currentCart.current = { lines, clear };
+  const clearOrderedCart = (orderId: string) => {
+    const latest = currentCart.current;
+    if (consumeCheckoutOrder(orderId, latest.lines, latest.lines)) latest.clear();
+  };
   // A cart built in the shop has already completed the products step.
   const [quickStep, setQuickStep] = useState(() => !zelleOnly && hasItems ? 1 : 0);
   const submitting = useRef(false);
@@ -276,6 +283,7 @@ export default function CheckoutPage() {
     submitting.current = true;
     setBusy(true);
     setError("");
+    const cartIdentity = checkoutCartIdentity(lines);
     try {
       const token = !user || (isGuest && (guestEmail.trim().toLowerCase() !== profile?.guestContactEmail || guestName.trim() !== profile?.name))
         ? await beginGuest({ name: guestName, email: guestEmail, phone, locale })
@@ -314,9 +322,11 @@ export default function CheckoutPage() {
         }
         throw new Error([data.error, data.detail].filter(Boolean).join(" · ") || t("checkout.createError"));
       }
+      if (typeof data.orderId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(data.orderId)) throw new Error(t("checkout.createError"));
+      rememberCheckoutOrder(data.orderId, cartIdentity);
 
       // Save this address/phone to the profile so next time it pre-fills.
-      if (fulfillment === "delivery" && saveAddr && user) {
+      if (fulfillment === "delivery" && saveAddr && user && !isGuest) {
         const address: DeliveryAddress = {
           line1: addr.line1.trim(),
           line2: addr.line2.trim() || null,
@@ -342,7 +352,7 @@ export default function CheckoutPage() {
       } else {
         // Delivery → reserved; pay later once we confirm the date.
         clearCheckoutAttempt();
-        clear();
+        clearOrderedCart(data.orderId);
         router.push(`/app/confirm?order=${data.orderId}`);
       }
     } catch (e) {
@@ -559,10 +569,10 @@ export default function CheckoutPage() {
             {fulfillment === "delivery" && (
               <>
                 <DeliveryFields addr={addr} setAddr={setAddr} phone={phone} setPhone={setPhone} showError={!addressOk} />
-                <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 12.5, color: "rgb(var(--ink-rgb) / .7)", flex: "none", cursor: "pointer" }}>
+                {user && !isGuest && <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 12.5, color: "rgb(var(--ink-rgb) / .7)", flex: "none", cursor: "pointer" }}>
                   <input type="checkbox" checked={saveAddr} onChange={(e) => setSaveAddr(e.target.checked)} style={{ width: 16, height: 16, accentColor: "var(--terracotta)" }} />
                   {t("checkout.saveAddress")}
-                </label>
+                </label>}
               </>
             )}
 
@@ -626,7 +636,7 @@ export default function CheckoutPage() {
               <p className="quick-hint">{locale === "en" ? "Next: Zelle instructions and receipt upload. We confirm your order after accepting the receipt." : "Siguiente: instrucciones de Zelle y foto del comprobante. Confirmamos el pedido al aceptar el comprobante."}</p>
             ) : (
               <div className="card" style={{ padding: "12px 14px", fontSize: 12.5, lineHeight: 1.5, background: "var(--cream-alt)", flex: "none" }}>
-                <Icon name="truck" size={13} style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }} /><b>{t("checkout.reserveBold")}</b> {zelleOnly ? (locale === "en" ? "Payment by Zelle. We will send you the instructions after confirming your delivery." : "Pago por Zelle. Te enviaremos las instrucciones después de confirmar tu entrega.") : t("checkout.reserveRest")}
+                <Icon name="truck" size={13} style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }} /><b>{t("checkout.reserveBold")}</b> {zelleOnly ? (locale === "en" ? "Payment by Zelle. We will send you the instructions after confirming your delivery." : "Pago por Zelle. Te enviaremos las instrucciones después de confirmar tu entrega.") : t(!user || isGuest ? "checkout.reserveGuestRest" : "checkout.reserveRest")}
               </div>
             )}
 
@@ -707,7 +717,7 @@ export default function CheckoutPage() {
                 returnUrl={returnUrl}
                 onSuccess={() => {
                   clearCheckoutAttempt();
-                  clear();
+                  clearOrderedCart(order.orderId);
                   router.push(`/app/confirm?order=${order.orderId}`);
                 }}
               />
@@ -721,7 +731,7 @@ export default function CheckoutPage() {
               totalCents={grandTotal}
               onDone={() => {
                 clearCheckoutAttempt();
-                clear();
+                clearOrderedCart(order.orderId);
                 router.push(`/app/confirm?order=${order.orderId}`);
               }}
             />

@@ -51,3 +51,5 @@ jobs:
       # Concurrent transaction tests include Firestore's retry/backoff delays.
       - name: Check all Firestore integration workflows
         run: npx --yes firebase-tools@13.35.1 emulators:exec --only firestore --project demo-nac-ci --config firebase.test.json "npx vitest run --testTimeout=20000 .emulator.test.ts"
+      - name: Check Zelle receipt Storage rules
+        run: npx --yes firebase-tools@13.35.1 emulators:exec --only storage --project demo-nac-storage --config firebase.storage-test.json "npx vitest run --testTimeout=20000 src/lib/__tests__/zelleStorage.emulator.test.ts"

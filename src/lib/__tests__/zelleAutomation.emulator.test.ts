@@ -2,6 +2,7 @@ import { getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Order } from "../types";
+import { zelleReceiptPath } from "../zelleReceiptPath";
 
 vi.mock("server-only", () => ({}));
 const enabled = !!process.env.FIRESTORE_EMULATOR_HOST;
@@ -62,6 +63,26 @@ beforeEach(async () => {
 });
 
 describe.skipIf(!enabled)("automatic Zelle receipt processing", () => {
+  it("accepts a new receipt version tied to this exact customer and order", async () => {
+    const id = await seed();
+    const object = zelleReceiptPath("customer1", id, "jpg");
+    const url = `https://firebasestorage.googleapis.com/v0/b/nac.appspot.com/o/${encodeURIComponent(object)}?alt=media&token=test`;
+    expect((await upload("customer", id, { url })).status).toBe(200);
+    expect((await read(id)).zelleProofUrl).toBe(url);
+  });
+
+  it("preserves a verified receipt when a stale form submits a new version", async () => {
+    const id = await seed({ paymentStatus: "paid" });
+    const original = urlFor("customer1", id);
+    await db.doc(`orders/${id}`).update({ zelleProofUrl: original, zelleProofSha256: hash, zelleProofRevision: "verified-original" });
+    const object = zelleReceiptPath("customer1", id, "jpg");
+    const replacement = `https://firebasestorage.googleapis.com/v0/b/nac.appspot.com/o/${encodeURIComponent(object)}?alt=media&token=replacement`;
+    expect((await upload("customer", id, { url: replacement })).status).toBe(409);
+    expect(await read(id)).toMatchObject({ paymentStatus: "paid", zelleProofUrl: original, zelleProofSha256: hash, zelleProofRevision: "verified-original" });
+    expect(OCR).not.toHaveBeenCalled();
+    expect(email).not.toHaveBeenCalled();
+  });
+
   it.each([undefined, "zelle-link"] as const)("flags the reported old, unrelated receipt and removes only an automatic tip (%s)", async checkoutMode => {
     OCR.mockResolvedValue("Zelle\nTo\nJOSE VENTURA\n917-935-9961\nFrom\nAdv Plus Banking - 1675\nAmount\n$50.00\nDate\nMay 07, 2024\nConfirmation #\nwvyc4i6sk");
     const id = await seed({ ...(checkoutMode ? { checkoutMode } : {}), tipCents: 2000, tipSource: "zelle-receipt", zelleProofUrl: urlFor("admin1", "old"), zelleProofSha256: hash });

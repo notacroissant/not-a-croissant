@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
-import { stripe } from "@/lib/stripe";
+import { cancelPendingOrderIntent } from "@/lib/cancelPendingOrderIntent";
+import { sameRefundPayment } from "@/lib/orderRefundPayment";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { sendEmail, orderEditedEmail } from "@/lib/email";
@@ -32,10 +33,9 @@ export const runtime = "nodejs";
  *
  * `verifyAdmin` y no `verifyStaff`: esto mueve dinero de verdad.
  *
- * El orden importa. El stock se ajusta primero, en una transacción, porque es
- * lo único que puede fallar por un motivo legítimo (no queda mercadería). Luego
- * el dinero. Y sólo al final se escribe el pedido, para que un fallo de Stripe
- * nunca deje un pedido diciendo una cosa y la tarjeta otra.
+ * Esta ruta no emite devoluciones. Si bajar el total requiere devolver dinero,
+ * primero se usa Reembolsar y después se guarda la edición. Pedido y stock se
+ * escriben juntos, revalidando que ninguna devolución o cancelación ganó antes.
  */
 
 interface Body {
@@ -74,6 +74,10 @@ export async function POST(req: Request) {
 
   if (order.cancelledAt) {
     return NextResponse.json({ error: "Ese pedido está cancelado. No se puede editar." }, { status: 409 });
+  }
+
+  if (order.refundOperation && order.refundOperation.status !== "completed") {
+    return NextResponse.json({ error: "Hay una devolución pendiente de terminar. Completa esa operación antes de editar el pedido." }, { status: 409 });
   }
 
   const rawItems = Array.isArray(body.items) ? body.items.slice(0, MAX_EDIT_ITEMS) : [];
@@ -168,109 +172,20 @@ export async function POST(req: Request) {
     next.discountCents === (order.discountCents ?? 0);
   if (sinCambios) return NextResponse.json({ ok: true, unchanged: true });
 
-  // ── 1. El stock, en una transacción y en los dos sentidos ───────────
-  // Agregar saca, quitar devuelve. Una edición no es una cancelación: el
-  // pedido sigue vivo, y el stock tiene que decir lo que de verdad hay que
-  // hornear. Mismo contrato que /api/orders: un `products/{id}` con `stock`
-  // numérico lleva la cuenta; sin doc o sin el campo, es ilimitado.
-  const aplicados: { ref: FirebaseFirestore.DocumentReference; delta: number }[] = [];
-  try {
-    await adminDb().runTransaction(async (tx) => {
-      const pendientes: { ref: FirebaseFirestore.DocumentReference; delta: number }[] = [];
-      for (const [productId, delta] of Object.entries(next.stockDelta)) {
-        const pRef = adminDb().doc(`products/${productId}`);
-        const pSnap = await tx.get(pRef);
-        if (!pSnap.exists) continue;
-        const s = pSnap.data()?.stock;
-        if (typeof s !== "number") continue;
-        if (delta > 0 && s < delta) {
-          const nombre = catalogById[productId]?.nameEs ?? productId;
-          throw new Error(`STOCK:${nombre}:${s}`);
-        }
-        pendientes.push({ ref: pRef, delta });
-      }
-      for (const c of pendientes) {
-        tx.update(c.ref, { stock: FieldValue.increment(-c.delta) });
-        aplicados.push(c);
-      }
-    });
-  } catch (e) {
-    const m = (e as Error).message?.match(/^STOCK:(.*):(\d+)$/);
-    if (m) {
-      const quedan = Number(m[2]);
-      return NextResponse.json(
-        {
-          error:
-            quedan > 0
-              ? `Solo quedan ${fmtQty(quedan)} de "${m[1]}" para agregar. Ajusta la cantidad.`
-              : `"${m[1]}" está agotado — no puedes agregar más.`,
-        },
-        { status: 409 }
-      );
-    }
-    throw e;
-  }
-  /** Deshacer el ajuste de stock si el dinero o la escritura se caen después. */
-  const revertirStock = () => {
-    for (const c of aplicados) void c.ref.update({ stock: FieldValue.increment(c.delta) }).catch(() => {});
-  };
-
-  // ── 2. El dinero ────────────────────────────────────────────────────
   const outcome = paymentOutcome(order, next.totalCents);
-  let intentAnulado = false;
-  const esOnline =
-    order.paymentMethod === "card" || order.paymentMethod === "apple" || order.paymentMethod === "google";
-
-  if (outcome.kind === "refund" && esOnline && order.stripePaymentIntentId) {
-    try {
-      await stripe.refunds.create({ payment_intent: order.stripePaymentIntentId, amount: outcome.cents });
-    } catch (err) {
-      console.error("[order.edit] Stripe refund failed", err);
-      revertirStock();
-      return NextResponse.json(
-        { error: "No se pudo devolver la diferencia en Stripe. El pedido NO se cambió; prueba de nuevo." },
-        { status: 502 }
-      );
-    }
+  if (outcome.kind === "refund") {
+    return NextResponse.json({ error: `Primero devuelve ${fmtCents(outcome.cents)} desde Reembolsar en el pedido. Después podrás guardar este cambio.` }, { status: 409 });
   }
+  let intentAnulado = false;
 
-  /**
-   * El cobro pendiente de un pedido que todavía no se ha pagado.
-   *
-   * Si el pedido tiene un PaymentIntent SIN pagar y el total cambia, ese cobro
-   * viejo se queda vivo por el importe antiguo. Ése era el agujero: dejar sin
-   * pagar un pedido de $30, pedir veinte docenas más por teléfono, y confirmar
-   * después el secreto guardado — el pedido de $630 quedaba cobrado con $30.
-   *
-   * Se intenta ACTUALIZAR el importe (el cliente sigue con su enlace de pago) y,
-   * si Stripe no deja —porque ya está en proceso—, se CANCELA y el pedido se
-   * queda sin cobro pendiente, que es lo honesto: mejor pedirle que pague de
-   * nuevo que cobrarle de menos.
-   */
-  if (
-    order.paymentStatus !== "paid" &&
-    order.stripePaymentIntentId &&
-    next.totalCents !== order.totalCents
-  ) {
-    try {
-      await stripe.paymentIntents.update(order.stripePaymentIntentId, { amount: next.totalCents });
-    } catch (err) {
-      console.warn("[order.edit] no se pudo actualizar el cobro pendiente:", (err as Error).message);
-      try {
-        await stripe.paymentIntents.cancel(order.stripePaymentIntentId);
-        intentAnulado = true;
-      } catch (err2) {
-        console.error("[order.edit] tampoco se pudo anular el cobro pendiente", err2);
-        revertirStock();
-        return NextResponse.json(
-          {
-            error:
-              "El pedido tiene un cobro con tarjeta pendiente por el importe anterior y Stripe no dejó cambiarlo. El pedido NO se cambió: anúlalo en Stripe y vuelve a intentarlo.",
-          },
-          { status: 502 }
-        );
-      }
+  // Stop the old exposed secret before editing a pending order. Updating its
+  // amount first would leave a chargeable wrong amount if the stock/order
+  // transaction then failed. A retry can safely recognize the canceled intent.
+  if ((order.paymentStatus === "pending" || order.paymentStatus === "failed") && order.stripePaymentIntentId) {
+    if (!await cancelPendingOrderIntent(order.id, order.stripePaymentIntentId)) {
+      return NextResponse.json({ error: "Hay un pago de Stripe pendiente de comprobar. Actualiza su estado antes de editar; el pedido y el stock no se cambiaron." }, { status: 409 });
     }
+    intentAnulado = true;
   }
 
   // ── 3. El pedido ────────────────────────────────────────────────────
@@ -299,22 +214,42 @@ export async function POST(req: Request) {
     patch.address = next.fulfillment === "delivery" ? direccion : null;
   }
   if (order.paymentStatus === "paid") patch.chargedCents = charged;
-  if (outcome.kind === "refund") {
-    const acumulado = Math.max(0, Math.floor(Number(order.refundedCents) || 0)) + outcome.cents;
-    patch.refundedCents = acumulado;
-    if (acumulado >= charged) patch.paymentStatus = "refunded";
-  }
 
   try {
-    await ref.update(patch);
-    // El calendario, con el pedido ya como quedó. Editar puede mover la fecha,
-    // cambiar la dirección o pasarlo a retiro — y en ese último caso el evento
-    // hay que BORRARLO, que es lo que hace sincronizar con el pedido nuevo.
+    await adminDb().runTransaction(async tx => {
+      const currentSnap = await tx.get(ref);
+      if (!currentSnap.exists) throw new Error("ORDER_CHANGED");
+      const current = { ...currentSnap.data(), id: currentSnap.id } as Order;
+      const fields = ["items", "totalCents", "fulfillment", "address", "discountCents", "discountReason", "cardFeeCents", "deliveryFeeCents", "dozens", "editedAt"] as const;
+      if (current.cancelledAt || (current.refundOperation && current.refundOperation.status !== "completed") ||
+        !sameRefundPayment(order, current) || (current.refundedCents ?? 0) !== (order.refundedCents ?? 0) ||
+        fields.some(key => JSON.stringify(current[key]) !== JSON.stringify(order[key]))) throw new Error("ORDER_CHANGED");
+      const adjustments: { ref: FirebaseFirestore.DocumentReference; delta: number }[] = [];
+      for (const [productId, delta] of Object.entries(next.stockDelta)) {
+        const productRef = adminDb().doc(`products/${productId}`);
+        const product = await tx.get(productRef);
+        if (!product.exists) continue;
+        const available = product.data()?.stock;
+        if (typeof available !== "number") continue;
+        if (delta > 0 && available < delta) throw new Error(`STOCK:${catalogById[productId]?.nameEs ?? productId}:${available}`);
+        adjustments.push({ ref: productRef, delta });
+      }
+      for (const adjustment of adjustments) tx.update(adjustment.ref, { stock: FieldValue.increment(-adjustment.delta) });
+      tx.update(ref, patch);
+    });
     sincronizarEntregaEnSegundoPlano({ ...order, ...patch } as never);
-  } catch (err) {
-    console.error("[order.edit] no se pudo guardar el pedido", err);
-    revertirStock();
-    return NextResponse.json({ error: "No se pudo guardar el pedido. Prueba de nuevo." }, { status: 500 });
+  } catch (error) {
+    const message = (error as Error).message;
+    if (message === "ORDER_CHANGED") return NextResponse.json({ error: "El pedido o su pago cambió. Actualízalo antes de guardar la edición." }, { status: 409 });
+    const stock = message?.match(/^STOCK:(.*):([\d.]+)$/);
+    if (stock) {
+      const available = Number(stock[2]);
+      return NextResponse.json({ error: available > 0
+        ? `Solo quedan ${fmtQty(available)} de "${stock[1]}" para agregar. Ajusta la cantidad.`
+        : `"${stock[1]}" está agotado — no puedes agregar más.` }, { status: 409 });
+    }
+    console.error("[order.edit] no se pudo guardar el pedido", error);
+    return NextResponse.json({ error: "No se pudo guardar el pedido. El stock y la edición no se cambiaron. Prueba de nuevo." }, { status: 500 });
   }
 
   // ── 4. Contarlo ─────────────────────────────────────────────────────
@@ -324,8 +259,8 @@ export async function POST(req: Request) {
       next.items,
       next.totalCents,
       {
-        refundCents: outcome.kind === "refund" ? outcome.cents : 0,
-        refundOnline: esOnline && Boolean(order.stripePaymentIntentId),
+        refundCents: 0,
+        refundOnline: false,
         dueCents: outcome.kind === "due" ? outcome.cents : 0,
       },
       order.locale
@@ -339,12 +274,7 @@ export async function POST(req: Request) {
       : ", pasando a retiro (sin envío)"
     : "";
 
-  const resumenDinero =
-    outcome.kind === "refund"
-      ? `, devolviendo ${fmtCents(outcome.cents)}`
-      : outcome.kind === "due"
-        ? `, quedando ${fmtCents(outcome.cents)} por cobrar`
-        : "";
+  const resumenDinero = outcome.kind === "due" ? `, quedando ${fmtCents(outcome.cents)} por cobrar` : "";
 
   // Siempre marcada: cambiar un pedido cambia su total, y eso es dinero.
   await auditLog({

@@ -524,6 +524,7 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     orderNum = await requestOrderNumber(request, nextOrderNum);
     const profile = (await adminDb().doc(`users/${decoded.uid}`).get()).data();
     customerLocale = normalizeLocale(profile?.locale) ?? "es";
+    if (typeof profile?.name === "string" && profile.name.trim()) customerName = profile.name.trim();
     if (decoded.guest === true) {
       if (!profile?.guest || profile.role !== "customer" || !profile.guestContactEmail) throw new Error("Sesión de invitado inválida");
       customerName = profile.name; customerEmail = profile.guestContactEmail;

@@ -31,13 +31,16 @@ vi.mock("@/lib/firebase/admin", () => ({
 }));
 
 /** Stripe, simulado: lo que se prueba es a quién se le pide qué, no que Stripe sepa devolver. */
-const REFUNDS = vi.fn(async (_a: unknown) => ({ id: "re_1" }));
-const PAGOS_DE_FACTURA = vi.fn(async (_a: unknown) => ({ data: [] as unknown[] }));
+const REFUNDS = vi.fn(async (a: { payment_intent: string; amount: number }, _options: unknown) => ({ id: "re_1", amount: a.amount, currency: "usd", payment_intent: a.payment_intent, status: "succeeded" }));
+const PAGOS_DE_FACTURA = vi.fn(async (_a: unknown) => ({ data: [] as unknown[], has_more: false }));
+const INVOICE = vi.fn(async (id: string) => ({ id, status: "paid", currency: "usd", amount_due: 6000, amount_paid: 6000, amount_remaining: 0, metadata: { orderId: "pedido-reembolso" } }));
+const INTENT = vi.fn(async (id: string) => ({ id, status: "succeeded", currency: "usd", amount_received: 6000 }));
 vi.mock("@/lib/stripe", () => ({
   stripe: {
-    refunds: { create: (a: unknown) => REFUNDS(a) },
+    refunds: { create: REFUNDS },
     invoicePayments: { list: (a: unknown) => PAGOS_DE_FACTURA(a) },
-    paymentIntents: { retrieve: async () => ({ id: "pi_1", status: "succeeded" }) },
+    invoices: { retrieve: (id: string) => INVOICE(id) },
+    paymentIntents: { retrieve: (id: string) => INTENT(id) },
   },
 }));
 
@@ -63,11 +66,11 @@ async function sembrar(over: Partial<Order> = {}) {
   });
 }
 
-const reembolsar = (body: Record<string, unknown> = {}) =>
+const reembolsar = async (body: Record<string, unknown> = {}) =>
   POST(new Request("http://x/api/orders/refund", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: "Bearer t" },
-    body: JSON.stringify({ orderId: ID, ...body }),
+    body: JSON.stringify({ orderId: ID, expectedRefundedCents: (await pedido()).refundedCents ?? 0, ...body }),
   }));
 
 const pedido = async () => (await db.doc(`orders/${ID}`).get()).data() as Order;
@@ -83,7 +86,8 @@ beforeEach(async () => {
   if (!HAY_EMULADOR) return;
   REFUNDS.mockClear();
   PAGOS_DE_FACTURA.mockClear();
-  PAGOS_DE_FACTURA.mockResolvedValue({ data: [] });
+  PAGOS_DE_FACTURA.mockResolvedValue({ data: [], has_more: false });
+  INVOICE.mockClear(); INTENT.mockClear();
   await db.doc(`orders/${ID}`).delete().catch(() => {});
 });
 
@@ -106,10 +110,11 @@ describe.skipIf(!HAY_EMULADOR)("reembolsar", () => {
     expect((await pedido()).refundedCents).toBe(6000);
   });
 
-  it("dos parciales a la vez suman, pero no pasan del tope", async () => {
+  it("dos parciales desde el mismo saldo representan una sola devolución", async () => {
     await sembrar();
-    await Promise.all([reembolsar({ amountCents: 4000 }), reembolsar({ amountCents: 4000 })]);
-    expect((await pedido()).refundedCents).toBeLessThanOrEqual(6000);
+    const responses = await Promise.all([reembolsar({ amountCents: 4000, expectedRefundedCents: 0 }), reembolsar({ amountCents: 4000, expectedRefundedCents: 0 })]);
+    expect(responses.map(response => response.status)).toEqual([200, 200]);
+    expect((await pedido()).refundedCents).toBe(4000);
   });
 
   it("un parcial no marca el pedido como reembolsado del todo", async () => {
@@ -126,15 +131,48 @@ describe.skipIf(!HAY_EMULADOR)("reembolsar", () => {
     expect((await pedido()).refundedCents).toBe(0);
   });
 
+  it.each([0, -1, 10.5, "1000", null])("an invalid amount never becomes a full refund: %j", async amountCents => {
+    await sembrar();
+    expect((await reembolsar({ amountCents })).status).toBe(400);
+    expect((await pedido()).refundedCents).toBe(0);
+    expect(REFUNDS).not.toHaveBeenCalled();
+  });
+
+  it("rechecks a direct Stripe charge even if the saved method is Zelle", async () => {
+    await sembrar({ stripePaymentIntentId: "pi_direct" });
+    expect((await reembolsar({ amountCents: 1000 })).status).toBe(200);
+    expect(INTENT).toHaveBeenCalledWith("pi_direct");
+    expect(REFUNDS).toHaveBeenCalledWith({ payment_intent: "pi_direct", amount: 1000 }, expect.objectContaining({ idempotencyKey: expect.any(String) }));
+  });
+
+  it("does not record a refund if the saved intent was never charged", async () => {
+    await sembrar({ stripePaymentIntentId: "pi_pending", paymentMethod: "card" });
+    INTENT.mockResolvedValueOnce({ id: "pi_pending", status: "requires_payment_method", currency: "usd", amount_received: 0 });
+    expect((await reembolsar()).status).toBe(409);
+    expect((await pedido()).refundedCents).toBe(0);
+    expect(REFUNDS).not.toHaveBeenCalled();
+  });
+
+  it("does not refund a payment snapshot changed while Stripe was checked", async () => {
+    await sembrar({ stripePaymentIntentId: "pi_direct", paymentMethod: "card" });
+    INTENT.mockImplementationOnce(async id => {
+      await db.doc(`orders/${ID}`).update({ paymentMethod: "cash" });
+      return { id, status: "succeeded", currency: "usd", amount_received: 6000 };
+    });
+    expect((await reembolsar()).status).toBe(409);
+    expect((await pedido()).refundedCents).toBe(0);
+    expect(REFUNDS).not.toHaveBeenCalled();
+  });
+
   describe("cobrado por FACTURA de Stripe", () => {
     const factura = { paymentMethod: "card", stripeInvoiceId: "in_1", stripeInvoiceStatus: "paid", stripePaymentIntentId: null } as Partial<Order>;
 
-    it("devuelve el dinero por el cargo de la factura", async () => {
-      await sembrar(factura);
-      PAGOS_DE_FACTURA.mockResolvedValue({ data: [{ payment: { payment_intent: "pi_factura" } }] });
+    it.each(["card", "zelle", "cash", "other"] as const)("devuelve el dinero online aunque el método guardado sea %s", async paymentMethod => {
+      await sembrar({ ...factura, paymentMethod });
+      PAGOS_DE_FACTURA.mockResolvedValue({ data: [{ invoice: "in_1", status: "paid", currency: "usd", amount_paid: 6000, payment: { type: "payment_intent", payment_intent: "pi_factura" } }], has_more: false });
       const res = await reembolsar();
       expect(res.status).toBe(200);
-      expect(REFUNDS).toHaveBeenCalledWith(expect.objectContaining({ payment_intent: "pi_factura" }));
+      expect(REFUNDS).toHaveBeenCalledWith(expect.objectContaining({ payment_intent: "pi_factura" }), expect.objectContaining({ idempotencyKey: expect.any(String) }));
       expect((await pedido()).paymentStatus).toBe("refunded");
     });
 
@@ -142,13 +180,30 @@ describe.skipIf(!HAY_EMULADOR)("reembolsar", () => {
       // Antes marcaba el pedido «reembolsado» y le mandaba al cliente un correo
       // diciéndole que el dinero volvía a su tarjeta. El dinero seguía en Stripe.
       await sembrar(factura);
-      PAGOS_DE_FACTURA.mockResolvedValue({ data: [] });
+      PAGOS_DE_FACTURA.mockRejectedValueOnce(new Error("Test: payment lookup unavailable"));
       const res = await reembolsar();
       expect(res.status).toBe(409);
       expect(REFUNDS).not.toHaveBeenCalled();
       const o = await pedido();
       expect(o.paymentStatus).toBe("paid");
       expect(o.refundedCents ?? 0).toBe(0);
+    });
+
+    it("keeps a genuinely out-of-band invoice manual even if its label says card", async () => {
+      await sembrar(factura);
+      const res = await reembolsar();
+      expect(res.status).toBe(200);
+      expect(REFUNDS).not.toHaveBeenCalled();
+      expect(INTENT).not.toHaveBeenCalled();
+      expect((await pedido()).paymentStatus).toBe("refunded");
+    });
+
+    it("does not label a mixed invoice refunded", async () => {
+      await sembrar({ ...factura, paymentMethod: "zelle" });
+      PAGOS_DE_FACTURA.mockResolvedValueOnce({ data: [{ invoice: "in_1", status: "paid", currency: "usd", amount_paid: 1000, payment: { type: "payment_intent", payment_intent: "pi_factura" } }], has_more: false });
+      expect((await reembolsar()).status).toBe(409);
+      expect(REFUNDS).not.toHaveBeenCalled();
+      expect((await pedido()).refundedCents).toBe(0);
     });
   });
 });

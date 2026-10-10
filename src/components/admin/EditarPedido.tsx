@@ -32,11 +32,9 @@ import type { Fulfillment, Order, Product } from "@/lib/types";
  * salida era cancelar el pedido entero y rehacerlo, lo que además le mandaba al
  * cliente un correo de cancelación por algo que nadie canceló.
  *
- * Lo que gobierna el diseño de esta pantalla: **el resumen del dinero está
- * siempre a la vista**, pegado al botón de Guardar. Nadie debería poder guardar
- * sin haber leído "se le devuelven $8.50 a la tarjeta" o "queda a deber $12.00".
- * Es la única parte de la aplicación donde un toque distraído mueve dinero de
- * verdad, y esconder esa frase detrás de un scroll sería regalar el error.
+ * El resumen del dinero queda junto a Guardar. Si una reducción requiere
+ * devolver dinero, se procesa primero desde Reembolsar y luego se guarda la
+ * edición. Así todas las devoluciones usan la misma operación coordinada.
  *
  * La cuenta la hace `recalcOrder`, la MISMA función que usa el servidor. Así lo
  * que se lee aquí antes de guardar es lo que se va a guardar — y no una segunda
@@ -159,6 +157,10 @@ export default function EditarPedido({
 
   async function guardar() {
     setError("");
+    if (outcome.kind === "refund") {
+      setError(`Primero devuelve ${fmtCents(outcome.cents)} desde Reembolsar en el pedido. Después podrás guardar este cambio.`);
+      return;
+    }
     if (vacio) {
       setError("Un pedido no puede quedarse sin productos. Si ya no va, ciérralo y usa Cancelar.");
       return;
@@ -224,8 +226,8 @@ export default function EditarPedido({
               type="button"
               onClick={guardar}
               className="btn btn-primary"
-              disabled={busy || !hayCambios || vacio || faltaMotivo}
-              style={{ flex: 2, padding: 12, fontSize: 13, opacity: busy || !hayCambios || vacio || faltaMotivo ? 0.5 : 1 }}
+              disabled={busy || !hayCambios || vacio || faltaMotivo || outcome.kind === "refund"}
+              style={{ flex: 2, padding: 12, fontSize: 13, opacity: busy || !hayCambios || vacio || faltaMotivo || outcome.kind === "refund" ? 0.5 : 1 }}
             >
               {busy ? "Guardando…" : hayCambios ? "Guardar los cambios" : "Sin cambios"}
             </button>
@@ -598,15 +600,11 @@ function ResumenDinero({
   // se lee justo encima del botón de guardar es la que se cree.
   const frase =
     outcome.kind === "refund"
-      ? `Se le devuelven ${fmtCents(outcome.cents)}${
-          order.paymentMethod === "card" || order.paymentMethod === "apple" || order.paymentMethod === "google"
-            ? " a la tarjeta"
-            : " (lo coordinas tú, no pasó por la app)"
-        }`
+      ? `Primero devuelve ${fmtCents(outcome.cents)} desde Reembolsar en el pedido. Después podrás guardar este cambio.`
       : outcome.kind === "due"
         ? `Queda a deber ${fmtCents(outcome.cents)} — no se le cobra nada`
         : order.paymentStatus === "paid"
-          ? "El total no cambia — no se mueve dinero"
+          ? "El nuevo total coincide con lo que queda pagado. Guardar no mueve dinero."
           : order.paymentStatus === "refunded"
             ? "Este pedido está reembolsado — editarlo no mueve dinero"
             : order.paymentStatus === "failed"

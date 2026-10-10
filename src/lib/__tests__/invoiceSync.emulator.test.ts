@@ -26,10 +26,10 @@ const retrieve = vi.fn(async (id: string) => {
   if (!invoice) throw new Error("Invoice not found");
   return invoice;
 });
-const payments = vi.fn(async (params: Record<string, unknown>) => ({ data: params.invoice ? [{ payment: { payment_intent: "pi_invoice" }, invoice: params.invoice, status: "paid" }] : [{ invoice: "in_paid" }], has_more: false }));
+const payments = vi.fn(async (params: Record<string, unknown>) => ({ data: params.invoice ? [{ payment: { type: "payment_intent", payment_intent: "pi_invoice" }, invoice: params.invoice, status: "paid", currency: "usd", amount_paid: invoices.get(String(params.invoice))?.amount_paid ?? 3000 }] : [{ invoice: "in_paid" }], has_more: false }));
 const chargedAt = 1789400000;
 const charge = vi.fn(async () => ({ balance_transaction: { fee: 117 }, paid: true, status: "succeeded", created: chargedAt }));
-const intent = vi.fn(async () => ({ id: "pi_invoice", status: "succeeded", latest_charge: "ch_invoice", amount_received: 3000 }));
+const intent = vi.fn(async () => ({ id: "pi_invoice", status: "succeeded", currency: "usd", latest_charge: "ch_invoice", amount_received: 3000 }));
 vi.mock("@/lib/stripe", () => ({ stripe: {
   invoices: { retrieve: (id: string) => retrieve(id) },
   invoicePayments: { list: (p: Record<string, unknown>) => payments(p) },
@@ -46,7 +46,7 @@ let confirm: (req: Request) => Promise<Response>;
 let cleanup: (req: Request) => Promise<Response>;
 let serial = 0;
 function paidInvoice(id: string, orderId: string, over: Partial<Stripe.Invoice> = {}) {
-  return { id, status: "paid", currency: "usd", amount_paid: 3000, amount_remaining: 0, hosted_invoice_url: "https://invoice.stripe.com/test", metadata: { orderId }, ...over } as Stripe.Invoice;
+  return { id, status: "paid", currency: "usd", amount_due: 3000, amount_paid: 3000, amount_remaining: 0, hosted_invoice_url: "https://invoice.stripe.com/test", metadata: { orderId }, ...over } as Stripe.Invoice;
 }
 async function seed(over: Partial<Order> = {}) {
   const id = `invoiceOrder${++serial}`;
@@ -75,6 +75,36 @@ beforeAll(async () => {
 beforeEach(() => { retrieve.mockClear(); charge.mockClear(); payments.mockClear(); sendEmail.mockClear(); intent.mockClear(); });
 
 describe.skipIf(!enabled)("Stripe invoice recovery", () => {
+  it.each(["zelle", "cash", "card", "other"] as const)("records real online settlement for an original %s invoice", async paymentMethod => {
+    const { id, invoiceId } = await seed({ paymentMethod, paymentStatus: "paid" });
+    await sync(invoiceId, { orderId: id });
+    expect(await read(id)).toMatchObject({ paymentMethod, paymentStatus: "paid", stripeInvoicePaymentSource: "stripe", stripeInvoicePaymentIntentId: "pi_invoice", stripeFeeCents: 117, chargedCents: 3000 });
+  });
+
+  it("records a paid-out-of-band invoice as external with zero Stripe fee", async () => {
+    const { id, invoiceId } = await seed({ stripeFeeCents: 117 });
+    payments.mockResolvedValueOnce({ data: [], has_more: false });
+    await sync(invoiceId, { orderId: id });
+    expect(await read(id)).toMatchObject({ paymentStatus: "paid", stripeInvoicePaymentSource: "external", stripeInvoicePaymentIntentId: null, stripeFeeCents: 0, paidAtSource: "manual" });
+    expect(charge).not.toHaveBeenCalled();
+  });
+
+  it("does not turn a payment lookup failure into an external settlement", async () => {
+    const { id, invoiceId } = await seed();
+    payments.mockRejectedValueOnce(new Error("test lookup unavailable"));
+    await sync(invoiceId, { orderId: id });
+    expect(await read(id)).toMatchObject({ paymentStatus: "paid", stripeInvoicePaymentSource: "unknown", stripeInvoicePaymentIntentId: null });
+    expect((await read(id)).stripeInvoiceSyncReview).toMatch(/consultar los pagos/);
+    expect(charge).not.toHaveBeenCalled();
+  });
+
+  it("recovers a closed historical invoice's source and fee without reopening the order", async () => {
+    const { id, invoiceId } = await seed({ paymentStatus: "refunded", cancelledAt: 1234, stripeInvoiceStatus: "paid" });
+    const response = await refresh(request("admin", { orderIds: [id] }));
+    expect(response.status).toBe(200);
+    expect(await read(id)).toMatchObject({ paymentStatus: "refunded", cancelledAt: 1234, stripeInvoiceId: invoiceId, stripeInvoicePaymentSource: "stripe", stripeFeeCents: 117, stripeInvoiceSyncReview: null });
+  });
+
   it.each(["invoice.paid", "invoice.payment_succeeded", "invoice.sent", "invoice.payment_failed"])("uses current Stripe state for %s", async type => {
     const { id, invoiceId } = await seed({ balanceDueCents: 3000 });
     const res = await event(type, paidInvoice(invoiceId, id, { status: "open", amount_paid: 0 }));
@@ -124,7 +154,7 @@ describe.skipIf(!enabled)("Stripe invoice recovery", () => {
     const { id } = await seed({ stripeInvoiceId: null, stripePaymentIntentId: "pi_invoice" });
     intent.mockImplementationOnce(async () => {
       await db.doc(`orders/${id}`).update({ cancelledAt: Date.now() });
-      return { id: "pi_invoice", status: "succeeded", latest_charge: "ch_invoice", amount_received: 3000 };
+      return { id: "pi_invoice", status: "succeeded", currency: "usd", latest_charge: "ch_invoice", amount_received: 3000 };
     });
     expect(await (await confirm(request("customer", { orderId: id }))).json()).toMatchObject({ paid: false });
     expect((await read(id)).paymentStatus).toBe("pending");

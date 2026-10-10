@@ -6,20 +6,23 @@ import { createHash, randomUUID } from "node:crypto";
 import { t } from "../i18n";
 import { publicStoreConfig } from "../storeConfig";
 import CheckoutPage from "@/app/app/checkout/page";
+import ConfirmPage from "@/app/app/confirm/page";
 import GuestOrderNotice from "@/components/portal/GuestOrderNotice";
 import GuestAccessPage from "@/app/guest/page";
 import { minPickupDate } from "../format";
 import { isDeliveryDate } from "../serviceSchedule";
+import { invalidateCheckoutCart } from "../checkoutCart";
 
 const mocks = vi.hoisted(() => ({
   total: 3000, qty: 1, dozenFactor: 1,
   guest: false,
-  pathname: "/app/checkout",
+  pathname: "/app/checkout", search: "",
+  getDoc: vi.fn(),
   date: "2099-09-19", fulfillment: "pickup", maps: false, setPreferredDate: vi.fn(), setFulfillment: vi.fn(),
   beginGuest: vi.fn(async () => "guest-id-token"), getToken: vi.fn(async () => null),
   openGuest: vi.fn(async () => {}), logout: vi.fn(async () => {}), push: vi.fn(), replace: vi.fn(), clear: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname, useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname, useSearchParams: () => new URLSearchParams(mocks.search), useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }));
 vi.mock("next/dynamic", () => ({ default: () => ({ clientSecret }: { clientSecret: string }) => createElement("div", { "data-payment": clientSecret }, "Stripe payment") }));
 vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({ user: mocks.guest ? { getIdToken: async () => "guest-id-token" } : null, profile: mocks.guest ? { guestContactEmail: "guest@example.com" } : null, isGuest: mocks.guest, ...mocks }) }));
 vi.mock("@/context/I18nContext", () => ({ useI18n: () => ({ locale: "es", t: (key: Parameters<typeof t>[1], vars?: Record<string, string | number>) => t("es", key, vars) }) }));
@@ -28,6 +31,11 @@ vi.mock("@/lib/maps", () => ({ mapsEnabled: () => mocks.maps, ensureMaps: async 
 vi.mock("@/components/useStoreConfig", () => ({ useStoreConfig: () => ({ ...publicStoreConfig(), preordersOpen: true, loading: false, error: false }) }));
 vi.mock("@/components/useAgenda", () => ({ useAgenda: () => ({ dias: [] }), avisoDeFecha: () => null, primerosLibres: () => [] }));
 vi.mock("@/lib/firebase/client", () => ({ db: {} }));
+vi.mock("firebase/firestore", () => ({
+  collection: (_db: unknown, name: string) => name, doc: (_db: unknown, ...parts: string[]) => parts.join("/"),
+  query: (ref: unknown) => ref, where: vi.fn(), getDocs: async () => ({ forEach: () => {} }), updateDoc: async () => {},
+  getDoc: (...args: unknown[]) => mocks.getDoc(...args),
+}));
 vi.mock("@/components/ui/Animated", () => ({ default: ({ cents }: { cents: number }) => createElement("span", null, cents) }));
 vi.mock("@/components/portal/QuickOrderProducts", () => ({ default: () => createElement("div", null, "Products") }));
 vi.mock("@/components/portal/useZelleUpload", () => ({ useZelleUpload: () => vi.fn() }));
@@ -36,10 +44,15 @@ beforeEach(() => {
   mocks.total = 3000; mocks.qty = 1; mocks.dozenFactor = 1;
   mocks.guest = false;
   mocks.pathname = "/app/checkout";
+  mocks.search = "";
+  mocks.getDoc.mockReset().mockResolvedValue({ id: "guest-order", exists: () => true, data: () => ({
+    orderNum: "TEST-1", items: [{ productId: "classic", qty: 1 }], totalCents: 3000,
+    fulfillment: "pickup", paymentMethod: "card", paymentStatus: "paid",
+  }) });
   mocks.date = "2099-09-19";
   mocks.fulfillment = "pickup";
   mocks.maps = false;
-  sessionStorage.clear();
+  sessionStorage.clear(); localStorage.clear();
   vi.stubGlobal("crypto", { randomUUID, subtle: { digest: async (_algorithm: string, data: Uint8Array) => createHash("sha256").update(data).digest() } });
   vi.clearAllMocks(); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
@@ -70,6 +83,25 @@ it("lets a customer without an account reach card payment with a private guest s
   expect(fetch).toHaveBeenCalledWith("/api/orders", expect.objectContaining({ headers: expect.objectContaining({ Authorization: "Bearer guest-id-token" }) }));
   expect(host.querySelector('[data-payment="test-client-secret"]')).not.toBeNull();
   expect(mocks.push).not.toHaveBeenCalled();
+});
+
+it("clears the checkout cart once after a Stripe return reload, then preserves an identical cart on an old confirmation", async () => {
+  await act(async () => root.render(createElement(CheckoutPage)));
+  await fill('input[autocomplete="name"]', "Guest customer");
+  await fill('input[type="email"]', "guest@example.com");
+  await fill('input[type="tel"]', "2125551234");
+  await act(async () => submit().click());
+  expect(host.querySelector('[data-payment]')).not.toBeNull();
+  expect(mocks.clear).not.toHaveBeenCalled();
+  // The browser leaves for Stripe before onSuccess. The return starts a new
+  // React tree with the same browser storage and the unchanged basket.
+  await act(async () => root.unmount()); root = createRoot(host);
+  mocks.pathname = "/app/confirm"; mocks.search = "order=guest-order";
+  await act(async () => root.render(createElement(ConfirmPage)));
+  expect(host.textContent).toContain("TEST-1"); expect(mocks.clear).toHaveBeenCalledTimes(1);
+  await act(async () => root.unmount()); root = createRoot(host);
+  await act(async () => root.render(createElement(ConfirmPage)));
+  expect(host.textContent).toContain("TEST-1"); expect(mocks.clear).toHaveBeenCalledTimes(1);
 });
 
 it("keeps the form and explains an order failure instead of advancing to payment", async () => {
@@ -194,6 +226,30 @@ it("keeps an invalid manual delivery address on the form when server validation 
   expect(host.querySelector('[role="alert"]')?.textContent).toBe("No pudimos confirmar esa dirección.");
   expect(mocks.push).not.toHaveBeenCalled();
   expect(mocks.clear).not.toHaveBeenCalled();
+  expect(submit().disabled).toBe(false);
+});
+
+it("keeps a rebuilt identical basket when an earlier delivery reservation responds late", async () => {
+  mocks.fulfillment = "delivery";
+  let finish!: (response: Response) => void;
+  vi.mocked(fetch).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  await act(async () => root.render(createElement(CheckoutPage)));
+  await fillManualDelivery();
+  await act(async () => submit().click());
+  invalidateCheckoutCart(); // A cart action in another tab creates a new revision.
+  await act(async () => finish(new Response(JSON.stringify({ orderId: "delivery-order", requiresPayment: false }))));
+  expect(mocks.push).toHaveBeenCalledWith("/app/confirm?order=delivery-order");
+  expect(mocks.clear).not.toHaveBeenCalled();
+});
+
+it("keeps the basket and allows retry when a successful order response lacks a valid identifier", async () => {
+  mocks.fulfillment = "delivery";
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ requiresPayment: false })));
+  await act(async () => root.render(createElement(CheckoutPage)));
+  await fillManualDelivery();
+  await act(async () => submit().click());
+  expect(mocks.clear).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled();
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("es", "checkout.createError"));
   expect(submit().disabled).toBe(false);
 });
 

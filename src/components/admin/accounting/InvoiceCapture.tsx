@@ -6,7 +6,8 @@ import { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { uploadInvoice } from "@/lib/uploadImage";
 import { ledgerToday, moneyCents, type AccountingData } from "@/lib/accounting";
-import { blankInvoice, invoiceIdentity, invoiceWarnings, suggestedInvoiceCategory, validatePurchaseInvoice, type InvoiceDraft, type PurchaseInvoice } from "@/lib/purchaseInvoice";
+import { blankInvoice, invoiceIdentity, invoiceWarnings, suggestedInvoiceCategory, validatePurchaseInvoice, type InvoiceDraft, type InvoiceRecordRef, type PurchaseInvoice } from "@/lib/purchaseInvoice";
+import { canCorrectInvoice } from "@/lib/invoiceCorrections";
 import { fmtCents } from "@/lib/format";
 import styles from "./accounting.module.css";
 
@@ -18,16 +19,20 @@ export function InvoiceItems({ invoice }: { invoice: PurchaseInvoice }) {
   return <details className={styles.details}><summary>Detalle de la factura · {invoice.items.length} líneas</summary><p>{invoice.supplier} · {invoice.number || "Sin número"} · {invoice.date}</p><div className={styles.tableWrap}><table><thead><tr><th>Producto</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th></tr></thead><tbody>{invoice.items.map((i, n) => <tr key={n}><td>{i.description}{i.packageSize && <small> · {i.packageSize}</small>}</td><td>{i.quantity ?? "—"} {i.unit}</td><td>{i.unitPriceCents === null ? "—" : `$${unitPriceDecimal(i.unitPriceCents)}`}</td><td>{i.amountCents === null ? "—" : fmtCents(i.amountCents)}</td></tr>)}</tbody></table></div><p>Subtotal: {invoice.subtotalCents === null ? "—" : fmtCents(invoice.subtotalCents)} · Impuestos: {invoice.taxCents === null ? "—" : fmtCents(invoice.taxCents)} · Envío: {invoice.shippingCents === null ? "—" : fmtCents(invoice.shippingCents)} · Descuento: {invoice.discountCents === null ? "—" : fmtCents(invoice.discountCents)}</p><strong>Total: {fmtCents(invoice.totalCents || 0)}</strong></details>;
 }
 
-export default function InvoiceCapture({ data, initialDraft, demo, run, onDone, onRefresh }: { data: AccountingData; initialDraft?: InvoiceDraft; demo: boolean; run: (body: Record<string, unknown>) => Promise<boolean>; onDone: () => void; onRefresh: () => void }) {
+export default function InvoiceCapture({ data, initialDraft, demo, run, onCorrect, onDone, onRefresh }: { data: AccountingData; initialDraft?: InvoiceDraft; demo: boolean; run: (body: Record<string, unknown>) => Promise<boolean>; onCorrect?: (source: InvoiceRecordRef, duplicateDraftId?: string) => Promise<void>; onDone: () => void; onRefresh: () => void }) {
   const { user } = useAuth();
   const [draft, setDraft] = useState(initialDraft), [fields, setFields] = useState(() => editor(initialDraft?.invoice || blankInvoice()));
   const [busy, setBusy] = useState(false), [progress, setProgress] = useState(""), [error, setError] = useState(""), [reviewed, setReviewed] = useState(false);
   const [rememberItems, setRememberItems] = useState(true);
-  const [mode, setMode] = useState("payable"), [account, setAccount] = useState("bank"), [category, setCategory] = useState(initialDraft ? suggestedInvoiceCategory(initialDraft.invoice) : "ingredients"), [paymentDate, setPaymentDate] = useState(ledgerToday());
+  const replacedEntry = initialDraft?.replacementOf?.sourceType === "entry" ? data.entries.find(e => e.id === initialDraft.replacementOf!.sourceId) : undefined;
+  const replacedBill = initialDraft?.replacementOf?.sourceType === "bill" ? data.bills.find(b => b.id === initialDraft.replacementOf!.sourceId) : undefined;
+  const [mode, setMode] = useState(replacedEntry ? "paid" : "payable"), [account, setAccount] = useState(replacedEntry?.lines.find(l => data.accounts.some(a => a.id === l.accountId && a.money))?.accountId || "bank"), [category, setCategory] = useState(replacedBill?.categoryId || replacedEntry?.lines.find(l => data.accounts.some(a => a.id === l.accountId && a.type === "expense"))?.accountId || (initialDraft ? suggestedInvoiceCategory(initialDraft.invoice) : "ingredients")), [paymentDate, setPaymentDate] = useState(replacedEntry?.date || ledgerToday());
   const change = (key: keyof Omit<typeof fields, "items">, value: string) => { setFields(f => ({ ...f, [key]: value })); setReviewed(false); };
   const invoice: PurchaseInvoice = { supplier: fields.supplier, number: fields.number, date: fields.date, dueDate: fields.dueDate, currency: fields.currency, totalCents: moneyCents(fields.total), subtotalCents: moneyCents(fields.subtotal), taxCents: moneyCents(fields.tax), shippingCents: moneyCents(fields.shipping), discountCents: moneyCents(fields.discount), items: fields.items.map(i => ({ ...(i.sourceId ? { sourceId: i.sourceId } : {}), productCode: i.productCode, packageSize: i.packageSize, kind: i.kind, description: i.description, quantity: i.quantity.trim() ? Number(i.quantity) : null, unit: i.unit, unitPriceCents: parseUnitPriceCents(i.price), amountCents: moneyCents(i.amount) })) };
   const warnings = invoiceWarnings(invoice), mathErrors = invoiceMathErrors(invoice);
   const duplicate = !!draft?.duplicateId && (draft.duplicateKind !== "number" || invoiceIdentity(invoice) === invoiceIdentity(draft.invoice));
+  const duplicateEntry = data.entries.find(e => e.id === draft?.duplicateId), duplicateBill = data.bills.find(b => b.id === draft?.duplicateId);
+  const correctableDuplicate: InvoiceRecordRef | null = canCorrectInvoice("entry", duplicateEntry) ? { sourceType: "entry", sourceId: duplicateEntry!.id } : canCorrectInvoice("bill", duplicateBill) ? { sourceType: "bill", sourceId: duplicateBill!.id } : null;
   async function scan(id: string, storagePath: string, retry = false) {
     if (!user || demo) throw new Error("Inicia sesión en tu panel para leer una factura real.");
     const res = await fetch("/api/admin/accounting/invoices", { method: "POST", headers: { Authorization: `Bearer ${await user.getIdToken()}`, "Content-Type": "application/json" }, body: JSON.stringify({ id, storagePath, retry }) });
@@ -66,13 +71,15 @@ export default function InvoiceCapture({ data, initialDraft, demo, run, onDone, 
   }}><fieldset disabled={busy}>
     {demo && <p className={styles.demo}>Factura ficticia para probar la revisión. No se guarda en las cuentas del negocio.</p>}
     <div className={styles.toolbar}>{draft.receiptUrl && <a href={draft.receiptUrl} target="_blank" rel="noopener noreferrer">Ver original ↗</a>}<span className={styles.badge}>{draft.status === "reading" ? "Lectura en curso" : "Por revisar"}</span></div>
-    {!demo && <InvoiceReaderSettings />}
+    {!demo && !draft.replacementOf && <InvoiceReaderSettings />}
+    {draft.replacementOf && <p className={styles.warning}>Estás corrigiendo una factura anulada. Se conserva el original y se registra una sola compra vigente. Los vínculos de ingredientes y envases se conservan si el producto y su presentación no cambian; revisa los costos de las líneas modificadas.</p>}
     {draft.reader && <p className={styles.caption}>{draft.reader === "document_ai" ? "Lectura especializada · Document AI" : "Lectura básica"}{draft.rememberedItems ? ` · ${draft.rememberedItems} productos reconocidos de compras anteriores` : ""}</p>}
     {!!draft.reviewNotes?.length && <div className={styles.warning}><strong>Revisión de la lectura</strong><ul>{draft.reviewNotes.map((note, i) => <li key={i}>{note}</li>)}</ul></div>}
     {progress && <p role="status">{progress}</p>}
     {(error || draft.error) && <p role="alert" className={styles.warning}>{error || draft.error}</p>}
-    {(draft.status === "reading" || draft.status === "failed" || (draft.status === "review" && !duplicate)) && <button type="button" className="btn" disabled={busy || demo} onClick={() => void retry()}>{draft.status === "reading" ? "Actualizar lectura" : "Reintentar lectura"}</button>}
+    {!draft.replacementOf && (draft.status === "reading" || draft.status === "failed" || (draft.status === "review" && !duplicate)) && <button type="button" className="btn" disabled={busy || demo} onClick={() => void retry()}>{draft.status === "reading" ? "Actualizar lectura" : "Reintentar lectura"}</button>}
     {duplicate && <p role="alert" className={styles.warning}>{draft.duplicateKind === "number" ? "Ya existe una factura con ese proveedor y número. Comprueba esos datos con el original y corrige cualquier error de lectura." : "Este archivo ya está registrado. Revisa el libro o las cuentas pendientes; no se volverá a cargar."}</p>}
+    {duplicate && correctableDuplicate && onCorrect && <div><p>La factura anterior está anulada. Puedes preparar su corrección usando el original archivado.</p><button type="button" className="btn" disabled={busy || demo} onClick={async () => { setBusy(true); try { await onCorrect(correctableDuplicate, draft.id); } finally { setBusy(false); } }}>Registrar factura corregida</button></div>}
     <p className={styles.caption}>Revisa los datos con el original. Las fechas numéricas se leen como mes/día/año; el estado de pago lo eliges tú.</p>
     <label>Proveedor<input value={fields.supplier} onChange={e => change("supplier", e.target.value)} required maxLength={120} /></label>
     <label>Número de factura o recibo<input value={fields.number} onChange={e => change("number", e.target.value)} maxLength={100} /></label>

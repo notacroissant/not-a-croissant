@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fmtCents, fmtCentsShort, fmtQty, fmtQtyUnit, parseQty, isPickupDateValid, formatAddress, mapsUrl, describeItems } from "../format";
+import { fmtCents, fmtCentsShort, fmtQty, fmtQtyUnit, parseQty, isPickupDateValid, minPickupDate, newYorkDateInput, formatAddress, mapsUrl, describeItems } from "../format";
 import type { DeliveryAddress, OrderItem } from "../types";
 
 describe("money formatting", () => {
@@ -26,6 +26,28 @@ describe("isPickupDateValid (24h rule)", () => {
   });
   it("rejects empty input", () => {
     expect(isPickupDateValid("", now)).toBe(false);
+  });
+});
+
+describe("New York candidate dates", () => {
+  it("keeps the local evening date when UTC is already tomorrow", () => {
+    const now = new Date("2026-10-10T02:30:00Z");
+    expect(newYorkDateInput(now)).toBe("2026-10-09");
+    expect(minPickupDate(now)).toBe("2026-10-10");
+    expect(isPickupDateValid("2026-10-09", now)).toBe(false);
+    expect(isPickupDateValid("2026-10-10", now)).toBe(true);
+  });
+
+  it("uses New York DST when deriving the candidate day", () => {
+    expect(minPickupDate(new Date("2026-03-08T04:30:00Z"))).toBe("2026-03-09");
+    expect(minPickupDate(new Date("2026-11-01T04:30:00Z"))).toBe("2026-11-01");
+  });
+
+  it("rejects impossible calendar dates rather than normalizing them", () => {
+    const now = new Date("2026-01-01T00:00:00Z");
+    for (const date of ["2026-02-30", "2026-13-01", "2026-2-03", "2026-00-10"]) {
+      expect(isPickupDateValid(date, now)).toBe(false);
+    }
   });
 });
 

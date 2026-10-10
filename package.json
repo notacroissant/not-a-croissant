@@ -28,7 +28,7 @@
     "pdf-lib": "1.17.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "sharp": "0.35.4",
+    "sharp": "0.35.5",
     "stripe": "^18.3.0"
   },
   "devDependencies": {
@@ -45,7 +45,7 @@
   },
   "overrides": {
     "@grpc/grpc-js": "1.14.5",
-    "@fastify/busboy": "3.2.1",
+    "@fastify/busboy": "3.2.2",
     "gaxios@6.7.1": {
       "uuid": "11.1.1"
     },

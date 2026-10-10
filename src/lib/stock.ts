@@ -6,6 +6,20 @@ type CancellationResult =
   | { state: "missing" }
   | { state: "already-cancelled" | "changed" | "cancelled"; order: Order };
 
+/** Must run after the order has been read and before any transaction writes. */
+export async function restoreOrderStockInTransaction(tx: FirebaseFirestore.Transaction, order: Order) {
+  const quantities = new Map<string, number>();
+  for (const item of order.items ?? []) {
+    const qty = Number(item.qty) || 0;
+    if (item.productId && Number.isFinite(qty) && qty > 0) quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + qty);
+  }
+  const products = await Promise.all([...quantities.keys()].map(id => tx.get(adminDb().doc(`products/${id}`))));
+  for (const product of products) {
+    const stock = product.data()?.stock;
+    if (product.exists && typeof stock === "number" && Number.isFinite(stock)) tx.update(product.ref, { stock: stock + quantities.get(product.id)! });
+  }
+}
+
 /** Re-read eligibility and release inventory in the same commit. A stale scan,
  * failed write, or concurrent/repeated cancellation cannot return stock twice. */
 export async function cancelOrderAndRestoreStock(
@@ -19,19 +33,10 @@ export async function cancelOrderAndRestoreStock(
     if (!snapshot.exists) return { state: "missing" };
     const order = { ...snapshot.data(), id: snapshot.id } as Order;
     if (order.cancelledAt) return { state: "already-cancelled", order };
+    if (order.refundOperation && order.refundOperation.status !== "completed") return { state: "changed", order };
     if (!options.canCancel(order)) return { state: "changed", order };
-    const quantities = new Map<string, number>();
-    for (const item of order.items ?? []) {
-      const qty = Number(item.qty) || 0;
-      if (item.productId && Number.isFinite(qty) && qty > 0) quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + qty);
-    }
-    // All reads precede writes; unlimited-stock products stay unlimited.
-    const products = await Promise.all([...quantities.keys()].map(id => tx.get(db.doc(`products/${id}`))));
+    await restoreOrderStockInTransaction(tx, order);
     const now = options.now ?? Date.now();
-    for (const product of products) {
-      const stock = product.data()?.stock;
-      if (product.exists && typeof stock === "number" && Number.isFinite(stock)) tx.update(product.ref, { stock: stock + quantities.get(product.id)! });
-    }
     const patch = {
       cancelledAt: now, stockReturnedAt: now,
       ...(options.refunded ? { paymentStatus: "refunded" as const } : {}),

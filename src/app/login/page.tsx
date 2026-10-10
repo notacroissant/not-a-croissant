@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -25,18 +25,22 @@ function friendlyError(code: string, t: (key: MessageKey) => string): string {
 }
 
 function LoginInner() {
-  const { user, isGuest, loading, signInEmail, signUpEmail, signInGoogle } = useAuth();
-  const { t } = useI18n();
+  const { user, isGuest, loading, signInEmail, signUpEmail, signInGoogle, resetPassword } = useAuth();
+  const { t, locale } = useI18n();
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNext(params.get("next"));
 
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [mode, setMode] = useState<"login" | "signup" | "reset">("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [resetSent, setResetSent] = useState(false);
+  const emailInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { if (mode === "reset") emailInput.current?.focus(); }, [mode]);
 
   useEffect(() => {
     if (!loading && user && !isGuest) router.replace(next);
@@ -57,6 +61,16 @@ function LoginInner() {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
+    if (mode === "reset") {
+      setBusy(true);
+      setError("");
+      void resetPassword(email, locale, next)
+        .then(() => setResetSent(true))
+        .catch((e) => setError(friendlyError((e as { code?: string })?.code ?? String(e), t)))
+        .finally(() => setBusy(false));
+      return;
+    }
     run(() =>
       mode === "login" ? signInEmail(email, password) : signUpEmail(name, email, password)
     );
@@ -71,8 +85,8 @@ function LoginInner() {
       </aside>
       <div className="auth-content">
       <div className="auth-form">
-        <h1>{mode === "login" ? <>{t("login.welcomeBack1")}<br />{t("login.welcomeBack2")}</> : <>{t("login.createTitle1")}<br />{t("login.createTitle2")}</>}</h1>
-        <p className="auth-subtitle">{mode === "login" ? t("login.subtitleLogin") : t("login.subtitleSignup")}</p>
+        <h1>{mode === "reset" ? t("login.resetTitle") : mode === "login" ? <>{t("login.welcomeBack1")}<br />{t("login.welcomeBack2")}</> : <>{t("login.createTitle1")}<br />{t("login.createTitle2")}</>}</h1>
+        <p className="auth-subtitle">{mode === "reset" ? t("login.resetBody") : mode === "login" ? t("login.subtitleLogin") : t("login.subtitleSignup")}</p>
 
         <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           {mode === "signup" && (
@@ -87,15 +101,17 @@ function LoginInner() {
             /></label>
           )}
           <label>{t("common.emailPlaceholder")}<input
+            ref={emailInput}
             autoComplete="email"
             className="field"
             type="email"
             placeholder={t("common.emailPlaceholder")}
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            disabled={busy}
+            onChange={(e) => { setEmail(e.target.value); setResetSent(false); }}
             required
           /></label>
-          <label>{t("login.passwordPlaceholder")}<input
+          {mode !== "reset" && <label>{t("login.passwordPlaceholder")}<input
             autoComplete={mode === "signup" ? "new-password" : "current-password"}
             className="field"
             type="password"
@@ -103,13 +119,16 @@ function LoginInner() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-          /></label>
+          /></label>}
+          {mode === "login" && <button type="button" className="btn-link" disabled={busy} style={{ alignSelf: "flex-end" }} onClick={() => { setMode("reset"); setError(""); setResetSent(false); }}>{t("login.forgotPassword")}</button>}
           {error && <div role="alert" style={{ color: "var(--terracotta)", fontSize: 13, textAlign: "center" }}>{error}</div>}
-          <button type="submit" className="btn btn-primary" disabled={busy} style={{ padding: 16, fontSize: 15 }}>
-            {busy ? "..." : mode === "login" ? t("login.signIn") : t("login.createAccount")}
+          {mode === "reset" && resetSent && <p role="status" style={{ fontSize: 13, lineHeight: 1.5 }}>{t("login.resetSent")}</p>}
+          <button type="submit" className="btn btn-primary" disabled={busy || (mode === "reset" && resetSent)} style={{ padding: 16, fontSize: 15 }}>
+            {busy ? "..." : mode === "reset" ? t("login.resetSend") : mode === "login" ? t("login.signIn") : t("login.createAccount")}
           </button>
         </form>
 
+        {mode !== "reset" && <>
         <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "4px 0" }}>
           <div style={{ flex: 1, height: 1, background: "rgb(var(--ink-rgb) / .15)" }} />
           <span style={{ fontSize: 12, color: "var(--text-faint)" }}>{t("login.or")}</span>
@@ -129,6 +148,7 @@ function LoginInner() {
           <GoogleGlyph />
           {t("login.continueGoogle")}
         </button>
+        </>}
 
         <div className="auth-switch">
           {mode === "login" ? (
@@ -138,6 +158,8 @@ function LoginInner() {
                 {t("login.createAccount")}
               </button>
             </>
+          ) : mode === "reset" ? (
+            <button type="button" className="btn-link" disabled={busy} onClick={() => { setMode("login"); setError(""); }}>{t("login.backToSignIn")}</button>
           ) : (
             <>
               {t("login.haveAccount")}{" "}

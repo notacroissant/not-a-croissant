@@ -8,6 +8,13 @@ export interface PurchaseInvoice {
   subtotalCents: number | null; taxCents: number | null; shippingCents: number | null;
   discountCents: number | null; totalCents: number | null; items: InvoiceItem[];
 }
+export interface InvoiceRecordRef { sourceType: "entry" | "bill"; sourceId: string }
+export interface InvoiceRecordHistory {
+  invoiceDraftId?: string;
+  replacementOf?: InvoiceRecordRef;
+  replacedBy?: InvoiceRecordRef;
+  correctionDraftId?: string;
+}
 export interface InvoiceDraft {
   id: string; status: "reading" | "review" | "failed" | "posted" | "dismissed";
   receiptUrl: string; storagePath: string; sha256: string; createdAt: number;
@@ -15,6 +22,8 @@ export interface InvoiceDraft {
   duplicateId?: string | null; duplicateKind?: "file" | "number"; postedId?: string; leaseUntil?: number;
   reader?: "vision" | "document_ai"; reviewNotes?: string[]; sourceSupplier?: string; rememberedItems?: number;
   sourceItems?: InvoiceItem[];
+  replacementOf?: InvoiceRecordRef;
+  originalDraftId?: string;
 }
 export const blankInvoice = (): PurchaseInvoice => ({ supplier: "", number: "", date: "", dueDate: "", currency: "USD", subtotalCents: null, taxCents: null, shippingCents: null, discountCents: null, totalCents: null, items: [] });
 export const invoiceNameKey = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");

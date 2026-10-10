@@ -38,6 +38,9 @@ export function orderStripeFeeCents(o: {
   totalCents?: number;
   cancelledAt?: number | null;
   stripeFeeCents?: number | null;
+  stripeInvoiceId?: string | null;
+  stripeInvoiceStatus?: string | null;
+  stripeInvoicePaymentSource?: "stripe" | "external" | "unknown" | null;
 }): number {
   if (o.cancelledAt) return 0;
   if (o.paymentStatus !== "paid") return 0;
@@ -49,8 +52,10 @@ export function orderStripeFeeCents(o: {
   // esa comisión no se restaba de la ganancia neta y el mes se veía mejor de lo
   // que de verdad llegó al banco — que es justo el error que esta función
   // existe para evitar.
-  if (typeof o.stripeFeeCents === "number" && o.stripeFeeCents > 0) return o.stripeFeeCents;
-  if (!STRIPE_METHODS.has(o.paymentMethod ?? "")) return 0;
+  const hasInvoice = !!o.stripeInvoiceId && o.stripeInvoiceStatus !== "void";
+  if (hasInvoice && o.stripeInvoicePaymentSource === "external") return 0;
+  if (typeof o.stripeFeeCents === "number" && Number.isFinite(o.stripeFeeCents) && o.stripeFeeCents >= 0) return o.stripeFeeCents;
+  if (hasInvoice ? o.stripeInvoicePaymentSource !== "stripe" : !STRIPE_METHODS.has(o.paymentMethod ?? "")) return 0;
   // Sin comisión real, sólo se estima lo que se sabe estimar: una tarjeta. Una
   // transferencia bancaria cuesta otra cosa, y adivinarla sería inventar.
   return stripeFeeFor(o.totalCents ?? 0);

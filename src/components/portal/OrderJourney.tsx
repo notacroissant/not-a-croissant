@@ -37,14 +37,14 @@ const STAGE_ICON: Record<OrderStatus, IconName> = {
 const STAGE_COPY: Record<Locale, Record<OrderStatus, { line: string }>> = {
   es: {
     0: { line: "Anotado a mano en el obrador" },
-    1: { line: "Fermentando · 72 horas, sin atajos" },
+    1: { line: "Preparando tu pedido en el obrador" },
     2: { line: "Recién salidas del horno" },
     3: { line: "En camino, rumbo a tu puerta" },
     4: { line: "¡Que las disfrutes!" },
   },
   en: {
     0: { line: "Written down by hand at the bakery" },
-    1: { line: "Proofing · 72 hours, no shortcuts" },
+    1: { line: "Preparing your order at the bakery" },
     2: { line: "Fresh out of the oven" },
     3: { line: "On the way to your door" },
     4: { line: "Enjoy every bite!" },

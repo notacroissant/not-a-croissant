@@ -87,6 +87,25 @@ export interface OrderItem {
   lineTotalCents: number;
 }
 
+/** One durable operation owns an order's refund balance until it is settled.
+ * An uncertain Stripe response must keep this identity for a safe retry. */
+export interface OrderRefundOperation {
+  id: string;
+  kind: "refund" | "cancel";
+  source: "stripe" | "external";
+  paymentIntentId: string | null;
+  stripeKey: string;
+  amountCents: number;
+  requestAmountCents: number | null;
+  refundedBeforeCents: number;
+  chargedCents: number;
+  createdAt: number;
+  status: "pending" | "review" | "completed";
+  stripeRefundId?: string | null;
+  error?: string | null;
+  completedAt?: number;
+}
+
 export interface Order {
   id: string;
   orderNum: string; // e.g. "#0042"
@@ -182,6 +201,9 @@ export interface Order {
   /** Total refunded so far in cents (partial or full). paymentStatus flips to
    *  "refunded" only when this reaches `chargedCents ?? totalCents`. */
   refundedCents?: number;
+  /** Monotonic refund attempt identity; never rolled back when a request fails. */
+  refundAttemptSequence?: number;
+  refundOperation?: OrderRefundOperation | null;
   /**
    * Lo que de verdad se le cobró al cliente, cuando ya NO coincide con
    * `totalCents` — es decir, cuando el pedido se editó después de pagarse.
@@ -231,6 +253,10 @@ export interface Order {
   stripeInvoiceSyncStartedAt?: number | null;
   /** A paid invoice that cannot safely settle this order automatically. */
   stripeInvoiceSyncReview?: string | null;
+  /** Actual settlement source, verified from Stripe invoice payments; never inferred from the chosen method. */
+  stripeInvoicePaymentSource?: "stripe" | "external" | "unknown" | null;
+  /** The single successful intent allocated to this invoice, when it can be refunded automatically. */
+  stripeInvoicePaymentIntentId?: string | null;
   /**
    * El cliente de Stripe al que se le facturó. Se guarda para volver a usar EL
    * MISMO la próxima vez: sin esto, cada pedido crearía un cliente nuevo y el

@@ -3,6 +3,7 @@ import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import { stripe } from "@/lib/stripe";
 import { cardFeeFor } from "@/lib/fees";
+import { cancelPendingOrderIntent } from "@/lib/cancelPendingOrderIntent";
 import type { Order } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -59,9 +60,7 @@ export async function POST(req: Request) {
   // Never expose a second payable intent for the same reservation. Stripe
   // refuses cancellation once settled; in that case reconcile before retrying.
   if (order.stripePaymentIntentId) {
-    try {
-      await stripe.paymentIntents.cancel(order.stripePaymentIntentId, {}, { idempotencyKey: `replace-order-intent-${order.id}-${order.stripePaymentIntentId}` });
-    } catch {
+    if (!await cancelPendingOrderIntent(order.id, order.stripePaymentIntentId)) {
       return NextResponse.json({ error: "Hay un pago en curso. Actualiza el pedido para comprobarlo antes de volver a pagar." }, { status: 409 });
     }
   }
@@ -85,7 +84,7 @@ export async function POST(req: Request) {
       ...(priorFee > 0 ? { totalCents: order.totalCents - priorFee, cardFeeCents: 0 } : {}),
     });
     if (!saved) return NextResponse.json({ error: "El pedido cambió. Actualízalo antes de volver a pagar." }, { status: 409 });
-    return NextResponse.json({ ok: true, method: "zelle" });
+    return NextResponse.json({ ok: true, method: "zelle", totalCents: order.totalCents - Math.max(0, priorFee), cardFeeCents: 0 });
   }
 
   // Card / wallet — create a PaymentIntent (the webhook flips paymentStatus to paid).
@@ -116,7 +115,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "El pedido cambió. Actualízalo antes de volver a pagar." }, { status: 409 });
     }
     preparedIntentId = null;
-    return NextResponse.json({ ok: true, method: "card", clientSecret: intent.client_secret });
+    return NextResponse.json({ ok: true, method: "card", clientSecret: intent.client_secret, totalCents: amount, cardFeeCents: priorFee + fee });
   } catch (e) {
     if (preparedIntentId) {
       try { await stripe.paymentIntents.cancel(preparedIntentId); }
