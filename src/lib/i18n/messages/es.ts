@@ -309,6 +309,8 @@ export const es = {
   // Login
   "login.backToSignIn": "Volver a iniciar sesión",
   "login.resetSent": "Si hay una cuenta asociada a ese correo, recibirás un enlace para restablecer la contraseña. Revisa también la carpeta de spam.",
+  "login.errResetUnavailable": "No se pudo solicitar el correo de recuperación. Espera un momento e inténtalo de nuevo.",
+  "login.errResetVerification": "Actualiza esta página y vuelve a solicitar el correo de recuperación.",
   "login.resetSend": "Enviar enlace",
   "login.resetBody": "Introduce tu correo y te enviaremos un enlace para crear una nueva contraseña.",
   "login.resetTitle": "Recupera tu acceso",

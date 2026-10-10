@@ -100,6 +100,18 @@ it("shows a recoverable error when the password reset request fails", async () =
   expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
 });
 
+it.each([
+  ["auth/reset-verification-required", "login.errResetVerification"],
+  ["auth/reset-unavailable", "login.errResetUnavailable"],
+] as const)("explains a branded reset request failure (%s)", async (code, key) => {
+  state.resetPassword.mockRejectedValueOnce({ code });
+  await render(LoginPage); await clickText(t("es", "login.forgotPassword"));
+  await act(async () => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("es", key));
+  expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
+  expect(host.querySelector('[role="status"]')).toBeNull();
+});
+
 it("does not confirm or clear a basket when the order identifier is missing", async () => {
   await render(ConfirmPage);
   expect(state.getDoc).not.toHaveBeenCalled(); expect(state.clear).not.toHaveBeenCalled();

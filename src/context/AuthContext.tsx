@@ -18,7 +18,6 @@ import {
   signInWithEmailAndPassword,
   signInWithCustomToken,
   sendEmailVerification,
-  sendPasswordResetEmail,
   signInWithPopup,
   signInWithRedirect,
   signOut,
@@ -29,7 +28,7 @@ import {
 import { doc, getDoc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase/client";
 import { normalizeLocale } from "@/lib/i18n";
-import { safeNext } from "@/lib/nav";
+import { requestPasswordReset } from "@/lib/requestPasswordReset";
 import type { UserProfile } from "@/lib/types";
 
 interface AuthContextValue {
@@ -199,16 +198,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (name) await setDoc(doc(db, "users", cred.user.uid), { name }, { merge: true });
       await sendEmailVerification(cred.user).catch(() => {});
     },
-    resetPassword: async (email, locale, next) => {
-      auth.languageCode = normalizeLocale(locale) ?? "es";
-      const url = new URL(`/login?next=${encodeURIComponent(safeNext(next))}`, window.location.origin).href;
-      try {
-        await sendPasswordResetEmail(auth, email.trim(), { url });
-      } catch (error) {
-        // Give the same confirmation whether or not an email is registered.
-        if ((error as { code?: string }).code !== "auth/user-not-found") throw error;
-      }
-    },
+    resetPassword: requestPasswordReset,
     signInGoogle: async () => {
       await oauthSignIn(new GoogleAuthProvider());
     },
