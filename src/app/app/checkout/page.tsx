@@ -3,7 +3,6 @@
 import "./quick-order.css";
 
 import GuestOrderNotice from "@/components/portal/GuestOrderNotice";
-import SmsConsent from "@/components/portal/SmsConsent";
 import QuickOrderProducts from "@/components/portal/QuickOrderProducts";
 import { FulfillmentInfo } from "@/components/OrderInformation";
 import TimeSlotPicker from '@/components/TimeSlotPicker';
@@ -113,7 +112,6 @@ export default function CheckoutPage() {
   // Delivery details
   const [addr, setAddr] = useState<AddrState>(EMPTY_ADDR);
   const [phone, setPhone] = useState("");
-  const [smsConsent, setSmsConsent] = useState(false);
   const [saveAddr, setSaveAddr] = useState(true);
 
   // Discount coupon
@@ -268,8 +266,6 @@ export default function CheckoutPage() {
     pickupDate: pickupDate || null,
     address: fulfillment === "delivery" ? addr : null,
     customerPhone: phone || null,
-    smsConsent,
-    smsConsentLocale: locale,
     paymentMethod: zelleOnly ? "zelle" : fulfillment === "delivery" ? "card" : payment,
     ...(zelleOnly ? { checkoutMode: "zelle-link" } : {}),
     notes: notes || null,
@@ -672,7 +668,7 @@ export default function CheckoutPage() {
               </div>
             )}
 
-            <SmsConsent checked={smsConsent} onChange={setSmsConsent} locale={locale} />
+            <p className="quick-hint">{t("checkout.emailUpdates")}</p>
 
             {(!user || isGuest) && <section className="card" style={{ padding: 16 }}>
               <h3>{locale === "en" ? "Your contact details" : "Tus datos de contacto"}</h3>

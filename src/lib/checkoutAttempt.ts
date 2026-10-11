@@ -32,10 +32,35 @@ async function fingerprintFor(payload: string): Promise<string> {
   return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** The retired consent fields were serialized between phone and payment.
+ * Rebuild only those four former UI variants; every other field stays intact. */
+async function fingerprintsFor(payload: string): Promise<string[]> {
+  let current = payload;
+  const legacy: string[] = [];
+  try {
+    const parsed = JSON.parse(payload);
+    const order = parsed?.order;
+    if (order && typeof order === "object" && !Array.isArray(order)
+      && Object.prototype.hasOwnProperty.call(order, "customerPhone") && Object.prototype.hasOwnProperty.call(order, "paymentMethod")) {
+      const entries = Object.entries(order).filter(([name]) => name !== "smsConsent" && name !== "smsConsentLocale");
+      if (Object.prototype.hasOwnProperty.call(order, "smsConsent") || Object.prototype.hasOwnProperty.call(order, "smsConsentLocale")) {
+        current = JSON.stringify({ ...parsed, order: Object.fromEntries(entries) });
+      }
+      for (const consent of [false, true]) for (const locale of ["es", "en"]) {
+        const previousOrder = Object.fromEntries(entries.flatMap(entry => entry[0] === "customerPhone"
+          ? [entry, ["smsConsent", consent], ["smsConsentLocale", locale]] : [entry]));
+        legacy.push(JSON.stringify({ ...parsed, order: previousOrder }));
+      }
+    }
+  } catch { /* Non-checkout callers keep the original exact-string behavior. */ }
+  return Promise.all([current, ...legacy].map(fingerprintFor));
+}
+
 export async function checkoutRequestId(payload: string): Promise<string> {
-  const fingerprint = await fingerprintFor(payload);
+  const fingerprints = await fingerprintsFor(payload);
+  const fingerprint = fingerprints[0];
   const saved = readAttempt();
-  if (saved?.fingerprint === fingerprint) return saved.requestId;
+  if (saved && fingerprints.includes(saved.fingerprint)) return saved.requestId;
   const requestId = crypto.randomUUID();
   try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ fingerprint, requestId, sent: false })); } catch { /* optional */ }
   return requestId;
@@ -44,11 +69,11 @@ export async function checkoutRequestId(payload: string): Promise<string> {
 /** Read only: a matching ID permits checking the server, never a new reservation. */
 export async function recoverableCheckoutRequestId(payload: string): Promise<string | null> {
   try {
-    const fingerprint = await fingerprintFor(payload);
-    // Read after hashing so a cleared/replaced attempt cannot be resurrected
+    const fingerprints = await fingerprintsFor(payload);
+    // Read after ALL hashes so a cleared/replaced attempt cannot be resurrected
     // from metadata captured before an asynchronous digest completed.
     const saved = readAttempt();
-    return saved?.fingerprint === fingerprint && saved.sent !== false ? saved.requestId : null;
+    return saved && fingerprints.includes(saved.fingerprint) && saved.sent !== false ? saved.requestId : null;
   } catch { return null; }
 }
 

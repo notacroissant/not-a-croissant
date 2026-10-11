@@ -23,7 +23,7 @@ app real desplegada en Vercel, con pagos, cuentas y base de datos.
 - **Auth: Firebase Auth** (elegido por el cliente) — email/password + Apple + Google, tal como asume el prototipo. Alternativas: Clerk, Supabase Auth.
 - **Base de datos: Firebase Firestore** (elegido) — colecciones `users`, `orders`, `products`. Alternativas: Supabase/Vercel Postgres (esquema SQL abajo como referencia del modelo).
 - Con Firebase, el estado del pedido se actualiza en tiempo real en el cliente vía `onSnapshot` — exactamente el comportamiento prototipado (admin avanza estado → cliente lo ve en vivo).
-- **Notificaciones: Resend** (email) y opcional Twilio (SMS "tu pedido está listo").
+- **Notificaciones a clientes: Resend** (email). Desde el 11 de octubre de 2026, los avisos del pedido se mantienen solo por correo; la opción y la captura de consentimiento SMS quedan retiradas hasta que se decida reactivar este canal.
 
 ## Sistema de diseño (tokens exactos del prototipo)
 
@@ -72,7 +72,7 @@ order_items  (id, order_id, product_id, qty, unit_price_cents)
 `0 received` → `1 baking` → `2 ready` → `3 delivered`
 - Cliente ve barra de progreso Recibido → Horneando → Listo.
 - Admin avanza el estado con un botón por pedido (ver panel Admin en `Portal Cliente.dc.html`).
-- Cada cambio de estado dispara notificación al cliente (email/SMS).
+- Los avisos de cambios de estado se envían al cliente por email.
 
 ## Flujos a implementar (todos ya prototipados)
 
@@ -103,7 +103,7 @@ order_items  (id, order_id, product_id, qty, unit_price_cents)
 ## Notificaciones (opcional pero recomendado)
 
 - Al crear pedido → email de confirmación.
-- Al pasar a `ready` → email/SMS "Tu pedido #00XX está listo para pickup".
+- Al pasar a `ready` → email "Tu pedido #00XX está listo para pickup".
 - Newsletter "Regular orders coming soon" → capturar email en tabla `subscribers`.
 
 ## Despliegue en Vercel

@@ -407,13 +407,15 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
     const claim = await claimOrderRequest("guest_recovery", body);
     const attempt = claim.request!;
     const response = { orderId: attempt.orderId, orderNum: "NOT-RECOVER", totalCents: 3000, clientSecret: null, requiresPayment: false };
+    const historicalSmsConsent = { optedIn: true, phone: "+12125551234", capturedAt: 1, version: "order-sms-2026-10-04",
+      locale: "en", source: "/app/order", disclosure: "Historical consent wording", purpose: "order-updates" };
     // Simulate the process stopping just after its atomic order commit, before
     // any customer/admin email or push. No real provider is called in this test.
     await saveReservedOrder(db.doc(`orders/${attempt.orderId}`), {
       userId: "guest_recovery", orderNum: response.orderNum, pickupDate: DAY, dozens: 1, fulfillment: "pickup",
       items: [{ productId: "cf", name: "Classic", emoji: "", unit: "dozen", qty: 1, unitPriceCents: 3000, lineTotalCents: 3000 }],
       totalCents: 3000, paymentMethod: "zelle", status: 0, paymentStatus: "pending", customerEmail: "original@example.com",
-      customerConfirmationEmailAllowed: true, locale: "en",
+      customerConfirmationEmailAllowed: true, locale: "en", smsConsent: historicalSmsConsent,
     }, { request: attempt, response });
     external.mail.mockImplementation(async args => sendTrackedEmail({ from: "unit@example.com", to: args!.to as string, subject: "Order", html: "Recovery link", text: "Recovery link" }, { orderId: args!.orderId as string, dedupeKey: args!.dedupeKey as string }));
     const provider = vi.fn(async () => new Response(JSON.stringify({ id: "email_recovered" }), { status: 200 }));
@@ -423,9 +425,11 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
       const results = await Promise.all([request("guest_recovery", { requestId: body.requestId }), request("guest_recovery", { requestId: body.requestId })]);
       expect(results.every(r => r.status === 200)).toBe(true);
       expect(provider).toHaveBeenCalledTimes(1);
+      expect(provider).toHaveBeenCalledWith("https://api.resend.com/emails", expect.any(Object));
       expect((await db.collection("emailDeliveries").get()).size).toBe(1);
       expect(external.mail).toHaveBeenCalledWith(expect.objectContaining({ to: "original@example.com", dedupeKey: "order-created-customer" }));
       expect((await db.collection("orders").get()).size).toBe(1);
+      expect((await db.doc(`orders/${attempt.orderId}`).get()).data()?.smsConsent).toEqual(historicalSmsConsent);
       expect((await db.doc("products/cf").get()).data()?.stock).toBe(9);
     } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
   });
@@ -469,14 +473,13 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
     expect(external.mail).not.toHaveBeenCalled();
   });
 
-  it("persists explicit SMS consent without trusting client evidence", async () => {
-    const response = await request("sms-customer", { customerPhone: "2125551234", smsConsent: true, smsConsentLocale: "en", checkoutMode: "zelle-link", capturedAt: 1 });
+  it.each([true, { optedIn: true, phone: "+12125551234", capturedAt: 1 }])("ignores old SMS flags and still emails the guest order (%j)", async smsConsent => {
+    await db.doc("users/guest_sms_paused").set({ guest: true, role: "customer", name: "Guest", guestContactEmail: "guest@example.com" });
+    const response = await request("guest_sms_paused", { customerPhone: "212-555-1234 ext. 8", smsConsent, smsConsentLocale: "en", checkoutMode: "zelle-link", capturedAt: 1 });
     expect(response.status).toBe(200);
     const result = await response.json();
-    const consent = (await db.doc(`orders/${result.orderId}`).get()).data()?.smsConsent;
-    expect(consent).toMatchObject({ optedIn: true, phone: "+12125551234", locale: "en", source: "/app/order", purpose: "order-updates" });
-    expect(consent.capturedAt).toBeGreaterThan(1);
-    expect(consent.disclosure).toContain("STOP");
+    expect((await db.doc(`orders/${result.orderId}`).get()).data()).toMatchObject({ smsConsent: null, customerPhone: "212-555-1234 ext. 8" });
+    expect(external.mail).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ orderId: result.orderId, to: "guest@example.com", dedupeKey: "order-created-customer" }));
   });
 
   it("keeps consent absent when the checkbox is omitted", async () => {

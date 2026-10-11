@@ -71,6 +71,7 @@ interface PostBody {
   timeSlot?: TimeSlot | null;
   address?: Partial<DeliveryAddress> | null;
   customerPhone?: string | null;
+  /** Legacy checkout inputs, ignored while SMS is paused. */
   smsConsent?: boolean;
   smsConsentLocale?: "es" | "en";
   paymentMethod: PaymentMethod;
@@ -191,12 +192,7 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
   // Validate delivery details: a full address + phone are required to deliver.
   let address: DeliveryAddress | null = null;
   let customerPhone: string | null = cleanStr(body.customerPhone) || null;
-  let smsConsent;
-  try {
-    smsConsent = orderSmsConsent(body.smsConsent, customerPhone, body.smsConsentLocale, body.checkoutMode === "zelle-link" ? "/app/order" : "/app/checkout", Date.now());
-  } catch (error) {
-    return NextResponse.json({ error: (error as Error).message }, { status: 400 });
-  }
+  const smsConsent = orderSmsConsent(body.smsConsent, customerPhone, body.smsConsentLocale, body.checkoutMode === "zelle-link" ? "/app/order" : "/app/checkout", Date.now());
   if (fulfillment === "delivery") {
     const line1 = cleanStr(body.address?.line1);
     const city = cleanStr(body.address?.city);

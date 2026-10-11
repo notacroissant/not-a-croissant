@@ -77,19 +77,27 @@ async function fill(selector: string, value: string) {
 }
 const submit = () => host.querySelector<HTMLButtonElement>("button.btn-terracotta")!;
 
-it("lets a customer without an account reach card payment with a private guest session", async () => {
+it.each(["es", "en"] as const)("lets a guest reach card payment with email updates and a logistical phone, without SMS consent (%s)", async locale => {
+  mocks.locale = locale;
   await act(async () => root.render(createElement(CheckoutPage)));
   expect(submit().disabled).toBe(true);
   await fill('input[autocomplete="name"]', "Guest customer");
   await fill('input[type="email"]', "guest@example.com");
   await fill('input[type="tel"]', "2125551234");
   expect(submit().disabled).toBe(false);
-  expect(host.querySelector<HTMLInputElement>('input[name="smsConsent"]')?.checked).toBe(false);
-  expect(host.querySelector('a[href="/privacy#sms"]')).not.toBeNull();
-  expect(host.querySelector('a[href="/terms#sms"]')).not.toBeNull();
+  expect(host.querySelector('input[name="smsConsent"]')).toBeNull();
+  expect(host.querySelector('a[href="/privacy#sms"]')).toBeNull();
+  expect(host.querySelector('a[href="/terms#sms"]')).toBeNull();
+  expect(host.textContent).toContain(t(locale, "checkout.emailUpdates"));
+  expect(host.textContent).not.toContain("SMS");
+  expect(host.querySelector<HTMLInputElement>('input[type="tel"]')?.value).toBe("2125551234");
   await act(async () => submit().click());
-  expect(mocks.beginGuest).toHaveBeenCalledWith({ name: "Guest customer", email: "guest@example.com", phone: "2125551234", locale: "es" });
+  expect(mocks.beginGuest).toHaveBeenCalledWith({ name: "Guest customer", email: "guest@example.com", phone: "2125551234", locale });
   expect(fetch).toHaveBeenCalledWith("/api/orders", expect.objectContaining({ headers: expect.objectContaining({ Authorization: "Bearer guest-id-token" }) }));
+  const submitted = JSON.parse(String(vi.mocked(fetch).mock.calls.find(call => call[0] === "/api/orders")![1]?.body));
+  expect(submitted.customerPhone).toBe("2125551234");
+  expect(submitted).not.toHaveProperty("smsConsent");
+  expect(submitted).not.toHaveProperty("smsConsentLocale");
   expect(host.querySelector('[data-payment="test-client-secret"]')).not.toBeNull();
   expect(mocks.push).not.toHaveBeenCalled();
 });
@@ -219,7 +227,9 @@ it("lets a guest submit a manual delivery address for server validation when Map
   expect(submit().disabled).toBe(false);
   await act(async () => submit().click());
   const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
-  expect(body).toMatchObject({ fulfillment: "delivery", address: { line1: "123 Main St", zip: "10029", lat: null, lng: null } });
+  expect(body).toMatchObject({ fulfillment: "delivery", customerPhone: "2125551234", address: { line1: "123 Main St", zip: "10029", lat: null, lng: null } });
+  expect(body).not.toHaveProperty("smsConsent");
+  expect(body).not.toHaveProperty("smsConsentLocale");
   expect(mocks.beginGuest).toHaveBeenCalledTimes(1);
   expect(mocks.push).toHaveBeenCalledWith("/app/confirm?order=delivery-order");
   expect(host.querySelector('[data-payment]')).toBeNull();
@@ -314,13 +324,14 @@ it("creates a Zelle-only link order as a guest without exposing card payment", a
   expect(fetch).not.toHaveBeenCalled();
   await act(async () => submit().click());
   expect(host.querySelector<HTMLInputElement>('input[type="email"]')?.value).toBe("guest@example.com");
-  const sms = host.querySelector<HTMLInputElement>('input[name="smsConsent"]')!;
-  expect(sms.checked).toBe(false);
-  expect(sms.required).toBe(false);
-  await act(async () => sms.click());
+  expect(host.querySelector('input[name="smsConsent"]')).toBeNull();
+  expect(host.textContent).toContain(t("es", "checkout.emailUpdates"));
   await act(async () => submit().click());
   const call = vi.mocked(fetch).mock.calls.find(c => c[0] === "/api/orders")!;
-  expect(JSON.parse(String(call[1]?.body))).toMatchObject({ paymentMethod: "zelle", checkoutMode: "zelle-link", fulfillment: "pickup", smsConsent: true, smsConsentLocale: "es" });
+  const body = JSON.parse(String(call[1]?.body));
+  expect(body).toMatchObject({ paymentMethod: "zelle", checkoutMode: "zelle-link", fulfillment: "pickup", customerPhone: "2125551234" });
+  expect(body).not.toHaveProperty("smsConsent");
+  expect(body).not.toHaveProperty("smsConsentLocale");
   expect(host.querySelector('[data-payment]')).toBeNull();
   expect(host.textContent).toContain("TEST-LINK");
   expect(host.textContent).toContain("número de confirmación");

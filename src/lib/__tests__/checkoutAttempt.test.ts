@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createHash, randomUUID } from "node:crypto";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkoutRequestId, clearCheckoutAttempt, hasRecoverableCheckoutAttempt, markCheckoutAttemptSent, recoverableCheckoutRequestId, rememberedSentPickupDate } from "../checkoutAttempt";
 
 const key = "nac_checkout_attempt_v1";
@@ -93,4 +93,118 @@ it("treats unavailable browser storage as optional and never creates a recovery 
   expect(rememberedSentPickupDate()).toBeNull();
   expect(await recoverableCheckoutRequestId(payload)).toBeNull();
   expect(clearCheckoutAttempt).not.toThrow();
+});
+
+function currentCheckout() {
+  return {
+    order: {
+      items: [{ productId: "cf", qty: 1 }], fulfillment: "delivery", timeSlot: "morning", pickupDate: "2026-10-14",
+      address: { line1: "123 Main St", city: "Brooklyn", zip: "11211" }, customerPhone: "2125551234",
+      paymentMethod: "zelle", checkoutMode: "zelle-link", notes: "Leave at the door", couponCode: "WELCOME",
+    },
+    guestContact: { name: "Guest customer", email: "guest@example.com" },
+  };
+}
+
+/** Build the previous UI's literal JSON shape, then hash it directly with Node.
+ * Do not seed legacy records through the compatibility helper under test. */
+function legacyCheckout(consent: unknown, locale: string) {
+  const { order: o, guestContact } = currentCheckout();
+  return JSON.stringify({
+    order: {
+      items: o.items, fulfillment: o.fulfillment, timeSlot: o.timeSlot, pickupDate: o.pickupDate,
+      address: o.address, customerPhone: o.customerPhone, smsConsent: consent, smsConsentLocale: locale,
+      paymentMethod: o.paymentMethod, checkoutMode: o.checkoutMode, notes: o.notes, couponCode: o.couponCode,
+    },
+    guestContact,
+  });
+}
+function saveLegacyCheckout(consent: unknown, locale: string, sent: boolean | undefined = true) {
+  const requestId = randomUUID();
+  sessionStorage.setItem(key, JSON.stringify({
+    fingerprint: createHash("sha256").update(legacyCheckout(consent, locale)).digest("hex"), requestId,
+    ...(sent !== undefined ? { sent } : {}), ...(sent === true ? { pickupDate: "2026-10-14" } : {}),
+  }));
+  return requestId;
+}
+
+describe("recovery across removal of the SMS fields", () => {
+  it.each([[false, "es"], [false, "en"], [true, "es"], [true, "en"]] as const)("recovers real legacy consent=%s locale=%s hashes without rewriting their identity/date", async (consent, locale) => {
+    const requestId = saveLegacyCheckout(consent, locale);
+    const saved = sessionStorage.getItem(key);
+    const current = JSON.stringify(currentCheckout());
+    expect(await recoverableCheckoutRequestId(current)).toBe(requestId);
+    expect(await checkoutRequestId(current)).toBe(requestId);
+    expect(rememberedSentPickupDate()).toBe("2026-10-14");
+    expect(sessionStorage.getItem(key)).toBe(saved);
+  });
+
+  it("keeps unsent legacy attempts ineligible and unknown legacy attempts recoverable", async () => {
+    const current = JSON.stringify(currentCheckout());
+    const unsent = saveLegacyCheckout(true, "es", false);
+    expect(await recoverableCheckoutRequestId(current)).toBeNull();
+    expect(await checkoutRequestId(current)).toBe(unsent);
+    const unknown = saveLegacyCheckout(false, "en", undefined);
+    const saved = JSON.parse(sessionStorage.getItem(key)!);
+    delete saved.sent; delete saved.pickupDate;
+    sessionStorage.setItem(key, JSON.stringify(saved));
+    expect(await recoverableCheckoutRequestId(current)).toBe(unknown);
+    expect(rememberedSentPickupDate()).toBeNull();
+  });
+
+  const changes: [string, (value: ReturnType<typeof currentCheckout>) => void][] = [
+    ["items", value => { value.order.items[0].qty = 2; }],
+    ["address", value => { value.order.address.line1 = "124 Main St"; }],
+    ["date", value => { value.order.pickupDate = "2026-10-15"; }],
+    ["time slot", value => { value.order.timeSlot = "midday"; }],
+    ["payment", value => { value.order.paymentMethod = "card"; }],
+    ["phone", value => { value.order.customerPhone = "2125559999"; }],
+    ["notes", value => { value.order.notes = "Leave downstairs"; }],
+    ["coupon", value => { value.order.couponCode = "DIFFERENT"; }],
+    ["mode", value => { value.order.checkoutMode = "different"; }],
+    ["guest name", value => { value.guestContact.name = "Another customer"; }],
+    ["guest email", value => { value.guestContact.email = "other@example.com"; }],
+  ];
+  it.each(changes)("does not recover a legacy attempt after a real change to %s", async (_name, change) => {
+    const requestId = saveLegacyCheckout(true, "en");
+    const saved = sessionStorage.getItem(key);
+    const current = currentCheckout();
+    change(current);
+    const changed = JSON.stringify(current);
+    expect(await recoverableCheckoutRequestId(changed)).toBeNull();
+    expect(sessionStorage.getItem(key)).toBe(saved);
+    expect(await checkoutRequestId(changed)).not.toBe(requestId);
+    expect(await recoverableCheckoutRequestId(changed)).toBeNull();
+  });
+
+  it.each([["yes", "es"], [true, "fr"]])("does not match historical flags that the old UI never generated: %s/%s", async (consent, locale) => {
+    saveLegacyCheckout(consent, String(locale));
+    expect(await recoverableCheckoutRequestId(JSON.stringify(currentCheckout()))).toBeNull();
+  });
+
+  it.each(["cleared", "replaced"] as const)("does not resurrect a %s record while the last legacy hash is pending", async action => {
+    saveLegacyCheckout(true, "en");
+    const finish: (() => void)[] = [];
+    vi.stubGlobal("crypto", { randomUUID, subtle: { digest: (_algorithm: string, data: Uint8Array) => new Promise<Uint8Array>(resolve => { finish.push(() => resolve(digest(data))); }) } });
+    const lookup = recoverableCheckoutRequestId(JSON.stringify(currentCheckout()));
+    expect(finish).toHaveLength(5);
+    for (const complete of finish.slice(0, 4)) complete();
+    await Promise.resolve();
+    const replacement = action === "replaced" ? JSON.stringify({ fingerprint: "a".repeat(64), requestId: randomUUID(), sent: true, pickupDate: "2026-10-15" }) : null;
+    if (replacement) sessionStorage.setItem(key, replacement);
+    else clearCheckoutAttempt();
+    finish[4]();
+    expect(await lookup).toBeNull();
+    expect(sessionStorage.getItem(key)).toBe(replacement);
+  });
+
+  it("stores only the modern digest and non-PII metadata for a fresh attempt", async () => {
+    const current = JSON.stringify(currentCheckout());
+    const requestId = await checkoutRequestId(current);
+    markCheckoutAttemptSent(requestId, "2026-10-14");
+    expect(JSON.parse(sessionStorage.getItem(key)!)).toEqual({
+      fingerprint: createHash("sha256").update(current).digest("hex"), requestId, sent: true, pickupDate: "2026-10-14",
+    });
+    expect(sessionStorage.getItem(key)).not.toMatch(/guest@example|123 Main|212555|smsConsent|WELCOME/);
+  });
 });
