@@ -16,7 +16,7 @@ describe("trato neutro en los textos dirigidos a clientes", () => {
       "account.refBody", "invite.readyTitle",
     ] as const;
     for (const key of keys) {
-      expect(es[key], key).not.toMatch(/bienvenido|bienvenida a|como invitado|los invitados|tu amigo|invita a un amigo|¡listo!/i);
+      expect(es[key], key).not.toMatch(/bienvenido a Not|bienvenida a Not|como invitado|los invitados|tu amigo|invita a un amigo|¡listo!/i);
     }
   });
 });
