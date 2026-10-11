@@ -703,7 +703,7 @@ export function newsletterWelcomeEmail(locale: Locale = "es") {
     footerNote: "Recibes este correo porque te suscribiste a nuestras novedades.",
     subject: `Estás en la lista 🥐 — Not a Croissant`,
     preview: "Nuevos sabores, horneadas especiales y novedades de NOT.",
-    body: `<p style="margin:0 0 12px">¡Bienvenido/a a Not a Croissant!</p>
+    body: `<p style="margin:0 0 12px">¡Gracias por sumarte a Not a Croissant!</p>
       <p style="margin:0 0 12px">Recibirás novedades sobre nuevos sabores, horneadas especiales y noticias de NOT.</p>
       <p style="margin:16px 0 0">${cta(siteUrl(), "Ver la carta")}</p>`,
   };

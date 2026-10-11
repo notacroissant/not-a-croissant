@@ -296,15 +296,9 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
     await db.doc(`memberships/${id}`).set({ groupId, email: "test@example.com", status: "active", acceptedUid: "u1", partner: "SOCIO", team: "A", expiresAt: null });
     expect((await request("guest_someone", payload)).status).toBe(400);
     expect((await request("u2", payload)).status).toBe(400);
-    const valid = await request("u1", payload);
-    expect(valid.status).toBe(200);
-    const result = await valid.json();
-    expect(result.totalCents).toBe(2500);
-    const order = (await db.doc(`orders/${result.orderId}`).get()).data()!;
-    expect(order.couponMembership).toEqual({ memberId: id, groupId, partner: "SOCIO", team: "A" });
-    await db.doc(`memberships/${id}`).update({ status: "suspended" });
     expect((await request("u1", payload)).status).toBe(400);
-    expect((await db.doc("coupons/MEMBER5").get()).data()?.usedCount).toBe(1);
+    expect((await db.doc("coupons/MEMBER5").get()).data()?.usedCount).toBe(0);
+    expect((await db.collection("orders").get()).empty).toBe(true);
   });
 
   it("replays a completed request without another reservation, coupon or Stripe intent", async () => {

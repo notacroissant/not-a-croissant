@@ -16,17 +16,12 @@ it('decodes and sanitizes a raster; rejects SVG, URLs, false mime and excessive 
 it('bounds a streamed body without trusting Content-Length', async () => {
   await expect(readSocioBody(new Request('http://x', { method: 'POST', body: 'x'.repeat(2000) }), 1000)).rejects.toMatchObject({ status: 413 });
 });
-it('blocks bots and rate-limited requests before OCR', async () => {
-  const req = () => new Request('http://x', { method: 'POST', body: '{}' });
-  m.blocked = true; expect((await POST(req())).status).toBe(403);
-  m.blocked = false; m.limited = true; expect((await POST(req())).status).toBe(429);
+it('rejects every card-read request without parsing its body or calling OCR', async () => {
+  for (const body of ['{}', 'invalid-json', JSON.stringify({ image: await photo() })]) {
+    const req = new Request('http://x', { method: 'POST', body });
+    const response = await POST(req);
+    expect(response.status).toBe(410); expect(req.bodyUsed).toBe(false);
+    expect(await response.json()).toMatchObject({ code: 'MEMBERSHIP_RETIRED' });
+  }
   expect(m.reads).not.toHaveBeenCalled();
-});
-it('returns only suggestions, with a usable manual fallback when OCR fails', async () => {
-  const req = async () => new Request('http://x', { method: 'POST', body: JSON.stringify({ image: await photo() }) });
-  m.reads.mockResolvedValue('SOCIO\nJANE DOE\nTEST CLUB\nID TST-123\nLIVE');
-  expect(await (await POST(await req())).json()).toEqual({ fields: { name: 'JANE DOE', club: 'TEST CLUB', memberCode: 'TST-123' }, read: true });
-  m.reads.mockRejectedValue(new Error('private provider details'));
-  const fallback = await (await POST(await req())).json();
-  expect(fallback).toEqual({ fields: { name: '', club: '', memberCode: '' }, read: false });
 });

@@ -8,6 +8,7 @@ export function normalizeCode(raw: unknown): string {
 export const validCouponCode = (code: string) => /^[A-Z0-9_-]{3,40}$/.test(code);
 
 export function couponStatus(c: Coupon, now = Date.now()): string {
+  if (c.memberGroupId) return "Retirado";
   if (!c.active) return "Pausado";
   if (c.expiresAt && now >= c.expiresAt) return "Vencido";
   if (c.usageLimit > 0 && c.usedCount >= c.usageLimit) return "Agotado";
@@ -43,6 +44,8 @@ export function couponFromData(code: string, d: Record<string, unknown>): Coupon
     : "percent";
   return {
     code,
+    ...(Number.isSafeInteger(d.maxDiscountCents) && Number(d.maxDiscountCents) > 0 ? { maxDiscountCents: Number(d.maxDiscountCents) } : {}),
+    ...(typeof d.notes === "string" ? { notes: d.notes.slice(0, 500) } : {}),
     memberGroupId: typeof d.memberGroupId === "string" ? d.memberGroupId : "",
     partner: typeof d.partner === "string" ? d.partner.slice(0, 80) : "",
     startsAt: typeof d.startsAt === "number" ? d.startsAt : null,
@@ -94,5 +97,6 @@ export function discountFor(c: Coupon, itemsCents: number, feeCents: number): nu
   } else if (c.type === "shipping") {
     d = feeCents;
   }
+  if (c.type === "percent" && typeof c.maxDiscountCents === "number" && Number.isSafeInteger(c.maxDiscountCents) && c.maxDiscountCents > 0) d = Math.min(d, c.maxDiscountCents);
   return Math.max(0, Math.min(d, itemsCents + feeCents));
 }

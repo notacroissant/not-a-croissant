@@ -17,7 +17,6 @@ export type Section =
   | "costos"
   | "pedidos"
   | "solicitudes"
-  | "socios"
   | "clientes"
   | "pagos"
   | "ventas"
@@ -39,7 +38,7 @@ export const NAV: { key: string; label: string; icon: IconName; sections: { key:
   ] },
   { key: "clientes", label: "Clientes", icon: "megaphone", sections: [
     { key: "clientes", label: "Clientes" }, { key: "solicitudes", label: "Consultas web" },
-    { key: "socios", label: "Socios y alianzas" }, { key: "promos", label: "Promociones" },
+    { key: "promos", label: "Promociones" },
   ] },
   { key: "tienda", label: "Tienda", icon: "store", sections: [
     { key: "productos", label: "Productos" }, { key: "costos", label: "Recetas y costos" }, { key: "pagina", label: "Contenido web" },
@@ -64,6 +63,7 @@ export const GROUP_OF: Record<Section, string> = Object.fromEntries(
  * abriendo el panel por donde no toca, sin decir por qué.
  */
 export const ALIAS_DE_SECCION: Record<string, Section> = {
+  socios: "promos",
   contabilidad: "ventas",
   gastos: "ventas",
   catalogo: "productos",
@@ -124,7 +124,7 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
   clientes: {
     title: "Clientes",
     desc: "Fichas de tus clientes con badges, notas y contacto.",
-    help: "Cada ficha muestra cuánto compró, sus badges y su historial. Los badges “Nuevo” y “Frecuente” se asignan solos; el resto los pones tú con un toque. Puedes dejar notas internas, corregir sus datos a mano y escribirle por WhatsApp. Abre Consultas web, Socios y alianzas o Promociones desde el menú de opciones.",
+    help: "Cada ficha muestra cuánto compró, sus badges y su historial. Los badges “Nuevo” y “Frecuente” se asignan solos; el resto los pones tú con un toque. Puedes dejar notas internas, corregir sus datos a mano y escribirle por WhatsApp. Abre Consultas web o Promociones desde el menú de opciones.",
   },
   pagos: {
     title: "Cobros pendientes",
@@ -135,11 +135,6 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     title: "Ventas",
     desc: "Cobros, devoluciones, comisiones y productos vendidos en los pedidos del panel.",
     help: "Consulta los pedidos gestionados en la web y filtra entre compras online y pedidos manuales. Los importes reflejan el historial cargado; amplíalo desde esta pantalla antes de exportar. Las devoluciones se descuentan del pedido original. Las comisiones estimadas se identifican y el resultado no representa el beneficio del negocio ni los depósitos bancarios.",
-  },
-  socios: {
-    title: "Socios y alianzas",
-    desc: "Grupos, equipos, invitaciones y solicitudes de carnet SOCIO.",
-    help: "Crea un grupo por alianza o equipo, gestiona sus miembros y revisa las solicitudes de carnet. Las invitaciones pueden enviarse individualmente o en lote con revisión previa. Los descuentos se configuran en Promociones y se vinculan al grupo correspondiente.",
   },
   productos: {
     title: "Productos",
@@ -153,8 +148,8 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
   },
   promos: {
     title: "Promos",
-    desc: "Cupones de descuento y anuncios a tus suscriptores.",
-    help: "Gestiona un cupón (% de descuento, monto fijo o envío gratis, con mínimo de compra, límite de usos y vencimiento) y el anuncio por email a toda la lista de suscriptores. Los grupos y sus miembros se gestionan por separado en Clientes › Socios y alianzas.",
+    desc: "Campañas, códigos y resultados de pedidos, con exportación de métricas.",
+    help: "Gestiona un cupón (% de descuento, monto fijo o envío gratis, con mínimo de compra, límite de usos y vencimiento) y el anuncio por email a toda la lista de suscriptores. Consulta los pagos confirmados, reservas, cancelaciones, devoluciones, descuentos y cobros por código. Las métricas se cargan por separado del historial de Pedidos y avisan si la lectura es parcial.",
   },
   negocio: {
     title: "Negocio",

@@ -194,7 +194,7 @@ export async function checkReferral(referrerUid: string, account: Account | null
   const db = adminDb();
   const owner = (await read(db.doc(`users/${referrerUid}`), tx)).data();
   if (referrerUid === account.uid || emailOf(owner?.email) === emailOf(account.email)) {
-    return { ...result, reason: 'No puedes usar tu propio código. Compártelo con un amigo.' };
+    return { ...result, reason: 'No puedes usar tu propio código. Compártelo con alguien más.' };
   }
   const identity = { userId: account.uid, customerEmail: emailOf(account.email) };
   const keys = referralKeys(account);

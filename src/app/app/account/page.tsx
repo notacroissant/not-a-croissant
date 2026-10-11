@@ -72,11 +72,10 @@ export default function AccountPage() {
       {error && <p role="alert" className={styles.error}>{error}</p>}
       <section className={styles.identity} aria-label={en ? "Your account" : "Tu cuenta"}>
         <div className={styles.avatar} aria-hidden="true">{name.charAt(0).toUpperCase()}</div>
-        <div><strong>{name}</strong><p>{email}</p>{isGuest && <span className={styles.badge}>{en ? "Guest" : "Invitado"}</span>}</div>
+        <div><strong>{name}</strong><p>{email}</p>{isGuest && <span className={styles.badge}>{en ? "Guest" : "Sin cuenta"}</span>}</div>
       </section>
       <nav className={styles.shortcuts} aria-label={en ? "Account shortcuts" : "Accesos de tu cuenta"}>
         <Link href="/app/orders"><strong>{en ? "My orders" : "Mis pedidos"} →</strong><span>{en ? "Status, payments and receipts" : "Estado, pagos y comprobantes"}</span></Link>
-        <Link href="/socio"><strong>SOCIO →</strong><span>{en ? "Membership card and application status" : "Carnet y estado de tu solicitud"}</span></Link>
       </nav>
 
       <details className={styles.disclosure}><summary>{en ? "Personal details" : "Datos personales"}</summary>

@@ -29,17 +29,17 @@ beforeEach(async () => {
   for (const col of ['memberGroups', 'memberships', 'emailDeliveries', 'coupons']) {
     const docs = await db.collection(col).get(); await Promise.all(docs.docs.map(d => d.ref.delete()));
   }
-  const r = await post({ action: 'group', partner: 'SOCIO', team: 'A' }); groupId = (await r.json()).groupId;
-  await post({ action: 'import', groupId, emails: auth.email, expiresAt: null }); id = membershipId(groupId, auth.email);
+  groupId = hashMember('archived-group'); id = membershipId(groupId, auth.email);
+  await db.doc(`memberGroups/${groupId}`).set({ partner: 'SOCIO', team: 'A', createdAt: 1 });
+  await db.doc(`memberships/${id}`).set({ groupId, email: auth.email, partner: 'SOCIO', team: 'A', status: 'pending', expiresAt: null });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 async function seededInvite() { await emulatorDb('members').doc(`memberships/${id}`).update({ tokenHash: hashMember(secret), inviteExpiresAt: Date.now() + 10000 }); }
 describe.skipIf(!enabled)('member invitations and restricted benefits', () => {
-  it('requires admin and imports a deduplicated list without sending or resetting members', async () => {
-    await seededInvite(); await acceptMember(id, secret, { uid: auth.uid, email: auth.email });
-    const r = await post({ action: 'import', groupId, emails: `${auth.email}, MEMBER@example.test\nother@example.test`, expiresAt: null });
-    expect(await r.json()).toMatchObject({ added: 1, existing: 1 });
-    expect((await emulatorDb('members').doc(`memberships/${id}`).get()).data()?.status).toBe('active');
+  it('keeps archive reads admin-only and blocks every membership write without sending', async () => {
+    const before = (await emulatorDb('members').doc(`memberships/${id}`).get()).data();
+    for (const action of ['group', 'import', 'send', 'suspend', 'restore']) expect((await post({ action, id, groupId, emails: auth.email })).status).toBe(410);
+    expect((await emulatorDb('members').doc(`memberships/${id}`).get()).data()).toEqual(before);
     expect(fetchMail).not.toHaveBeenCalled();
     auth.admin = false;
     expect((await post({ action: 'send', id })).status).toBe(403);
@@ -56,24 +56,14 @@ describe.skipIf(!enabled)('member invitations and restricted benefits', () => {
     const listed = JSON.stringify(await (await GET(new Request(`https://example.test/api?groupId=${groupId}`))).json());
     expect(listed).not.toContain(link[1]); expect(listed).not.toContain(m.tokenHash);
   });
-  it('requires a real verified account with the invited email, even when the link is forwarded', async () => {
+  it('closes invitation activation for every account without changing the archive', async () => {
     await seededInvite();
-    auth.guest = true; expect((await activate(request({ id, token: secret }))).status).toBe(401);
-    auth.guest = false; auth.verified = false; expect((await activate(request({ id, token: secret }))).status).toBe(403);
-    auth.verified = true; auth.email = 'outsider@example.test'; expect((await activate(request({ id, token: secret }))).status).toBe(403);
-    auth.email = 'member@example.test'; expect((await activate(request({ id, token: secret }))).status).toBe(200);
-    expect((await activate(request({ id, token: secret }))).status).toBe(200);
-    auth.uid = 'different-account'; expect((await activate(request({ id, token: secret }))).status).toBe(403);
-  });
-  it('rejects invalid, expired and revoked invitations', async () => {
-    await seededInvite();
-    expect((await activate(request({ id, token: 'b'.repeat(64) }))).status).toBe(404);
-    await emulatorDb('members').doc(`memberships/${id}`).update({ inviteExpiresAt: 1 });
-    expect((await activate(request({ id, token: secret }))).status).toBe(410);
-    await seededInvite(); await post({ action: 'suspend', id });
-    expect((await activate(request({ id, token: secret }))).status).not.toBe(200);
-    await post({ action: 'restore', id });
-    expect((await activate(request({ id, token: secret }))).status).not.toBe(200);
+    for (const patch of [{ guest: true }, { guest: false, verified: false }, { verified: true }, { uid: 'different-account' }]) {
+      Object.assign(auth, patch);
+      expect((await activate(request({ id, token: secret }))).status).toBe(410);
+    }
+    expect((await emulatorDb('members').doc(`memberships/${id}`).get()).data()?.status).toBe('pending');
+    expect(fetchMail).not.toHaveBeenCalled();
   });
   it('enforces active membership, group, expiry and account at coupon validation and transactional redemption', async () => {
     const db = emulatorDb('members');
@@ -81,18 +71,18 @@ describe.skipIf(!enabled)('member invitations and restricted benefits', () => {
     const check = async () => (await validate(new Request('https://example.test/api?code=SOCIO5&itemsCents=3000'))).json();
     expect(await check()).toMatchObject({ valid: false });
     await seededInvite(); await acceptMember(id, secret, { uid: auth.uid, email: auth.email });
-    expect(await check()).toMatchObject({ valid: true, discountCents: 500 });
+    expect(await check()).toMatchObject({ valid: false }); // Retired codes never admit a fresh redemption.
     const account = { uid: auth.uid, email: auth.email };
     expect(await db.runTransaction(tx => couponMembership(tx, groupId, account))).toMatchObject({ partner: 'SOCIO', team: 'A' });
     expect(await couponMembership(null, 'b'.repeat(64), account)).toBeNull();
     auth.verified = false; expect(await check()).toMatchObject({ valid: false }); auth.verified = true;
     await db.doc(`memberships/${id}`).update({ expiresAt: 1 }); expect(await check()).toMatchObject({ valid: false });
-    await db.doc(`memberships/${id}`).update({ expiresAt: null }); await post({ action: 'suspend', id });
+    await db.doc(`memberships/${id}`).update({ expiresAt: null }); await db.doc(`memberships/${id}`).update({ status: 'suspended' });
     expect(await check()).toMatchObject({ valid: false }); expect(await couponMembership(null, groupId, account)).toBeNull();
   });
   it('rejects invalid and oversized imports before writing or sending', async () => {
-    expect((await post({ action: 'import', groupId, emails: 'not-an-email', expiresAt: null })).status).toBe(400);
-    expect((await post({ action: 'import', groupId, emails: Array.from({ length: 101 }, (_, i) => `m${i}@example.test`).join('\n'), expiresAt: null })).status).toBe(400);
+    expect((await post({ action: 'import', groupId, emails: 'not-an-email', expiresAt: null })).status).toBe(410);
+    expect((await post({ action: 'import', groupId, emails: Array.from({ length: 101 }, (_, i) => `m${i}@example.test`).join('\n'), expiresAt: null })).status).toBe(410);
     expect(fetchMail).not.toHaveBeenCalled();
   });
 });

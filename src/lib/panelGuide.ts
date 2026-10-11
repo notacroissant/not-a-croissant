@@ -80,14 +80,14 @@ export const TOUR: Record<GuideRole, TourStep[]> = {
     { title: "Este es tu panel", body: "En el móvil tienes Hoy, Pedidos y Clientes a mano. Más abre todas las secciones. En ordenador, despliega el área que necesites en el menú lateral." },
     { anchor: "hoy", title: "Hoy", body: "Tu resumen del día: tareas pendientes, solicitudes web y producción. El calendario y la apertura se gestionan desde Operaciones." },
     { anchor: "pedidos", title: "Operaciones", body: "Gestiona pedidos, revisa cobros pendientes y organiza la producción y el calendario de reparto." },
-    { anchor: "clientes", title: "Clientes", body: "Consulta clientes, atiende consultas web, gestiona socios y alianzas y prepara promociones." },
+    { anchor: "clientes", title: "Clientes", body: "Consulta clientes, atiende consultas web, prepara promociones y consulta sus resultados." },
     { anchor: "tienda", title: "Tienda", body: "Productos y precios, recetas, ingredientes y packaging. Aquí también editas el contenido de la web." },
     { anchor: "cuentas", title: "Ventas", body: "Consulta los cobros y devoluciones de los pedidos, sus comisiones y los productos más vendidos. Puedes filtrar pedidos online o manuales y exportar el historial cargado." },
     { anchor: "ajustes", title: "Configuración", body: "Lo que se toca una vez: los datos del negocio, quién puede entrar al panel, y el registro de quién hizo qué." },
     { title: "Eso es todo", body: "Cuando dudes de algo, en Ayuda tienes esta guía completa. A hornear 🥐" },
   ],
   editor: [
-    { title: "Bienvenido al equipo", body: "Esto es lo que puedes hacer. Son tres cosas, así que es rápido." },
+    { title: "Ya eres parte del equipo", body: "Esto es lo que puedes hacer. Son tres cosas, así que es rápido." },
     { anchor: "productos", title: "Productos", body: "Cuidas cómo se ve la tienda: fotos, nombres, stock y disponibilidad de cada producto. Los precios los pone el dueño." },
     { anchor: "pagina", title: "Contenido web", body: "Cambias lo que dice y lo que se ve en la página —la portada, las preguntas frecuentes, la tienda, las fotos— en español y en inglés. Guardas y se ve al instante." },
     { anchor: "promos", title: "Promos", body: "Escribes a los suscriptores cuando hay una novedad que contar." },
@@ -99,7 +99,7 @@ export const TOUR: Record<GuideRole, TourStep[]> = {
     { title: "Avanzar un pedido", body: "Abre Pedidos y toca Marcar listo cuando esté preparado y empaquetado. Registrar el inicio de preparación es opcional, en Más opciones. Administración confirma fecha y autorización en una sola pantalla." },
   ],
   driver: [
-    { title: "Bienvenido", body: "Aquí ves tus entregas. Te lo enseño en dos toques." },
+    { title: "Qué gusto verte", body: "Aquí ves tus entregas. Te lo enseño en dos toques." },
     { anchor: "entregas", title: "Tus entregas del día", body: "Cada tarjeta es una entrega. Tienes la dirección, el teléfono y el pedido." },
     { anchor: "avanzar", title: "Avanza a medida que repartes", body: "Con el botón de cada tarjeta marcas “en camino” y luego “entregado”. El cliente recibe el aviso." },
   ],
@@ -351,11 +351,6 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       lead: "Cobros y devoluciones de los pedidos gestionados en la web, sin movimientos bancarios.",
       can: ["Filtras entre compras online, pedidos manuales o todos los pedidos del panel.", "Consultas productos vendidos, métodos de pago y comisiones reales o estimadas.", "Cargas más historial antes de exportar los pedidos en CSV."],
       howTo: [{ goal: "Revisar las ventas", steps: ["Abre Ventas y comprueba si el historial está completo.", "Elige el origen y el período; las devoluciones se descuentan del pedido original.", "Descarga el CSV de los pedidos cargados cuando necesites el detalle."] }],
-    },
-    {
-      id: "socios", heading: "Socios y alianzas",
-      lead: "Los grupos y equipos de cada alianza, sus miembros y las solicitudes SOCIO.",
-      can: ["Gestionas invitaciones individuales o en lote con revisión previa.", "Revisas carnets y apruebas o rechazas solicitudes.", "Vinculas los descuentos a cada grupo desde Promociones."],
     },
     {
       id: "productos",

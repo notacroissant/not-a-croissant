@@ -1,3 +1,4 @@
+import { membershipRetired } from "@/lib/membershipRetirement";
 import { adminDb, verifyAdmin } from '@/lib/firebase/admin';
 import { MemberError, verifiedMemberAccount } from '@/lib/membersServer';
 import { validMemberId } from '@/lib/members';
@@ -24,17 +25,6 @@ export async function GET(req: Request) {
   } catch (e) { return fail(e); }
 }
 export async function POST(req: Request) {
-  const actor = await verifyAdmin(req.headers.get('authorization'));
-  if (!actor) return Response.json({ error: 'Sin permiso' }, { status: 403 });
-  try {
-    const b = await readSocioBody(req, 4000);
-    if (b.action === 'approve' && validMemberId(b.id)) {
-      const m = (await adminDb().doc(`socioApplications/${b.id}`).get()).data();
-      const account = m ? await verifiedMemberAccount(m.uid) : null;
-      if (!account || account.email !== m?.email) throw new MemberError('La cuenta cambió o su correo ya no está verificado. Pide que vuelva a enviar la solicitud.', 409);
-    }
-    await reviewSocioApplication(b, actor.uid);
-    await auditLog({ action: 'member.manage', actor: actorFrom(actor), summary: `Revisó carnet SOCIO: ${b.action}`, meta: { applicationId: String(b.id) } });
-    return Response.json({ ok: true });
-  } catch (e) { return fail(e); }
+  if (!await verifyAdmin(req.headers.get('authorization'))) return Response.json({ error: 'Sin permiso' }, { status: 403 });
+  return membershipRetired();
 }

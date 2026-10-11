@@ -99,7 +99,7 @@ describe("lo que ve un editor", () => {
   it("no hay pedidos ni dinero en su barra", () => {
     // No es sólo cosmética: las reglas de Firestore le rechazan esas lecturas,
     // así que una pestaña de más sería una pantalla rota.
-    for (const s of ["pedidos", "clientes", "pagos", "ventas", "socios", "negocio", "equipo", "registro", "costos", "produccion"] as Section[]) {
+    for (const s of ["pedidos", "clientes", "pagos", "ventas", "negocio", "equipo", "registro", "costos", "produccion"] as Section[]) {
       expect(EDITOR_SECTIONS.has(s), s).toBe(false);
     }
   });
@@ -117,10 +117,11 @@ describe("website-only administration", () => {
       expect(resolvePanelSection(old, false)).toBe("ventas");
       expect(resolvePanelSection(old, true)).toBe("productos");
     }
-    expect(resolvePanelSection("socios", true)).toBe("productos");
+    expect(resolvePanelSection("socios", true)).toBe("promos");
+    expect(resolvePanelSection("socios", false)).toBe("promos");
   });
   it("finds members without exposing financial or membership actions to editors", () => {
-    expect(panelSearch("carnet", false)[0].section).toBe("socios");
+    expect(panelSearch("carnet", false)).toEqual([]);
     expect(panelSearch("carnet", true)).toEqual([]);
     expect(panelSearch("contabilidad", true)).toEqual([]);
     expect(panelSearch("conciliar", false)).toEqual([]);
