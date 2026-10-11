@@ -359,7 +359,8 @@ export default async function HomePage() {
         <div className="footer-grid">
           <div>
             <Image
-              src="/logo-wordmark-cream.png"
+              src="/logo-wordmark-cream.svg"
+              unoptimized
               alt="Not a Croissant™"
               width={131}
               height={44}

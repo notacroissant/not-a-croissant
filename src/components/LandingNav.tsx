@@ -23,7 +23,7 @@ export default function LandingNav({ text }: { text: SiteTextData }) {
   return <>
     <a className="landing-skip" href="#hero">{es ? "Saltar al contenido" : "Skip to content"}</a>
     <nav className="landing-nav" aria-label={es ? "Navegación principal" : "Main navigation"}>
-      <a href="#hero" className="nav-logo"><Image src="/logo-wordmark-cream.png" alt="Not a Croissant™" width={125} height={42} priority style={{ display: "block", height: "100%", width: "auto" }} /></a>
+      <a href="#hero" className="nav-logo"><Image src="/logo-wordmark-cream.svg" unoptimized alt="Not a Croissant™" width={125} height={42} priority style={{ display: "block", height: "100%", width: "auto" }} /></a>
       <div className="landing-desktop-links">{links.filter(l => l.href !== "#how").map(l => <a className="nav-link" key={l.href} href={l.href}>{l.label}</a>)}</div>
       <div className="landing-actions">
         <div className="landing-desktop-language"><LangToggle locale={text.locale} /></div>
