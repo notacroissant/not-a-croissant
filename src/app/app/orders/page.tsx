@@ -40,6 +40,7 @@ export default function OrdersPage() {
   const invoiceSync = useInvoiceSync(orders);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const focusedOrderHash = useRef("");
 
   useEffect(() => {
     if (!user) return;
@@ -63,6 +64,24 @@ export default function OrdersPage() {
     );
     return unsub;
   }, [user]);
+
+  useEffect(() => {
+    // The reservation link can arrive before Firestore renders its order card.
+    // Focus it once; subsequent live payment updates must not steal focus.
+    const focusLinkedOrder = () => {
+      const hash = window.location.hash;
+      if (loading || !/^#order-[a-zA-Z0-9_-]{1,128}$/.test(hash) || focusedOrderHash.current === hash) return;
+      const card = document.getElementById(hash.slice(1));
+      if (!card) return;
+      card.scrollIntoView?.({ block: "start" });
+      card.focus({ preventScroll: true });
+      focusedOrderHash.current = hash;
+    };
+    focusLinkedOrder();
+    const onHashChange = () => { focusedOrderHash.current = ""; focusLinkedOrder(); };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [orders, loading]);
 
   const active = orders.filter((o) => o.status < 4);
   const toPay = active.filter(needsAction);
@@ -130,7 +149,7 @@ export default function OrdersPage() {
               </div>
             )}
             {past.map((o) => (
-              <div key={o.id} className="card" style={{ padding: "15px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none" }}>
+              <div key={o.id} id={`order-${o.id}`} tabIndex={-1} className="card" style={{ padding: "15px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none", scrollMarginTop: 16 }}>
                 <div>
                   <div style={{ fontWeight: 700, fontSize: 13.5 }}>
                     {o.orderNum} · {formatOrderDate(o.createdAt, locale)}
@@ -191,7 +210,7 @@ function ActiveOrderCard({ order: o }: { order: Order }) {
   const { locale, t } = useI18n();
   const fulfillment = o.fulfillment as Fulfillment;
   return (
-    <div style={{ background: "var(--ink)", color: "var(--cream)", borderRadius: 20, padding: "18px 20px", flex: "none" }}>
+    <div id={`order-${o.id}`} tabIndex={-1} style={{ background: "var(--ink)", color: "var(--cream)", borderRadius: 20, padding: "18px 20px", flex: "none", scrollMarginTop: 16 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
         <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--gold)" }}>
           {t("orders.orderLabel")} {o.orderNum} · {fulfillment === "delivery" ? "delivery" : "pickup"}

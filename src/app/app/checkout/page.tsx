@@ -10,6 +10,7 @@ import TimeSlotPicker from '@/components/TimeSlotPicker';
 import { deliveryDateWarning, isDeliveryDate } from '@/lib/serviceSchedule';
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
@@ -59,6 +60,10 @@ const StripePayment = dynamic(() => import("@/components/portal/StripePayment"),
  * los reembolsos y las comisiones tienen que seguir sabiendo leerlos.
  */
 type Payment = "card" | "zelle";
+
+function pendingOrderId(value: unknown): string | null {
+  return typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value) ? value : null;
+}
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -116,6 +121,12 @@ export default function CheckoutPage() {
   const [coupon, setCoupon] = useState<{ code: string; type: CouponType; value: number; cartKey: string } | null>(null);
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponError, setCouponError] = useState("");
+  const [pendingCouponOrder, setPendingCouponOrder] = useState<{ orderId: string; userId: string; code: string } | null>(null);
+  const couponUserId = user && !isGuest ? user.uid : null;
+  const latestCouponOwner = useRef({ userId: couponUserId, code: couponInput.trim() });
+  latestCouponOwner.current = { userId: couponUserId, code: couponInput.trim() };
+  const pendingCouponOrderId = pendingCouponOrder?.userId === couponUserId && pendingCouponOrder?.code === couponInput.trim()
+    ? pendingCouponOrder.orderId : null;
 
   // Pre-fill address/phone once: saved profile address first, else the most
   // recent delivery order. Runs when the profile resolves; never overwrites edits.
@@ -287,28 +298,38 @@ export default function CheckoutPage() {
   async function applyCoupon() {
     const code = couponInput.trim();
     const cartKey = couponCartKey;
+    const userId = couponUserId;
+    const isCurrentOwner = () => latestCouponOwner.current.userId === userId && latestCouponOwner.current.code === code;
     if (!code || couponBusy) return;
     setCouponBusy(true);
     setCouponError("");
+    setPendingCouponOrder(null);
     try {
       const token = await getToken();
+      if (!isCurrentOwner()) return;
       const res = await fetch(
         `/api/coupons/validate?code=${encodeURIComponent(code)}&itemsCents=${totalCents}&feeCents=${deliveryFee}`,
         { headers: token ? { Authorization: `Bearer ${token}` } : {} }
       );
       const data = await res.json();
+      if (!isCurrentOwner()) return;
       if (latestCouponCart.current !== cartKey) {
         setCouponError(locale === "en" ? "Your order changed. Apply the code again." : "Tu pedido cambió. Aplica el código otra vez.");
         return;
       }
       if (!res.ok || !data.valid) {
         setCoupon(null);
+        const reservedId = pendingOrderId(data.pendingOrderId);
+        if (userId && reservedId) {
+          setPendingCouponOrder({ orderId: reservedId, userId, code });
+          return;
+        }
         setCouponError(data.reason || data.error || t("checkout.couponInvalid"));
         return;
       }
       setCoupon({ code: data.code, type: data.type as CouponType, value: Number(data.value) || 0, cartKey });
     } catch {
-      setCouponError(t("checkout.couponValidateError"));
+      if (isCurrentOwner()) setCouponError(t("checkout.couponValidateError"));
     } finally {
       setCouponBusy(false);
     }
@@ -318,6 +339,7 @@ export default function CheckoutPage() {
     setCoupon(null);
     setCouponInput("");
     setCouponError("");
+    setPendingCouponOrder(null);
   }
 
   async function placeOrder() {
@@ -332,6 +354,7 @@ export default function CheckoutPage() {
     submitting.current = true;
     setBusy(true);
     setError("");
+    setPendingCouponOrder(null);
     const cartIdentity = checkoutCartIdentity(lines);
     try {
       const token = !user || (isGuest && (guestEmail.trim().toLowerCase() !== profile?.guestContactEmail || guestName.trim() !== profile?.name))
@@ -358,6 +381,15 @@ export default function CheckoutPage() {
         if (!data.retryable) {
           setOrderAttempt(null);
           clearCheckoutAttempt();
+        }
+        const reservedId = pendingOrderId(data.pendingOrderId);
+        if (couponUserId && reservedId && orderPayload.couponCode
+          && latestCouponOwner.current.userId === couponUserId
+          && latestCouponOwner.current.code === orderPayload.couponCode) {
+          setCoupon(null);
+          setCouponError("");
+          setPendingCouponOrder({ orderId: reservedId, userId: couponUserId, code: orderPayload.couponCode });
+          return;
         }
         throw new Error([data.error, data.detail].filter(Boolean).join(" · ") || t("checkout.createError"));
       }
@@ -704,7 +736,11 @@ export default function CheckoutPage() {
                     autoCapitalize="characters"
                     placeholder={t("checkout.couponPlaceholder")}
                     value={couponInput}
-                    onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                    onChange={(e) => {
+                      setCouponInput(e.target.value.toUpperCase());
+                      setCouponError("");
+                      setPendingCouponOrder(null);
+                    }}
                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyCoupon(); } }}
                     style={{ flex: 1, textTransform: "uppercase" }}
                   />
@@ -722,6 +758,15 @@ export default function CheckoutPage() {
             </div>
 
             </details>
+            {pendingCouponOrderId && <div role="status" className="quick-info" style={{ fontSize: 13, lineHeight: 1.5 }}>
+              <p style={{ margin: "0 0 8px" }}>{t("checkout.couponReserved")}</p>
+              <Link href={`/app/orders#order-${pendingCouponOrderId}`} style={{ color: "var(--terracotta)", fontWeight: 700, textDecoration: "underline" }}>
+                {t("checkout.couponResume")}
+              </Link>
+              <p style={{ margin: "8px 0 0", fontSize: 11.5 }}>
+                <Link href="/refunds" style={{ color: "var(--text-faint)", textDecoration: "underline" }}>{t("checkout.couponPendingHelp")}</Link>
+              </p>
+            </div>}
             {canRecoverAttempt && <p className="quick-hint" role="status">{t("checkout.previousAttemptHint")}</p>}
             {!canSubmit && missing && !deliveryWarning && <p className="quick-hint" role="status">{missing}</p>}
             {error && <div role="alert" style={{ fontSize: 13, color: "var(--terracotta)", flex: "none" }}>{error}</div>}

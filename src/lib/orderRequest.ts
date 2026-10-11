@@ -1,4 +1,4 @@
-import { releaseReferral } from "./referralServer";
+import { prepareReferralRelease } from "./referralServer";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
@@ -66,12 +66,16 @@ export async function finishOrderRequest(request: OrderRequest, response: Respon
     // A resumed attempt can fail validation before reaching coupon handling.
     // Release its previous claim atomically with the terminal response.
     if (data.couponCode) {
-      const couponRef = adminDb().doc(`coupons/${data.couponCode}`);
-      const coupon = await tx.get(couponRef);
-      releaseReferral(tx, data.referralClaimKeys);
-      if (coupon.exists) tx.update(couponRef, { usedCount: FieldValue.increment(-1) });
+      if (Array.isArray(data.referralClaimKeys) && data.referralClaimKeys.length) {
+        const apply = await prepareReferralRelease(tx, { id: request.orderId, referralClaimKeys: data.referralClaimKeys, couponCode: data.couponCode });
+        apply();
+      } else {
+        const couponRef = adminDb().doc(`coupons/${data.couponCode}`);
+        const coupon = await tx.get(couponRef);
+        if (coupon.exists) tx.update(couponRef, { usedCount: FieldValue.increment(-1) });
+      }
     }
-    tx.update(request.ref, { response: result, status: response.status, couponCode: null, leaseUntil: 0, updatedAt: Date.now() });
+    tx.update(request.ref, { response: result, status: response.status, couponCode: null, referralClaimKeys: [], leaseUntil: 0, updatedAt: Date.now() });
     return true;
   });
 }

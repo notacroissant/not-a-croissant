@@ -7,6 +7,7 @@ import { notifyError } from "@/lib/notifyError";
 import { cobroCubreElPedido, faltaPorCobrar, webhookMayApply } from "@/lib/payments";
 import { stripeFeeOf } from "@/lib/stripeInvoice";
 import { syncStripeInvoice, syncInvoiceForPaymentIntent } from "@/lib/stripeInvoiceSync";
+import { prepareFirstPayment } from "@/lib/referralServer";
 import type { PaymentStatus } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -114,6 +115,14 @@ async function updateOrderPayment(pi: Stripe.PaymentIntent, status: "paid" | "fa
     const snap = await tx.get(ref);
     if (!snap.exists) return;
     const current = snap.data()?.paymentStatus as PaymentStatus | undefined;
+    // A real partial payment also ends first-payment eligibility. Recording it
+    // does not mean that the current order's full balance has been settled.
+    if (status === "paid" && pi.currency === "usd" && Number.isSafeInteger(pi.amount_received) && pi.amount_received > 0) {
+      const applyFirstPayment = await prepareFirstPayment(tx, { ...snap.data(), id: snap.id }, {
+        amountCents: pi.amount_received, paidAt, source: "stripe",
+      });
+      applyFirstPayment();
+    }
 
     if (!webhookMayApply(current, status)) {
       // Already paid (or refunded): don't touch the status, but do fill in the
@@ -135,7 +144,7 @@ async function updateOrderPayment(pi: Stripe.PaymentIntent, status: "paid" | "fa
     // viejo: el pedido crecía a $630 y el webhook lo daba por pagado con $30,
     // porque sólo miraba el id.
     const total = Number(snap.data()?.totalCents) || 0;
-    const recibido = Number(pi.amount_received ?? pi.amount ?? 0);
+    const recibido = pi.currency === "usd" && Number.isSafeInteger(pi.amount_received) ? pi.amount_received : 0;
     if (status === "paid" && !cobroCubreElPedido(recibido, total)) {
       const falta = faltaPorCobrar(recibido, total);
       // NO se marca pagado: se anota lo que falta y se avisa. Un pedido que dice

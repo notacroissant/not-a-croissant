@@ -3,6 +3,7 @@ import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { sendEmail, paymentConfirmedEmail } from "@/lib/email";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { fmtCents } from "@/lib/format";
+import { prepareFirstPayment } from "@/lib/referralServer";
 import type { Order } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -59,7 +60,17 @@ export async function POST(req: Request) {
     }
     const target = paid ? "paid" : "pending";
     const changed = order.paymentStatus !== target;
-    if (changed) tx.update(ref, { paymentStatus: target, paidAt: paid ? Date.now() : null, paidAtSource: paid ? "manual" : null, ...(paid ? { balanceDueCents: null } : {}) });
+    const paidAt = paid ? Date.now() : null;
+    if (order.paymentStatus === "paid" || (paid && changed)) {
+      // Preserve payment history from older orders before an admin can remove
+      // their paid status/date. A reversal never restores first-payment status.
+      const evidence = order.paymentStatus === "paid"
+        ? { amountCents: order.chargedCents ?? order.totalCents, paidAt: order.paidAt, source: "legacy" as const }
+        : { amountCents: order.totalCents, paidAt, source: "manual" as const };
+      const applyFirstPayment = await prepareFirstPayment(tx, order, evidence);
+      applyFirstPayment();
+    }
+    if (changed) tx.update(ref, { paymentStatus: target, paidAt, paidAtSource: paid ? "manual" : null, ...(paid ? { balanceDueCents: null } : {}) });
     return { order, changed } as const;
   });
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });

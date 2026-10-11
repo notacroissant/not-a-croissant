@@ -1,4 +1,4 @@
-import { checkReferral, releaseReferral } from "@/lib/referralServer";
+import { checkReferral, prepareReferralRelease } from "@/lib/referralServer";
 import { deliveryMinimumMissing, deliveryMinimumMessage } from "@/lib/deliveryMinimum";
 import { couponMembership, verifiedMemberAccount } from "@/lib/membersServer";
 import { checkShopper } from "@/lib/botProtection";
@@ -369,18 +369,27 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
   // escritura fallaba el cupón quedaba ilimitado para siempre sin que se notara.
   let couponCode: string | null = null;
   let discountCents = 0;
+  let referralClaimKeys: string[] = [];
+  let referrerUid: string | null = null;
   let membership: Awaited<ReturnType<typeof couponMembership>> = null;
   const rawCoupon = normalizeCode(body.couponCode);
   if (rawCoupon) {
     if (!validCouponCode(rawCoupon)) return NextResponse.json({ error: "Código de cupón inválido." }, { status: 400 });
     const couponRef = adminDb().doc(`coupons/${rawCoupon}`);
     const initialCoupon = (await couponRef.get()).data();
-    const account = (initialCoupon?.memberGroupId || initialCoupon?.referrerUid) && decoded.guest !== true ? await verifiedMemberAccount(decoded.uid) : null;
+    const priorAttempt = request ? (await request.ref.get()).data() : null;
+    const account = (initialCoupon?.memberGroupId || initialCoupon?.referrerUid || priorAttempt?.referralClaimKeys?.length) && decoded.guest !== true ? await verifiedMemberAccount(decoded.uid) : null;
     let reserveError: string | null = null;
+    let pendingOrderId: string | undefined;
     const reserved = await adminDb().runTransaction(async (tx) => {
       const attempt = request ? await readOrderRequest(tx, request) : null;
       reserveError = null;
+      pendingOrderId = undefined;
       membership = null;
+      referralClaimKeys = [];
+      referrerUid = null;
+      const snap = await tx.get(couponRef);
+      const data = snap.exists ? (snap.data() as Record<string, unknown>) : null;
       if (attempt?.couponCode === rawCoupon) {
         // Recheck membership on an idempotent retry: suspension must still apply.
         const saved = attempt.couponMembership as Awaited<ReturnType<typeof couponMembership>>;
@@ -388,40 +397,46 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
           membership = await couponMembership(tx, saved.groupId, account);
           if (!membership) { reserveError = "Necesitas una cuenta verificada con membresía activa para este cupón."; return null; }
         }
+        if (Array.isArray(attempt.referralClaimKeys) && attempt.referralClaimKeys.length) {
+          referrerUid = typeof attempt.referrerUid === "string" ? attempt.referrerUid : typeof data?.referrerUid === "string" ? data.referrerUid : null;
+          if (!referrerUid) { reserveError = "No pudimos verificar el referido de este intento. Vuelve a aplicar un código disponible."; return null; }
+          const referral = await checkReferral(referrerUid, account, tx, { orderId: request!.orderId, couponCode: rawCoupon });
+          if (referral.reason) { reserveError = referral.reason; pendingOrderId = referral.pendingOrderId; referral.applyReleases(); return null; }
+          referralClaimKeys = referral.keys;
+        }
         return attempt.discountCents as number;
       }
-      const snap = await tx.get(couponRef);
-      const data = snap.exists ? (snap.data() as Record<string, unknown>) : null;
       const coupon = data ? couponFromData(rawCoupon, data) : null;
       if (!coupon) {
         reserveError = "Ese cupón no existe.";
-        return null;
-      }
-      const check = checkCoupon(coupon, itemsCents, Date.now());
-      if (!check.ok) {
-        reserveError = check.reason ?? "Cupón inválido";
         return null;
       }
       if (coupon.memberGroupId) {
         membership = await couponMembership(tx, coupon.memberGroupId, account);
         if (!membership) { reserveError = "Necesitas una cuenta verificada con membresía activa para este cupón."; return null; }
       }
-      let referralClaimKeys: string[] = [];
+      let releaseLegacy = () => {};
       if (typeof data?.referrerUid === "string" && data.referrerUid) {
         if (!request) { reserveError = "Actualiza la página e intenta aplicar el referido otra vez."; return null; }
-        const referral = await checkReferral(data.referrerUid, account, tx);
-        if (referral.reason) { reserveError = referral.reason; return null; }
+        const referral = await checkReferral(data.referrerUid, account, tx, { orderId: request.orderId, couponCode: rawCoupon });
+        releaseLegacy = referral.applyReleases;
+        if (referral.reason) { reserveError = referral.reason; pendingOrderId = referral.pendingOrderId; releaseLegacy(); return null; }
+        coupon.usedCount = Math.max(0, coupon.usedCount - (referral.releasedCouponUses[rawCoupon] ?? 0));
         referralClaimKeys = referral.keys;
+        referrerUid = data.referrerUid;
       }
+      const check = checkCoupon(coupon, itemsCents, Date.now());
+      if (!check.ok) { reserveError = check.reason ?? "Cupón inválido"; releaseLegacy(); return null; }
       const discount = discountFor(coupon, itemsCents, deliveryFeeCents);
-      if (!discount) { reserveError = "Ese cupón no aplica a este pedido."; return null; }
-      for (const key of referralClaimKeys) tx.create(adminDb().doc(`referralRedemptions/${key}`), { couponCode: rawCoupon, orderId: request!.orderId, createdAt: Date.now() });
+      if (!discount) { reserveError = "Ese cupón no aplica a este pedido."; releaseLegacy(); return null; }
+      releaseLegacy();
+      for (const key of referralClaimKeys) tx.set(adminDb().doc(`referralRedemptions/${key}`), { couponCode: rawCoupon, referrerUid, orderId: request!.orderId, state: "reserved", createdAt: Date.now() });
       tx.update(couponRef, { usedCount: coupon.usedCount + 1 });
-      if (request) tx.update(request.ref, { couponCode: rawCoupon, discountCents: discount, couponMembership: membership, referralClaimKeys });
+      if (request) tx.update(request.ref, { couponCode: rawCoupon, discountCents: discount, couponMembership: membership, referralClaimKeys, referrerUid });
       return discount;
     });
     if (reserved === null) {
-      return NextResponse.json({ error: reserveError ?? "Cupón inválido" }, { status: 400 });
+      return NextResponse.json({ error: reserveError ?? "Cupón inválido", ...(pendingOrderId ? { pendingOrderId } : {}) }, { status: pendingOrderId ? 409 : 400 });
     }
     discountCents = reserved;
     couponCode = rawCoupon;
@@ -434,10 +449,14 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
         await adminDb().runTransaction(async tx => {
           const attempt = (await tx.get(request.ref)).data();
           if (attempt?.owner !== request.owner || attempt.response || attempt.couponCode !== couponCode) return;
-          const couponRef = adminDb().doc(`coupons/${couponCode}`);
-          const coupon = await tx.get(couponRef);
-          releaseReferral(tx, attempt.referralClaimKeys);
-          if (coupon.exists) tx.update(couponRef, { usedCount: FieldValue.increment(-1) });
+          if (Array.isArray(attempt.referralClaimKeys) && attempt.referralClaimKeys.length) {
+            const apply = await prepareReferralRelease(tx, { id: request.orderId, referralClaimKeys: attempt.referralClaimKeys, couponCode });
+            apply();
+          } else {
+            const couponRef = adminDb().doc(`coupons/${couponCode}`);
+            const coupon = await tx.get(couponRef);
+            if (coupon.exists) tx.update(couponRef, { usedCount: FieldValue.increment(-1) });
+          }
           tx.update(request.ref, { couponCode: null, referralClaimKeys: [] });
         });
       } else await adminDb().doc(`coupons/${couponCode}`).update({ usedCount: FieldValue.increment(-1) });
@@ -561,6 +580,8 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     cardFeeCents,
     couponCode,
     couponMembership: membership,
+    referralClaimKeys,
+    referrerUid,
     discountCents,
     totalCents,
     dozens: Math.round(dozens * 100) / 100,

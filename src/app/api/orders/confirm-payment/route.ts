@@ -7,6 +7,7 @@ import { stripePaymentDate } from "@/lib/stripePaymentDate";
 import { cobroCubreElPedido, faltaPorCobrar } from "@/lib/payments";
 import { notifyError } from "@/lib/notifyError";
 import { sendEmail, paymentConfirmedEmail } from "@/lib/email";
+import { prepareFirstPayment } from "@/lib/referralServer";
 import type { Order } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -62,11 +63,13 @@ export async function POST(req: Request) {
 
   let succeeded = false;
   let recibido = 0;
+  let confirmedCents = 0;
   let paidAt: number | null = null;
   try {
     const intent = await stripe.paymentIntents.retrieve(order.stripePaymentIntentId);
     succeeded = intent.status === "succeeded";
-    recibido = Number(intent.amount_received ?? intent.amount ?? 0);
+    recibido = intent.id === order.stripePaymentIntentId && intent.currency === "usd" && Number.isSafeInteger(intent.amount_received) ? intent.amount_received : 0;
+    if (succeeded && recibido > 0) confirmedCents = recibido;
     if (succeeded) paidAt = await stripePaymentDate(intent);
   } catch (e) {
     console.error("[confirm-payment] retrieve failed", e);
@@ -79,9 +82,16 @@ export async function POST(req: Request) {
   // A cancellation, refund or edit may have happened during the Stripe request.
   const result = await adminDb().runTransaction(async (tx) => {
     const current = (await tx.get(ref)).data();
-    if (!current || current.userId !== decoded.uid || current.cancelledAt || current.paymentStatus === "refunded") return { paid: false, flipped: false };
+    if (!current || current.userId !== decoded.uid) return { paid: false, flipped: false };
+    if (current.stripePaymentIntentId !== order.stripePaymentIntentId) return { paid: !current.cancelledAt && current.paymentStatus === "paid", flipped: false };
+    const applyFirstPayment = await prepareFirstPayment(tx, { ...current, id: ref.id }, {
+      amountCents: confirmedCents, paidAt, source: "stripe",
+    });
+    applyFirstPayment();
+    // Money received remains part of the customer's history even if a
+    // cancellation/refund raced this lookup. Never reopen the closed order.
+    if (current.cancelledAt || current.paymentStatus === "refunded") return { paid: false, flipped: false };
     if (current.paymentStatus === "paid") return { paid: true, flipped: false };
-    if (current.stripePaymentIntentId !== order.stripePaymentIntentId) return { paid: false, flipped: false };
     const totalCents = Number(current.totalCents);
     if (!cobroCubreElPedido(recibido, totalCents)) {
       const faltanCents = faltaPorCobrar(recibido, totalCents);

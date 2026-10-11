@@ -16,16 +16,22 @@ import { invalidateCheckoutCart } from "../checkoutCart";
 const mocks = vi.hoisted(() => ({
   total: 3000, cardFeePct: 0, qty: 1, dozenFactor: 1, storeOpen: true, scheduleWarning: null as string | null,
   guest: false,
+  memberId: null as string | null,
+  locale: "es" as "es" | "en",
   pathname: "/app/checkout", search: "",
   getDoc: vi.fn(),
   date: "2099-09-19", fulfillment: "pickup", timeSlot: "morning" as "morning" | null, maps: false, setPreferredDate: vi.fn(), setFulfillment: vi.fn(),
-  beginGuest: vi.fn(async () => "guest-id-token"), getToken: vi.fn(async () => null),
+  beginGuest: vi.fn(async () => "guest-id-token"), getToken: vi.fn(async (): Promise<string | null> => null),
   openGuest: vi.fn(async () => {}), logout: vi.fn(async () => {}), push: vi.fn(), replace: vi.fn(), clear: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname, useSearchParams: () => new URLSearchParams(mocks.search), useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }));
 vi.mock("next/dynamic", () => ({ default: () => ({ clientSecret, totalCents }: { clientSecret: string; totalCents: number }) => createElement("div", { "data-payment": clientSecret, "data-payment-total": totalCents }, "Stripe payment") }));
-vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({ user: mocks.guest ? { getIdToken: async () => "guest-id-token" } : null, profile: mocks.guest ? { guestContactEmail: "guest@example.com" } : null, isGuest: mocks.guest, ...mocks }) }));
-vi.mock("@/context/I18nContext", () => ({ useI18n: () => ({ locale: "es", t: (key: Parameters<typeof t>[1], vars?: Record<string, string | number>) => t("es", key, vars) }) }));
+vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({
+  user: mocks.memberId ? { uid: mocks.memberId, getIdToken: async () => "member-id-token" } : mocks.guest ? { getIdToken: async () => "guest-id-token" } : null,
+  profile: mocks.memberId ? { name: "Member", phone: "2125551234" } : mocks.guest ? { guestContactEmail: "guest@example.com" } : null,
+  isGuest: mocks.guest, ...mocks,
+}) }));
+vi.mock("@/context/I18nContext", () => ({ useI18n: () => ({ locale: mocks.locale, t: (key: Parameters<typeof t>[1], vars?: Record<string, string | number>) => t(mocks.locale, key, vars) }) }));
 vi.mock("@/context/CartContext", () => ({ useCart: () => ({ lines: [{ productId: "classic", name: "Clásicas", unit: "docena", qty: mocks.qty, lineTotalCents: mocks.total }], totalCents: mocks.total, hasItems: true, clear: mocks.clear, catalog: [{ id: "classic", dozenFactor: mocks.dozenFactor }], preferredDate: mocks.date, setPreferredDate: mocks.setPreferredDate, fulfillment: mocks.fulfillment, setFulfillment: mocks.setFulfillment, timeSlot: mocks.timeSlot, setTimeSlot: vi.fn() }) }));
 vi.mock("@/lib/maps", () => ({ mapsEnabled: () => mocks.maps, ensureMaps: async () => { throw new Error("Maps SDK unavailable"); } }));
 vi.mock("@/components/useStoreConfig", () => ({ useStoreConfig: () => ({ ...publicStoreConfig(), cardFeePct: mocks.cardFeePct, preordersOpen: mocks.storeOpen, loading: false, error: false }) }));
@@ -43,6 +49,8 @@ let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   mocks.total = 3000; mocks.cardFeePct = 0; mocks.qty = 1; mocks.dozenFactor = 1; mocks.storeOpen = true; mocks.scheduleWarning = null;
   mocks.guest = false;
+  mocks.memberId = null;
+  mocks.locale = "es";
   mocks.pathname = "/app/checkout";
   mocks.search = "";
   mocks.getDoc.mockReset().mockResolvedValue({ id: "guest-order", exists: () => true, data: () => ({
@@ -342,6 +350,94 @@ it("requires checking the coupon again after the cart changes", async () => {
   await act(async () => root.render(createElement(CheckoutPage)));
   expect(host.textContent).toContain("Tu pedido cambió");
   expect(host.textContent).not.toContain(t('es','checkout.couponApplied',{code:'PARTNER5'}));
+});
+
+async function applyWelcomeCode(code = "WELCOME10") {
+  await fill(`input[placeholder="${t(mocks.locale, "checkout.couponPlaceholder")}"]`, code);
+  await act(async () => [...host.querySelectorAll("button")].find(b => b.textContent === t(mocks.locale, "checkout.couponApply"))!.click());
+}
+
+it.each(["es", "en"] as const)("offers a private pending-order link without consuming or moving the discount (%s)", async locale => {
+  mocks.locale = locale;
+  mocks.memberId = "member-a";
+  mocks.getToken.mockResolvedValueOnce("member-id-token");
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ valid: false, reason: "Reserved", pendingOrderId: "pending_123" })));
+  await act(async () => root.render(createElement(CheckoutPage)));
+  await applyWelcomeCode();
+  expect(host.textContent).toContain(t(locale, "checkout.couponReserved"));
+  const resume = host.querySelector<HTMLAnchorElement>('a[href="/app/orders#order-pending_123"]');
+  expect(resume?.textContent).toBe(t(locale, "checkout.couponResume"));
+  expect(host.querySelector('a[href="/refunds"]')).not.toBeNull();
+  expect(host.textContent).not.toContain(t(locale, "checkout.couponApplied", { code: "WELCOME10" }));
+  expect(vi.mocked(fetch).mock.calls).toHaveLength(1);
+  expect(vi.mocked(fetch).mock.calls[0][0]).toContain("/api/coupons/validate?");
+  expect(mocks.push).not.toHaveBeenCalled();
+  expect(mocks.clear).not.toHaveBeenCalled();
+});
+
+it("removes an obsolete reservation link when the customer checks another code", async () => {
+  mocks.memberId = "member-a";
+  mocks.getToken.mockResolvedValueOnce("member-id-token").mockResolvedValueOnce("member-id-token");
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(new Response(JSON.stringify({ valid: false, pendingOrderId: "pending_123" })))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ valid: true, code: "PARTNER5", type: "fixed", value: 500 })));
+  await act(async () => root.render(createElement(CheckoutPage)));
+  await applyWelcomeCode();
+  expect(host.querySelector('a[href="/app/orders#order-pending_123"]')).not.toBeNull();
+  await fill(`input[placeholder="${t("es", "checkout.couponPlaceholder")}"]`, "PARTNER5");
+  expect(host.querySelector('a[href^="/app/orders#order-"]')).toBeNull();
+  await act(async () => [...host.querySelectorAll("button")].find(b => b.textContent === t("es", "checkout.couponApply"))!.click());
+  expect(host.textContent).toContain(t("es", "checkout.couponApplied", { code: "PARTNER5" }));
+  expect(host.textContent).not.toContain(t("es", "checkout.couponReserved"));
+});
+
+it.each([undefined, "../another-account?order=bad"])("does not create a resume link without a valid owned order identifier (%s)", async pendingOrderId => {
+  mocks.memberId = "member-a";
+  mocks.getToken.mockResolvedValueOnce("member-id-token");
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ valid: false, reason: "Reservation unavailable to this account", pendingOrderId })));
+  await act(async () => root.render(createElement(CheckoutPage)));
+  await applyWelcomeCode();
+  expect(host.textContent).toContain("Reservation unavailable to this account");
+  expect(host.querySelector('a[href^="/app/orders#order-"]')).toBeNull();
+});
+
+it("ignores a reservation response after the account changes and can validate for the new account", async () => {
+  mocks.memberId = "member-a";
+  mocks.getToken.mockResolvedValueOnce("member-a-token").mockResolvedValueOnce("member-b-token");
+  let finish!: (response: Response) => void;
+  vi.mocked(fetch)
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ valid: false, pendingOrderId: "pending_b" })));
+  await act(async () => root.render(createElement(CheckoutPage)));
+  await applyWelcomeCode();
+  mocks.memberId = "member-b";
+  await act(async () => root.render(createElement(CheckoutPage)));
+  await act(async () => finish(new Response(JSON.stringify({ valid: false, pendingOrderId: "pending_a" }))));
+  expect(host.querySelector('a[href^="/app/orders#order-"]')).toBeNull();
+  await act(async () => [...host.querySelectorAll("button")].find(b => b.textContent === t("es", "checkout.couponApply"))!.click());
+  expect(host.querySelector('a[href="/app/orders#order-pending_b"]')).not.toBeNull();
+  expect(host.querySelector('a[href="/app/orders#order-pending_a"]')).toBeNull();
+});
+
+it("offers the existing order when another checkout reserves the code after validation", async () => {
+  mocks.memberId = "member-a";
+  mocks.getToken.mockResolvedValueOnce("member-id-token").mockResolvedValueOnce("member-id-token");
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(new Response(JSON.stringify({ valid: true, code: "WELCOME10", type: "percent", value: 10 })))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ error: "Reserved on another order", pendingOrderId: "existing_order" }), { status: 409 }));
+  await act(async () => root.render(createElement(CheckoutPage)));
+  await applyWelcomeCode();
+  expect(host.textContent).toContain(t("es", "checkout.couponApplied", { code: "WELCOME10" }));
+  await act(async () => submit().click());
+  expect(host.querySelector('a[href="/app/orders#order-existing_order"]')).not.toBeNull();
+  expect(host.textContent).toContain(t("es", "checkout.couponReserved"));
+  expect(host.textContent).not.toContain(t("es", "checkout.couponApplied", { code: "WELCOME10" }));
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body)).couponCode).toBe("WELCOME10");
+  expect(submit().disabled).toBe(false);
+  expect(submit().textContent).toContain(t("es", "checkout.payTotal", { total: fmtCents(3000) }));
+  expect(host.querySelector("[data-payment]")).toBeNull();
+  expect(mocks.push).not.toHaveBeenCalled();
+  expect(mocks.clear).not.toHaveBeenCalled();
 });
 
 

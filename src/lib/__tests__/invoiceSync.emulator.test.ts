@@ -29,11 +29,11 @@ const retrieve = vi.fn(async (id: string) => {
 const payments = vi.fn(async (params: Record<string, unknown>) => ({ data: params.invoice ? [{ payment: { type: "payment_intent", payment_intent: "pi_invoice" }, invoice: params.invoice, status: "paid", currency: "usd", amount_paid: invoices.get(String(params.invoice))?.amount_paid ?? 3000 }] : [{ invoice: "in_paid" }], has_more: false }));
 const chargedAt = 1789400000;
 const charge = vi.fn(async () => ({ balance_transaction: { fee: 117 }, paid: true, status: "succeeded", created: chargedAt }));
-const intent = vi.fn(async () => ({ id: "pi_invoice", status: "succeeded", currency: "usd", latest_charge: "ch_invoice", amount_received: 3000 }));
+const intent = vi.fn(async (id: string) => ({ id, status: "succeeded", currency: "usd", latest_charge: "ch_invoice", amount_received: 3000 }));
 vi.mock("@/lib/stripe", () => ({ stripe: {
   invoices: { retrieve: (id: string) => retrieve(id) },
   invoicePayments: { list: (p: Record<string, unknown>) => payments(p) },
-  paymentIntents: { retrieve: () => intent() },
+  paymentIntents: { retrieve: (id: string) => intent(id) },
   charges: { retrieve: () => charge() },
   webhooks: { constructEvent: (raw: string, sig: string) => { if (sig !== "valid") throw new Error("Invalid signature"); return JSON.parse(raw); } },
 } }));
