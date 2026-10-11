@@ -55,7 +55,7 @@ export type IconName =
   | "chevronDown"
   | "fullscreen";
 
-const PATHS: Record<IconName, ReactElement> = {
+const PATHS: Record<Exclude<IconName, "medialuna">, ReactElement> = {
   menu: <><path d="M4 6h16M4 12h16M4 18h16" /></>,
   chevronDown: <path d="m6 9 6 6 6-6" />,
   fullscreen: <path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5" />,
@@ -191,14 +191,6 @@ const PATHS: Record<IconName, ReactElement> = {
   // Dibujados para esta marca siguiendo ICONOS.md, en el mismo lienzo de
   // 24×24 y sin color ni grosor propios: los pone el componente de abajo.
   // Un emoji lo pinta el teléfono de cada persona; esto lo pintamos nosotros.
-  /** La marca. Sale del primer grupo de public/logo-cream.svg: cuerpo, dos alas y las marcas del horneado. */
-  medialuna: (
-    <>
-      <path d="M7.4 20.6A8.8 8.8 0 1 1 17.2 20.2C16.2 13.8 8 14 7.4 20.6Z"/>
-      <path d="M8.8 6.4c-.8 3-.2 6 1.6 8.2"/>
-      <path d="M15.6 6c1 3 .8 6-1 8.2"/>
-    </>
-  ),
   /** Aviso o error. Cada mensaje rojo del panel. */
   alert: (
     <>
@@ -385,7 +377,7 @@ export default function Icon({
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
+      viewBox={name === "medialuna" ? "160 160 680 680" : "0 0 24 24"}
       fill="none"
       stroke={color ?? "currentColor"}
       strokeWidth={stroke}
@@ -394,7 +386,9 @@ export default function Icon({
       style={{ display: "block", flex: "none", ...style }}
       aria-hidden="true"
     >
-      {PATHS[name]}
+      {name === "medialuna"
+        ? <image href="/mascot.svg" width="1000" height="1000" />
+        : PATHS[name]}
     </svg>
   );
 }

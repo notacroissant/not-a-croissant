@@ -38,6 +38,7 @@ describe("el juego de iconos", () => {
     // una línea (`check: <path … />,`) y los de varios en bloque. Las dos formas
     // son válidas y el test no tiene por qué opinar de cuál.
     for (const n of NOMBRES) {
+      if (n === "medialuna") continue; // La marca renderiza la mascota oficial.
       expect(PATHS, `falta el dibujo de "${n}"`).toContain(`\n  ${n}:`);
     }
   });
