@@ -1,0 +1,22 @@
+name: Promo workspace preparation
+on:
+  push:
+    branches: [fix/promo-workspace-20261011]
+    paths: [.github/workflows/promo-workspace-once.yml]
+permissions:
+  contents: read
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Archive tracked source for the requested review
+        run: git archive --format=tar.gz HEAD -o source.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: promo-workspace-source
+          path: source.tar.gz
+          retention-days: 1
