@@ -1,3 +1,4 @@
+import { membershipRetired } from "@/lib/membershipRetirement";
 import { adminDb, verifyBearer } from '@/lib/firebase/admin';
 import { MemberError, verifiedMemberAccount, couponMembership } from '@/lib/membersServer';
 import { checkShopper } from '@/lib/botProtection';
@@ -24,16 +25,4 @@ export async function GET(req: Request) {
       status: m.status === 'approved' && !active ? 'inactive' : m.status, reviewNote: m.reviewNote || null } }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) { return fail(e); }
 }
-export async function POST(req: Request) {
-  const blocked = await checkShopper(); if (blocked) return blocked;
-  try {
-    const a = await account(req);
-    for (const key of [`socio-submit:${clientIp(req)}`, `socio-submit-user:${a.uid}`]) {
-      const limit = await rateLimit(key, 6, 60 * 60 * 1000); if (!limit.ok) return tooManyRequests(limit.retryAfterSec);
-    }
-    const b = await readSocioBody(req);
-    if (b.confirmed !== true || !validSocioFields(b.fields)) throw new MemberError('Confirma que los datos del carnet son tuyos y revisa los campos.');
-    const result = await submitSocioApplication(a, b.fields, await socioImage(b.image));
-    return Response.json(result, { headers: { 'Cache-Control': 'no-store' } });
-  } catch (e) { return fail(e); }
-}
+export async function POST(_req: Request) { return membershipRetired(); }

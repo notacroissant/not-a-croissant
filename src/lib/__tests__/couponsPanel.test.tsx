@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
+vi.mock("next/dynamic", () => ({ default: () => () => null }));
 import CouponsTab from "@/components/admin/CouponsTab";
 const coupon = { code: "PARTNER5", type: "fixed" as const, value: 500, active: true, minCents: 3000, usageLimit: 10, usedCount: 3, createdAt: 1, expiresAt: null, partner: "Partner" };
 let node: HTMLDivElement, root: Root;

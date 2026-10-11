@@ -26,8 +26,8 @@ beforeEach(async () => {
 });
 describe.skipIf(!enabled)('SOCIO applications and private card review', () => {
   it('rejects guests/unverified submission and all non-admin evidence access', async () => {
-    auth.guest = true; expect((await POST(request({}))).status).toBe(401);
-    auth.guest = false; auth.verified = false; expect((await POST(request({}))).status).toBe(403);
+    auth.guest = true; expect((await POST(request({}))).status).toBe(410);
+    auth.guest = false; auth.verified = false; expect((await POST(request({}))).status).toBe(410);
     auth.admin = false; expect((await adminGet(new Request('http://x'))).status).toBe(403);
     expect((await adminPost(request({}))).status).toBe(403);
   });
@@ -46,7 +46,8 @@ describe.skipIf(!enabled)('SOCIO applications and private card review', () => {
     const { id } = await submitSocioApplication(account(), fields, Buffer.from('private-image'));
     await expect(reviewSocioApplication(approve(id, { confirmed: false }), 'admin')).rejects.toThrow();
     await expect(reviewSocioApplication(approve(id, { revision: 2 }), 'admin')).rejects.toMatchObject({ status: 409 });
-    expect((await adminPost(request(approve(id)))).status).toBe(200);
+    expect((await adminPost(request(approve(id)))).status).toBe(410);
+    await reviewSocioApplication(approve(id), 'admin'); // Historical migration helper; no public route permits this.
     expect(await couponMembership(null, groupId, account())).toMatchObject({ groupId });
     expect((await emulatorDb('socio').doc(`socioEvidence/${id}`).get()).exists).toBe(false);
     expect((await adminGet(new Request(`http://x?image=${id}`))).status).toBe(404);
@@ -60,7 +61,7 @@ describe.skipIf(!enabled)('SOCIO applications and private card review', () => {
   });
   it('rechecks account email at review and current membership when displaying approved state', async () => {
     const { id } = await submitSocioApplication(account(), fields, Buffer.from('photo'));
-    auth.email = 'changed@example.test'; expect((await adminPost(request(approve(id)))).status).toBe(409);
+    auth.email = 'changed@example.test'; expect((await adminPost(request(approve(id)))).status).toBe(410);
     auth.email = 'one@example.test'; await reviewSocioApplication(approve(id), 'admin');
     await emulatorDb('socio').doc(`memberships/${membershipId(groupId, auth.email)}`).update({ status: 'suspended' });
     expect((await (await GET(new Request('http://x'))).json()).application.status).toBe('inactive');

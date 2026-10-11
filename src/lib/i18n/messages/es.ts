@@ -217,8 +217,8 @@ export const es = {
   "orders.uploading": "Subiendo…",
   "orders.dateConfirmed": "Fecha confirmada: {date}",
   "orders.datePreferred": "Fecha preferida (a coordinar): {date}",
-  "orders.trackLive": "Sigue a tu repartidor en vivo",
-  "orders.trackWaiting": "Esperando la ubicación del repartidor…",
+  "orders.trackLive": "Sigue tu entrega en vivo",
+  "orders.trackWaiting": "Esperando la ubicación del reparto…",
 
   // Cuenta
   "account.refShareError": "No pudimos compartir ni copiar el código. Puedes seleccionar y copiar el código mostrado.",
@@ -301,7 +301,7 @@ export const es = {
   "delivery.saveAddress": "Guardar dirección",
   "delivery.searchGoogle": "Busca tu dirección en Google…",
   "delivery.contactPhone": "Teléfono de contacto",
-  "delivery.driverInstructions": "Instrucciones para el repartidor (opcional)",
+  "delivery.driverInstructions": "Indicaciones para la entrega (opcional)",
   "delivery.locationConfirmed": "✓ Ubicación confirmada — arrastra el pin si no es exacta",
   "delivery.locating": "Buscando la ubicación…",
   "delivery.notFound": "No encontramos esa dirección. Revisa calle, ciudad y ZIP, o elígela de la lista de Google.",

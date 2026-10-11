@@ -408,8 +408,8 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
         return null;
       }
       if (coupon.memberGroupId) {
-        membership = await couponMembership(tx, coupon.memberGroupId, account);
-        if (!membership) { reserveError = "Necesitas una cuenta verificada con membresía activa para este cupón."; return null; }
+        reserveError = "Este código pertenece al programa anterior. Solicita un código promocional vigente.";
+        return null;
       }
       let releaseLegacy = () => {};
       if (typeof data?.referrerUid === "string" && data.referrerUid) {

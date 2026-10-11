@@ -124,7 +124,7 @@ export default function CheckoutPage() {
 
   // Discount coupon
   const [couponInput, setCouponInput] = useState("");
-  const [coupon, setCoupon] = useState<{ code: string; type: CouponType; value: number; cartKey: string } | null>(null);
+  const [coupon, setCoupon] = useState<{ code: string; type: CouponType; value: number; maxDiscountCents?: number | null; cartKey: string } | null>(null);
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponError, setCouponError] = useState("");
   const [pendingCouponOrder, setPendingCouponOrder] = useState<{ orderId: string; userId: string; code: string } | null>(null);
@@ -276,7 +276,7 @@ export default function CheckoutPage() {
     }
   }, [coupon, couponCartKey, locale]);
   const discountCents = applicableCoupon
-    ? discountFor({ type: applicableCoupon.type, value: applicableCoupon.value } as import("@/lib/types").Coupon, totalCents, deliveryFee)
+    ? discountFor({ type: applicableCoupon.type, value: applicableCoupon.value, maxDiscountCents: applicableCoupon.maxDiscountCents } as import("@/lib/types").Coupon, totalCents, deliveryFee)
     : 0;
   const baseTotal = Math.max(0, totalCents + deliveryFee - discountCents);
   // Optional card surcharge (config) — pickup paid online upfront only (mirrors the server).
@@ -350,7 +350,7 @@ export default function CheckoutPage() {
         setCouponError(data.reason || data.error || t("checkout.couponInvalid"));
         return;
       }
-      setCoupon({ code: data.code, type: data.type as CouponType, value: Number(data.value) || 0, cartKey });
+      setCoupon({ code: data.code, type: data.type as CouponType, value: Number(data.value) || 0, maxDiscountCents: data.maxDiscountCents ?? null, cartKey });
     } catch {
       if (isCurrentOwner()) setCouponError(t("checkout.couponValidateError"));
     } finally {
@@ -703,7 +703,7 @@ export default function CheckoutPage() {
 
             {(!user || isGuest) && <section className="card" style={{ padding: 16 }}>
               <h3>{locale === "en" ? "Your contact details" : "Tus datos de contacto"}</h3>
-              <p>{locale === "en" ? "Order as a guest. We will email you a private link to your order." : "Compra como invitado. Te enviaremos un enlace privado para consultar tu pedido."}</p>
+              <p>{locale === "en" ? "Order as a guest. We will email you a private link to your order." : "Compra sin registrarte. Te enviaremos un enlace privado para consultar tu pedido."}</p>
               <label>{locale === "en" ? "Name" : "Nombre"}<input className="field" autoComplete="name" maxLength={100} value={guestName} onChange={e => setGuestName(e.target.value)} /></label>
               <label>{locale === "en" ? "Email" : "Correo"}<input className="field" type="email" autoComplete="email" maxLength={254} value={guestEmail} onChange={e => setGuestEmail(e.target.value)} /></label>
               <p style={{ fontSize: 12 }}>{locale === "en" ? "Check your email address carefully: it gives you access to your order." : "Revisa bien el correo: allí recibirás el acceso al pedido."}</p>
