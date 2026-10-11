@@ -113,6 +113,14 @@ export default function CheckoutPage() {
   const [addr, setAddr] = useState<AddrState>(EMPTY_ADDR);
   const [phone, setPhone] = useState("");
   const [saveAddr, setSaveAddr] = useState(true);
+  const editedDelivery = useRef({ address: false, phone: false });
+  const markAddressEdited = () => {
+    editedDelivery.current.address = true;
+  };
+  const changePhone = (value: string) => {
+    editedDelivery.current.phone = true;
+    setPhone(value);
+  };
 
   // Discount coupon
   const [couponInput, setCouponInput] = useState("");
@@ -126,21 +134,38 @@ export default function CheckoutPage() {
   const pendingCouponOrderId = pendingCouponOrder?.userId === couponUserId && pendingCouponOrder?.code === couponInput.trim()
     ? pendingCouponOrder.orderId : null;
 
-  // Pre-fill address/phone once: saved profile address first, else the most
-  // recent delivery order. Runs when the profile resolves; never overwrites edits.
-  const seeded = useRef(false);
+  // A late profile/history response may fill untouched fields only for the
+  // current account. Even deliberately clearing a field counts as an edit.
+  const deliveryOwner = user?.uid ?? null;
+  const currentDeliveryOwner = useRef(deliveryOwner);
+  currentDeliveryOwner.current = deliveryOwner;
+  const seeded = useRef({ userId: deliveryOwner, complete: false });
+  const profileOwner = profile?.uid;
+  const profileAddress = profile?.address;
+  const profilePhone = profile?.phone;
   useEffect(() => {
-    if (seeded.current || !user || !profile) return;
-    seeded.current = true;
-    if (profile.address?.line1) {
-      setAddr(addrFromDelivery(profile.address));
-      if (profile.phone) setPhone((p) => p || profile.phone || "");
+    if (seeded.current.userId !== deliveryOwner) {
+      seeded.current = { userId: deliveryOwner, complete: false };
+      // Never carry another account's automatic values into this checkout.
+      if (!editedDelivery.current.address) setAddr(EMPTY_ADDR);
+      if (!editedDelivery.current.phone) setPhone("");
+    }
+    if (!deliveryOwner || profileOwner !== deliveryOwner || seeded.current.complete) return;
+    let cancelled = false;
+    const current = () => !cancelled && currentDeliveryOwner.current === deliveryOwner;
+    const fillPhone = (value: string | null | undefined) => {
+      if (current() && !editedDelivery.current.phone && value) setPhone(p => p || value);
+    };
+    fillPhone(profilePhone);
+    if (profileAddress?.line1) {
+      if (!editedDelivery.current.address) setAddr(addrFromDelivery(profileAddress));
+      seeded.current.complete = true;
       return;
     }
-    if (profile.phone) setPhone((p) => p || profile.phone || "");
     (async () => {
       try {
-        const snap = await getDocs(query(collection(db, "orders"), where("userId", "==", user.uid)));
+        const snap = await getDocs(query(collection(db, "orders"), where("userId", "==", deliveryOwner)));
+        if (!current()) return;
         const deliveries: Order[] = [];
         snap.forEach((d) => {
           const o = { id: d.id, ...(d.data() as Omit<Order, "id">) };
@@ -148,14 +173,16 @@ export default function CheckoutPage() {
         });
         const latest = deliveries.sort((a, b) => b.createdAt - a.createdAt)[0];
         if (latest?.address) {
-          setAddr(addrFromDelivery(latest.address));
-          if (latest.customerPhone) setPhone((p) => p || latest.customerPhone || "");
+          if (!editedDelivery.current.address) setAddr(addrFromDelivery(latest.address));
+          fillPhone(latest.customerPhone);
         }
+        seeded.current.complete = true;
       } catch {
         // best-effort prefill; ignore
       }
     })();
-  }, [user, profile]);
+    return () => { cancelled = true; };
+  }, [deliveryOwner, profileOwner, profileAddress, profilePhone]);
 
   const [phase, setPhase] = useState<"form" | "pay" | "zelle">("form");
   const [order, setOrder] = useState<{ orderId: string; orderNum: string; clientSecret: string | null; totalCents: number } | null>(null);
@@ -635,7 +662,11 @@ export default function CheckoutPage() {
             <TimeSlotPicker value={timeSlot} onChange={setTimeSlot} locale={locale} />
             {fulfillment === "delivery" && (
               <>
-                <DeliveryFields addr={addr} setAddr={setAddr} phone={phone} setPhone={setPhone} showError={!addressOk} />
+                <DeliveryFields
+                  key={deliveryOwner === null ? "unsigned" : `user:${deliveryOwner}`}
+                  addr={addr} setAddr={setAddr} onAddressEdit={markAddressEdited}
+                  phone={phone} setPhone={changePhone} showError={!addressOk}
+                />
                 {user && !isGuest && <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 12.5, color: "rgb(var(--ink-rgb) / .7)", flex: "none", cursor: "pointer" }}>
                   <input type="checkbox" checked={saveAddr} onChange={(e) => setSaveAddr(e.target.checked)} style={{ width: 16, height: 16, accentColor: "var(--terracotta)" }} />
                   {t("checkout.saveAddress")}
@@ -655,7 +686,7 @@ export default function CheckoutPage() {
                   className="field"
                   placeholder={t("common.phonePlaceholder")}
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => changePhone(e.target.value)}
                 />
                 <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 6 }}>
                   {t("checkout.phoneNote")}

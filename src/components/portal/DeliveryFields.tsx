@@ -41,12 +41,15 @@ function pick(components: google.maps.GeocoderAddressComponent[], type: string) 
 export default function DeliveryFields({
   addr,
   setAddr,
+  onAddressEdit,
   phone,
   setPhone,
   showError,
 }: {
   addr: AddrState;
   setAddr: (updater: (a: AddrState) => AddrState) => void;
+  /** User input or a selected place/pin; automatic geocoding is not an edit. */
+  onAddressEdit?: () => void;
   phone: string;
   setPhone: (v: string) => void;
   showError: boolean;
@@ -78,6 +81,7 @@ export default function DeliveryFields({
       });
       setAutocompleteOn(true);
       ac.addListener("place_changed", () => {
+        if (cancelled) return;
         const place = ac!.getPlace();
         const comps = place.address_components ?? [];
         const streetNo = pick(comps, "street_number")?.long_name ?? "";
@@ -90,6 +94,7 @@ export default function DeliveryFields({
         const zip = pick(comps, "postal_code")?.long_name ?? "";
         const loc = place.geometry?.location;
         setNotFound("");
+        onAddressEdit?.();
         setAddr((a) => ({
           ...a,
           line1: [streetNo, route].filter(Boolean).join(" ") || a.line1,
@@ -134,7 +139,7 @@ export default function DeliveryFields({
     const espera = setTimeout(async () => {
       try {
         const token = await getToken();
-        if (!token) return;
+        if (!token || cancelado) return;
         const res = await fetch("/api/direccion", {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -187,10 +192,13 @@ export default function DeliveryFields({
   // Editing an address text field un-confirms the location so it re-geocodes.
   const updText = (k: "line1" | "city" | "zip") => (e: React.ChangeEvent<HTMLInputElement>) => {
     setComoLaEscribeGoogle("");
+    onAddressEdit?.();
     setAddr((a) => ({ ...a, [k]: e.target.value, lat: null, lng: null }));
   };
-  const upd = (k: "line2" | "instructions") => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const upd = (k: "line2" | "instructions") => (e: React.ChangeEvent<HTMLInputElement>) => {
+    onAddressEdit?.();
     setAddr((a) => ({ ...a, [k]: e.target.value }));
+  };
 
   return (
     // Mounts the moment delivery is chosen — a whole block of fields and a map
@@ -243,7 +251,10 @@ export default function DeliveryFields({
             <AddressMapPicker
               lat={addr.lat}
               lng={addr.lng}
-              onChange={(lat, lng) => setAddr((a) => ({ ...a, lat, lng }))}
+              onChange={(lat, lng) => {
+                onAddressEdit?.();
+                setAddr((a) => ({ ...a, lat, lng }));
+              }}
             />
           )}
         </>

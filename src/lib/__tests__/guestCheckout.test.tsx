@@ -28,7 +28,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname, useSearch
 vi.mock("next/dynamic", () => ({ default: () => ({ clientSecret, totalCents }: { clientSecret: string; totalCents: number }) => createElement("div", { "data-payment": clientSecret, "data-payment-total": totalCents }, "Stripe payment") }));
 vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({
   user: mocks.memberId ? { uid: mocks.memberId, getIdToken: async () => "member-id-token" } : mocks.guest ? { getIdToken: async () => "guest-id-token" } : null,
-  profile: mocks.memberId ? { name: "Member", phone: "2125551234" } : mocks.guest ? { guestContactEmail: "guest@example.com" } : null,
+  profile: mocks.memberId ? { uid: mocks.memberId, name: "Member", phone: "2125551234" } : mocks.guest ? { guestContactEmail: "guest@example.com" } : null,
   isGuest: mocks.guest, ...mocks,
 }) }));
 vi.mock("@/context/I18nContext", () => ({ useI18n: () => ({ locale: mocks.locale, t: (key: Parameters<typeof t>[1], vars?: Record<string, string | number>) => t(mocks.locale, key, vars) }) }));

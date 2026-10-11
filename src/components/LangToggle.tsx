@@ -1,25 +1,19 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import type { Locale } from "@/lib/i18n";
+import { useI18n } from "@/context/I18nContext";
 
 /**
  * ES/EN language switch for public server-rendered pages (landing, legal).
- * Persists to the `nac_locale` cookie (which server components read) + localStorage
- * (which the in-app client i18n reads), then refreshes so the server re-renders.
+ * Uses the same preference as the shop, then refreshes the server-rendered text.
  */
 export default function LangToggle({ locale }: { locale: Locale }) {
-  const router = useRouter();
+  const { setLocale } = useI18n();
 
   function set(l: Locale) {
-    if (l === locale) return;
-    try {
-      document.cookie = `nac_locale=${l}; path=/; max-age=31536000; samesite=lax`;
-      localStorage.setItem("nac_locale", l);
-    } catch {
-      /* ignore */
-    }
-    router.refresh();
+    // Even the already-visible choice is explicit: a profile default can
+    // differ from the server page while authentication is still resolving.
+    setLocale(l);
   }
 
   return (
@@ -27,6 +21,7 @@ export default function LangToggle({ locale }: { locale: Locale }) {
       {(["es", "en"] as Locale[]).map((l) => (
         <button
           key={l}
+          type="button"
           onClick={() => set(l)}
           aria-pressed={locale === l}
 

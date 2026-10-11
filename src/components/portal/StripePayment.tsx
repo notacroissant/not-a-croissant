@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import type { Appearance } from "@stripe/stripe-js";
 import { getStripe } from "@/lib/stripe-client";
 import { fmtCents } from "@/lib/format";
 import { IconLabel } from "@/components/ui/Icon";
+import { useI18n } from "@/context/I18nContext";
 
 const appearance: Appearance = {
   theme: "flat",
@@ -29,18 +30,19 @@ function PayForm({
 }) {
   const stripe = useStripe();
   const elements = useElements();
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ message?: string; kind: "submit" | "confirm" } | null>(null);
 
   async function pay(e: React.FormEvent) {
     e.preventDefault();
     if (!stripe || !elements) return;
     setBusy(true);
-    setError("");
+    setError(null);
 
     const { error: submitErr } = await elements.submit();
     if (submitErr) {
-      setError(submitErr.message ?? "Revisa los datos de pago.");
+      setError({ message: submitErr.message, kind: "submit" });
       setBusy(false);
       return;
     }
@@ -53,7 +55,7 @@ function PayForm({
     });
 
     if (confirmErr) {
-      setError(confirmErr.message ?? "El pago no se pudo completar.");
+      setError({ message: confirmErr.message, kind: "confirm" });
       setBusy(false);
       return;
     }
@@ -63,17 +65,17 @@ function PayForm({
   return (
     <form onSubmit={pay} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <PaymentElement options={{ layout: "tabs" }} />
-      {error && <div style={{ color: "var(--terracotta)", fontSize: 13 }}>{error}</div>}
+      {error && <div role="alert" style={{ color: "var(--terracotta)", fontSize: 13 }}>{error.message || t(error.kind === "submit" ? "pay.reviewDetails" : "pay.failed")}</div>}
       <button
         type="submit"
         className="btn btn-terracotta"
         disabled={!stripe || busy}
         style={{ padding: 16, fontSize: 15 }}
       >
-        {busy ? "Procesando..." : `Pagar ${fmtCents(totalCents)}`}
+        {busy ? t("pay.processing") : t("pay.submit", { total: fmtCents(totalCents) })}
       </button>
       <div style={{ textAlign: "center", fontSize: 11, color: "var(--text-faint)" }}>
-        <IconLabel name="lock" size={12}>Pago seguro con Stripe · Apple Pay y Google Pay disponibles</IconLabel>
+        <IconLabel name="lock" size={12}>{t("pay.secure")}</IconLabel>
       </div>
     </form>
   );
@@ -85,10 +87,14 @@ export default function StripePayment(props: {
   returnUrl: string;
   onSuccess: () => void;
 }) {
+  const { locale } = useI18n();
+  // Locale is an updatable Elements option; do not remount and discard fields
+  // or replace the existing payment when the customer switches language.
+  const options = useMemo(() => ({ clientSecret: props.clientSecret, appearance, locale }), [props.clientSecret, locale]);
   return (
     <Elements
       stripe={getStripe()}
-      options={{ clientSecret: props.clientSecret, appearance }}
+      options={options}
     >
       <PayForm totalCents={props.totalCents} returnUrl={props.returnUrl} onSuccess={props.onSuccess} />
     </Elements>

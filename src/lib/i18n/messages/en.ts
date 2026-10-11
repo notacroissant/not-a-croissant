@@ -371,6 +371,11 @@ export const en: Messages = {
   "confirm.keepShopping": "Keep shopping",
 
   // Pay
+  "pay.reviewDetails": "Review your payment details.",
+  "pay.failed": "The payment could not be completed.",
+  "pay.processing": "Processing…",
+  "pay.submit": "Pay {total}",
+  "pay.secure": "Secure payment with Stripe · Apple Pay and Google Pay available",
   "pay.title": "Pay",
   "pay.startError": "Couldn't start the payment.",
   "pay.notFound": "We couldn't find the order.",
