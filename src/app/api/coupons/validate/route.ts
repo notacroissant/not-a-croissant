@@ -9,7 +9,8 @@ export const runtime = "nodejs";
 
 /**
  * Validate a coupon for display in the checkout (no auth). The authoritative
- * check + redemption happens in /api/orders when the order is created.
+ * check + reservation happens in /api/orders when the order is created;
+ * the first confirmed positive payment consumes welcome eligibility.
  * Query: ?code=XXX&itemsCents=1234&feeCents=1000
  *
  * Rate-limited by IP: public + unauthenticated + a "that coupon doesn't exist"
@@ -32,13 +33,16 @@ export async function GET(req: Request) {
   if (!snap.exists) return NextResponse.json({ valid: false, reason: "Ese cupón no existe." });
 
   const referrerUid = snap.data()?.referrerUid;
+  let releasedUses = 0;
   if (typeof referrerUid === "string" && referrerUid) {
     const decoded = await verifyBearer(req.headers.get("authorization"));
     const account = decoded && decoded.guest !== true ? await verifiedMemberAccount(decoded.uid) : null;
     const check = await checkReferral(referrerUid, account);
-    if (check.reason) return NextResponse.json({ valid: false, reason: check.reason });
+    if (check.reason) return NextResponse.json({ valid: false, reason: check.reason, ...(check.pendingOrderId ? { pendingOrderId: check.pendingOrderId } : {}) });
+    releasedUses = check.releasedCouponUses[code] ?? 0;
   }
   const coupon = couponFromData(code, snap.data() as Record<string, unknown>);
+  coupon.usedCount = Math.max(0, coupon.usedCount - releasedUses);
   if (coupon.memberGroupId) {
     const decoded = await verifyBearer(req.headers.get("authorization"));
     const account = decoded && decoded.guest !== true ? await verifiedMemberAccount(decoded.uid) : null;

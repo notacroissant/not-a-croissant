@@ -6,6 +6,7 @@ import { deliveryDateWarning, deliverySchedule } from './serviceSchedule';
 import type { OrderItem } from "@/lib/types";
 import { completeOrderRequest, readOrderRequest, type OrderRequest } from "@/lib/orderRequest";
 import { isPickupDateValid } from "@/lib/format";
+import { prepareReferralConfirmation, ReferralReservationError } from "@/lib/referralServer";
 
 export class OrderReservationError extends Error {}
 
@@ -79,6 +80,17 @@ export async function saveReservedOrder(
       }
       stockWrites.push({ ref: productRef, qty: item.qty });
     }
+    // A coupon claim is only a preparation until the order is durable. Another
+    // order may have received the customer's first payment while Stripe or
+    // address checks were running. Recheck and seal the welcome reservation in
+    // the same commit as the order, before exposing its agreed price.
+    let confirmReferral: () => void;
+    try {
+      confirmReferral = await prepareReferralConfirmation(tx, { ...data, id: ref.id });
+    } catch (error) {
+      if (error instanceof ReferralReservationError) throw new OrderReservationError(error.message);
+      throw error;
+    }
     // Recheck at the final reservation, including delayed checkout/cron work
     // and transaction retries. Existing request replays are resolved before
     // creating a new reservation; confirmations and payments do not come here.
@@ -88,6 +100,7 @@ export async function saveReservedOrder(
     }
     // All reads precede writes. No external calls or outer state mutation:
     // Firestore may retry this callback.
+    confirmReferral();
     tx.set(userLock, { updatedAt: now });
     if (dayLock) tx.set(dayLock, { updatedAt: now });
     for (const stock of stockWrites) tx.update(stock.ref, { stock: FieldValue.increment(-stock.qty) });

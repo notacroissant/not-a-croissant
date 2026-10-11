@@ -51,7 +51,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   if (!emulator) return;
-  for (const collection of ["orders", "counters", "products", "coupons", "orderNums", "orderRequests", "emailDeliveries", "memberships"]) {
+  for (const collection of ["orders", "counters", "products", "coupons", "orderNums", "orderRequests", "emailDeliveries", "memberships", "referralRedemptions", "customerFirstPayments"]) {
     const docs = await db.collection(collection).get();
     await Promise.all(docs.docs.map((d) => d.ref.delete()));
   }
@@ -65,6 +65,112 @@ beforeEach(async () => {
 afterEach(() => vi.restoreAllMocks());
 
 describe.skipIf(!emulator)("order reservation through the public order API", () => {
+  async function welcomeCoupon() {
+    await db.doc("users/welcome-owner").set({ email: "referrer@example.test" });
+    await db.doc("coupons/WELCOME10").set({ active: true, type: "percent", value: 10, usageLimit: 1, usedCount: 0, referrerUid: "welcome-owner" });
+  }
+
+  async function confirmedNormalPayment(uid: string, orderId: string) {
+    const { prepareFirstPayment } = await import("../referralServer");
+    const order = { id: orderId, userId: uid, customerEmail: "test@example.com", paymentStatus: "paid", totalCents: 3000, paidAt: Date.now(), status: 0, items: [] };
+    await db.runTransaction(async tx => {
+      const apply = await prepareFirstPayment(tx, order, { amountCents: 3000, paidAt: order.paidAt, source: "manual" });
+      tx.create(db.doc(`orders/${orderId}`), order);
+      apply();
+    });
+  }
+
+  it("keeps welcome available after an ordinary unpaid order and reserves it without consuming it", async () => {
+    await welcomeCoupon();
+    expect((await request("welcome-customer")).status).toBe(200);
+    const response = await request("welcome-customer", { requestId: "welcome-after-unpaid-123456", couponCode: "WELCOME10" });
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result).toMatchObject({ totalCents: 2700, requiresPayment: false });
+    const order = (await db.doc(`orders/${result.orderId}`).get()).data()!;
+    expect(order).toMatchObject({ paymentStatus: "pending", discountCents: 300, referrerUid: "welcome-owner" });
+    expect(order.referralClaimKeys).toHaveLength(2);
+    const claims = await db.collection("referralRedemptions").get();
+    expect(claims.size).toBe(2);
+    for (const claim of claims.docs) expect(claim.data()).toMatchObject({ orderId: result.orderId, state: "reserved", confirmedAt: expect.any(Number) });
+    expect((await db.collection("customerFirstPayments").get()).empty).toBe(true);
+    expect((await db.doc("coupons/WELCOME10").get()).data()?.usedCount).toBe(1);
+  });
+
+  it("resumes its own interrupted welcome preparation without reserving another coupon use", async () => {
+    await welcomeCoupon();
+    const { claimOrderRequest } = await import("../orderRequest");
+    const { referralKeys } = await import("../referralServer");
+    const uid = "welcome-resume";
+    const extra = { requestId: "welcome-preparation-resume-123456", couponCode: "WELCOME10", paymentMethod: "card" };
+    const payload = { items: [{ productId: "cf", qty: 1 }], fulfillment: "pickup", pickupDate: DAY, ...extra };
+    const claimed = (await claimOrderRequest(uid, payload)).request!;
+    const keys = referralKeys({ uid, email: "test@example.com" });
+    await db.doc("coupons/WELCOME10").update({ usedCount: 1 });
+    await claimed.ref.update({ couponCode: "WELCOME10", discountCents: 300, couponMembership: null, referralClaimKeys: keys, referrerUid: "welcome-owner", leaseUntil: 0 });
+    for (const key of keys) await db.doc(`referralRedemptions/${key}`).set({ couponCode: "WELCOME10", orderId: claimed.orderId, state: "reserved", createdAt: 1 });
+    external.create.mockResolvedValue({ id: "pi_welcome_resume", client_secret: "secret_welcome_resume" });
+    const response = await request(uid, extra);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ orderId: claimed.orderId, totalCents: 2700, clientSecret: "secret_welcome_resume" });
+    expect((await db.doc("coupons/WELCOME10").get()).data()?.usedCount).toBe(1);
+    expect((await db.collection("orders").get()).size).toBe(1);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(9);
+    expect((await db.collection("customerFirstPayments").get()).empty).toBe(true);
+    expect(external.create).toHaveBeenCalledTimes(1);
+    expect(external.cancel).not.toHaveBeenCalled();
+  });
+
+  it("replays a confirmed welcome quote after another order pays without issuing a second discounted order", async () => {
+    await welcomeCoupon();
+    external.create.mockResolvedValue({ id: "pi_welcome_quote", client_secret: "secret_welcome_quote" });
+    const uid = "welcome-quoted";
+    const payload = { requestId: "welcome-quoted-replay-123456", couponCode: "WELCOME10", paymentMethod: "card" };
+    const response = await request(uid, payload);
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.totalCents).toBe(2700);
+    await confirmedNormalPayment(uid, "normal-paid-after-welcome-quote");
+    await db.doc("products/cf").update({ priceCents: 5000 });
+    const replay = await request(uid, payload);
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual(result);
+    const next = await request(uid, { ...payload, requestId: "another-welcome-attempt-123456" });
+    expect(next.status).toBe(409);
+    expect(await next.json()).toMatchObject({ pendingOrderId: result.orderId });
+    expect((await db.collection("orders").get()).size).toBe(2);
+    expect((await db.doc("coupons/WELCOME10").get()).data()?.usedCount).toBe(1);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(9);
+    expect(external.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects an unconfirmed welcome quote if the first payment arrives during Stripe preparation", async () => {
+    await welcomeCoupon();
+    const uid = "welcome-payment-race";
+    const payload = { requestId: "welcome-first-payment-race-123456", couponCode: "WELCOME10", paymentMethod: "card" };
+    external.create.mockImplementationOnce(async () => {
+      await confirmedNormalPayment(uid, "normal-paid-during-welcome-preparation");
+      return { id: "pi_welcome_must_discard", client_secret: "must_never_expose_welcome_secret" };
+    });
+    const response = await request(uid, payload);
+    expect(response.status).toBe(409);
+    const result = await response.json();
+    expect(result).toMatchObject({ error: expect.stringContaining("primer pago") });
+    expect(result).not.toHaveProperty("clientSecret");
+    expect(JSON.stringify(result)).not.toContain("must_never_expose_welcome_secret");
+    const retry = await request(uid, payload);
+    expect(retry.status).toBe(409);
+    expect(await retry.json()).toEqual(result);
+    expect((await db.collection("orders").get()).size).toBe(1);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(10);
+    expect((await db.doc("coupons/WELCOME10").get()).data()?.usedCount).toBe(0);
+    expect((await db.collection("referralRedemptions").get()).empty).toBe(true);
+    expect((await db.collection("customerFirstPayments").get()).size).toBe(2);
+    expect(external.create).toHaveBeenCalledTimes(1);
+    expect(external.cancel).toHaveBeenCalledExactlyOnceWith("pi_welcome_must_discard");
+    expect(external.mail).not.toHaveBeenCalled();
+  });
+
   it.each(["pickup", "delivery"])("rejects a %s date with less than 24 hours before its New York midnight", async fulfillment => {
     await db.doc("coupons/TOO_LATE").set({ active: true, type: "fixed", value: 100, usageLimit: 1, usedCount: 0 });
     vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-10-10T04:00:00.001Z"));

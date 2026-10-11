@@ -10,6 +10,7 @@ import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 import { envioCents, envioBlocker, envioSeEscribe } from "@/lib/envio";
 import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
 import { comprobarDireccion, textoDeDireccion } from "@/lib/direccionServer";
+import { prepareFirstPayment } from "@/lib/referralServer";
 import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -201,7 +202,7 @@ export async function POST(req: Request) {
     dozens: Math.round(dozens * 100) / 100,
     paymentMethod,
     paymentStatus: paid ? "paid" : "pending",
-    paidAt: paid ? Date.now() : null,
+    paidAt: paid ? now : null,
     paidAtSource: paid ? "manual" : null,
     stripePaymentIntentId: null,
     zelleProofUrl: null,
@@ -211,7 +212,13 @@ export async function POST(req: Request) {
     notes: cleanStr(body.notes).slice(0, 1000) || null,
     createdAt: now,
   };
-  await orderRef.set(doc);
+  await adminDb().runTransaction(async tx => {
+    const applyFirstPayment = await prepareFirstPayment(tx, { ...doc, id: orderRef.id }, {
+      amountCents: paid ? totalCents : 0, paidAt: doc.paidAt, source: "manual",
+    });
+    tx.create(orderRef, doc);
+    applyFirstPayment();
+  });
 
   // Best-effort stock decrement (clamped at 0). Manual orders never fail on
   // stock — the obrador decides what's actually available.

@@ -1,5 +1,6 @@
 import "server-only";
 import { adminDb } from "./firebase/admin";
+import { prepareReferralRelease } from "./referralServer";
 import type { Order } from "./types";
 
 type CancellationResult =
@@ -35,7 +36,11 @@ export async function cancelOrderAndRestoreStock(
     if (order.cancelledAt) return { state: "already-cancelled", order };
     if (order.refundOperation && order.refundOperation.status !== "completed") return { state: "changed", order };
     if (!options.canCancel(order)) return { state: "changed", order };
+    const applyReferralRelease = order.paymentStatus !== "paid" && order.paymentStatus !== "refunded"
+      ? await prepareReferralRelease(tx, order)
+      : () => {};
     await restoreOrderStockInTransaction(tx, order);
+    applyReferralRelease();
     const now = options.now ?? Date.now();
     const patch = {
       cancelledAt: now, stockReturnedAt: now,

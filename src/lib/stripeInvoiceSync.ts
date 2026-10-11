@@ -5,6 +5,7 @@ import { stripe } from "./stripe";
 import { invoiceFeeOf, invoicePaymentSourceOf } from "./stripeInvoice";
 import { auditLog, type AuditActor } from "./audit";
 import { cobroCubreElPedido, faltaPorCobrar, webhookMayApply } from "./payments";
+import { prepareFirstPayment } from "./referralServer";
 import type { Order } from "./types";
 
 const REQUEST = { timeout: 10_000, maxNetworkRetries: 0 };
@@ -48,6 +49,15 @@ export async function syncStripeInvoice(invoiceId: string, options: SyncOptions 
     // An older fetch must not undo a newer synchronization, even across instances.
     if ((order.stripeInvoiceSyncStartedAt ?? 0) > startedAt) return null;
     if ((order.stripeInvoiceStatus === "paid" || order.stripeInvoiceStatus === "void") && invoice.status !== order.stripeInvoiceStatus) return null;
+    if (invoice.status === "paid" && invoice.currency === "usd" && Number.isSafeInteger(invoice.amount_paid) && invoice.amount_paid > 0 && invoice.amount_remaining === 0) {
+      const paidAt = invoice.status_transitions?.paid_at;
+      const applyFirstPayment = await prepareFirstPayment(tx, order, {
+        amountCents: invoice.amount_paid,
+        paidAt: typeof paidAt === "number" && paidAt > 0 ? paidAt * 1000 : null,
+        source: payment?.source === "external" ? "manual" : "stripe",
+      });
+      applyFirstPayment();
+    }
     const patch: Record<string, unknown> = {
       stripeInvoiceId: invoice.id,
       stripeInvoiceStatus: invoice.status,

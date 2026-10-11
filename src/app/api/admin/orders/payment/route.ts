@@ -4,6 +4,7 @@ import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { fmtCents } from "@/lib/format";
 import { aplicarCambio, bloqueoDeCambio, propinaBlocker, type CambioDePago } from "@/lib/orderPayment";
+import { prepareFirstPayment } from "@/lib/referralServer";
 import type { Order, PaymentMethod, PaymentStatus } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -59,6 +60,13 @@ export async function POST(req: Request) {
         change.resumen = "Actualizó la fecha de cobro";
         change.flagged = true;
       }
+    }
+    if (order.paymentStatus === "paid" || change.patch.paymentStatus === "paid") {
+      const evidence = order.paymentStatus === "paid"
+        ? { amountCents: order.chargedCents ?? order.totalCents, paidAt: order.paidAt, source: "legacy" as const }
+        : { amountCents: order.totalCents, paidAt: change.patch.paidAt as number | null, source: "manual" as const };
+      const applyFirstPayment = await prepareFirstPayment(tx, order, evidence);
+      applyFirstPayment();
     }
     if (Object.keys(change.patch).length) tx.update(ref, change.patch);
     return { order, ...change };
