@@ -1,6 +1,6 @@
 import { checkReferral } from "@/lib/referralServer";
 import { NextResponse } from "next/server";
-import { couponMembership, verifiedMemberAccount } from "@/lib/membersServer";
+import { verifiedMemberAccount } from "@/lib/membersServer";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { normalizeCode, validCouponCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
@@ -43,11 +43,7 @@ export async function GET(req: Request) {
   }
   const coupon = couponFromData(code, snap.data() as Record<string, unknown>);
   coupon.usedCount = Math.max(0, coupon.usedCount - releasedUses);
-  if (coupon.memberGroupId) {
-    const decoded = await verifyBearer(req.headers.get("authorization"));
-    const account = decoded && decoded.guest !== true ? await verifiedMemberAccount(decoded.uid) : null;
-    if (!await couponMembership(null, coupon.memberGroupId, account)) return NextResponse.json({ valid: false, reason: "Este cupón requiere una cuenta verificada con membresía activa del grupo. Abre tu invitación para activarla." });
-  }
+  if (coupon.memberGroupId) return NextResponse.json({ valid: false, reason: "Este código pertenece al programa anterior. Solicita un código promocional vigente." });
   const check = checkCoupon(coupon, itemsCents, Date.now());
   if (!check.ok) return NextResponse.json({ valid: false, reason: check.reason });
 
@@ -59,5 +55,6 @@ export async function GET(req: Request) {
     type: coupon.type,
     value: coupon.value,
     discountCents,
+    maxDiscountCents: coupon.maxDiscountCents ?? null,
   });
 }

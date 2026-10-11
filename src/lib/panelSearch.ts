@@ -3,7 +3,6 @@ import { ALIAS_DE_SECCION, EDITOR_SECTIONS, GROUP_OF, NAV, SECTION_INFO, type Se
 const words = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const TASKS: { section: Section; label: string; keywords: string; hash?: string }[] = [
   { section: "ventas", label: "Consultar ventas de la tienda", keywords: "ventas ingresos contabilidad comisiones devoluciones descuentos informes csv" },
-  { section: "socios", label: "Gestionar socios y alianzas", keywords: "socio carnet miembro membresia alianza equipo club invitacion" },
   { section: "costos", label: "Calcular recetas y costos", keywords: "ingrediente ingredientes receta recetas costo costos masa medialuna docena packaging caja cajas sticker stickers envase margen rendimiento" },
   { section: "produccion", label: "Planificar producción y abrir el obrador", keywords: "produccion horno hornear preparar obrador congeladas unidades planificar" },
   { section: "disponibilidad", label: "Abrir o cerrar la tienda", keywords: "abrir cerrar tienda abierta cerrada pausar ventas horarios calendario disponibilidad", hash: "disponibilidad" },
@@ -16,7 +15,7 @@ const TASKS: { section: Section; label: string; keywords: string; hash?: string 
   { section: "pagos", label: "Revisar Zelle y facturas pendientes", keywords: "pago pagar cobro cobrar zelle comprobante transferencia verificar factura stripe falso repetido" },
   { section: "pedidos", label: "Gestionar pedidos y facturas", keywords: "pedido nuevo manual factura facturar cancelar reembolso confirmar fecha franja manana mediodia" },
   { section: "correos", label: "Configurar correos automáticos", keywords: "correo email automatico avisos notificaciones destinatarios" },
-  { section: "promos", label: "Crear cupones y promociones", keywords: "cupon descuento promocion promo anuncio newsletter suscriptores" },
+  { section: "promos", label: "Crear cupones y promociones", keywords: "cupon descuento promocion promo campaña metricas resultados colaboracion anuncio newsletter suscriptores" },
 ];
 
 export function panelSearch(query: string, editor: boolean) {

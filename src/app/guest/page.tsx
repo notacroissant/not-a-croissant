@@ -30,7 +30,7 @@ export default function GuestAccessPage() {
       if (!r.ok) {
         if (data.code === "ACCOUNT_MISMATCH") {
           setMismatch(true);
-          setError(en ? "Another account is open, or its email is not verified. You can open this order as a guest. This will replace the current session." : "Hay otra cuenta abierta, o su correo aún no está verificado. Puedes abrir este pedido como invitado. Esto cerrará la sesión actual.");
+          setError(en ? "Another account is open, or its email is not verified. You can open this order as a guest. This will replace the current session." : "Hay otra cuenta abierta, o su correo aún no está verificado. Puedes abrir este pedido sin iniciar sesión. Esto cerrará la sesión actual.");
           return;
         }
         throw new Error(data.error || (en ? "We couldn't open your order. Please try again." : "No pudimos abrir el pedido. Inténtalo de nuevo."));
@@ -55,7 +55,7 @@ export default function GuestAccessPage() {
     {busy || (token && !error) ? <p role="status">{en ? "Opening your order…" : "Abriendo tu pedido…"}</p> : <>
       {error && <p role="alert">{error}</p>}
       {token && <button className="btn btn-primary" disabled={busy || loading} onClick={() => void open(mismatch)}>
-        {mismatch ? (en ? "Open as guest" : "Abrir como invitado") : (en ? "Try again" : "Volver a intentar")}
+        {mismatch ? (en ? "Open as guest" : "Abrir sin iniciar sesión") : (en ? "Try again" : "Volver a intentar")}
       </button>}
       {!token && <p>{en ? "Open the private link in your order email to view your order or upload your payment receipt." : "Abre el enlace privado del correo de tu pedido para verlo o subir el comprobante de pago."}</p>}
     </>}

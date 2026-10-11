@@ -4,8 +4,6 @@ import CustomersWorkspace from "@/components/admin/CustomersWorkspace";
 import WorkTabs from "@/components/admin/WorkTabs";
 import workspaceStyles from "@/components/admin/workspaceTools.module.css";
 import WebsiteSales from "@/components/admin/WebsiteSales";
-import MembersTab from "@/components/admin/MembersTab";
-import type { MemberGroup } from "@/lib/members";
 
 import CuponesTab, { type CouponActions } from "@/components/admin/CouponsTab";
 import OrdersList, { type OrderListFilter } from "@/components/admin/OrdersList";
@@ -339,9 +337,17 @@ export default function AdminPage() {
   async function listCoupons(): Promise<Coupon[]> {
     const token = await getToken();
     if (!token) return [];
-    const res = await fetch("/api/admin/coupons", { headers: { Authorization: `Bearer ${token}` } });
-    if (!res.ok) throw new Error("No se pudieron cargar los cupones.");
-    return (await res.json()).coupons as Coupon[];
+    const coupons: Coupon[] = [];
+    let cursor: string | null = null;
+    do {
+      const res = await fetch(`/api/admin/coupons${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+      if (!res.ok) throw new Error("No se pudieron cargar las promociones. Inténtalo de nuevo.");
+      const data = await res.json();
+      coupons.push(...data.coupons);
+      if (data.nextCursor && data.nextCursor === cursor) throw new Error("No se pudo completar la lista de promociones.");
+      cursor = data.nextCursor || null;
+    } while (cursor);
+    return coupons;
   }
   async function saveCoupon(patch: Record<string, unknown>): Promise<boolean> {
     const token = await getToken();
@@ -783,8 +789,7 @@ export default function AdminPage() {
               </>
             ) : section === "pagos" ? (
               <PendingPayments orders={operationalOrders} onVerify={verifyPayment} onOpen={order => openOrder(order, "pago")} />
-            ) : section === "socios" ? (
-              <MembersTab />
+
             ) : section === "disponibilidad" ? (
               <>
                 <div id="disponibilidad" className="today-availability"><LaSemana orders={orders} onSave={saveConfig} /></div>
@@ -866,7 +871,6 @@ function HoyTab({ orders, go, onOpen, onOpenOrder, preorderCount }: {
       <div className={workspaceStyles.quickLinks}>
         <button onClick={() => go("pedidos")}><Icon name="box" size={20} />Ver pedidos</button>
         <button onClick={() => go("productos")}><Icon name="store" size={20} />Precios y productos</button>
-        <button onClick={() => go("socios")}><Icon name="user" size={20} />Socios y alianzas</button>
       </div>
       <details className="card today-more">
         <summary>Ingresos y avisos</summary>
@@ -1629,34 +1633,13 @@ function PromosTab({ couponActions, onSend, canPrice }: {
   onSend: (subject: string, message: string) => Promise<{ sent: number; total: number } | null>;
   canPrice: boolean;
 }) {
-  const { getToken } = useAuth();
-  const [memberGroups, setMemberGroups] = useState<MemberGroup[]>([]);
-  const [groupsError, setGroupsError] = useState("");
-  const [groupsReady, setGroupsReady] = useState(false);
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    if (!canPrice) return;
-    let cancelled = false;
-    setGroupsReady(false); setGroupsError("");
-    void (async () => {
-      const token = await getToken();
-      if (!token) throw new Error("Recarga la página para verificar tu sesión.");
-      const response = await fetch("/api/admin/members", { headers: { Authorization: `Bearer ${token}` } });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "No se pudieron cargar los grupos de socios.");
-      if (!cancelled) { setMemberGroups(data.groups); setGroupsReady(true); }
-    })().catch(e => { if (!cancelled) setGroupsError(e instanceof Error ? e.message : "No se pudieron cargar los grupos."); });
-    return () => { cancelled = true; };
-  }, [canPrice, getToken, retry]);
-  return (
-    <>
-      {canPrice && <>
-        {groupsError ? <p role="alert">{groupsError} <button className="btn" onClick={() => setRetry(n => n + 1)}>Reintentar</button></p> : groupsReady ? <CuponesTab actions={couponActions} memberGroups={memberGroups} /> : <p role="status">Cargando cupones y grupos…</p>}
-        <Link href="/app/admin?s=socios">Gestionar socios y alianzas →</Link>
-      </>}
-      <details className="card" style={{ padding: 16 }}><summary>Enviar un anuncio a suscriptores</summary><AnuncioTab onSend={onSend} /></details>
-    </>
-  );
+  return <>
+    {canPrice && <CuponesTab actions={couponActions} />}
+    <details className="card" style={{ padding: 18, marginTop: 20 }}>
+      <summary>Enviar un anuncio a suscriptores</summary>
+      <AnuncioTab onSend={onSend} />
+    </details>
+  </>;
 }
 
 /**

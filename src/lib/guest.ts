@@ -68,7 +68,7 @@ export async function redeemGuest(token: string, signedIn?: { uid: string; email
       return { orderId: access.orderId, claimed: false, destination: `/app/admin?s=pedidos&q=${encodeURIComponent(order.orderNum || access.orderId)}` };
     }
     if (order.userId === signedIn.uid) return { orderId: access.orderId, claimed: false };
-    if (!signedIn.email_verified || signedIn.email?.toLowerCase() !== access.email) throw new GuestAccessError("Hay otra cuenta abierta, o su correo aún no está verificado. Puedes abrir el pedido como invitado; esto cerrará la sesión actual.", "ACCOUNT_MISMATCH");
+    if (!signedIn.email_verified || signedIn.email?.toLowerCase() !== access.email) throw new GuestAccessError("Hay otra cuenta abierta, o su correo aún no está verificado. Puedes abrir el pedido sin iniciar sesión; esto cerrará la sesión actual.", "ACCOUNT_MISMATCH");
     await db.runTransaction(async tx => {
       const current = (await tx.get(orderRef)).data();
       if (current?.userId !== access.userId && current?.userId !== signedIn.uid) throw new GuestAccessError("Este pedido pertenece a otra cuenta.");

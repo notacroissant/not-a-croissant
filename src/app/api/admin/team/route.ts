@@ -329,7 +329,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "La cuenta no existe o está deshabilitada." }, { status: 400 });
   }
   const targetEmail = target.email ?? "";
-  if (snap.data()?.guest === true) return NextResponse.json({ error: "Esta es una sesión de compra como invitado. Para sumarse al equipo debe crear una cuenta e iniciar sesión con ella." }, { status: 409 });
+  if (snap.data()?.guest === true) return NextResponse.json({ error: "Esta es una sesión de compra sin cuenta. Para sumarse al equipo debe crear una cuenta e iniciar sesión con ella." }, { status: 409 });
   let fromRole = roleOf(snap.data());
 
   // (c) Emails pinned in the server config always win: /api/ensure-admin re-applies

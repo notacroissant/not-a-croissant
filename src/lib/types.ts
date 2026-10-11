@@ -276,6 +276,10 @@ export interface Order {
 export type CouponType = "percent" | "fixed" | "shipping";
 
 export interface Coupon {
+  /** Optional cap on a percentage discount, in cents. */
+  maxDiscountCents?: number | null;
+  /** Admin-only description of the campaign. */
+  notes?: string;
   /** Server-enforced membership group; empty for public coupons. */
   memberGroupId?: string;
   /** Internal campaign/partner label; does not verify membership. */
