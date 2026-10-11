@@ -43,7 +43,8 @@ describe("la barra", () => {
     expect(NAV.length).toBe(6);
     expect(GROUP_OF.costos).toBe(GROUP_OF.productos);
     expect(GROUP_OF.produccion).toBe("pedidos");
-    expect(GROUP_OF.socios).toBe(GROUP_OF.clientes);
+    expect(GROUP_OF).not.toHaveProperty("socios");
+    expect(ALIAS_DE_SECCION.socios).toBe("promos");
   });
 
   it("ningún grupo se queda vacío", () => {

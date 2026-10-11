@@ -340,9 +340,9 @@ export default function AdminPage() {
     const coupons: Coupon[] = [];
     let cursor: string | null = null;
     do {
-      const res = await fetch(`/api/admin/coupons${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+      const res: Response = await fetch(`/api/admin/coupons${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
       if (!res.ok) throw new Error("No se pudieron cargar las promociones. Inténtalo de nuevo.");
-      const data = await res.json();
+      const data: { coupons: Coupon[]; nextCursor?: string | null } = await res.json();
       coupons.push(...data.coupons);
       if (data.nextCursor && data.nextCursor === cursor) throw new Error("No se pudo completar la lista de promociones.");
       cursor = data.nextCursor || null;
