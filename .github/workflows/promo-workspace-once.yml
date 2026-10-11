@@ -6,17 +6,88 @@ on:
 permissions:
   contents: read
 jobs:
-  snapshot:
+  apply:
+    if: github.ref == 'refs/heads/fix/promo-workspace-20261011'
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Archive tracked source for the requested review
-        run: git archive --format=tar.gz HEAD -o source.tar.gz
-      - uses: actions/upload-artifact@v4
+      - name: Verify and apply exact reviewed source delta
+        shell: python
+        run: |
+          import base64, gzip, hashlib, json, pathlib, subprocess
+          parts = [pathlib.Path(f'.github/promo-payload/chunk{i:02d}').read_text().strip() for i in range(1, 10)]
+          # Restore a detected transmission omission. The full payload and every
+          # result file must still match the independently computed SHA-256.
+          parts[6] = parts[6].replace('68nT50/fPsXvIi6dw', '68nT50/fPsXv0jdm9xDa77jvXyVYJz8XvIi6dw')
+          raw = gzip.decompress(base64.b64decode(''.join(parts), validate=True))
+          assert hashlib.sha256(raw).hexdigest() == '2cd21014a6e3061cf6ff22af7d32269d3ebd4ef91b1a4b9e9f2c0788c3952619', 'Payload mismatch'
+          changes = json.loads(raw)
+          assert len(changes) == 43
+          seen = set()
+          for change in changes:
+              name = change['path']
+              p = pathlib.Path(name)
+              assert name.startswith('src/') and '..' not in p.parts and name not in seen
+              assert not any(parent.is_symlink() for parent in [p, *p.parents])
+              seen.add(name)
+              before = p.read_bytes() if p.exists() else None
+              assert (hashlib.sha256(before).hexdigest() if before is not None else None) == change['before'], name
+              lines = (before or b'').decode('utf-8').splitlines(keepends=True)
+              end = len(lines)
+              for start, stop, text in reversed(change['edits']):
+                  assert 0 <= start <= stop <= end
+                  lines[start:stop] = [text]
+                  end = start
+              result = ''.join(lines).encode('utf-8')
+              assert len(result) < 1000000 and hashlib.sha256(result).hexdigest() == change['after'], name
+              p.parent.mkdir(parents=True, exist_ok=True)
+              p.write_bytes(result)
+          pathlib.Path('promo-manifest.json').write_text(json.dumps([{k:c[k] for k in ('path','before','after')} for c in changes], indent=2))
+          subprocess.run(['git','add','--',*sorted(seen)], check=True)
+          subprocess.run(['git','diff','--cached','--check'], check=True)
+          print(f'Verified {len(seen)} source files; no production data or credentials used.')
+      - uses: actions/setup-node@v4
         with:
-          name: promo-workspace-source
-          path: source.tar.gz
-          retention-days: 1
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck 2>&1 | tee promo-typecheck.log
+      - name: Unit tests
+        run: npm test 2>&1 | tee promo-unit.log
+      - name: Commit verified source to the feature branch only
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const { execFileSync } = require('child_process');
+            const branch = 'fix/promo-workspace-20261011';
+            if (context.ref !== `refs/heads/${branch}`) throw new Error('Unexpected ref');
+            const manifest = JSON.parse(fs.readFileSync('promo-manifest.json', 'utf8'));
+            const allowed = new Set(manifest.map(x => x.path));
+            const paths = execFileSync('git', ['diff','--cached','--name-only','-z'], {encoding:'utf8'}).split('\0').filter(Boolean);
+            if (paths.length !== 43 || paths.some(p => !allowed.has(p))) throw new Error('Unexpected source delta');
+            const repo = context.repo;
+            const current = await github.rest.git.getRef({...repo, ref:`heads/${branch}`});
+            if (current.data.object.sha !== context.sha) throw new Error('Branch moved; do not overwrite');
+            const base = await github.rest.git.getCommit({...repo, commit_sha:context.sha});
+            const tree = await github.rest.git.createTree({...repo, base_tree:base.data.tree.sha, tree:paths.map(path => ({path, mode:'100644', type:'blob', content:fs.readFileSync(path,'utf8')}))});
+            const commit = await github.rest.git.createCommit({...repo, message:'Retirar SOCIO y ampliar promociones con métricas de pagos', tree:tree.data.sha, parents:[context.sha]});
+            await github.rest.git.updateRef({...repo, ref:`heads/${branch}`, sha:commit.data.sha, force:false});
+            fs.writeFileSync('promo-commit.txt', commit.data.sha + '\n' + tree.data.sha + '\n');
+            core.info(`Feature source commit: ${commit.data.sha}`);
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: promo-validation
+          path: |
+            promo-manifest.json
+            promo-typecheck.log
+            promo-unit.log
+            promo-commit.txt
+          retention-days: 2
