@@ -11,6 +11,7 @@ import GuestOrderNotice from "@/components/portal/GuestOrderNotice";
 import GuestAccessPage from "@/app/guest/page";
 import { fmtCents, minPickupDate } from "../format";
 import { isDeliveryDate } from "../serviceSchedule";
+import { SMS_CONSENT_VERSION } from "../smsConsent";
 import { invalidateCheckoutCart } from "../checkoutCart";
 
 const mocks = vi.hoisted(() => ({
@@ -85,19 +86,19 @@ it.each(["es", "en"] as const)("lets a guest reach card payment with email updat
   await fill('input[type="email"]', "guest@example.com");
   await fill('input[type="tel"]', "2125551234");
   expect(submit().disabled).toBe(false);
-  expect(host.querySelector('input[name="smsConsent"]')).toBeNull();
-  expect(host.querySelector('a[href="/privacy#sms"]')).toBeNull();
-  expect(host.querySelector('a[href="/terms#sms"]')).toBeNull();
+  expect(host.querySelector<HTMLInputElement>('input[name="smsConsent"]')?.checked).toBe(false);
+  expect(host.querySelector('a[href="/privacy#sms"]')).not.toBeNull();
+  expect(host.querySelector('a[href="/terms#sms"]')).not.toBeNull();
   expect(host.textContent).toContain(t(locale, "checkout.emailUpdates"));
-  expect(host.textContent).not.toContain("SMS");
+  expect(host.textContent).toContain("STOP");
+  expect(host.textContent).toContain("HELP");
   expect(host.querySelector<HTMLInputElement>('input[type="tel"]')?.value).toBe("2125551234");
   await act(async () => submit().click());
   expect(mocks.beginGuest).toHaveBeenCalledWith({ name: "Guest customer", email: "guest@example.com", phone: "2125551234", locale });
   expect(fetch).toHaveBeenCalledWith("/api/orders", expect.objectContaining({ headers: expect.objectContaining({ Authorization: "Bearer guest-id-token" }) }));
   const submitted = JSON.parse(String(vi.mocked(fetch).mock.calls.find(call => call[0] === "/api/orders")![1]?.body));
   expect(submitted.customerPhone).toBe("2125551234");
-  expect(submitted).not.toHaveProperty("smsConsent");
-  expect(submitted).not.toHaveProperty("smsConsentLocale");
+  expect(submitted).toMatchObject({ smsConsent: false, smsConsentLocale: locale, smsConsentVersion: SMS_CONSENT_VERSION });
   expect(host.querySelector('[data-payment="test-client-secret"]')).not.toBeNull();
   expect(mocks.push).not.toHaveBeenCalled();
 });
@@ -228,8 +229,7 @@ it("lets a guest submit a manual delivery address for server validation when Map
   await act(async () => submit().click());
   const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
   expect(body).toMatchObject({ fulfillment: "delivery", customerPhone: "2125551234", address: { line1: "123 Main St", zip: "10029", lat: null, lng: null } });
-  expect(body).not.toHaveProperty("smsConsent");
-  expect(body).not.toHaveProperty("smsConsentLocale");
+  expect(body).toMatchObject({ smsConsent: false, smsConsentLocale: "es", smsConsentVersion: SMS_CONSENT_VERSION });
   expect(mocks.beginGuest).toHaveBeenCalledTimes(1);
   expect(mocks.push).toHaveBeenCalledWith("/app/confirm?order=delivery-order");
   expect(host.querySelector('[data-payment]')).toBeNull();
@@ -324,14 +324,13 @@ it("creates a Zelle-only link order as a guest without exposing card payment", a
   expect(fetch).not.toHaveBeenCalled();
   await act(async () => submit().click());
   expect(host.querySelector<HTMLInputElement>('input[type="email"]')?.value).toBe("guest@example.com");
-  expect(host.querySelector('input[name="smsConsent"]')).toBeNull();
+  expect(host.querySelector<HTMLInputElement>('input[name="smsConsent"]')?.checked).toBe(false);
   expect(host.textContent).toContain(t("es", "checkout.emailUpdates"));
   await act(async () => submit().click());
   const call = vi.mocked(fetch).mock.calls.find(c => c[0] === "/api/orders")!;
   const body = JSON.parse(String(call[1]?.body));
   expect(body).toMatchObject({ paymentMethod: "zelle", checkoutMode: "zelle-link", fulfillment: "pickup", customerPhone: "2125551234" });
-  expect(body).not.toHaveProperty("smsConsent");
-  expect(body).not.toHaveProperty("smsConsentLocale");
+  expect(body).toMatchObject({ smsConsent: false, smsConsentLocale: "es", smsConsentVersion: SMS_CONSENT_VERSION });
   expect(host.querySelector('[data-payment]')).toBeNull();
   expect(host.textContent).toContain("TEST-LINK");
   expect(host.textContent).toContain("número de confirmación");
@@ -795,4 +794,37 @@ it("lets a reloaded Zelle link reach its details after closure, but only sends a
   await act(async () => submit().click());
   expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body))).toEqual(first);
   expect(host.textContent).toContain(t("es", "checkout.zellePayAmount", { total: fmtCents(3000) }));
+});
+
+
+it.each(["/app/checkout", "/app/order"])("saves affirmative SMS separately from payment and resets it when the phone changes: %s", async pathname => {
+  mocks.pathname = pathname;
+  vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ orderId: "sms-order", orderNum: "TEST-SMS", totalCents: 3000, requiresPayment: false })));
+  await act(async () => root.render(createElement(CheckoutPage)));
+  if (pathname === "/app/order") await act(async () => submit().click());
+  await fill('input[autocomplete="name"]', "Guest customer");
+  await fill('input[type="email"]', "guest@example.com");
+  await fill('input[type="tel"]', "2125551234");
+  const checkbox = host.querySelector<HTMLInputElement>('input[name="smsConsent"]')!;
+  expect(checkbox.checked).toBe(false);
+  await act(async () => checkbox.click());
+  expect(checkbox.checked).toBe(true);
+  await fill('input[type="tel"]', "6465551234");
+  expect(checkbox.checked).toBe(false);
+  expect(submit().disabled).toBe(false);
+  await act(async () => checkbox.click());
+  await act(async () => submit().click());
+  const call = vi.mocked(fetch).mock.calls.find(c => c[0] === "/api/orders")!;
+  expect(JSON.parse(String(call[1]?.body))).toMatchObject({ customerPhone: "6465551234", smsConsent: true, smsConsentLocale: "es", smsConsentVersion: SMS_CONSENT_VERSION });
+});
+
+it("opens the real optional SMS form through its public direct link without choosing products first", async () => {
+  mocks.pathname = "/app/order";
+  window.history.replaceState(null, "", "/app/order?step=details#sms-consent");
+  try {
+    await act(async () => root.render(createElement(CheckoutPage)));
+    expect(host.querySelector<HTMLElement>(".pane-main")?.style.display).not.toBe("none");
+    expect(host.querySelector<HTMLInputElement>('input[name="smsConsent"]')?.checked).toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+  } finally { window.history.replaceState(null, "", "/"); }
 });

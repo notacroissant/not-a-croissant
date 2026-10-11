@@ -1,5 +1,6 @@
+import { sendOrderSms } from "@/lib/orderSms";
 import { runBackup } from "@/lib/backupServer";
-import { expireSocioEvidence } from "@/lib/socioApplicationsServer";
+import { expireLegacyUploads } from "@/lib/expiredUploads";
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
 import { sendEmail, paymentReminderEmail } from "@/lib/email";
@@ -38,7 +39,7 @@ export async function GET(req: Request) {
   const backup = await runBackup();
   const now = Date.now();
   const db = adminDb();
-  const expiredSocioImages = await expireSocioEvidence(now);
+  const expiredUploads = await expireLegacyUploads(now);
 
   // status == 0 is a single-field (auto-indexed) filter that bounds the read;
   // the rest of the criteria is applied in code. Unpaid orders live at status 0
@@ -65,7 +66,10 @@ export async function GET(req: Request) {
     const o = d.data();
     const kind = o.fulfillment === "pickup" ? ("pickup-expiring" as const) : ("delivery-ready" as const);
     const mail = paymentReminderEmail(o.orderNum, o.totalCents, d.id, kind, (o.locale as Locale) ?? "es");
-    const sent = await sendEmail({ orderId: d.id, to: o.customerEmail, ...mail });
+    const [sent] = await Promise.all([
+      sendEmail({ orderId: d.id, to: o.customerEmail, ...mail }),
+      sendOrderSms(d.id, "payment-reminder"),
+    ]);
     if (sent) {
       await d.ref.update({ paymentReminderAt: now });
       reminded++;
@@ -88,5 +92,5 @@ export async function GET(req: Request) {
   }
 
 
-  return NextResponse.json({ ok: backup.state !== "error", reminded, cancelled, expiredSocioImages, backup: backup.state }, { status: backup.state === "error" ? 503 : 200 });
+  return NextResponse.json({ ok: backup.state !== "error", reminded, cancelled, expiredUploads, backup: backup.state }, { status: backup.state === "error" ? 503 : 200 });
 }

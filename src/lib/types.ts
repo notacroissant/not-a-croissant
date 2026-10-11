@@ -193,7 +193,6 @@ export interface Order {
   paymentReminderAt?: number | null;
   /** Discount code applied to this order (uppercase), or null. */
   couponCode?: string | null;
-  couponMembership?: { memberId: string; groupId: string; partner: string; team: string } | null;
   /** Server-owned welcome reservation; it is consumed by confirmed payment. */
   referralClaimKeys?: string[];
   referrerUid?: string | null;
@@ -276,9 +275,7 @@ export interface Order {
 export type CouponType = "percent" | "fixed" | "shipping";
 
 export interface Coupon {
-  /** Server-enforced membership group; empty for public coupons. */
-  memberGroupId?: string;
-  /** Internal campaign/partner label; does not verify membership. */
+  /** Internal campaign label for reporting. */
   partner?: string;
   startsAt?: number | null;
   code: string; // uppercase, unique (doc id)

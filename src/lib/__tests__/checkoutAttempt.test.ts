@@ -208,3 +208,17 @@ describe("recovery across removal of the SMS fields", () => {
     expect(sessionStorage.getItem(key)).not.toMatch(/guest@example|123 Main|212555|smsConsent|WELCOME/);
   });
 });
+
+
+describe("restored SMS attempt identity", () => {
+  const payload = (checked: boolean) => { const checkout = currentCheckout(); return JSON.stringify({ ...checkout, order: { ...checkout.order, smsConsent: checked, smsConsentLocale: "en", smsConsentVersion: "order-sms-2026-10-11" } }); };
+  it("requires a new request ID for a changed affirmative choice", async () => {
+    const unchecked = await checkoutRequestId(payload(false));
+    expect(await checkoutRequestId(payload(true))).not.toBe(unchecked);
+  });
+  it("recovers an old request only with the restored box unchecked", async () => {
+    const previous = saveLegacyCheckout(true, "en");
+    expect(await recoverableCheckoutRequestId(payload(false))).toBe(previous);
+    expect(await recoverableCheckoutRequestId(payload(true))).toBeNull();
+  });
+});

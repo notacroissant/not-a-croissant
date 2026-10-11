@@ -1,3 +1,4 @@
+import { sendOrderSms } from "@/lib/orderSms";
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
@@ -53,7 +54,7 @@ export async function POST(req: Request) {
   }
 
   await ref.update({ status: next });
-  void notifyCustomer(order, next);
+  await notifyCustomer(order, next);
 
   await auditLog({
     action: "order.advance",
@@ -68,9 +69,11 @@ export async function POST(req: Request) {
 
 // ── Customer notification on status change (Resend email; no-op if unconfigured). ──
 async function notifyCustomer(order: Order, status: OrderStatus) {
-  if (!order.customerEmail) return;
   if (status !== 2 && status !== 3 && status !== 4) return;
   const mail = statusChangeEmail(order.orderNum, status, order.fulfillment as Fulfillment, order.locale);
-  await sendEmail({ orderId: order.id, to: order.customerEmail, ...mail });
+  await Promise.all([
+    sendOrderSms(order.id, `status-${status}`),
+    order.customerEmail ? sendEmail({ orderId: order.id, to: order.customerEmail, ...mail }) : Promise.resolve(false),
+  ]);
 }
 

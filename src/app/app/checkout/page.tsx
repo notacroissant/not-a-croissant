@@ -3,6 +3,8 @@
 import "./quick-order.css";
 
 import GuestOrderNotice from "@/components/portal/GuestOrderNotice";
+import SmsConsent from "@/components/portal/SmsConsent";
+import { normalizeSmsPhone, SMS_CONSENT_VERSION } from "@/lib/smsConsent";
 import QuickOrderProducts from "@/components/portal/QuickOrderProducts";
 import { FulfillmentInfo } from "@/components/OrderInformation";
 import TimeSlotPicker from '@/components/TimeSlotPicker';
@@ -78,6 +80,10 @@ export default function CheckoutPage() {
   };
   // A cart built in the shop has already completed the products step.
   const [quickStep, setQuickStep] = useState(() => !zelleOnly && hasItems ? 1 : 0);
+  // A direct link opens this real form, including optional consent, without a cart or account.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("step") === "details" || window.location.hash === "#sms-consent") setQuickStep(1);
+  }, []);
   const submitting = useRef(false);
   const [orderAttempt, setOrderAttempt] = useState<{ payload: string; requestId: string; recoverable: boolean } | null>(null);
   const [hasStoredAttempt, setHasStoredAttempt] = useState(false);
@@ -112,6 +118,8 @@ export default function CheckoutPage() {
   // Delivery details
   const [addr, setAddr] = useState<AddrState>(EMPTY_ADDR);
   const [phone, setPhone] = useState("");
+  const [smsConsent, setSmsConsent] = useState(false);
+  useEffect(() => { setSmsConsent(false); }, [locale]);
   const [saveAddr, setSaveAddr] = useState(true);
   const editedDelivery = useRef({ address: false, phone: false });
   const markAddressEdited = () => {
@@ -119,6 +127,7 @@ export default function CheckoutPage() {
   };
   const changePhone = (value: string) => {
     editedDelivery.current.phone = true;
+    if (normalizeSmsPhone(value) !== normalizeSmsPhone(phone)) setSmsConsent(false);
     setPhone(value);
   };
 
@@ -293,6 +302,9 @@ export default function CheckoutPage() {
     pickupDate: pickupDate || null,
     address: fulfillment === "delivery" ? addr : null,
     customerPhone: phone || null,
+    smsConsent,
+    smsConsentLocale: locale,
+    smsConsentVersion: SMS_CONSENT_VERSION,
     paymentMethod: zelleOnly ? "zelle" : fulfillment === "delivery" ? "card" : payment,
     ...(zelleOnly ? { checkoutMode: "zelle-link" } : {}),
     notes: notes || null,
@@ -699,6 +711,7 @@ export default function CheckoutPage() {
               </div>
             )}
 
+            <SmsConsent checked={smsConsent} onChange={setSmsConsent} locale={locale} />
             <p className="quick-hint">{t("checkout.emailUpdates")}</p>
 
             {(!user || isGuest) && <section className="card" style={{ padding: 16 }}>

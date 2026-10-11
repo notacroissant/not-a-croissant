@@ -1,3 +1,4 @@
+import { sendOrderSms } from "@/lib/orderSms";
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { sendEmail, paymentConfirmedEmail } from "@/lib/email";
@@ -78,6 +79,7 @@ export async function POST(req: Request) {
   if (!changed) return NextResponse.json({ ok: true, paymentStatus: order.paymentStatus, hadProof: !!order.zelleProofUrl });
 
   // Email the customer only on the pending → paid transition.
+  if (paid) await sendOrderSms(order.id, "payment-confirmed");
   if (paid && order.customerEmail) {
     const mail = paymentConfirmedEmail(order.orderNum, order.totalCents, order.locale);
     await sendEmail({ orderId: order.id, to: order.customerEmail, ...mail });

@@ -18,15 +18,20 @@ function canonical(value: unknown): string {
 export async function claimOrderRequest(uid: string, body: Record<string, unknown>): Promise<{ request: OrderRequest | null; response?: unknown; status?: number; busy?: boolean }> {
   if (body.requestId === undefined) return { request: null };
   if (typeof body.requestId !== "string" || !/^[A-Za-z0-9_-]{16,100}$/.test(body.requestId)) throw new OrderRequestConflict("Identificador de pedido inválido");
-  const { requestId, smsConsent: _smsConsent, smsConsentLocale: _smsConsentLocale, ...payload } = body;
+  const { requestId, ...submitted } = body;
+  const { smsConsent: _smsConsent, smsConsentLocale: _smsConsentLocale, smsConsentVersion: _smsConsentVersion, ...legacyPayload } = submitted;
+  const versioned = body.smsConsentVersion !== undefined;
+  const payload = versioned ? submitted : legacyPayload;
   const key = createHash("sha256").update(`${uid}:${requestId}`).digest("hex");
   const fingerprint = createHash("sha256").update(canonical(payload)).digest("hex");
-  // An old checkout's saved response/lease must survive removal of consent.
-  // Only the two retired fields vary; ownership and every order detail remain
-  // part of the hash. New/resumed records use the consent-free fingerprint.
+  // New consent choices are immutable within an attempt. An unchecked new
+  // form may recover an old committed order, but can never add consent to it.
   const compatibleFingerprints = new Set([fingerprint]);
-  for (const consent of [false, true]) for (const locale of ["es", "en"]) {
-    compatibleFingerprints.add(createHash("sha256").update(canonical({ ...payload, smsConsent: consent, smsConsentLocale: locale })).digest("hex"));
+  if (!versioned || body.smsConsent === false) {
+    compatibleFingerprints.add(createHash("sha256").update(canonical(legacyPayload)).digest("hex"));
+    for (const consent of [false, true]) for (const locale of ["es", "en"]) {
+      compatibleFingerprints.add(createHash("sha256").update(canonical({ ...legacyPayload, smsConsent: consent, smsConsentLocale: locale })).digest("hex"));
+    }
   }
   const ref = adminDb().doc(`orderRequests/${key}`);
   const request: OrderRequest = { ref, owner: randomUUID(), orderId: `checkout_${key}` };

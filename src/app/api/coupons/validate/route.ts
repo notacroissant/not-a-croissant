@@ -1,6 +1,6 @@
 import { checkReferral } from "@/lib/referralServer";
 import { NextResponse } from "next/server";
-import { couponMembership, verifiedMemberAccount } from "@/lib/membersServer";
+import { verifiedCustomerAccount } from "@/lib/verifiedCustomerAccount";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { normalizeCode, validCouponCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
@@ -36,18 +36,13 @@ export async function GET(req: Request) {
   let releasedUses = 0;
   if (typeof referrerUid === "string" && referrerUid) {
     const decoded = await verifyBearer(req.headers.get("authorization"));
-    const account = decoded && decoded.guest !== true ? await verifiedMemberAccount(decoded.uid) : null;
+    const account = decoded && decoded.guest !== true ? await verifiedCustomerAccount(decoded.uid) : null;
     const check = await checkReferral(referrerUid, account);
     if (check.reason) return NextResponse.json({ valid: false, reason: check.reason, ...(check.pendingOrderId ? { pendingOrderId: check.pendingOrderId } : {}) });
     releasedUses = check.releasedCouponUses[code] ?? 0;
   }
   const coupon = couponFromData(code, snap.data() as Record<string, unknown>);
   coupon.usedCount = Math.max(0, coupon.usedCount - releasedUses);
-  if (coupon.memberGroupId) {
-    const decoded = await verifyBearer(req.headers.get("authorization"));
-    const account = decoded && decoded.guest !== true ? await verifiedMemberAccount(decoded.uid) : null;
-    if (!await couponMembership(null, coupon.memberGroupId, account)) return NextResponse.json({ valid: false, reason: "Este cupón requiere una cuenta verificada con membresía activa del grupo. Abre tu invitación para activarla." });
-  }
   const check = checkCoupon(coupon, itemsCents, Date.now());
   if (!check.ok) return NextResponse.json({ valid: false, reason: check.reason });
 

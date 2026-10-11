@@ -1,3 +1,4 @@
+import { sendOrderSms } from "@/lib/orderSms";
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
@@ -108,6 +109,7 @@ export async function POST(req: Request) {
     );
   }
   if (result.flipped) {
+    await sendOrderSms(order.id, "payment-confirmed");
     const mail = paymentConfirmedEmail(order.orderNum, result.totalCents!, order.locale);
     if (order.customerEmail) await sendEmail({ orderId: order.id, to: order.customerEmail, ...mail });
   }

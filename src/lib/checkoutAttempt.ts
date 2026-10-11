@@ -32,8 +32,8 @@ async function fingerprintFor(payload: string): Promise<string> {
   return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** The retired consent fields were serialized between phone and payment.
- * Rebuild only those four former UI variants; every other field stays intact. */
+/** Preserve old lost-response recovery only while the new checkbox is unchecked.
+ * A new affirmative choice or a changed version needs its own attempt. */
 async function fingerprintsFor(payload: string): Promise<string[]> {
   let current = payload;
   const legacy: string[] = [];
@@ -42,8 +42,11 @@ async function fingerprintsFor(payload: string): Promise<string[]> {
     const order = parsed?.order;
     if (order && typeof order === "object" && !Array.isArray(order)
       && Object.prototype.hasOwnProperty.call(order, "customerPhone") && Object.prototype.hasOwnProperty.call(order, "paymentMethod")) {
-      const entries = Object.entries(order).filter(([name]) => name !== "smsConsent" && name !== "smsConsentLocale");
-      if (Object.prototype.hasOwnProperty.call(order, "smsConsent") || Object.prototype.hasOwnProperty.call(order, "smsConsentLocale")) {
+      const versioned = Object.prototype.hasOwnProperty.call(order, "smsConsentVersion");
+      if (versioned && order.smsConsent !== false) return [await fingerprintFor(payload)];
+      const entries = Object.entries(order).filter(([name]) => !["smsConsent", "smsConsentLocale", "smsConsentVersion"].includes(name));
+      if (versioned) legacy.push(JSON.stringify({ ...parsed, order: Object.fromEntries(entries) }));
+      else if (Object.prototype.hasOwnProperty.call(order, "smsConsent") || Object.prototype.hasOwnProperty.call(order, "smsConsentLocale")) {
         current = JSON.stringify({ ...parsed, order: Object.fromEntries(entries) });
       }
       for (const consent of [false, true]) for (const locale of ["es", "en"]) {

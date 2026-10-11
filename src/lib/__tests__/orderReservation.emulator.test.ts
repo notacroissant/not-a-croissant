@@ -286,25 +286,16 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
     expect((await db.doc(`orders/${updated.orderId}`).get()).data()?.customerName).toBe("Updated profile name");
   });
 
-  it("enforces membership when calling order creation directly and saves attribution", async () => {
-    const { membershipId } = await import("../membersServer");
-    const groupId = "a".repeat(64), id = membershipId(groupId, "test@example.com");
-    await db.doc("coupons/MEMBER5").set({ active: true, type: "fixed", value: 500, usedCount: 0, memberGroupId: groupId });
-    const payload = { couponCode: "MEMBER5" };
-    expect((await request("u1", payload)).status).toBe(400);
-    expect((await db.doc("coupons/MEMBER5").get()).data()?.usedCount).toBe(0);
-    await db.doc(`memberships/${id}`).set({ groupId, email: "test@example.com", status: "active", acceptedUid: "u1", partner: "SOCIO", team: "A", expiresAt: null });
-    expect((await request("guest_someone", payload)).status).toBe(400);
-    expect((await request("u2", payload)).status).toBe(400);
-    const valid = await request("u1", payload);
-    expect(valid.status).toBe(200);
-    const result = await valid.json();
+  it("applies an existing promotion by code without requiring registration", async () => {
+    await db.doc("coupons/PARTNER5").set({ active: true, type: "fixed", value: 500, usedCount: 0, memberGroupId: "retired-group", partner: "Collaboration" });
+    const response = await request("u1", { couponCode: "PARTNER5" });
+    expect(response.status).toBe(200);
+    const result = await response.json();
     expect(result.totalCents).toBe(2500);
     const order = (await db.doc(`orders/${result.orderId}`).get()).data()!;
-    expect(order.couponMembership).toEqual({ memberId: id, groupId, partner: "SOCIO", team: "A" });
-    await db.doc(`memberships/${id}`).update({ status: "suspended" });
-    expect((await request("u1", payload)).status).toBe(400);
-    expect((await db.doc("coupons/MEMBER5").get()).data()?.usedCount).toBe(1);
+    expect(order).not.toHaveProperty("couponMembership");
+    expect(order.couponCode).toBe("PARTNER5");
+    expect((await db.doc("coupons/PARTNER5").get()).data()?.usedCount).toBe(1);
   });
 
   it("replays a completed request without another reservation, coupon or Stripe intent", async () => {
@@ -480,6 +471,21 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
     const result = await response.json();
     expect((await db.doc(`orders/${result.orderId}`).get()).data()).toMatchObject({ smsConsent: null, customerPhone: "212-555-1234 ext. 8" });
     expect(external.mail).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ orderId: result.orderId, to: "guest@example.com", dedupeKey: "order-created-customer" }));
+  });
+
+  it("captures current affirmative SMS consent and ignores a client-supplied timestamp", async () => {
+    const response = await request("sms-current", { customerPhone: "2125551234", smsConsent: true, smsConsentLocale: "en", smsConsentVersion: "order-sms-2026-10-11", checkoutMode: "zelle-link", capturedAt: 1 });
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    const receipt = (await db.doc(`orders/${result.orderId}`).get()).data()?.smsConsent;
+    expect(receipt).toMatchObject({ optedIn: true, phone: "+12125551234", version: "order-sms-2026-10-11", locale: "en", source: "/app/order" });
+    expect(receipt.capturedAt).toBeGreaterThan(1);
+    expect(receipt.disclosure).toContain("Consent is not a condition of purchase");
+  });
+  it("rejects malformed current consent without reserving an order", async () => {
+    const response = await request("sms-invalid", { customerPhone: "2125551234", smsConsent: { optedIn: true }, smsConsentVersion: "order-sms-2026-10-11" });
+    expect(response.status).toBe(400);
+    expect((await db.collection("orders").get()).empty).toBe(true);
   });
 
   it("keeps consent absent when the checkbox is omitted", async () => {
