@@ -12,8 +12,10 @@ const payload = { code: "PARTNER5", type: "fixed", value: 500, active: false, mi
 const save = (body: unknown) => POST(new Request("https://example.test/api/admin/coupons", { method: "POST", body: JSON.stringify(body) }));
 beforeEach(async () => {
   if (!enabled) return;
-  const all = await emulatorDb("coupon-admin").collection("coupons").get();
-  await Promise.all(all.docs.map(d => d.ref.delete()));
+  for (const collection of ["coupons", "orders"]) {
+    const all = await emulatorDb("coupon-admin").collection(collection).get();
+    await Promise.all(all.docs.map(d => d.ref.delete()));
+  }
 });
 describe.skipIf(!enabled)("coupon administration safety", () => {
   it("creates a paused partner coupon and prevents accidental overwrite", async () => {
@@ -38,6 +40,12 @@ describe.skipIf(!enabled)("coupon administration safety", () => {
     expect((await DELETE(new Request("https://example.test/api/admin/coupons?code=PARTNER5"))).status).toBe(409);
     expect((await save({ ...payload, editOnly: true })).status).toBe(200);
     expect((await ref.get()).data()?.usedCount).toBe(1);
+  });
+  it("preserves history when a cancelled order released the last reservation", async () => {
+    await save(payload);
+    await emulatorDb("coupon-admin").doc("orders/cancelled").set({ couponCode: "PARTNER5", cancelledAt: 100, paymentStatus: "pending" });
+    expect((await DELETE(new Request("https://example.test/api/admin/coupons?code=PARTNER5"))).status).toBe(409);
+    expect((await emulatorDb("coupon-admin").doc("coupons/PARTNER5").get()).exists).toBe(true);
   });
   it.each([null, [], { ...payload, code: "A/B" }, { ...payload, value: -5 }, { ...payload, type: "percent", value: 150 }, { ...payload, startsAt: 200, expiresAt: 100 }])("rejects malformed settings", async value => {
     expect((await save(value)).status).toBe(400);

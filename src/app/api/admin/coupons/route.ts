@@ -20,7 +20,7 @@ export async function GET(req: Request) {
   const decoded = await verifyAdmin(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
 
-  const snap = await adminDb().collection("coupons").limit(200).get();
+  const snap = await adminDb().collection("coupons").get();
   const coupons = snap.docs
     .map((d) => couponFromData(d.id, d.data() as Record<string, unknown>))
     .sort((a, b) => b.createdAt - a.createdAt);
@@ -102,10 +102,14 @@ export async function DELETE(req: Request) {
   const removed = await adminDb().runTransaction(async tx => {
     const snap = await tx.get(ref);
     if (Number(snap.data()?.usedCount) > 0) return false;
+    // A released reservation can return the counter to zero. Keep its history
+    // and prevent reusing the same code for a different campaign.
+    const history = await tx.get(adminDb().collection("orders").where("couponCode", "==", code).limit(1));
+    if (!history.empty) return false;
     tx.delete(ref);
     return true;
   });
-  if (!removed) return NextResponse.json({ error: "Este cupón tiene usos. Puedes pausarlo para conservar el historial." }, { status: 409 });
+  if (!removed) return NextResponse.json({ error: "Este cupón tiene usos o pedidos asociados. Puedes pausarlo para conservar el historial." }, { status: 409 });
 
   await auditLog({
     action: "coupon.delete",

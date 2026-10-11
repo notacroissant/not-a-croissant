@@ -36,7 +36,7 @@
 .identity strong { font-size: 18px; }
 .identity p { margin-bottom: 0; }
 .avatar { background: var(--ink); color: var(--cream-alt); width: 44px; height: 44px; font-size: 20px; }
-.shortcuts { gap: 10px; margin-bottom: 24px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.shortcuts { gap: 10px; margin-bottom: 24px; grid-template-columns: minmax(0,1fr); }
 .shortcuts a { padding: 16px 14px; border-radius: 12px; background: var(--cream-alt); }
 .shortcuts strong { font-size: 15px; }
 .shortcuts span { font-size: 12px; margin-top: 5px; }

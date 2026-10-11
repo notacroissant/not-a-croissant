@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import PromotionMetrics from "./PromotionMetrics";
 import type { MemberGroup } from "@/lib/members";
 import type { Coupon, CouponType } from "@/lib/types";
 import { couponDate, couponDateBoundary, couponStatus, normalizeCode } from "@/lib/coupon";
@@ -10,6 +11,7 @@ export interface CouponActions {
   list: () => Promise<Coupon[]>;
   save: (patch: Record<string, unknown>) => Promise<boolean>;
   remove: (code: string) => Promise<boolean>;
+  metrics?: boolean;
 }
 const empty = { code: "", type: "fixed" as CouponType, value: "", min: "", limit: "", start: "", end: "", partner: "", memberGroupId: "", active: false };
 const deal = (c: Coupon) => c.type === "shipping" ? "Delivery gratis" : c.type === "percent" ? `${c.value}% de descuento` : `${fmtCents(c.value)} de descuento`;
@@ -71,22 +73,24 @@ export default function CouponsTab({ actions, memberGroups = [] }: { actions: Co
   const visible = coupons.filter(c => `${c.code} ${c.partner || ""}`.toLowerCase().includes(search.toLowerCase()) && (filter === "Todos" || couponStatus(c) === filter));
   const field = { display: "grid", gap: 6, fontSize: 13 };
   const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 };
-  return <section style={{ display: "grid", gap: 16 }} aria-label="Cupones y partners">
+  return <section style={{ display: "grid", gap: 16 }} aria-label="Códigos de promoción">
     <header style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-      <div><h2 style={{ margin: 0 }}>Cupones y partners</h2><p style={{ color: "var(--text-faint)", marginBottom: 0 }}>Descuentos claros, vigencia y control de usos. Un cupón por pedido.</p></div>
+      <div><h2 style={{ margin: 0 }}>Códigos de promoción</h2><p style={{ color: "var(--text-faint)", marginBottom: 0 }}>Descuentos claros, vigencia y control de usos. Un cupón por pedido.</p></div>
       <button className="btn btn-terracotta" disabled={busy} onClick={() => edit()}>Nuevo cupón</button>
     </header>
     <div style={grid}>
-      {[['Activos', coupons.filter(c => couponStatus(c) === 'Activo').length], ['Programados', coupons.filter(c => couponStatus(c) === 'Programado').length], ['Usos registrados', coupons.reduce((n,c) => n+c.usedCount,0)]].map(([label,n]) => <div className="card" style={{padding:16}} key={label}><div style={{fontSize:24,fontWeight:800}}>{n}</div><div>{label}</div></div>)}
+      {[['Activos', coupons.filter(c => couponStatus(c) === 'Activo').length], ['Programados', coupons.filter(c => couponStatus(c) === 'Programado').length], ['Usos y reservas', coupons.reduce((n,c) => n+c.usedCount,0)]].map(([label,n]) => <div className="card" style={{padding:16}} key={label}><div style={{fontSize:24,fontWeight:800}}>{n}</div><div>{label}</div></div>)}
     </div>
-    <p style={{fontSize:12,color:'var(--text-faint)',margin:0}}>Los usos cuentan pedidos creados, no cobros confirmados. Para restringir un cupón, selecciona un grupo de socios. La etiqueta interna por sí sola no limita su uso.</p>
+    <p style={{fontSize:12,color:'var(--text-faint)',margin:0}}>El contador de disponibilidad incluye usos y reservas de pedidos; los cobros reales se muestran en el informe. Para compartir un código sin pedir carnet, elige «Cualquier cliente». La campaña es una etiqueta interna, no una verificación de membresía.</p>
+    {actions.metrics && <PromotionMetrics coupons={coupons} />}
     {error && <div role="alert" style={{color:'var(--terracotta)'}}>{error}</div>}
     {notice && <div role="status">{notice}</div>}
+    <h3 style={{margin:0}}>Gestionar códigos</h3>
     {open && <form onSubmit={save} className="card" style={{padding:20,display:'grid',gap:16}}>
       <h3 style={{margin:0}}>{editing ? `Editar ${editing}` : 'Preparar un cupón'}</h3>
       <div style={grid}>
         <label style={field}>Código<input className="field" required minLength={3} maxLength={40} pattern="[A-Za-z0-9_-]{3,40}" disabled={!!editing || busy} value={form.code} onChange={e=>change('code',e.target.value.toUpperCase())} placeholder="BIENVENIDA5" /></label>
-        <label style={field}>Partner o campaña (interno)<input className="field" maxLength={80} value={form.partner} onChange={e=>change('partner',e.target.value)} placeholder="Ej.: SOCIO" /></label>
+        <label style={field}>Partner o campaña (interno)<input className="field" maxLength={80} value={form.partner} onChange={e=>change('partner',e.target.value)} placeholder="Ej.: SOCIO, Instagram, evento" /></label>
         <label style={field}>Quién puede usarlo<select className="field" value={form.memberGroupId} onChange={e=>change('memberGroupId',e.target.value)}><option value="">Cualquier cliente</option>{memberGroups.map(g=><option key={g.id} value={g.id}>Socios: {g.partner} · {g.team || 'General'}</option>)}{form.memberGroupId && !memberGroups.some(g=>g.id===form.memberGroupId) && <option value={form.memberGroupId}>Grupo restringido guardado</option>}</select></label>
         <label style={field}>Tipo de descuento<select className="field" value={form.type} onChange={e=>change('type',e.target.value)}><option value="fixed">Monto fijo en dólares</option><option value="percent">Porcentaje</option><option value="shipping">Delivery gratis</option></select></label>
         {form.type !== 'shipping' && <label style={field}>{form.type==='fixed'?'Descuento (USD)':'Porcentaje'}<input className="field" type="number" min={form.type==='fixed'?'0.01':'1'} max={form.type==='percent'?100:undefined} step={form.type==='fixed'?'0.01':'1'} required value={form.value} onChange={e=>change('value',e.target.value)} placeholder={form.type==='fixed'?'5.00':'10'}/></label>}
@@ -105,8 +109,9 @@ export default function CouponsTab({ actions, memberGroups = [] }: { actions: Co
     </div>
     {loading ? <p>Cargando cupones…</p> : !visible.length ? <p>No hay cupones para mostrar.</p> : visible.map(c=><article className="card" key={c.code} style={{padding:18,display:'grid',gap:12}}>
       <div style={{display:'flex',justifyContent:'space-between',gap:10,flexWrap:'wrap'}}><div><strong style={{fontSize:17}}>{c.code}</strong><div>{deal(c)}{c.memberGroupId ? ' · Solo socios verificados' : ''}{c.partner ? ` · ${c.partner}` : ''}</div></div><strong style={{fontSize:12}}>{couponStatus(c)}</strong></div>
-      <div style={{fontSize:13,color:'var(--text-faint)'}}>{c.minCents ? `Mínimo ${fmtCents(c.minCents)}` : 'Sin compra mínima'} · {c.usedCount}{c.usageLimit ? ` de ${c.usageLimit}` : ''} usos{c.usageLimit ? ` · ${Math.max(0,c.usageLimit-c.usedCount)} restantes` : ' · Sin límite total'}<br />{c.startsAt ? `Desde ${couponDate(c.startsAt)}` : 'Sin fecha de inicio'} · {c.expiresAt ? `Hasta ${couponDate(c.expiresAt)}` : 'Sin vencimiento'}</div>
+      <div style={{fontSize:13,color:'var(--text-faint)'}}>{c.minCents ? `Mínimo ${fmtCents(c.minCents)}` : 'Sin compra mínima'} · {c.usedCount}{c.usageLimit ? ` de ${c.usageLimit}` : ''} usos/reservas{c.usageLimit ? ` · ${Math.max(0,c.usageLimit-c.usedCount)} restantes` : ' · Sin límite total'}<br />{c.startsAt ? `Desde ${couponDate(c.startsAt)}` : 'Sin fecha de inicio'} · {c.expiresAt ? `Hasta ${couponDate(c.expiresAt)}` : 'Sin vencimiento'}</div>
       <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+        <button className="btn" onClick={async()=>{ try { await navigator.clipboard.writeText(c.code); setNotice(`${c.code} copiado.`); } catch { setError(`No se pudo copiar. Código: ${c.code}`); } }}>Copiar código</button>
         <button className="btn" disabled={busy} onClick={()=>edit(c)}>Editar</button>
         <button className="btn" disabled={busy} onClick={()=>edit(c,true)}>Duplicar</button>
         <button className="btn" disabled={busy} onClick={()=>toggle(c)}>{c.active?'Pausar':'Habilitar'}</button>
