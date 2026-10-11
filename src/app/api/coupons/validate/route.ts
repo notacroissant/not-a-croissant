@@ -41,13 +41,21 @@ export async function GET(req: Request) {
   const decoded = promotionNeedsAccount(coupon, referrerUid) ? await verifyBearer(req.headers.get("authorization")) : null;
   const account = decoded && decoded.guest !== true ? await verifiedCustomerAccount(decoded.uid) : null;
   let releasedUses = 0;
+  let releasedGiftOrderIds: string[] = [];
+  if (coupon.giftsFirstPurchaseOnly && coupon.gifts?.length && !coupon.firstPurchaseOnly && !referrerUid) {
+    if (!account) return NextResponse.json({ valid: false, reason: "Para recibir el regalo de primera compra, inicia sesión y verifica tu correo." });
+    const gift = await checkReferral(null, account);
+    releasedUses = gift.releasedCouponUses[code] ?? 0;
+    releasedGiftOrderIds = gift.releasedOrderIds ?? [];
+    if (gift.reason) coupon.gifts = [];
+  }
   if (typeof referrerUid === "string" && referrerUid || coupon.firstPurchaseOnly) {
     const check = await checkReferral(typeof referrerUid === "string" ? referrerUid : null, account);
     if (check.reason) return NextResponse.json({ valid: false, reason: check.reason, ...(check.pendingOrderId ? { pendingOrderId: check.pendingOrderId } : {}) });
     releasedUses = check.releasedCouponUses[code] ?? 0;
   }
   if (!referrerUid && !coupon.firstPurchaseOnly) {
-    const usage = await checkPromotionUsage(coupon, account);
+    const usage = await checkPromotionUsage(coupon, account, null, undefined, releasedGiftOrderIds);
     if (usage.reason) return NextResponse.json({ valid: false, reason: usage.reason, ...(usage.pendingOrderId ? { pendingOrderId: usage.pendingOrderId } : {}) });
     releasedUses += usage.releasedUses;
   }
@@ -86,6 +94,7 @@ export async function GET(req: Request) {
     discountCents,
     gifts,
     firstPurchaseOnly: coupon.firstPurchaseOnly,
+    giftsFirstPurchaseOnly: coupon.giftsFirstPurchaseOnly,
     perCustomerLimit: coupon.perCustomerLimit,
   });
 }

@@ -170,6 +170,7 @@ export type ReferralCheck = {
   keys: string[];
   pendingOrderId?: string;
   releasedCouponUses: Record<string, number>;
+  releasedOrderIds?: string[];
   applyReleases: () => void;
 };
 type ReferralOptions = { orderId?: string; couponCode?: string };
@@ -187,6 +188,7 @@ export async function checkReferral(referrerUid: string | null, account: Account
   const keys = referralKeys(account);
   const history = await customerHistory(identity, tx);
   const releases: ReleasePlan[] = [];
+  const releasedOrderIds: string[] = [];
   const seen = new Set<string>();
   let pending: { orderId?: string; same: boolean; confirmed: boolean; review?: boolean } | null = null;
   let used = false;
@@ -202,7 +204,7 @@ export async function checkReferral(referrerUid: string | null, account: Account
     if (order && hadConfirmedPayment(order)) { used = true; continue; }
     if (order?.cancelledAt) {
       const release = await referralReleasePlan(tx ?? null, { ...order, id: orderId, referralClaimKeys: [...welcomeKeys(order), key] });
-      if (release.released) { releases.push(release); continue; }
+      if (release.released) { releases.push(release); releasedOrderIds.push(orderId); continue; }
       pending ??= { same: false, confirmed: false, review: true };
       continue;
     }
@@ -222,6 +224,7 @@ export async function checkReferral(referrerUid: string | null, account: Account
     if (attempt?.response && Number(attempt.status) >= 400 || expired) {
       const release = await referralReleasePlan(tx ?? null, { id: orderId, referralClaimKeys: keys, couponCode: marker.couponCode });
       if (release.released) {
+        releasedOrderIds.push(orderId);
         releases.push(expired && tx && requestRef ? { ...release, applyClaims: () => {
           release.applyClaims();
           tx.update(requestRef, { response: { error: 'El intento anterior caducó sin crear el pedido. Puedes iniciar uno nuevo.' }, status: 409,
@@ -245,6 +248,7 @@ export async function checkReferral(referrerUid: string | null, account: Account
     if (referred) pending = { orderId: order.userId === account.uid ? order.id : undefined,
       same: options.orderId === order.id && options.couponCode === order.couponCode, confirmed: true };
   }
+  result.releasedOrderIds = releasedOrderIds;
   for (const release of releases) if (release.couponCode) result.releasedCouponUses[release.couponCode] = (result.releasedCouponUses[release.couponCode] ?? 0) + 1;
   result.applyReleases = tx ? () => {
     for (const release of releases) release.applyClaims();

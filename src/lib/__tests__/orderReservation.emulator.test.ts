@@ -80,6 +80,71 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
     });
   }
 
+  it("gives one welcome gift but keeps $5 off pending and subsequent paid purchases", async () => {
+    await combinedCoupon({ giftsFirstPurchaseOnly: true });
+    const first = await (await request("repeat-buyer", { requestId: "recurring-first-123456", couponCode: "FIRST5" })).json();
+    const saved = (await db.doc(`orders/${first.orderId}`).get()).data()!;
+    expect(saved).toMatchObject({ discountCents: 500, totalCents: 2500 });
+    expect(saved.items.filter((i: { promotionGift?: boolean }) => i.promotionGift)).toHaveLength(1);
+    const pending = await (await request("repeat-buyer", { requestId: "recurring-pending-123456", couponCode: "FIRST5" })).json();
+    expect(pending.totalCents).toBe(2500);
+    expect((await db.doc(`orders/${pending.orderId}`).get()).data()!.items).toHaveLength(1);
+    await payPromotion(first.orderId);
+    const next = await (await request("repeat-buyer", { requestId: "recurring-next-123456", couponCode: "FIRST5" })).json();
+    expect(next.totalCents).toBe(2500);
+    expect((await db.doc(`orders/${next.orderId}`).get()).data()!.items).toHaveLength(1);
+    expect((await db.doc("coupons/FIRST5").get()).data()?.usedCount).toBe(3);
+  });
+
+  it("releases the unpaid welcome gift on cancellation without disabling the recurring discount", async () => {
+    await combinedCoupon({ giftsFirstPurchaseOnly: true });
+    const first = await (await request("repeat-cancel", { requestId: "recurring-cancel-123456", couponCode: "FIRST5" })).json();
+    const { cancelOrderAndRestoreStock } = await import("../stock");
+    await cancelOrderAndRestoreStock(first.orderId, { canCancel: () => true });
+    const next = await (await request("repeat-cancel", { requestId: "recurring-replace-123456", couponCode: "FIRST5" })).json();
+    const saved = (await db.doc(`orders/${next.orderId}`).get()).data()!;
+    expect(saved.totalCents).toBe(2500);
+    expect(saved.items.filter((i: { promotionGift?: boolean }) => i.promotionGift)).toHaveLength(1);
+  });
+
+  it("also reserves customer limits when only the gift is first-purchase restricted", async () => {
+    await combinedCoupon({ giftsFirstPurchaseOnly: true, perCustomerLimit: 2 });
+    const first = await (await request("repeat-limit", { requestId: "recurring-limit-one-123456", couponCode: "FIRST5" })).json();
+    const second = await (await request("repeat-limit", { requestId: "recurring-limit-two-123456", couponCode: "FIRST5" })).json();
+    expect(first.totalCents).toBe(2500); expect(second.totalCents).toBe(2500);
+    const blocked = await request("repeat-limit", { requestId: "recurring-limit-three-123456", couponCode: "FIRST5" });
+    expect(blocked.status).toBe(400);
+    expect((await blocked.json()).error).toContain("reservada en tus pedidos pendientes");
+    await payPromotion(first.orderId); await payPromotion(second.orderId);
+    expect((await request("repeat-limit", { requestId: "recurring-limit-four-123456", couponCode: "FIRST5" })).status).toBe(400);
+  });
+
+  it("gives only one welcome gift to simultaneous discounted orders", async () => {
+    await combinedCoupon({ giftsFirstPurchaseOnly: true });
+    const responses = await Promise.all([1, 2].map(n => request("repeat-concurrent", { requestId: `recurring-concurrent-123456-${n}`, couponCode: "FIRST5" })));
+    expect(responses.map(r => r.status)).toEqual([200, 200]);
+    const results = await Promise.all(responses.map(r => r.json()));
+    const orders = await Promise.all(results.map(r => db.doc(`orders/${r.orderId}`).get()));
+    expect(orders.every(o => o.data()!.totalCents === 2500)).toBe(true);
+    expect(orders.reduce((n, o) => n + o.data()!.items.filter((i: { promotionGift?: boolean }) => i.promotionGift).length, 0)).toBe(1);
+  });
+
+  it("releases an orphaned welcome gift and customer quota without decrementing total uses twice", async () => {
+    await combinedCoupon({ giftsFirstPurchaseOnly: true, perCustomerLimit: 1 });
+    const first = await (await request("repeat-orphan", { requestId: "recurring-orphan-123456", couponCode: "FIRST5" })).json();
+    // Represent a crashed preparation: identity/quota markers persist but no
+    // durable order or response exists, and the worker's lease has expired.
+    await db.doc(`orders/${first.orderId}`).delete();
+    await db.doc("products/cf").update({ stock: 10 });
+    const attempts = await db.collection("orderRequests").get();
+    const orphan = attempts.docs.find(d => d.data().orderId === first.orderId)!;
+    await orphan.ref.update({ response: null, status: 0, leaseUntil: 0, couponCode: "FIRST5" });
+    const replacement = await request("repeat-orphan", { requestId: "recurring-orphan-replace-123456", couponCode: "FIRST5" });
+    expect(replacement.status, JSON.stringify(await replacement.clone().json())).toBe(200);
+    expect((await db.doc("coupons/FIRST5").get()).data()?.usedCount).toBe(1);
+    expect((await orphan.ref.get()).data()?.status).toBe(409);
+  });
+
   it("reserves $5 plus one classic, replays once, and consumes first-purchase eligibility only at payment", async () => {
     await combinedCoupon({ firstPurchaseOnly: true });
     const extra = { requestId: "combined-first-purchase-12345", couponCode: "FIRST5" };

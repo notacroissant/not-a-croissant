@@ -307,6 +307,8 @@ export interface Coupon {
   freeShipping?: boolean;
   gifts?: CouponGift[];
   firstPurchaseOnly?: boolean;
+  /** Only gifts require first-purchase eligibility; monetary benefits remain repeatable. */
+  giftsFirstPurchaseOnly?: boolean;
   perCustomerLimit?: number;
   maxDiscountCents?: number;
   discountProductIds?: string[];

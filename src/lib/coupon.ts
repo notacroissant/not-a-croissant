@@ -55,6 +55,7 @@ export function couponFromData(code: string, d: Record<string, unknown>): Coupon
     createdAt: Number(d.createdAt) || 0,
     freeShipping: d.freeShipping === true,
     firstPurchaseOnly: d.firstPurchaseOnly === true,
+    giftsFirstPurchaseOnly: d.giftsFirstPurchaseOnly === true,
     perCustomerLimit: Math.max(0, Math.floor(Number(d.perCustomerLimit) || 0)),
     maxDiscountCents: Math.max(0, Math.floor(Number(d.maxDiscountCents) || 0)),
     fulfillment: d.fulfillment === "pickup" || d.fulfillment === "delivery" ? d.fulfillment : "any",
@@ -132,13 +133,13 @@ export function promotionGiftItems(c: Coupon, catalog: Record<string, Product>):
 }
 
 export function promotionNeedsAccount(c: Coupon, referrerUid?: unknown): boolean {
-  return !!referrerUid || c.firstPurchaseOnly === true || (c.perCustomerLimit ?? 0) > 0;
+  return !!referrerUid || c.firstPurchaseOnly === true || (c.giftsFirstPurchaseOnly === true && !!c.gifts?.length) || (c.perCustomerLimit ?? 0) > 0;
 }
 
 /** Strict admin input. Omitted keys are preserved when an older editor updates a coupon. */
 export function promotionConfig(body: Record<string, unknown>): Partial<Coupon> {
   const out: Partial<Coupon> = {};
-  for (const key of ["freeShipping", "firstPurchaseOnly"] as const) if (key in body) {
+  for (const key of ["freeShipping", "firstPurchaseOnly", "giftsFirstPurchaseOnly"] as const) if (key in body) {
     if (typeof body[key] !== "boolean") throw new Error("Revisa las condiciones de la promoción.");
     out[key] = body[key];
   }
