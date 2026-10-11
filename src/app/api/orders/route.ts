@@ -402,7 +402,7 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
         promotionGifts = Array.isArray(attempt.promotionGifts) ? attempt.promotionGifts : [];
         if (Array.isArray(attempt.referralClaimKeys) && attempt.referralClaimKeys.length) {
           referrerUid = typeof attempt.referrerUid === "string" ? attempt.referrerUid : typeof data?.referrerUid === "string" ? data.referrerUid : null;
-          if (!referrerUid && !promotionSnapshot?.firstPurchaseOnly) { reserveError = "No pudimos verificar el referido de este intento. Vuelve a aplicar un código disponible."; return null; }
+          if (!referrerUid && !promotionSnapshot?.firstPurchaseOnly && !promotionSnapshot?.giftsFirstPurchaseOnly) { reserveError = "No pudimos verificar el referido de este intento. Vuelve a aplicar un código disponible."; return null; }
           const referral = await checkReferral(referrerUid, account, tx, { orderId: request!.orderId, couponCode: rawCoupon });
           if (referral.reason) { reserveError = referral.reason; pendingOrderId = referral.pendingOrderId; referral.applyReleases(); return null; }
           referralClaimKeys = referral.keys;
@@ -420,18 +420,29 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
         return null;
       }
       let releaseLegacy = () => {};
+      let releasedGiftOrderIds: string[] = [];
+      if (coupon.giftsFirstPurchaseOnly && coupon.gifts?.length && !coupon.firstPurchaseOnly && !data?.referrerUid) {
+        if (!request || !account) { reserveError = "Para recibir el regalo de primera compra, inicia sesión y verifica tu correo."; return null; }
+        const gift = await checkReferral(null, account, tx, { orderId: request.orderId, couponCode: rawCoupon });
+        releaseLegacy = gift.applyReleases;
+        releasedGiftOrderIds = gift.releasedOrderIds ?? [];
+        coupon.usedCount = Math.max(0, coupon.usedCount - (gift.releasedCouponUses[rawCoupon] ?? 0));
+        if (gift.reason) coupon.gifts = [];
+        else referralClaimKeys = gift.keys;
+      }
       if (typeof data?.referrerUid === "string" && data.referrerUid || coupon.firstPurchaseOnly) {
         if (!request) { reserveError = "Actualiza la página e intenta aplicar el referido otra vez."; return null; }
         const referral = await checkReferral(typeof data?.referrerUid === "string" ? data.referrerUid : null, account, tx, { orderId: request.orderId, couponCode: rawCoupon });
         releaseLegacy = referral.applyReleases;
+        releasedGiftOrderIds = referral.releasedOrderIds ?? [];
         if (referral.reason) { reserveError = referral.reason; pendingOrderId = referral.pendingOrderId; releaseLegacy(); return null; }
         coupon.usedCount = Math.max(0, coupon.usedCount - (referral.releasedCouponUses[rawCoupon] ?? 0));
         referralClaimKeys = referral.keys;
         referrerUid = typeof data?.referrerUid === "string" ? data.referrerUid : null;
       }
       if (coupon.perCustomerLimit && !request) { reserveError = "Actualiza la página para usar esta promoción."; return null; }
-      const usage = referralClaimKeys.length ? null : await checkPromotionUsage(coupon, account, tx, request?.orderId);
-      if (usage?.reason) { reserveError = usage.reason; pendingOrderId = usage.pendingOrderId; usage.applyReleases(); if (usage.releasedUses) tx.update(couponRef, { usedCount: Math.max(0, coupon.usedCount - usage.releasedUses) }); return null; }
+      const usage = referralClaimKeys.length && !coupon.giftsFirstPurchaseOnly ? null : await checkPromotionUsage(coupon, account, tx, request?.orderId, releasedGiftOrderIds);
+      if (usage?.reason) { reserveError = usage.reason; pendingOrderId = usage.pendingOrderId; releaseLegacy(); usage.applyReleases(); if (usage.releasedUses) tx.update(couponRef, { usedCount: Math.max(0, coupon.usedCount - usage.releasedUses) }); return null; }
       coupon.usedCount = Math.max(0, coupon.usedCount - (usage?.releasedUses ?? 0));
       const applyReleases = () => { releaseLegacy(); usage?.applyReleases(); if (usage?.releasedUses) tx.update(couponRef, { usedCount: coupon.usedCount }); };
       const check = checkCoupon(coupon, itemsCents, Date.now(), fulfillment);

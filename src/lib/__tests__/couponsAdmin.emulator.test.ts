@@ -18,6 +18,11 @@ beforeEach(async () => {
   }
 });
 describe.skipIf(!enabled)("coupon administration safety", () => {
+  it("saves a repeatable discount with a first-purchase gift independently and preserves that rule on partial edits", async () => {
+    expect((await save({ ...payload, gifts: [{ productId: "cf", units: 1 }], firstPurchaseOnly: false, giftsFirstPurchaseOnly: true, perCustomerLimit: 0 })).status).toBe(200);
+    expect((await save({ ...payload, editOnly: true })).status).toBe(200);
+    expect((await emulatorDb("coupon-admin").doc("coupons/PARTNER5").get()).data()).toMatchObject({ firstPurchaseOnly: false, giftsFirstPurchaseOnly: true, perCustomerLimit: 0, value: 500 });
+  });
   it("saves combined benefits and preserves them when an older editor omits the new fields", async () => {
     expect((await save({ ...payload, gifts: [{ productId: "cf", units: 1 }], freeShipping: true, firstPurchaseOnly: true, perCustomerLimit: 1, maxDiscountCents: 500, discountProductIds: ["cf"], fulfillment: "pickup" })).status).toBe(200);
     expect((await save({ ...payload, value: 600, editOnly: true })).status).toBe(200);

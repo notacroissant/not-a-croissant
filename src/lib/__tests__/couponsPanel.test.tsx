@@ -71,12 +71,13 @@ it('keeps the editor and entered values when saving fails', async () => {
 });
 
 it('configures the first-purchase combination as an editable paused draft', async () => {
-  const button = [...node.querySelectorAll('button')].find(b => b.textContent?.includes('$5 + 1 clásica'))!;
+  const button = [...node.querySelectorAll('button')].find(b => b.textContent?.includes('$5 en cada pedido'))!;
   await act(async () => button.click());
-  expect(node.querySelector('dialog')?.textContent).toContain('Solo primera compra');
+  expect(node.querySelector('dialog')?.textContent).toContain('Regalo solo en la primera compra');
+  expect(node.querySelector('dialog')?.textContent).toContain('Siguientes compras: $5.00 de descuento');
   expect(node.querySelector('dialog')?.textContent).toContain('1 u · Clásicas fresh · Regalo');
   expect(node.querySelector('dialog dl')?.textContent).toContain('$25.00');
   expect(actions.save).not.toHaveBeenCalled();
   await act(async () => node.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-  expect(actions.save).toHaveBeenCalledWith(expect.objectContaining({ active: false, type: 'fixed', value: 500, gifts: [{ productId: 'cf', units: 1 }], firstPurchaseOnly: true, perCustomerLimit: 1 }));
+  expect(actions.save).toHaveBeenCalledWith(expect.objectContaining({ active: false, type: 'fixed', value: 500, gifts: [{ productId: 'cf', units: 1 }], firstPurchaseOnly: false, giftsFirstPurchaseOnly: true, perCustomerLimit: 0 }));
 });

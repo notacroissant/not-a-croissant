@@ -17,6 +17,13 @@ beforeEach(async () => {
   await db.doc("coupons/COMBO5").set({ active: true, type: "fixed", value: 500, gifts: [{ productId: "cf", units: 1 }] });
 });
 describe.skipIf(!enabled)("promotion preview from the public validation API", () => {
+  it("keeps $5 off after the first payment while removing only the welcome gift", async () => {
+    const db = emulatorDb("promo-preview");
+    await db.doc("coupons/COMBO5").update({ giftsFirstPurchaseOnly: true });
+    expect(await (await validate({}, true)).json()).toMatchObject({ valid: true, discountCents: 500, gifts: [{ giftUnits: 1 }] });
+    await db.doc("orders/previous-paid").set({ userId: "buyer", customerEmail: "buyer@example.test", paymentStatus: "paid", chargedCents: 3000 });
+    expect(await (await validate({}, true)).json()).toMatchObject({ valid: true, discountCents: 500, gifts: [] });
+  });
   it("shows the same money and physical gift that the authoritative order reserves", async () => {
     expect(await (await validate({ itemsCents: "1" })).json()).toMatchObject({ valid: true, discountCents: 500, gifts: [{ productId: "cf", giftUnits: 1, qty: 1 / 12, lineTotalCents: 0 }] });
   });

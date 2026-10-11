@@ -24,7 +24,7 @@ export type PromotionUsageCheck = {
 };
 
 /** Paid uses plus live reservations share identity locks. An expired worker is fenced before quota is released. */
-export async function checkPromotionUsage(coupon: Coupon, account: Account | null, tx?: Tx | null, orderId?: string): Promise<PromotionUsageCheck> {
+export async function checkPromotionUsage(coupon: Coupon, account: Account | null, tx?: Tx | null, orderId?: string, alreadyReleasedOrderIds: string[] = []): Promise<PromotionUsageCheck> {
   const result: PromotionUsageCheck = { reason: null, keys: [], releasedUses: 0, applyReleases: noop, reserve: noop };
   if (!coupon.perCustomerLimit || coupon.firstPurchaseOnly) return result;
   if (!account) return { ...result, reason: "Para esta promoción, inicia sesión con una cuenta y verifica tu correo." };
@@ -57,7 +57,7 @@ export async function checkPromotionUsage(coupon: Coupon, account: Account | nul
     const attempt = ref ? (await read(ref, tx)).data() : null;
     if (id !== orderId && ref && attempt && attempt.orderId === id && attempt.couponCode === coupon.code &&
       !attempt.response && typeof attempt.leaseUntil === "number" && Number.isFinite(attempt.leaseUntil) && attempt.leaseUntil <= Date.now()) {
-      seals.push(ref); result.releasedUses++; continue;
+      seals.push(ref); if (!alreadyReleasedOrderIds.includes(id)) result.releasedUses++; continue;
     }
     if (attempt?.response && attempt.status >= 400 && !attempt.couponCode) continue;
     live.push(id);
