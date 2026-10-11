@@ -133,7 +133,7 @@ export default function CheckoutPage() {
 
   // Discount coupon
   const [couponInput, setCouponInput] = useState("");
-  const [coupon, setCoupon] = useState<{ code: string; type: CouponType; value: number; cartKey: string } | null>(null);
+  const [coupon, setCoupon] = useState<{ code: string; type: CouponType; value: number; cartKey: string; discountCents?: number; gifts?: import("@/lib/types").OrderItem[] } | null>(null);
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponError, setCouponError] = useState("");
   const [pendingCouponOrder, setPendingCouponOrder] = useState<{ orderId: string; userId: string; code: string } | null>(null);
@@ -274,7 +274,7 @@ export default function CheckoutPage() {
     : avisoFecha || (storeClosed ? store.closedMessage : store.error ? t("ordering.unavailable") : store.loading ? t("ordering.loading") : "");
   const isOnline = payment === "card";
   const deliveryFee = fulfillment === "delivery" ? store.deliveryFeeCents : 0;
-  const couponCartKey = `${totalCents}:${deliveryFee}`;
+  const couponCartKey = JSON.stringify([totalCents, deliveryFee, fulfillment, lines.map(l => [l.productId, l.qty]).sort(([a], [b]) => String(a).localeCompare(String(b)))]);
   const latestCouponCart = useRef(couponCartKey);
   latestCouponCart.current = couponCartKey;
   const applicableCoupon = coupon?.cartKey === couponCartKey ? coupon : null;
@@ -285,7 +285,7 @@ export default function CheckoutPage() {
     }
   }, [coupon, couponCartKey, locale]);
   const discountCents = applicableCoupon
-    ? discountFor({ type: applicableCoupon.type, value: applicableCoupon.value } as import("@/lib/types").Coupon, totalCents, deliveryFee)
+    ? applicableCoupon.discountCents ?? discountFor({ type: applicableCoupon.type, value: applicableCoupon.value } as import("@/lib/types").Coupon, totalCents, deliveryFee)
     : 0;
   const baseTotal = Math.max(0, totalCents + deliveryFee - discountCents);
   // Optional card surcharge (config) — pickup paid online upfront only (mirrors the server).
@@ -343,7 +343,7 @@ export default function CheckoutPage() {
       const token = await getToken();
       if (!isCurrentOwner()) return;
       const res = await fetch(
-        `/api/coupons/validate?code=${encodeURIComponent(code)}&itemsCents=${totalCents}&feeCents=${deliveryFee}`,
+        `/api/coupons/validate?code=${encodeURIComponent(code)}&itemsCents=${totalCents}&feeCents=${deliveryFee}&fulfillment=${fulfillment}&cart=${encodeURIComponent(JSON.stringify(lines.map(l => ({ productId: l.productId, qty: l.qty }))))}`,
         { headers: token ? { Authorization: `Bearer ${token}` } : {} }
       );
       const data = await res.json();
@@ -362,7 +362,8 @@ export default function CheckoutPage() {
         setCouponError(data.reason || data.error || t("checkout.couponInvalid"));
         return;
       }
-      setCoupon({ code: data.code, type: data.type as CouponType, value: Number(data.value) || 0, cartKey });
+      setCoupon({ code: data.code, type: data.type as CouponType, value: Number(data.value) || 0, cartKey,
+        ...(Number.isSafeInteger(data.discountCents) && data.discountCents >= 0 ? { discountCents: data.discountCents } : {}), gifts: Array.isArray(data.gifts) ? data.gifts : [] });
     } catch {
       if (isCurrentOwner()) setCouponError(t("checkout.couponValidateError"));
     } finally {
@@ -542,6 +543,7 @@ export default function CheckoutPage() {
                 <span style={{ fontWeight: 700, color: "var(--ink)" }}>{fmtCents(deliveryFee)}</span>
               </div>
             )}
+            {phase === "form" && applicableCoupon?.gifts?.map(gift => <div key={`gift-${gift.productId}`} style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5, color: "var(--brand-mahogany)" }}><span>{nameFor(gift.productId, gift.name)} × {gift.giftUnits} u · {locale === "en" ? "Free gift" : "Regalo"}</span><strong>{fmtCents(0)}</strong></div>)}
             {phase === "form" && discountCents > 0 && coupon && (
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "var(--terracotta)" }}>
                 <IconLabel name="tag" size={12}><span>{coupon.code}</span></IconLabel>

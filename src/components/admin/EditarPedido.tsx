@@ -83,7 +83,7 @@ export default function EditarPedido({
 
   const inicial = useMemo(() => {
     const q: Record<string, number> = {};
-    for (const it of order.items) q[it.productId] = (q[it.productId] ?? 0) + it.qty;
+    for (const it of order.items.filter(i => !i.promotionGift)) q[it.productId] = (q[it.productId] ?? 0) + it.qty;
     return q;
   }, [order.items]);
 

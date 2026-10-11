@@ -85,6 +85,9 @@ export interface OrderItem {
   qty: number;
   unitPriceCents: number;
   lineTotalCents: number;
+  /** Server-awarded gift. qty keeps the catalog's stock unit; giftUnits is the physical quantity. */
+  promotionGift?: boolean;
+  giftUnits?: number;
 }
 
 /** One durable operation owns an order's refund balance until it is settled.
@@ -113,6 +116,9 @@ export interface Order {
   customerName: string;
   customerEmail: string;
   items: OrderItem[];
+  promotionVersion?: number;
+  promotionSnapshot?: Coupon;
+  promotionClaimKeys?: string[];
   status: OrderStatus;
   fulfillment: Fulfillment;
   pickupDate: string | null; // customer's PREFERRED date (yyyy-mm-dd)
@@ -272,7 +278,13 @@ export interface Order {
 }
 
 /** Discount coupon (admin → Tienda › Promos). Doc id = code (uppercase). */
-export type CouponType = "percent" | "fixed" | "shipping";
+export type CouponType = "percent" | "fixed" | "shipping" | "none";
+
+export interface CouponGift {
+  productId: string;
+  /** Physical pieces, including products sold by the dozen. */
+  units: number;
+}
 
 export interface Coupon {
   /** Internal campaign label for reporting. */
@@ -291,6 +303,14 @@ export interface Coupon {
   /** How many times it's been redeemed. */
   usedCount: number;
   createdAt: number;
+  /** Additional benefits and conditions. Absent fields retain legacy coupon behavior. */
+  freeShipping?: boolean;
+  gifts?: CouponGift[];
+  firstPurchaseOnly?: boolean;
+  perCustomerLimit?: number;
+  maxDiscountCents?: number;
+  discountProductIds?: string[];
+  fulfillment?: "any" | "pickup" | "delivery";
 }
 
 /** A business expense logged by the obrador (Administración → Gastos). */

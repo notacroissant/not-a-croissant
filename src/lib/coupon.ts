@@ -1,4 +1,4 @@
-import type { Coupon, CouponType } from "./types";
+import type { Coupon, CouponType, OrderItem, Product } from "./types";
 
 /** Normalize a user-typed code to the doc id form (uppercase, no spaces). */
 export function normalizeCode(raw: unknown): string {
@@ -38,7 +38,7 @@ export function couponDateBoundary(day: string, end = false): number | null {
 
 /** Coerce a Firestore doc into a Coupon (with safe defaults). */
 export function couponFromData(code: string, d: Record<string, unknown>): Coupon {
-  const type = (["percent", "fixed", "shipping"] as CouponType[]).includes(d.type as CouponType)
+  const type = (["percent", "fixed", "shipping", "none"] as CouponType[]).includes(d.type as CouponType)
     ? (d.type as CouponType)
     : "percent";
   return {
@@ -53,6 +53,13 @@ export function couponFromData(code: string, d: Record<string, unknown>): Coupon
     usageLimit: Number(d.usageLimit) || 0,
     usedCount: Number(d.usedCount) || 0,
     createdAt: Number(d.createdAt) || 0,
+    freeShipping: d.freeShipping === true,
+    firstPurchaseOnly: d.firstPurchaseOnly === true,
+    perCustomerLimit: Math.max(0, Math.floor(Number(d.perCustomerLimit) || 0)),
+    maxDiscountCents: Math.max(0, Math.floor(Number(d.maxDiscountCents) || 0)),
+    fulfillment: d.fulfillment === "pickup" || d.fulfillment === "delivery" ? d.fulfillment : "any",
+    discountProductIds: Array.isArray(d.discountProductIds) ? d.discountProductIds.filter((id): id is string => typeof id === "string").slice(0, 40) : [],
+    gifts: Array.isArray(d.gifts) ? d.gifts.filter(g => g && typeof g.productId === "string" && Number.isSafeInteger(g.units) && g.units > 0 && g.units <= 120).map(g => ({ productId: g.productId, units: g.units })).slice(0, 10) : [],
   };
 }
 
@@ -65,13 +72,16 @@ export interface CouponCheck {
  * Validate a coupon against an order's items subtotal (delivery fee excluded).
  * `now` is epoch ms (passed in so callers control the clock).
  */
-export function checkCoupon(c: Coupon, itemsCents: number, now: number): CouponCheck {
+export function checkCoupon(c: Coupon, itemsCents: number, now: number, fulfillment?: "pickup" | "delivery"): CouponCheck {
   if (!c.active) return { ok: false, reason: "Ese cupón no está disponible." };
   if (c.startsAt && now < c.startsAt) return { ok: false, reason: "Ese cupón todavía no está vigente." };
   if (c.expiresAt && now >= c.expiresAt) return { ok: false, reason: "Ese cupón venció." };
   if (c.usageLimit > 0 && c.usedCount >= c.usageLimit) return { ok: false, reason: "Ese cupón ya no tiene usos." };
   if (c.minCents > 0 && itemsCents < c.minCents) {
     return { ok: false, reason: `Necesitas un mínimo de $${(c.minCents / 100).toFixed(2)} para ese cupón.` };
+  }
+  if (c.fulfillment && c.fulfillment !== "any" && c.fulfillment !== fulfillment) {
+    return { ok: false, reason: c.fulfillment === "pickup" ? "Esta promoción es para pickup." : "Esta promoción es para delivery." };
   }
   return { ok: true };
 }
@@ -93,5 +103,63 @@ export function discountFor(c: Coupon, itemsCents: number, feeCents: number): nu
   } else if (c.type === "shipping") {
     d = feeCents;
   }
+  if (c.type !== "shipping") {
+    if (c.maxDiscountCents && c.maxDiscountCents > 0) d = Math.min(d, c.maxDiscountCents);
+    if (c.freeShipping) d += feeCents;
+  }
   return Math.max(0, Math.min(d, itemsCents + feeCents));
+}
+
+/** Product targeting never discounts gifts or changes the paid cart minimum. */
+export function promotionDiscount(c: Coupon, items: OrderItem[], feeCents: number): number {
+  const ids = c.discountProductIds ?? [];
+  const eligible = items.filter(i => !i.promotionGift && (!ids.length || ids.includes(i.productId)))
+    .reduce((sum, i) => sum + i.lineTotalCents, 0);
+  return discountFor(c, eligible, feeCents);
+}
+
+/** Awards are calculated from trusted catalog data, never client-supplied prices or quantities. */
+export function promotionGiftItems(c: Coupon, catalog: Record<string, Product>): OrderItem[] {
+  return (c.gifts ?? []).map(g => {
+    const p = catalog[g.productId];
+    if (!p || !p.active || !Number.isSafeInteger(g.units) || g.units < 1 || g.units > 120) {
+      throw new Error("Uno de los regalos de esta promoción ya no está disponible.");
+    }
+    return { productId: p.id, name: p.nameEs, emoji: p.emoji, unit: p.unit,
+      qty: p.unit === "dozen" ? g.units / 12 : g.units,
+      unitPriceCents: 0, lineTotalCents: 0, promotionGift: true, giftUnits: g.units };
+  });
+}
+
+export function promotionNeedsAccount(c: Coupon, referrerUid?: unknown): boolean {
+  return !!referrerUid || c.firstPurchaseOnly === true || (c.perCustomerLimit ?? 0) > 0;
+}
+
+/** Strict admin input. Omitted keys are preserved when an older editor updates a coupon. */
+export function promotionConfig(body: Record<string, unknown>): Partial<Coupon> {
+  const out: Partial<Coupon> = {};
+  for (const key of ["freeShipping", "firstPurchaseOnly"] as const) if (key in body) {
+    if (typeof body[key] !== "boolean") throw new Error("Revisa las condiciones de la promoción.");
+    out[key] = body[key];
+  }
+  for (const [key, max] of [["perCustomerLimit", 1000], ["maxDiscountCents", 10_000_000]] as const) if (key in body) {
+    const value = Number(body[key]);
+    if (!Number.isSafeInteger(value) || value < 0 || value > max) throw new Error("Revisa el límite por cliente o el descuento máximo.");
+    out[key] = value;
+  }
+  if ("fulfillment" in body) {
+    if (!["any", "pickup", "delivery"].includes(body.fulfillment as string)) throw new Error("Elige dónde se aplica la promoción.");
+    out.fulfillment = body.fulfillment as Coupon["fulfillment"];
+  }
+  if ("discountProductIds" in body) {
+    const ids = body.discountProductIds;
+    if (!Array.isArray(ids) || ids.length > 40 || ids.some(id => typeof id !== "string" || !/^[A-Za-z0-9_-]{1,120}$/.test(id)) || new Set(ids).size !== ids.length) throw new Error("Revisa los productos que reciben el descuento.");
+    out.discountProductIds = ids;
+  }
+  if ("gifts" in body) {
+    const gifts = body.gifts;
+    if (!Array.isArray(gifts) || gifts.length > 10 || gifts.some(g => !g || typeof g !== "object" || typeof g.productId !== "string" || !/^[A-Za-z0-9_-]{1,120}$/.test(g.productId) || !Number.isSafeInteger(g.units) || g.units < 1 || g.units > 120) || new Set(gifts.map(g => g.productId)).size !== gifts.length) throw new Error("Elige productos de regalo distintos y entre 1 y 120 unidades de cada uno.");
+    out.gifts = gifts.map(g => ({ productId: g.productId, units: g.units }));
+  }
+  return out;
 }

@@ -51,7 +51,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   if (!emulator) return;
-  for (const collection of ["orders", "counters", "products", "coupons", "orderNums", "orderRequests", "emailDeliveries", "memberships", "referralRedemptions", "customerFirstPayments"]) {
+  for (const collection of ["orders", "counters", "products", "coupons", "orderNums", "orderRequests", "emailDeliveries", "memberships", "referralRedemptions", "customerFirstPayments", "promotionCustomerUses"]) {
     const docs = await db.collection(collection).get();
     await Promise.all(docs.docs.map((d) => d.ref.delete()));
   }
@@ -65,6 +65,92 @@ beforeEach(async () => {
 afterEach(() => vi.restoreAllMocks());
 
 describe.skipIf(!emulator)("order reservation through the public order API", () => {
+  async function combinedCoupon(extra: Record<string, unknown> = {}) {
+    await db.doc("config/store").update({ maxDozensPerDay: 0 });
+    await db.doc("coupons/FIRST5").set({ active: true, type: "fixed", value: 500, usedCount: 0, usageLimit: 20, gifts: [{ productId: "cf", units: 1 }], ...extra });
+  }
+
+  async function payPromotion(orderId: string) {
+    const { prepareFirstPayment } = await import("../referralServer");
+    await db.runTransaction(async tx => {
+      const ref = db.doc(`orders/${orderId}`), snap = await tx.get(ref);
+      const order = { ...snap.data(), id: orderId };
+      const apply = await prepareFirstPayment(tx, order, { amountCents: snap.data()!.totalCents, paidAt: Date.now(), source: "manual" });
+      tx.update(ref, { paymentStatus: "paid", chargedCents: snap.data()!.totalCents, paidAt: Date.now() }); apply();
+    });
+  }
+
+  it("reserves $5 plus one classic, replays once, and consumes first-purchase eligibility only at payment", async () => {
+    await combinedCoupon({ firstPurchaseOnly: true });
+    const extra = { requestId: "combined-first-purchase-12345", couponCode: "FIRST5" };
+    const response = await request("combo-person", extra);
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.totalCents).toBe(2500);
+    const saved = (await db.doc(`orders/${result.orderId}`).get()).data()!;
+    expect(saved.items).toHaveLength(2);
+    expect(saved.items[1]).toMatchObject({ productId: "cf", qty: 1 / 12, giftUnits: 1, promotionGift: true, lineTotalCents: 0 });
+    expect((await db.doc("products/cf").get()).data()?.stock).toBeCloseTo(10 - 13 / 12);
+    expect((await db.collection("customerFirstPayments").get()).empty).toBe(true);
+    await db.doc("coupons/FIRST5").update({ value: 900, gifts: [{ productId: "cf", units: 10 }], active: false });
+    expect(await (await request("combo-person", extra)).json()).toEqual(result);
+    expect((await db.doc("coupons/FIRST5").get()).data()?.usedCount).toBe(1);
+    await db.doc("coupons/FIRST5").update({ active: true });
+    const pending = await request("combo-person", { ...extra, requestId: "combined-another-order-12345" });
+    expect(pending.status).toBe(409);
+    expect((await pending.json()).pendingOrderId).toBe(result.orderId);
+    await payPromotion(result.orderId);
+    expect((await db.collection("customerFirstPayments").get()).size).toBe(2);
+    expect((await request("combo-person", { ...extra, requestId: "combined-after-payment-12345" })).status).toBe(400);
+  });
+
+  it("rejects a promised gift without stock and releases all reservations", async () => {
+    await combinedCoupon({ firstPurchaseOnly: true });
+    await db.doc("products/cf").update({ stock: 1 });
+    const response = await request("gift-no-stock", { requestId: "gift-stock-failure-123456", couponCode: "FIRST5" });
+    expect(response.status).toBe(409);
+    expect((await db.collection("orders").get()).empty).toBe(true);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(1);
+    expect((await db.doc("coupons/FIRST5").get()).data()?.usedCount).toBe(0);
+    expect((await db.collection("referralRedemptions").get()).empty).toBe(true);
+  });
+
+  it("cancels an unpaid gift order once, returns its physical stock, and keeps first purchase available", async () => {
+    await combinedCoupon({ firstPurchaseOnly: true });
+    const result = await (await request("gift-cancel", { requestId: "gift-cancel-first-123456", couponCode: "FIRST5" })).json();
+    const { cancelOrderAndRestoreStock } = await import("../stock");
+    expect((await cancelOrderAndRestoreStock(result.orderId, { canCancel: () => true })).state).toBe("cancelled");
+    expect((await cancelOrderAndRestoreStock(result.orderId, { canCancel: () => true })).state).toBe("already-cancelled");
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(10);
+    expect((await db.doc("coupons/FIRST5").get()).data()?.usedCount).toBe(0);
+    expect((await request("gift-cancel", { requestId: "gift-cancel-second-123456", couponCode: "FIRST5" })).status).toBe(200);
+  });
+
+  it("serializes per-customer limits and consumes paid uses once across repeated payment events", async () => {
+    await combinedCoupon({ type: "none", value: 0, perCustomerLimit: 2 });
+    const responses = await Promise.all([1, 2, 3].map(n => request("gift-limit", { requestId: `gift-limit-concurrent-12345-${n}`, couponCode: "FIRST5" })));
+    expect(responses.filter(r => r.status === 200)).toHaveLength(2);
+    const orders = await Promise.all(responses.filter(r => r.status === 200).map(r => r.json()));
+    await payPromotion(orders[0].orderId);
+    await payPromotion(orders[0].orderId);
+    for (const marker of (await db.collection("promotionCustomerUses").get()).docs) expect(marker.data().consumedCount).toBe(1);
+    const { cancelOrderAndRestoreStock } = await import("../stock");
+    await cancelOrderAndRestoreStock(orders[1].orderId, { canCancel: () => true });
+    const replacement = await request("gift-limit", { requestId: "gift-limit-replacement-123456", couponCode: "FIRST5" });
+    expect(replacement.status).toBe(200);
+    await payPromotion((await replacement.json()).orderId);
+    expect((await request("gift-limit", { requestId: "gift-limit-after-two-paid-12345", couponCode: "FIRST5" })).status).toBe(400);
+    for (const marker of (await db.collection("promotionCustomerUses").get()).docs) expect(marker.data()).toMatchObject({ consumedCount: 2, pendingOrderIds: [] });
+  });
+
+  it("does not let gifts satisfy the paid-cart minimum or accept client-forged free prices", async () => {
+    await combinedCoupon({ gifts: [{ productId: "cf", units: 6 }], minCents: 3000 });
+    expect((await request("gift-cart-min", { requestId: "gift-cart-minimum-123456", couponCode: "FIRST5", items: [{ productId: "cf", qty: 0.5 }] })).status).toBe(400);
+    const result = await (await request("forged-gift", { requestId: "forged-gift-price-123456", items: [{ productId: "cf", qty: 1, promotionGift: true, unitPriceCents: 0 }], gifts: [{ productId: "cf", units: 100 }] })).json();
+    expect(result.totalCents).toBe(3000);
+    expect((await db.doc(`orders/${result.orderId}`).get()).data()?.items).toHaveLength(1);
+  });
+
   async function welcomeCoupon() {
     await db.doc("users/welcome-owner").set({ email: "referrer@example.test" });
     await db.doc("coupons/WELCOME10").set({ active: true, type: "percent", value: 10, usageLimit: 1, usedCount: 0, referrerUid: "welcome-owner" });

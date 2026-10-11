@@ -41,7 +41,10 @@ export function parseQty(raw: string): number {
  */
 export function fmtQtyUnit(unit: "dozen" | "unit", qty: number, locale: Locale = "es"): string {
   const dz = locale === "en" ? "dz" : "doc";
-  if (unit === "dozen") return `${fmtQty(qty)} ${dz}`;
+  if (unit === "dozen") {
+    if (Math.abs(qty * 2 - Math.round(qty * 2)) > 0.000001 && Math.abs(qty * 12 - Math.round(qty * 12)) < 0.000001) return `${Math.round(qty * 12)} u`;
+    return `${fmtQty(qty)} ${dz}`;
+  }
   if (qty >= 12 && qty % 12 === 0) return `${qty / 12} ${dz}`;
   return `${fmtQty(qty)} u`;
 }
@@ -56,7 +59,7 @@ export function fmtQtyUnit(unit: "dozen" | "unit", qty: number, locale: Locale =
  * clásicas".
  */
 export function describeItems(
-  items: Pick<OrderItem, "productId" | "name" | "emoji" | "qty" | "unit">[],
+  items: (Pick<OrderItem, "productId" | "name" | "emoji" | "qty" | "unit"> & Partial<Pick<OrderItem, "promotionGift" | "giftUnits">>)[],
   locale: Locale = "es"
 ): string {
   const en = locale === "en";
@@ -67,6 +70,8 @@ export function describeItems(
       const p = CATALOG_BY_ID[i.productId];
       const name = en ? p?.nameEn ?? p?.nameEs ?? i.name : p?.nameEs ?? i.name;
       const noun = name.toLowerCase().replace("rellenas ", "");
+      if (i.promotionGift) return `${i.giftUnits ?? Math.round(i.qty * (i.unit === "dozen" ? 12 : 1))}× ${noun} (${en ? "free gift" : "regalo"})`;
+      if (i.unit === "dozen" && Math.abs(i.qty * 2 - Math.round(i.qty * 2)) > 0.000001) return `${Math.round(i.qty * 12)}× ${noun}`;
       return fmtQty(i.qty) + (i.unit === "dozen" ? dozen : "× ") + noun;
     })
     .join(" · ");

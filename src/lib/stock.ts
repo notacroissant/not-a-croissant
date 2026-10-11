@@ -1,6 +1,7 @@
 import "server-only";
 import { adminDb } from "./firebase/admin";
 import { prepareReferralRelease } from "./referralServer";
+import { preparePromotionRelease } from "./promotionUsage";
 import type { Order } from "./types";
 
 type CancellationResult =
@@ -17,7 +18,7 @@ export async function restoreOrderStockInTransaction(tx: FirebaseFirestore.Trans
   const products = await Promise.all([...quantities.keys()].map(id => tx.get(adminDb().doc(`products/${id}`))));
   for (const product of products) {
     const stock = product.data()?.stock;
-    if (product.exists && typeof stock === "number" && Number.isFinite(stock)) tx.update(product.ref, { stock: stock + quantities.get(product.id)! });
+    if (product.exists && typeof stock === "number" && Number.isFinite(stock)) tx.update(product.ref, { stock: Math.round((stock + quantities.get(product.id)!) * 12) / 12 });
   }
 }
 
@@ -39,8 +40,14 @@ export async function cancelOrderAndRestoreStock(
     const applyReferralRelease = order.paymentStatus !== "paid" && order.paymentStatus !== "refunded"
       ? await prepareReferralRelease(tx, order)
       : () => {};
+    const unpaid = order.paymentStatus !== "paid" && order.paymentStatus !== "refunded";
+    const applyPromotionRelease = unpaid ? await preparePromotionRelease(tx, order) : () => {};
+    const quota = unpaid && order.promotionVersion && order.couponCode && !order.referralClaimKeys?.length
+      ? await tx.get(db.doc(`coupons/${order.couponCode}`)) : null;
     await restoreOrderStockInTransaction(tx, order);
     applyReferralRelease();
+    applyPromotionRelease();
+    if (quota?.exists) tx.update(quota.ref, { usedCount: Math.max(0, Number(quota.data()?.usedCount) - 1 || 0) });
     const now = options.now ?? Date.now();
     const patch = {
       cancelledAt: now, stockReturnedAt: now,

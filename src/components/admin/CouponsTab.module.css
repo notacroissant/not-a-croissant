@@ -122,3 +122,9 @@
 @media(max-width:950px) { .overview { grid-template-columns: repeat(2,minmax(0,1fr)); } .filters { grid-template-columns: repeat(2,minmax(0,1fr)); } .starters > div:last-child { grid-template-columns: 1fr; } }
 @media(max-width:650px) { .hero { padding: 24px; align-items: start; } .heroAction > svg { display: none; } .heroAction { align-self: end; } .hero h2 { font-size: 29px; } .codes { grid-template-columns: 1fr; } .email { grid-template-columns: 1fr; gap: 18px; } .editorBody { grid-template-columns: 1fr; } .preview { border-left: 0; border-top: 1px solid var(--line); } .fields, .editorHeader, .editorFooter { padding: 20px; } }
 @media(max-width:430px) { .hero { display: grid; gap: 20px; } .heroAction { justify-items: start; } .stat { padding: 15px; } .stat span { font-size: 10px; } .filters { gap: 10px; } .filters label:first-child { grid-column: 1 / -1; } .coupon { padding: 18px; } .starters { padding: 18px; } .fieldGrid { grid-template-columns: 1fr; } .dialog { width: calc(100% - 16px); max-height: calc(100dvh - 16px); } .editorFooter { position: static; } }
+.gifts { display: grid; gap: 12px; margin: 16px 0; }
+.giftRow { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 12px; align-items: end; }
+.productChoices { display: grid; gap: 8px; margin: 12px 0; }
+.productChoices label { display: flex; gap: 8px; align-items: center; }
+.productChoices input { width: auto; }
+@media (max-width: 600px) { .giftRow { grid-template-columns: minmax(0, 1fr) 90px; } .giftRow > button { grid-column: 1 / -1; justify-self: start; } }

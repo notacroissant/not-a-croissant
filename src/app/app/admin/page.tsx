@@ -1624,8 +1624,9 @@ function PromosTab({ couponActions, onSend, canPrice }: {
   onSend: (subject: string, message: string) => Promise<{ sent: number; total: number } | null>;
   canPrice: boolean;
 }) {
+  const { catalog } = useCart();
   return (
-    canPrice ? <CuponesTab actions={couponActions} announcement={<AnuncioTab onSend={onSend} />} />
+    canPrice ? <CuponesTab actions={couponActions} catalog={catalog} announcement={<AnuncioTab onSend={onSend} />} />
       : <AnuncioTab onSend={onSend} />
   );
 }

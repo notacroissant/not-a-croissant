@@ -533,7 +533,7 @@ export function applyProductOverride(base: Product, data: DocData): Product {
   if (typeof data.emoji === "string" && data.emoji.trim()) out.emoji = data.emoji.trim();
   if (typeof data.imageUrl === "string") out.imageUrl = data.imageUrl || null;
   if (typeof data.sortOrder === "number") out.sortOrder = data.sortOrder;
-  if (typeof data.stock === "number" && data.stock >= 0) out.stock = Math.round(data.stock);
+  if (typeof data.stock === "number" && Number.isFinite(data.stock) && data.stock >= 0) out.stock = base.unit === "dozen" ? data.stock : Math.round(data.stock);
   else if (data.stock === null) out.stock = null;
   if (typeof data.dozenPriceCents === "number" && data.dozenPriceCents > 0) out.dozenPriceCents = Math.round(data.dozenPriceCents);
   else if (data.dozenPriceCents === null) out.dozenPriceCents = null;
@@ -567,7 +567,7 @@ export function productFromDoc(id: string, data: DocData): Product | null {
     active: data.active !== false,
     sortOrder: typeof data.sortOrder === "number" ? data.sortOrder : 100,
     imageUrl: typeof data.imageUrl === "string" ? data.imageUrl || null : null,
-    stock: typeof data.stock === "number" && data.stock >= 0 ? Math.round(data.stock) : null,
+    stock: typeof data.stock === "number" && Number.isFinite(data.stock) && data.stock >= 0 ? unit === "dozen" ? data.stock : Math.round(data.stock) : null,
     dozenPriceCents: typeof data.dozenPriceCents === "number" && data.dozenPriceCents > 0 ? Math.round(data.dozenPriceCents) : null,
     minQty: typeof data.minQty === "number" && data.minQty > 0 ? Math.round(data.minQty * 2) / 2 : null,
     halfDozenPriceCents: typeof data.halfDozenPriceCents === "number" && data.halfDozenPriceCents > 0 ? Math.round(data.halfDozenPriceCents) : null,
