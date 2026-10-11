@@ -19,7 +19,7 @@ import { collection, doc, onSnapshot, query } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
-import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, hasWholesalePrice, lineTotalCents, missingWholesale, priceLabel, reglaDeVenta, smallestStep, snapQtyAdmin, wholesaleById, wholesaleView } from "@/lib/catalog";
+import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, hasWholesalePrice, lineTotalCents, missingWholesale, priceLabel, reglaDeVenta, smallestStep, snapQtyAdmin, stockQty, wholesaleById, wholesaleView } from "@/lib/catalog";
 import { priceWarnings } from "@/lib/priceWarnings";
 import { describeItems, fmtCents, fmtQty, fmtQtyUnit, formatAddress, formatOrderDate, mapsUrl, parseQty, toDateInput } from "@/lib/format";
 import { uploadImage, uploadReceipt } from "@/lib/uploadImage";
@@ -1719,7 +1719,7 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
     setSub(product.sub ?? "");
   }, [product.priceCents, product.active, product.stock, product.dozenPriceCents, product.halfDozenPriceCents, product.wholesalePriceCents, product.wholesaleDozenPriceCents, product.nameEs, product.nameEn, product.sub]);
 
-  const stockVal: number | null = stockStr.trim() === "" ? null : Math.max(0, Math.round(Number(stockStr)));
+  const stockVal: number | null = stockStr.trim() === "" ? null : Math.max(0, stockQty(product.unit, Number(stockStr)));
   const stockDirty = stockVal !== (typeof product.stock === "number" ? product.stock : null);
   const validStock = stockStr.trim() === "" || (Number.isFinite(Number(stockStr)) && Number(stockStr) >= 0);
   const dzVal: number | null = dzStr.trim() === "" ? null : Math.round(parseFloat(dzStr) * 100);
@@ -1774,7 +1774,7 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
           id: product.id,
           priceCents: Math.round(parseFloat(dollars) * 100),
           active,
-          stock: stockVal,
+          ...(stockDirty ? { stock: stockVal } : {}),
           dozenPriceCents: dzVal,
           halfDozenPriceCents: hdVal,
           wholesalePriceCents: wsVal,
@@ -2060,7 +2060,7 @@ function ProductRow({ product, actions, isCore, canPrice }: { product: Product; 
         </span>
         <input
           className="field"
-          inputMode="numeric"
+          inputMode="decimal"
           placeholder="∞"
           value={stockStr}
           onChange={(e) => setStockStr(e.target.value)}

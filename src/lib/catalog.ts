@@ -517,6 +517,12 @@ export const MIN_LEAD_HOURS = 24;
 // The code CATALOG above is the seed/fallback; the `products` collection can
 // override those and add new products. These pure helpers merge a raw doc.
 
+/** Inventory retains individual pieces even when the catalog sells by the dozen. */
+export function stockQty(unit: Product["unit"], qty: number): number {
+  const pieces = unit === "dozen" ? 12 : 1;
+  return Math.round(qty * pieces) / pieces;
+}
+
 type DocData = Record<string, unknown>;
 
 /** Layer admin-editable fields from a Firestore doc onto a code product. */

@@ -12,4 +12,6 @@ First-purchase offers use the existing shared welcome reservation and first-paym
 
 The agreed promotion and gift lines are saved with the preparation/order. Replaying that attempt retains the original agreed benefit after the coupon is edited or paused. Final reservation commits the order, stock, capacity, promotion ownership and replay response together. A failed gift stock/capacity check creates no order and releases the benefit. Admin order edits preserve the original zero-priced gifts; cancellation restores their stock once.
 
+The catalog editor and product API retain single-piece stock fractions for dozen products. Saving unrelated product fields does not rewrite an unchanged stock count, so an intervening gift reservation is not overwritten by a stale catalog form.
+
 Gift lines carry no invented retail discount value: `discountCents` records actual money removed from the paid order, and gifts remain explicitly recorded at $0. Production includes their physical quantity. No existing campaign is activated or customer message sent by this change.
