@@ -1,10 +1,25 @@
 # Códigos de promoción
 
-El perfil ya no muestra el acceso a Collaboration. En Panel → Promociones se crean códigos
-públicos para compartir, sin solicitar carnet: elegir «Cualquier cliente» y usar
-«Partner o campaña» como etiqueta interna. No se crea ni activa ningún descuento
-por defecto. Se mantienen los grupos restringidos existentes para no cambiar
-silenciosamente las condiciones de cupones anteriores.
+Panel → Promociones reúne tres vistas: **Códigos**, **Resultados** y **Email**.
+Los códigos se muestran en tarjetas con vigencia, usos/reservas y cobros del
+período elegido. Hay filtros por campaña y estado, búsqueda y orden por ingresos,
+usos o fecha. Resultados compara códigos, permite abrir sus pedidos y exportar
+el CSV; su resumen siempre incluye todos los códigos del período.
+
+El editor se abre en un diálogo, con vista previa y simulación mediante la misma
+función de descuento del checkout. Las plantillas de Instagram, colaboración y
+delivery solo rellenan un borrador editable: no guardan ni activan nada por sí
+solas. Duplicar requiere un código nuevo y comienza en pausa. Editar conserva
+el código y el contador de disponibilidad que protege el servidor. Los códigos
+con pedidos asociados conservan su historial y se pueden pausar.
+
+Email conserva el envío existente a suscriptores, con confirmación antes de
+enviar. Este rediseño no manda mensajes ni crea campañas automáticamente.
+Los SMS registrados son avisos de pedidos, no mensajes promocionales.
+
+Los códigos se comparten sin solicitar carnet. «Campaña (interno)» es una
+etiqueta de gestión y no una verificación de membresía. No se crea ni activa
+ningún descuento por defecto.
 
 ## Gestión
 
@@ -23,7 +38,7 @@ el historial e impedir reutilizar la misma identidad con otra campaña.
 - Por código: pedidos, pedidos con cobro, pendientes, cobrado menos reembolsos,
   descuentos registrados en pedidos con cobro, ticket medio y porcentaje cobrado.
 - Clientes con cobro deduplicados por correo normalizado, con UID como respaldo.
-- Resumen global del período; búsqueda solo filtra la tabla y su CSV.
+- Resumen global del período; búsqueda/campaña filtran tabla, comparación y CSV.
 - Detalle de pedidos por código y exportaciones CSV con centavos preservados y
   protección contra fórmulas en texto.
 - Cobrado usa chargedCents cuando existe (importe real antes de ediciones).

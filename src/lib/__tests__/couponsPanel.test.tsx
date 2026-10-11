@@ -35,3 +35,37 @@ it('editing keeps the identity and original redemption count', async () => {
   await act(async () => node.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles:true, cancelable:true })));
   expect(actions.save).toHaveBeenCalledWith(expect.objectContaining({ code:'PARTNER5', value:500, editOnly:true, createOnly:false, partner:'Partner' }));
 });
+
+it('opens a campaign template without saving or activating it', async () => {
+  const button = [...node.querySelectorAll('button')].find(b => b.textContent?.includes('10% · mínimo $30 · 50 usos'))!;
+  await act(async () => button.click());
+  expect((node.querySelector('input[pattern]') as HTMLInputElement).value).toBe('');
+  expect((node.querySelector('input[type=checkbox]') as HTMLInputElement).checked).toBe(false);
+  expect((node.querySelector('input[value=percent]') as HTMLInputElement).checked).toBe(true);
+  expect(node.textContent).toContain('$27.00');
+  expect(actions.save).not.toHaveBeenCalled();
+});
+
+it('simulates the actual fixed discount and enforces its items minimum', async () => {
+  await click('Editar');
+  expect(node.querySelector('dialog dl')?.textContent).toContain('−$5.00');
+  expect(node.querySelector('dialog dl')?.textContent).toContain('$25.00');
+  const input = [...node.querySelectorAll('dialog label')].find(l => l.textContent?.startsWith('Productos de ejemplo'))!.querySelector('input')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '29');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(node.querySelector('dialog dl')?.textContent).toContain('−$0.00');
+  expect(node.querySelector('dialog dl')?.textContent).toContain('$29.00');
+  expect(actions.save).not.toHaveBeenCalled();
+});
+
+it('keeps the editor and entered values when saving fails', async () => {
+  actions.save.mockRejectedValueOnce(new Error('Ese código ya existe.'));
+  await click('Editar');
+  await act(async () => node.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  expect(node.querySelector('dialog[open]')).toBeTruthy();
+  expect(node.querySelector('dialog [role=alert]')?.textContent).toContain('Ese código ya existe.');
+  expect((node.querySelector('input[pattern]') as HTMLInputElement).value).toBe('PARTNER5');
+  expect(node.querySelector('[role=status]')).toBeNull();
+});
