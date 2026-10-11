@@ -141,6 +141,14 @@ export function recalcOrder(
     });
   }
 
+  // Editing paid products preserves the server-awarded gifts and their zero
+  // price. They stay separate even when the same product is also purchased.
+  for (const gift of order.items.filter(i => i.promotionGift)) {
+    items.push({ ...gift });
+    nuevas[gift.productId] = (nuevas[gift.productId] ?? 0) + gift.qty;
+    dozens += gift.qty * (catalogById[gift.productId]?.dozenFactor ?? (gift.unit === "dozen" ? 1 : 1 / 12));
+  }
+
   const discountCents = discountCentsFor(discount, itemsCents);
   // Sin cambio de entrega, el envío es el que ya tenía: editar productos no
   // recalcula lo que cuesta llevarlo. Con cambio, manda el nuevo — y un retiro

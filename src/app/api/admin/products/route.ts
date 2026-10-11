@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin, verifyStaff } from "@/lib/firebase/admin";
-import { CATALOG_BY_ID } from "@/lib/catalog";
+import { CATALOG_BY_ID, stockQty } from "@/lib/catalog";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { fmtCents } from "@/lib/format";
 
@@ -126,7 +126,7 @@ export async function POST(req: Request) {
   // Stock: number >= 0 (0 = sold out) or null to clear (= unlimited).
   if (body.stock === null) update.stock = null;
   else if (body.stock !== undefined) {
-    const s = Math.round(Number(body.stock));
+    const s = Number(body.stock);
     if (!Number.isFinite(s) || s < 0) return NextResponse.json({ error: "Stock inválido" }, { status: 400 });
     update.stock = s;
   }
@@ -162,6 +162,7 @@ export async function POST(req: Request) {
 
   if (isCore) {
     if (!id) return NextResponse.json({ error: "Producto desconocido" }, { status: 400 });
+    if (typeof update.stock === "number") update.stock = stockQty(CATALOG_BY_ID[id].unit, update.stock);
     await adminDb().doc(`products/${id}`).set(update, { merge: true });
     const name = CATALOG_BY_ID[id]?.nameEs ?? id;
     await auditLog({
@@ -192,6 +193,7 @@ export async function POST(req: Request) {
   // For a brand-new custom product, require the essentials.
   const ref = adminDb().doc(`products/${id}`);
   const existing = await ref.get();
+  if (typeof update.stock === "number") update.stock = stockQty((update.unit ?? existing.data()?.unit) === "dozen" ? "dozen" : "unit", update.stock);
   if (!existing.exists && isNew) {
     if (update.priceCents === undefined || !update.nameEs || !update.unit) {
       return NextResponse.json({ error: "Faltan nombre, precio o unidad" }, { status: 400 });

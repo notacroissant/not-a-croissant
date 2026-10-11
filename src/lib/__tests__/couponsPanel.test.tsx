@@ -69,3 +69,14 @@ it('keeps the editor and entered values when saving fails', async () => {
   expect((node.querySelector('input[pattern]') as HTMLInputElement).value).toBe('PARTNER5');
   expect(node.querySelector('[role=status]')).toBeNull();
 });
+
+it('configures the first-purchase combination as an editable paused draft', async () => {
+  const button = [...node.querySelectorAll('button')].find(b => b.textContent?.includes('$5 + 1 clásica'))!;
+  await act(async () => button.click());
+  expect(node.querySelector('dialog')?.textContent).toContain('Solo primera compra');
+  expect(node.querySelector('dialog')?.textContent).toContain('1 u · Clásicas fresh · Regalo');
+  expect(node.querySelector('dialog dl')?.textContent).toContain('$25.00');
+  expect(actions.save).not.toHaveBeenCalled();
+  await act(async () => node.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  expect(actions.save).toHaveBeenCalledWith(expect.objectContaining({ active: false, type: 'fixed', value: 500, gifts: [{ productId: 'cf', units: 1 }], firstPurchaseOnly: true, perCustomerLimit: 1 }));
+});

@@ -1,6 +1,8 @@
 import 'server-only';
-import { createHash } from 'node:crypto';
 import { adminDb } from '@/lib/firebase/admin';
+import { hadConfirmedPayment, welcomeKeys } from './customerPayment';
+import { preparePromotionPayment } from './promotionUsage';
+export { hadConfirmedPayment, welcomeKeys } from './customerPayment';
 
 type Tx = FirebaseFirestore.Transaction;
 type Data = FirebaseFirestore.DocumentData;
@@ -16,6 +18,7 @@ export type WelcomeOrder = {
   chargedCents?: number;
   refundedCents?: number;
   paidAt?: number | null;
+  promotionClaimKeys?: unknown;
 };
 export type FirstPaymentEvidence = {
   amountCents: number;
@@ -27,28 +30,10 @@ const ORDER_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const COUPON = /^[A-Z0-9_-]{3,40}$/;
 const noop = () => {};
 const emailOf = (value: unknown) => typeof value === 'string' ? value.trim().toLowerCase() : '';
-const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const positive = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;
-
-/** Manual orders share a placeholder UID, not a customer identity. */
-export function welcomeKeys(order: Pick<WelcomeOrder, 'userId' | 'customerEmail'>): string[] {
-  const keys: string[] = [];
-  if (order.userId && order.userId !== 'manual') keys.push(hash(`uid:${order.userId}`));
-  const email = emailOf(order.customerEmail);
-  if (email) keys.push(hash(`email:${email}`));
-  return keys;
-}
 
 export function referralKeys(account: Account) {
   return welcomeKeys({ userId: account.uid, customerEmail: account.email });
-}
-
-/** Refunds do not undo payment; a known zero is not income. */
-export function hadConfirmedPayment(order: Data): boolean {
-  if (positive(order.chargedCents) || positive(order.refundedCents)) return true;
-  if (order.chargedCents === 0) return false;
-  if (order.paymentStatus === 'paid' || order.paymentStatus === 'refunded') return order.totalCents !== 0;
-  return positive(order.paidAt) && positive(order.totalCents);
 }
 
 async function read(ref: FirebaseFirestore.DocumentReference, tx?: Tx | null) {
@@ -91,6 +76,7 @@ export async function prepareFirstPayment(tx: Tx, order: WelcomeOrder, evidence:
   const db = adminDb();
   const keys = welcomeKeys(order);
   if (!keys.length) return noop;
+  const applyPromotionPayment = await preparePromotionPayment(tx, order);
   const first: FirebaseFirestore.DocumentSnapshot[] = [];
   for (const key of keys) first.push(await tx.get(db.doc(`customerFirstPayments/${key}`)));
   const claims: FirebaseFirestore.DocumentSnapshot[] = [];
@@ -101,6 +87,7 @@ export async function prepareFirstPayment(tx: Tx, order: WelcomeOrder, evidence:
     paidAt: positive(evidence.paidAt) ? evidence.paidAt : null, source: evidence.source, recordedAt,
   };
   return () => {
+    applyPromotionPayment();
     for (const snap of first) if (!snap.exists) tx.create(snap.ref, payment);
     // A different, confirmed order retains its quoted discount.
     for (const snap of claims) if (snap.data()?.orderId === order.id && snap.data()?.state !== 'consumed') {
@@ -188,12 +175,12 @@ export type ReferralCheck = {
 type ReferralOptions = { orderId?: string; couponCode?: string };
 
 /** Display preflight; the coupon transaction repeats the check authoritatively. */
-export async function checkReferral(referrerUid: string, account: Account | null, tx?: Tx | null, options: ReferralOptions = {}): Promise<ReferralCheck> {
+export async function checkReferral(referrerUid: string | null, account: Account | null, tx?: Tx | null, options: ReferralOptions = {}): Promise<ReferralCheck> {
   const result: ReferralCheck = { reason: null, keys: [], releasedCouponUses: {}, applyReleases: noop };
-  if (!account) return { ...result, reason: 'Para usar un referido, inicia sesión con una cuenta y verifica tu correo.' };
+  if (!account) return { ...result, reason: referrerUid ? 'Para usar un referido, inicia sesión con una cuenta y verifica tu correo.' : 'Para esta promoción de primera compra, inicia sesión con una cuenta y verifica tu correo.' };
   const db = adminDb();
-  const owner = (await read(db.doc(`users/${referrerUid}`), tx)).data();
-  if (referrerUid === account.uid || emailOf(owner?.email) === emailOf(account.email)) {
+  const owner = referrerUid ? (await read(db.doc(`users/${referrerUid}`), tx)).data() : null;
+  if (referrerUid && (referrerUid === account.uid || emailOf(owner?.email) === emailOf(account.email))) {
     return { ...result, reason: 'No puedes usar tu propio código. Compártelo con un amigo.' };
   }
   const identity = { userId: account.uid, customerEmail: emailOf(account.email) };

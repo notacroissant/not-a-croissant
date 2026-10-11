@@ -12,7 +12,8 @@ import { stripe } from "@/lib/stripe";
 import { guestHash } from "@/lib/guest";
 import { orderSmsConsent } from "@/lib/smsConsent";
 import { claimOrderRequest, finishOrderRequest, OrderRequestConflict, readOrderRequest, requestOrderNumber, type OrderRequest } from "@/lib/orderRequest";
-import { normalizeCode, validCouponCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
+import { normalizeCode, validCouponCode, couponFromData, checkCoupon, promotionDiscount, promotionGiftItems, promotionNeedsAccount } from "@/lib/coupon";
+import { checkPromotionUsage, preparePromotionRelease } from "@/lib/promotionUsage";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { describeItems, fmtQtyUnit, isPickupDateValid } from "@/lib/format";
 import { belowMinimum, halfDozenRuleOk, lineTotalCents, MAX_QTY, minQtyOf, snapQty, soloHalfOk } from "@/lib/catalog";
@@ -24,7 +25,7 @@ import { sendAdminPush } from "@/lib/push";
 import { DEFAULT_DELIVERY_FEE_CENTS, cardFeeFor } from "@/lib/fees";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import { nextOrderNum } from "@/lib/orderNum";
-import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
+import type { Coupon, DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
 import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
 import { comprobarDireccion, textoDeDireccion } from "@/lib/direccionServer";
 import {
@@ -373,13 +374,16 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
   let discountCents = 0;
   let referralClaimKeys: string[] = [];
   let referrerUid: string | null = null;
+  let promotionSnapshot: Coupon | null = null;
+  let promotionClaimKeys: string[] = [];
+  let promotionGifts: OrderItem[] = [];
   const rawCoupon = normalizeCode(body.couponCode);
   if (rawCoupon) {
     if (!validCouponCode(rawCoupon)) return NextResponse.json({ error: "Código de cupón inválido." }, { status: 400 });
     const couponRef = adminDb().doc(`coupons/${rawCoupon}`);
     const initialCoupon = (await couponRef.get()).data();
     const priorAttempt = request ? (await request.ref.get()).data() : null;
-    const account = (initialCoupon?.referrerUid || priorAttempt?.referralClaimKeys?.length) && decoded.guest !== true ? await verifiedCustomerAccount(decoded.uid) : null;
+    const account = (initialCoupon && promotionNeedsAccount(couponFromData(rawCoupon, initialCoupon), initialCoupon.referrerUid) || priorAttempt?.referralClaimKeys?.length || priorAttempt?.promotionClaimKeys?.length) && decoded.guest !== true ? await verifiedCustomerAccount(decoded.uid) : null;
     let reserveError: string | null = null;
     let pendingOrderId: string | undefined;
     const reserved = await adminDb().runTransaction(async (tx) => {
@@ -388,15 +392,25 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
       pendingOrderId = undefined;
       referralClaimKeys = [];
       referrerUid = null;
+      promotionClaimKeys = [];
+      promotionSnapshot = null;
+      promotionGifts = [];
       const snap = await tx.get(couponRef);
       const data = snap.exists ? (snap.data() as Record<string, unknown>) : null;
       if (attempt?.couponCode === rawCoupon) {
+        promotionSnapshot = attempt.promotionSnapshot ?? null;
+        promotionGifts = Array.isArray(attempt.promotionGifts) ? attempt.promotionGifts : [];
         if (Array.isArray(attempt.referralClaimKeys) && attempt.referralClaimKeys.length) {
           referrerUid = typeof attempt.referrerUid === "string" ? attempt.referrerUid : typeof data?.referrerUid === "string" ? data.referrerUid : null;
-          if (!referrerUid) { reserveError = "No pudimos verificar el referido de este intento. Vuelve a aplicar un código disponible."; return null; }
+          if (!referrerUid && !promotionSnapshot?.firstPurchaseOnly) { reserveError = "No pudimos verificar el referido de este intento. Vuelve a aplicar un código disponible."; return null; }
           const referral = await checkReferral(referrerUid, account, tx, { orderId: request!.orderId, couponCode: rawCoupon });
           if (referral.reason) { reserveError = referral.reason; pendingOrderId = referral.pendingOrderId; referral.applyReleases(); return null; }
           referralClaimKeys = referral.keys;
+        }
+        if (attempt.promotionClaimKeys?.length) {
+          const usage = await checkPromotionUsage(promotionSnapshot ?? couponFromData(rawCoupon, data ?? {}), account, tx, request!.orderId);
+          if (usage.reason) { reserveError = usage.reason; pendingOrderId = usage.pendingOrderId; usage.applyReleases(); if (usage.releasedUses && data) tx.update(couponRef, { usedCount: Math.max(0, Number(data.usedCount) - usage.releasedUses || 0) }); return null; }
+          promotionClaimKeys = usage.keys;
         }
         return attempt.discountCents as number;
       }
@@ -406,23 +420,33 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
         return null;
       }
       let releaseLegacy = () => {};
-      if (typeof data?.referrerUid === "string" && data.referrerUid) {
+      if (typeof data?.referrerUid === "string" && data.referrerUid || coupon.firstPurchaseOnly) {
         if (!request) { reserveError = "Actualiza la página e intenta aplicar el referido otra vez."; return null; }
-        const referral = await checkReferral(data.referrerUid, account, tx, { orderId: request.orderId, couponCode: rawCoupon });
+        const referral = await checkReferral(typeof data?.referrerUid === "string" ? data.referrerUid : null, account, tx, { orderId: request.orderId, couponCode: rawCoupon });
         releaseLegacy = referral.applyReleases;
         if (referral.reason) { reserveError = referral.reason; pendingOrderId = referral.pendingOrderId; releaseLegacy(); return null; }
         coupon.usedCount = Math.max(0, coupon.usedCount - (referral.releasedCouponUses[rawCoupon] ?? 0));
         referralClaimKeys = referral.keys;
-        referrerUid = data.referrerUid;
+        referrerUid = typeof data?.referrerUid === "string" ? data.referrerUid : null;
       }
-      const check = checkCoupon(coupon, itemsCents, Date.now());
-      if (!check.ok) { reserveError = check.reason ?? "Cupón inválido"; releaseLegacy(); return null; }
-      const discount = discountFor(coupon, itemsCents, deliveryFeeCents);
-      if (!discount) { reserveError = "Ese cupón no aplica a este pedido."; releaseLegacy(); return null; }
+      if (coupon.perCustomerLimit && !request) { reserveError = "Actualiza la página para usar esta promoción."; return null; }
+      const usage = referralClaimKeys.length ? null : await checkPromotionUsage(coupon, account, tx, request?.orderId);
+      if (usage?.reason) { reserveError = usage.reason; pendingOrderId = usage.pendingOrderId; usage.applyReleases(); if (usage.releasedUses) tx.update(couponRef, { usedCount: Math.max(0, coupon.usedCount - usage.releasedUses) }); return null; }
+      coupon.usedCount = Math.max(0, coupon.usedCount - (usage?.releasedUses ?? 0));
+      const applyReleases = () => { releaseLegacy(); usage?.applyReleases(); if (usage?.releasedUses) tx.update(couponRef, { usedCount: coupon.usedCount }); };
+      const check = checkCoupon(coupon, itemsCents, Date.now(), fulfillment);
+      if (!check.ok) { reserveError = check.reason ?? "Cupón inválido"; applyReleases(); return null; }
+      const discount = promotionDiscount(coupon, orderItems, deliveryFeeCents);
+      try { promotionGifts = promotionGiftItems(coupon, catalogById); }
+      catch (error) { reserveError = (error as Error).message; applyReleases(); return null; }
+      if (!discount && !promotionGifts.length) { reserveError = "Ese cupón no aplica a este pedido."; applyReleases(); return null; }
       releaseLegacy();
+      usage?.reserve();
+      promotionClaimKeys = usage?.keys ?? [];
+      promotionSnapshot = coupon;
       for (const key of referralClaimKeys) tx.set(adminDb().doc(`referralRedemptions/${key}`), { couponCode: rawCoupon, referrerUid, orderId: request!.orderId, state: "reserved", createdAt: Date.now() });
       tx.update(couponRef, { usedCount: coupon.usedCount + 1 });
-      if (request) tx.update(request.ref, { couponCode: rawCoupon, discountCents: discount, referralClaimKeys, referrerUid });
+      if (request) tx.update(request.ref, { couponCode: rawCoupon, discountCents: discount, referralClaimKeys, referrerUid, promotionClaimKeys, promotionSnapshot, promotionGifts });
       return discount;
     });
     if (reserved === null) {
@@ -439,6 +463,7 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
         await adminDb().runTransaction(async tx => {
           const attempt = (await tx.get(request.ref)).data();
           if (attempt?.owner !== request.owner || attempt.response || attempt.couponCode !== couponCode) return;
+          const applyPromotionRelease = await preparePromotionRelease(tx, { ...attempt, id: request.orderId });
           if (Array.isArray(attempt.referralClaimKeys) && attempt.referralClaimKeys.length) {
             const apply = await prepareReferralRelease(tx, { id: request.orderId, referralClaimKeys: attempt.referralClaimKeys, couponCode });
             apply();
@@ -447,13 +472,19 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
             const coupon = await tx.get(couponRef);
             if (coupon.exists) tx.update(couponRef, { usedCount: FieldValue.increment(-1) });
           }
-          tx.update(request.ref, { couponCode: null, referralClaimKeys: [] });
+          applyPromotionRelease();
+          tx.update(request.ref, { couponCode: null, referralClaimKeys: [], promotionClaimKeys: [] });
         });
       } else await adminDb().doc(`coupons/${couponCode}`).update({ usedCount: FieldValue.increment(-1) });
     } catch (e) {
       await notifyError("Devolver cupón de pedido fallido", e);
     }
   };
+
+  // Gifts cannot satisfy customer purchase minima; they do count as physical
+  // production and inventory once the paid cart has passed its own rules.
+  orderItems.push(...promotionGifts);
+  for (const gift of promotionGifts) dozens += gift.qty * catalogById[gift.productId].dozenFactor;
 
   totalCents = Math.max(0, itemsCents + deliveryFeeCents - discountCents);
 
@@ -571,6 +602,8 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     couponCode,
     referralClaimKeys,
     referrerUid,
+    ...(promotionSnapshot ? { promotionVersion: 1, promotionSnapshot } : {}),
+    promotionClaimKeys,
     discountCents,
     totalCents,
     dozens: Math.round(dozens * 100) / 100,

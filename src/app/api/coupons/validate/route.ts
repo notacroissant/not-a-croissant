@@ -2,7 +2,11 @@ import { checkReferral } from "@/lib/referralServer";
 import { NextResponse } from "next/server";
 import { verifiedCustomerAccount } from "@/lib/verifiedCustomerAccount";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
-import { normalizeCode, validCouponCode, couponFromData, checkCoupon, discountFor } from "@/lib/coupon";
+import { normalizeCode, validCouponCode, couponFromData, checkCoupon, discountFor, promotionDiscount, promotionGiftItems, promotionNeedsAccount } from "@/lib/coupon";
+import { checkPromotionUsage } from "@/lib/promotionUsage";
+import { getCatalogById } from "@/lib/firebase/catalogServer";
+import { lineTotalCents, snapQty, MAX_QTY } from "@/lib/catalog";
+import type { OrderItem } from "@/lib/types";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
@@ -26,33 +30,62 @@ export async function GET(req: Request) {
   const code = normalizeCode(url.searchParams.get("code"));
   if (!validCouponCode(code)) return NextResponse.json({ valid: false, reason: "Ingresa un código." });
 
-  const itemsCents = Math.max(0, Math.round(Number(url.searchParams.get("itemsCents")) || 0));
+  let itemsCents = Math.max(0, Math.round(Number(url.searchParams.get("itemsCents")) || 0));
   const feeCents = Math.max(0, Math.round(Number(url.searchParams.get("feeCents")) || 0));
 
   const snap = await adminDb().doc(`coupons/${code}`).get();
   if (!snap.exists) return NextResponse.json({ valid: false, reason: "Ese cupón no existe." });
 
   const referrerUid = snap.data()?.referrerUid;
+  const coupon = couponFromData(code, snap.data() as Record<string, unknown>);
+  const decoded = promotionNeedsAccount(coupon, referrerUid) ? await verifyBearer(req.headers.get("authorization")) : null;
+  const account = decoded && decoded.guest !== true ? await verifiedCustomerAccount(decoded.uid) : null;
   let releasedUses = 0;
-  if (typeof referrerUid === "string" && referrerUid) {
-    const decoded = await verifyBearer(req.headers.get("authorization"));
-    const account = decoded && decoded.guest !== true ? await verifiedCustomerAccount(decoded.uid) : null;
-    const check = await checkReferral(referrerUid, account);
+  if (typeof referrerUid === "string" && referrerUid || coupon.firstPurchaseOnly) {
+    const check = await checkReferral(typeof referrerUid === "string" ? referrerUid : null, account);
     if (check.reason) return NextResponse.json({ valid: false, reason: check.reason, ...(check.pendingOrderId ? { pendingOrderId: check.pendingOrderId } : {}) });
     releasedUses = check.releasedCouponUses[code] ?? 0;
   }
-  const coupon = couponFromData(code, snap.data() as Record<string, unknown>);
+  if (!referrerUid && !coupon.firstPurchaseOnly) {
+    const usage = await checkPromotionUsage(coupon, account);
+    if (usage.reason) return NextResponse.json({ valid: false, reason: usage.reason, ...(usage.pendingOrderId ? { pendingOrderId: usage.pendingOrderId } : {}) });
+    releasedUses += usage.releasedUses;
+  }
+  const fulfillment = url.searchParams.get("fulfillment") === "delivery" ? "delivery" : "pickup";
+  const cart = url.searchParams.get("cart");
+  const catalog = cart || coupon.gifts?.length || coupon.discountProductIds?.length ? await getCatalogById() : {};
+  let paidItems: OrderItem[] | null = null;
+  if (cart) {
+    try {
+      const lines = JSON.parse(cart);
+      if (!Array.isArray(lines) || !lines.length || lines.length > 40 || new Set(lines.map(l => l?.productId)).size !== lines.length) throw new Error();
+      paidItems = lines.map(l => {
+        const p = catalog[l?.productId];
+        if (!p?.active || typeof l.qty !== "number" || !Number.isFinite(l.qty) || l.qty <= 0 || l.qty > MAX_QTY) throw new Error();
+        const qty = snapQty(p, l.qty);
+        if (qty <= 0) throw new Error();
+        return { productId: p.id, name: p.nameEs, emoji: p.emoji, unit: p.unit, qty, unitPriceCents: p.priceCents, lineTotalCents: lineTotalCents(p, qty) };
+      });
+      itemsCents = paidItems!.reduce((sum, i) => sum + i.lineTotalCents, 0);
+    } catch { return NextResponse.json({ valid: false, reason: "Actualiza el carrito y vuelve a aplicar la promoción." }); }
+  } else if (coupon.discountProductIds?.length) return NextResponse.json({ valid: false, reason: "Actualiza la página para aplicar esta promoción a sus productos." });
   coupon.usedCount = Math.max(0, coupon.usedCount - releasedUses);
-  const check = checkCoupon(coupon, itemsCents, Date.now());
+  const check = checkCoupon(coupon, itemsCents, Date.now(), fulfillment);
   if (!check.ok) return NextResponse.json({ valid: false, reason: check.reason });
 
-  const discountCents = discountFor(coupon, itemsCents, feeCents);
-  if (!discountCents) return NextResponse.json({ valid: false, reason: coupon.type === "shipping" ? "Este cupón necesita un pedido con delivery." : "Este cupón no aplica al carrito actual." });
+  let gifts: OrderItem[];
+  try { gifts = promotionGiftItems(coupon, catalog); }
+  catch (error) { return NextResponse.json({ valid: false, reason: (error as Error).message }); }
+  const discountCents = paidItems ? promotionDiscount(coupon, paidItems, feeCents) : discountFor(coupon, itemsCents, feeCents);
+  if (!discountCents && !gifts.length) return NextResponse.json({ valid: false, reason: coupon.type === "shipping" ? "Este cupón necesita un pedido con delivery." : "Este cupón no aplica al carrito actual." });
   return NextResponse.json({
     valid: true,
     code,
     type: coupon.type,
     value: coupon.value,
     discountCents,
+    gifts,
+    firstPurchaseOnly: coupon.firstPurchaseOnly,
+    perCustomerLimit: coupon.perCustomerLimit,
   });
 }

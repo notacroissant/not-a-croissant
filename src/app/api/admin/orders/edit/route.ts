@@ -153,7 +153,7 @@ export async function POST(req: Request) {
 
   // Un pedido sin nada dentro no es una edición, es una cancelación — y ésa
   // avisa al cliente de otra manera y devuelve el dinero entero.
-  if (next.items.length === 0) {
+  if (!next.items.some(i => !i.promotionGift)) {
     return NextResponse.json(
       { error: "Un pedido no puede quedarse sin productos. Si ya no va, cancélalo desde Gestionar." },
       { status: 400 }

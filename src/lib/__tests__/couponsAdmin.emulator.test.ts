@@ -18,6 +18,16 @@ beforeEach(async () => {
   }
 });
 describe.skipIf(!enabled)("coupon administration safety", () => {
+  it("saves combined benefits and preserves them when an older editor omits the new fields", async () => {
+    expect((await save({ ...payload, gifts: [{ productId: "cf", units: 1 }], freeShipping: true, firstPurchaseOnly: true, perCustomerLimit: 1, maxDiscountCents: 500, discountProductIds: ["cf"], fulfillment: "pickup" })).status).toBe(200);
+    expect((await save({ ...payload, value: 600, editOnly: true })).status).toBe(200);
+    expect((await emulatorDb("coupon-admin").doc("coupons/PARTNER5").get()).data()).toMatchObject({ value: 600, gifts: [{ productId: "cf", units: 1 }], freeShipping: true, firstPurchaseOnly: true, perCustomerLimit: 1, maxDiscountCents: 500, discountProductIds: ["cf"], fulfillment: "pickup" });
+  });
+  it("supports gift-only offers but refuses an offer with no benefit", async () => {
+    expect((await save({ ...payload, type: "none", value: 0, gifts: [{ productId: "cf", units: 1 }] })).status).toBe(200);
+    expect((await save({ ...payload, type: "none", value: 0, gifts: [], freeShipping: false, editOnly: true })).status).toBe(400);
+    expect((await save({ ...payload, gifts: [{ productId: "invented", units: 1 }], editOnly: true })).status).toBe(400);
+  });
   it("creates a paused partner coupon and prevents accidental overwrite", async () => {
     expect((await save({ ...payload, createOnly: true })).status).toBe(200);
     expect((await save({ ...payload, value: 900, createOnly: true })).status).toBe(409);

@@ -89,7 +89,7 @@ export function toKitchenOrder(o: Order, meta: KitchenMeta, config: KitchenConfi
   const confirmed = validKitchenDate(o.confirmedDate);
   const approved = meta.approvedSignature === productionSignature(o) || zelleOrderConfirmed(o);
   const paid = o.paymentStatus === "paid" && !(o.balanceDueCents && o.balanceDueCents > 0);
-  const lines = (o.items || []).map(l => ({ productId: l.productId, name: l.name || l.productId, units: physicalUnits(l), kind: preparationFor(l.productId, config), filled: ["dl", "jq", "cp"].includes(l.productId) || /rellena|filled/i.test(l.name) }));
+  const lines = (o.items || []).map(l => ({ productId: l.productId, name: (l.name || l.productId) + (l.promotionGift ? " · Regalo" : ""), units: physicalUnits(l), kind: preparationFor(l.productId, config), filled: ["dl", "jq", "cp"].includes(l.productId) || /rellena|filled/i.test(l.name) }));
   const reasons: string[] = [];
   const excluded = !!o.cancelledAt || o.paymentStatus === "refunded" || isTestOrder(o, privateNote);
   if (excluded) reasons.push(o.cancelledAt ? "Cancelado" : o.paymentStatus === "refunded" ? "Reembolsado" : "Pedido de prueba · no preparar");

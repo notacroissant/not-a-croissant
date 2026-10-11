@@ -1,5 +1,4 @@
 import "server-only";
-import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { bloqueoDeFecha, docenasSinPagar, MAX_DOCENAS_SIN_PAGAR, normalizarBloqueadas, type PedidoDelDia } from "@/lib/agenda";
 import { deliveryDateWarning, deliverySchedule } from './serviceSchedule';
@@ -7,6 +6,7 @@ import type { OrderItem } from "@/lib/types";
 import { completeOrderRequest, readOrderRequest, type OrderRequest } from "@/lib/orderRequest";
 import { isPickupDateValid } from "@/lib/format";
 import { prepareReferralConfirmation, ReferralReservationError } from "@/lib/referralServer";
+import { preparePromotionConfirmation, PromotionReservationError } from "./promotionUsage";
 
 export class OrderReservationError extends Error {}
 
@@ -61,7 +61,7 @@ export async function saveReservedOrder(
       if (reason) throw new OrderReservationError(reason);
     }
 
-    const stockWrites: { ref: FirebaseFirestore.DocumentReference; qty: number }[] = [];
+    const stockWrites: { ref: FirebaseFirestore.DocumentReference; stock: number }[] = [];
     const quantities = new Map<string, { qty: number; name: string }>();
     for (const item of data.items) {
       const prior = quantities.get(item.productId);
@@ -73,22 +73,24 @@ export async function saveReservedOrder(
       const stock = snap.data()?.stock;
       if (snap.data()?.active === false) throw new OrderReservationError(`"${item.name}" ya no está disponible.`);
       if (typeof stock !== "number") continue;
-      if (!Number.isFinite(stock) || stock < item.qty) {
+      if (!Number.isFinite(stock) || stock + 0.0000001 < item.qty) {
         throw new OrderReservationError(stock > 0
           ? `Solo quedan ${stock} de "${item.name}". Ajusta la cantidad.`
           : `"${item.name}" está agotado.`);
       }
-      stockWrites.push({ ref: productRef, qty: item.qty });
+      stockWrites.push({ ref: productRef, stock: Math.max(0, Math.round((stock - item.qty) * 12) / 12) });
     }
     // A coupon claim is only a preparation until the order is durable. Another
     // order may have received the customer's first payment while Stripe or
     // address checks were running. Recheck and seal the welcome reservation in
     // the same commit as the order, before exposing its agreed price.
     let confirmReferral: () => void;
+    let confirmPromotion: () => void;
     try {
       confirmReferral = await prepareReferralConfirmation(tx, { ...data, id: ref.id });
+      confirmPromotion = await preparePromotionConfirmation(tx, { ...data, id: ref.id });
     } catch (error) {
-      if (error instanceof ReferralReservationError) throw new OrderReservationError(error.message);
+      if (error instanceof ReferralReservationError || error instanceof PromotionReservationError) throw new OrderReservationError(error.message);
       throw error;
     }
     // Recheck at the final reservation, including delayed checkout/cron work
@@ -101,10 +103,11 @@ export async function saveReservedOrder(
     // All reads precede writes. No external calls or outer state mutation:
     // Firestore may retry this callback.
     confirmReferral();
+    confirmPromotion();
     tx.set(userLock, { updatedAt: now });
     if (dayLock) tx.set(dayLock, { updatedAt: now });
-    for (const stock of stockWrites) tx.update(stock.ref, { stock: FieldValue.increment(-stock.qty) });
+    for (const stock of stockWrites) tx.update(stock.ref, { stock: stock.stock });
     tx.create(ref, data);
     if (attempt) completeOrderRequest(tx, attempt.request, attempt.response);
-  });
+  }, { maxAttempts: 10 });
 }
