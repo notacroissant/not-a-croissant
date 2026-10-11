@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 export default async function PrivacyPage() {
   const locale = await getServerLocale();
   return (
-    <LegalPage locale={locale} title={t(locale, "privacy.title")} updated={locale === "en" ? "October 5, 2026" : "5 de octubre de 2026"}>
+    <LegalPage locale={locale} title={t(locale, "privacy.title")} updated={locale === "en" ? "October 11, 2026" : "11 de octubre de 2026"}>
       <LP>{t(locale, "privacy.intro")}</LP>
       <section id="socio">
         <LH>{locale === 'en' ? 'SOCIO membership cards' : 'Carnets de membresía SOCIO'}</LH>
@@ -22,18 +22,16 @@ export default async function PrivacyPage() {
           ? 'When you submit with a verified account, we keep the card privately for administrator review and may verify the minimum membership details with SOCIO or the issuing club. The image is deleted when reviewed; unreviewed images expire after 30 days and are removed by the next daily cleanup. We retain the member ID, club, account association and review record to manage benefits and prevent duplicate use. This process does not subscribe you to marketing. Contact hola@notacroissant.com to request a correction or deletion.'
           : 'Al enviar la solicitud con una cuenta verificada, guardamos el carnet de forma privada para revisión por administradores y podemos comprobar los datos mínimos de membresía con SOCIO o el club emisor. La imagen se elimina al revisarla; las imágenes sin revisar vencen a los 30 días y se borran en la siguiente limpieza diaria. Conservamos el ID de socio, club, vínculo con la cuenta y registro de revisión para gestionar los beneficios y evitar usos duplicados. Este proceso no te suscribe a publicidad. Puedes solicitar corrección o eliminación escribiendo a hola@notacroissant.com.'}</LP>
       </section>
-      <section id="sms">
-        <LH>{locale === "en" ? "SMS / text messaging privacy" : "Privacidad de SMS / mensajes de texto"}</LH>
+      <section id="communications">
+        <LH>{locale === "en" ? "Order communications by email" : "Comunicaciones del pedido por correo"}</LH>
         <LP>{locale === "en"
-          ? "If you select the optional SMS checkbox during checkout, we record your phone number, your consent, the date and time, the form used, and the version and wording of the disclosure. We use this information only to manage consent and provide order-related messages: private order links, payment instructions, receipt reminders, and pickup or delivery updates. Entering a phone number alone does not authorize SMS. SMS consent is separate from email communications and is not required to purchase."
-          : "Si marcas la casilla opcional de SMS al comprar, guardamos tu número, autorización, fecha y hora, formulario utilizado y versión y texto del aviso. Usamos estos datos únicamente para gestionar el consentimiento y enviar mensajes del pedido: enlaces privados, instrucciones de pago, recordatorios del comprobante y avisos de recogida o entrega. Introducir un teléfono por sí solo no autoriza SMS. El consentimiento SMS es independiente de los correos y no es necesario para comprar."}</LP>
+          ? "We use your email address for communications about your account and orders, including private order links, payment instructions when payment is available, confirmations, and pickup or delivery updates. Placing an order does not subscribe you to marketing emails. Newsletter subscriptions are separate and optional."
+          : "Usamos tu correo para comunicaciones de tu cuenta y tus pedidos, incluidos enlaces privados, instrucciones de pago cuando esté habilitado, confirmaciones y avisos de recogida o entrega. Hacer un pedido no te suscribe a correos de marketing. La suscripción al newsletter es independiente y opcional."}</LP>
         <LP>{locale === "en"
-          ? "We do not sell, rent, or share mobile information with third parties or affiliates for marketing or promotional purposes. SMS opt-in data and consent are excluded from any marketing data sharing. We may provide the minimum necessary information to service providers, such as Twilio and mobile carriers, solely to deliver messages and operate this service on our behalf, not for their own marketing."
-          : "No vendemos, alquilamos ni compartimos información móvil con terceros o afiliados para marketing o promociones. Los datos de aceptación y consentimiento SMS quedan excluidos de cualquier intercambio de datos de marketing. Podemos facilitar la información mínima necesaria a proveedores como Twilio y operadores móviles exclusivamente para entregar mensajes y prestar este servicio por nuestra cuenta, no para su propio marketing."}</LP>
-        <LP>{locale === "en"
-          ? "You may withdraw SMS consent by replying STOP to a message or contacting hola@notacroissant.com. For assistance, reply HELP or email us. We retain consent and opt-out records as needed to honor your choices, resolve disputes, and meet applicable obligations. SMS activation is pending; email remains available."
-          : "Puedes retirar el consentimiento SMS respondiendo STOP a un mensaje o escribiendo a hola@notacroissant.com. Para obtener ayuda, responde HELP o escríbenos. Conservamos los registros de consentimiento y baja según sea necesario para respetar tus preferencias, resolver incidencias y cumplir las obligaciones aplicables. La activación de SMS está pendiente; el correo sigue disponible."}</LP>
-        <LP><a href="/terms#sms">{locale === "en" ? "SMS terms and conditions" : "Términos y condiciones de SMS"}</a></LP>
+          ? "We keep your contact phone number to coordinate pickup or delivery when needed. We do not sell, rent, or share phone numbers or communication preferences with third parties for marketing or promotional purposes. Previously recorded communication preferences remain part of your order history; you can contact hola@notacroissant.com to request a review, correction or deletion."
+          : "Conservamos tu teléfono de contacto para coordinar la recogida o entrega cuando sea necesario. No vendemos, alquilamos ni compartimos teléfonos o preferencias de comunicación con terceros para marketing o promociones. Las preferencias de comunicación registradas anteriormente forman parte del historial de tus pedidos; puedes solicitar su revisión, corrección o eliminación escribiendo a hola@notacroissant.com."}</LP>
+        <div id="sms"><LP>{locale === "en" ? "SMS service is inactive. Order notifications are sent by email." : "El servicio SMS está inactivo. Los avisos del pedido se envían por correo."}</LP></div>
+        <LP><a href="/terms#communications">{locale === "en" ? "Order communication terms" : "Condiciones de las comunicaciones del pedido"}</a></LP>
       </section>
 
       <LH>{t(locale, "privacy.collect.h")}</LH>

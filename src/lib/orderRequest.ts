@@ -18,14 +18,21 @@ function canonical(value: unknown): string {
 export async function claimOrderRequest(uid: string, body: Record<string, unknown>): Promise<{ request: OrderRequest | null; response?: unknown; status?: number; busy?: boolean }> {
   if (body.requestId === undefined) return { request: null };
   if (typeof body.requestId !== "string" || !/^[A-Za-z0-9_-]{16,100}$/.test(body.requestId)) throw new OrderRequestConflict("Identificador de pedido inválido");
-  const { requestId, ...payload } = body;
+  const { requestId, smsConsent: _smsConsent, smsConsentLocale: _smsConsentLocale, ...payload } = body;
   const key = createHash("sha256").update(`${uid}:${requestId}`).digest("hex");
   const fingerprint = createHash("sha256").update(canonical(payload)).digest("hex");
+  // An old checkout's saved response/lease must survive removal of consent.
+  // Only the two retired fields vary; ownership and every order detail remain
+  // part of the hash. New/resumed records use the consent-free fingerprint.
+  const compatibleFingerprints = new Set([fingerprint]);
+  for (const consent of [false, true]) for (const locale of ["es", "en"]) {
+    compatibleFingerprints.add(createHash("sha256").update(canonical({ ...payload, smsConsent: consent, smsConsentLocale: locale })).digest("hex"));
+  }
   const ref = adminDb().doc(`orderRequests/${key}`);
   const request: OrderRequest = { ref, owner: randomUUID(), orderId: `checkout_${key}` };
   return adminDb().runTransaction(async tx => {
     const previous = (await tx.get(ref)).data();
-    if (previous && previous.fingerprint !== fingerprint) throw new OrderRequestConflict("Este intento corresponde a otro pedido. Actualiza el formulario.");
+    if (previous && !compatibleFingerprints.has(previous.fingerprint)) throw new OrderRequestConflict("Este intento corresponde a otro pedido. Actualiza el formulario.");
     if (previous?.response) return { request: null, response: previous.response, status: previous.status as number };
     if (previous && previous.leaseUntil > Date.now()) return { request: null, busy: true };
     // Keep any reserved coupon and order number when taking over a crashed attempt.
