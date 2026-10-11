@@ -336,7 +336,7 @@ export default function AdminPage() {
 
   async function listCoupons(): Promise<Coupon[]> {
     const token = await getToken();
-    if (!token) return [];
+    if (!token) throw new Error("Recarga la página para verificar tu sesión.");
     const res = await fetch("/api/admin/coupons", { headers: { Authorization: `Bearer ${token}` } });
     if (!res.ok) throw new Error("No se pudieron cargar los cupones.");
     return (await res.json()).coupons as Coupon[];
@@ -1625,10 +1625,8 @@ function PromosTab({ couponActions, onSend, canPrice }: {
   canPrice: boolean;
 }) {
   return (
-    <>
-      {canPrice && <CuponesTab actions={couponActions} />}
-      <details className="card" style={{ padding: 16 }}><summary>Enviar un anuncio a suscriptores</summary><AnuncioTab onSend={onSend} /></details>
-    </>
+    canPrice ? <CuponesTab actions={couponActions} announcement={<AnuncioTab onSend={onSend} />} />
+      : <AnuncioTab onSend={onSend} />
   );
 }
 

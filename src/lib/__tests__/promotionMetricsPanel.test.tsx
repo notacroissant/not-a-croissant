@@ -31,3 +31,14 @@ it('shows a retryable failure and disables export instead of reporting zero reve
   await act(async () => [...node.querySelectorAll('button')].find(b => b.textContent === 'Reintentar')!.click());
   expect(node.textContent).toContain('$27.00');
 });
+
+it('publishes confirmed reports to the overview and clears them on a failed refresh', async () => {
+  const onReport = vi.fn();
+  await act(async () => root.render(createElement(PromotionMetrics, { coupons: [], onReport })));
+  expect(onReport).toHaveBeenLastCalledWith(response);
+  vi.mocked(fetch).mockRejectedValueOnce(new Error('Sin conexión.'));
+  await act(async () => node.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  expect(onReport).toHaveBeenLastCalledWith(null);
+  expect(node.querySelector('[role=alert]')?.textContent).toContain('Sin conexión.');
+  expect(node.querySelector('table')).toBeNull();
+});
