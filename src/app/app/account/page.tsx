@@ -76,7 +76,6 @@ export default function AccountPage() {
       </section>
       <nav className={styles.shortcuts} aria-label={en ? "Account shortcuts" : "Accesos de tu cuenta"}>
         <Link href="/app/orders"><strong>{en ? "My orders" : "Mis pedidos"} →</strong><span>{en ? "Status, payments and receipts" : "Estado, pagos y comprobantes"}</span></Link>
-        <Link href="/socio"><strong>SOCIO →</strong><span>{en ? "Membership card and application status" : "Carnet y estado de tu solicitud"}</span></Link>
       </nav>
 
       <details className={styles.disclosure}><summary>{en ? "Personal details" : "Datos personales"}</summary>

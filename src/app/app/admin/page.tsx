@@ -364,7 +364,7 @@ export default function AdminPage() {
     if (!res.ok) throw new Error((await res.json()).error || "No se pudo guardar el cambio.");
     return true;
   }
-  const couponActions = { list: listCoupons, save: saveCoupon, remove: deleteCoupon };
+  const couponActions = { list: listCoupons, save: saveCoupon, remove: deleteCoupon, metrics: true };
 
   // Customer badges (custom, on top of the builtin set) + per-customer meta.
   async function listBadges(): Promise<Badge[]> {
@@ -1632,27 +1632,26 @@ function PromosTab({ couponActions, onSend, canPrice }: {
   const { getToken } = useAuth();
   const [memberGroups, setMemberGroups] = useState<MemberGroup[]>([]);
   const [groupsError, setGroupsError] = useState("");
-  const [groupsReady, setGroupsReady] = useState(false);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     if (!canPrice) return;
     let cancelled = false;
-    setGroupsReady(false); setGroupsError("");
+    setGroupsError("");
     void (async () => {
       const token = await getToken();
       if (!token) throw new Error("Recarga la página para verificar tu sesión.");
       const response = await fetch("/api/admin/members", { headers: { Authorization: `Bearer ${token}` } });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "No se pudieron cargar los grupos de socios.");
-      if (!cancelled) { setMemberGroups(data.groups); setGroupsReady(true); }
+      if (!cancelled) { setMemberGroups(data.groups); }
     })().catch(e => { if (!cancelled) setGroupsError(e instanceof Error ? e.message : "No se pudieron cargar los grupos."); });
     return () => { cancelled = true; };
   }, [canPrice, getToken, retry]);
   return (
     <>
       {canPrice && <>
-        {groupsError ? <p role="alert">{groupsError} <button className="btn" onClick={() => setRetry(n => n + 1)}>Reintentar</button></p> : groupsReady ? <CuponesTab actions={couponActions} memberGroups={memberGroups} /> : <p role="status">Cargando cupones y grupos…</p>}
-        <Link href="/app/admin?s=socios">Gestionar socios y alianzas →</Link>
+        {groupsError && <p role="alert">{groupsError} Los códigos públicos siguen disponibles. <button className="btn" onClick={() => setRetry(n => n + 1)}>Reintentar grupos</button></p>}
+        <CuponesTab actions={couponActions} memberGroups={memberGroups} />
       </>}
       <details className="card" style={{ padding: 16 }}><summary>Enviar un anuncio a suscriptores</summary><AnuncioTab onSend={onSend} /></details>
     </>
