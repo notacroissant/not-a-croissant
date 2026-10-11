@@ -25,7 +25,7 @@ jobs:
             const patches = [
               {path:'src/app/app/admin/page.tsx', edits:[
                 ['const res = await fetch(`/api/admin/coupons${cursor ?', 'const res: Response = await fetch(`/api/admin/coupons${cursor ?'],
-                ['const data = await res.json(); collected.push(...(data.coupons || [])); cursor = data.nextCursor || null;', 'const data: { coupons?: Coupon[]; nextCursor?: string | null } = await res.json(); collected.push(...(data.coupons || [])); cursor = data.nextCursor || null;']
+                ['const data = await res.json();\n      coupons.push(...data.coupons);', 'const data: { coupons: Coupon[]; nextCursor?: string | null } = await res.json();\n      coupons.push(...data.coupons);']
               ]},
               {path:'src/lib/__tests__/panelNav.test.ts', edits:[
                 ['expect(GROUP_OF.socios).toBe(GROUP_OF.clientes);', 'expect(GROUP_OF.promos).toBe(GROUP_OF.clientes);\n    expect(SECTIONS).not.toContain("socios");']
@@ -37,7 +37,7 @@ jobs:
               if (Array.isArray(result.data) || result.data.type !== 'file') throw new Error('Unexpected file');
               let content = Buffer.from(result.data.content, 'base64').toString('utf8');
               for (const [from,to] of edits) {
-                if (content.split(from).length !== 2) throw new Error(`Unexpected source: ${path}`);
+                if (content.split(from).length !== 2) throw new Error(`Unexpected source: ${path}: ${from}`);
                 content = content.replace(from,to);
               }
               entries.push({path,mode:'100644',type:'blob',content});
@@ -45,4 +45,3 @@ jobs:
             const base = await github.rest.git.getCommit({...repo,commit_sha:source});
             const tree = await github.rest.git.createTree({...repo,base_tree:base.data.tree.sha,tree:entries});
             core.info(`VERIFIED_CORRECTION_TREE=${tree.data.sha}`);
-            for (const file of tree.data.tree.filter(x=>patches.some(p=>p.path===x.path))) core.info(`${file.path} ${file.sha}`);
