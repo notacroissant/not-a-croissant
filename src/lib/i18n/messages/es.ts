@@ -373,6 +373,11 @@ export const es = {
   "confirm.keepShopping": "Seguir comprando",
 
   // Pago (pay)
+  "pay.reviewDetails": "Revisa los datos de pago.",
+  "pay.failed": "El pago no se pudo completar.",
+  "pay.processing": "Procesando…",
+  "pay.submit": "Pagar {total}",
+  "pay.secure": "Pago seguro con Stripe · Apple Pay y Google Pay disponibles",
   "pay.title": "Pagar",
   "pay.startError": "No se pudo iniciar el pago.",
   "pay.notFound": "No encontramos el pedido.",

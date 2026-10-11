@@ -2,7 +2,7 @@
 
 import { useCart } from "@/context/CartContext";
 import { useI18n } from "@/context/I18nContext";
-import { allowsHalfDozen, lineTotalCents } from "@/lib/catalog";
+import { allowsHalfDozen, lineTotalCents, minQtyOf, smallestStep, snapQty, stepDown } from "@/lib/catalog";
 import { fmtCents, fmtQtyUnit } from "@/lib/format";
 
 export default function QuickOrderProducts() {
@@ -15,22 +15,23 @@ export default function QuickOrderProducts() {
     <div className="quick-product-list">
       {catalog.filter(p => p.active !== false).map(p => {
         const value = qty[p.id] || 0;
-        const min = Math.max(1, p.minQty || 1);
-        const quantities = p.unit === "dozen"
-          ? [0, ...(allowsHalfDozen(p) ? [0.5] : []), 1, 2, 3, 4, 5, 6]
-          : [0, ...Array.from({ length: 37 - Math.min(min, 36) }, (_, i) => min + i)];
-        if (value && !quantities.includes(value)) quantities.push(value);
-        const options = quantities.sort((a, b) => a - b).filter(q => !q || typeof p.stock !== "number" || q <= p.stock || q === value);
-        const index = options.indexOf(value);
+        const min = minQtyOf(p);
+        const step = smallestStep(p);
+        // Use the same sellable increments and minimum as the main shop. In
+        // particular, 1 dozen must become 1½, and removing the minimum must
+        // empty the line instead of having CartContext round it back up.
+        const next = snapQty(p, value + step);
+        const ceiling = Math.max(min, p.unit === "dozen" ? 6 : 36);
+        const canAdd = next <= ceiling && (typeof p.stock !== "number" || next <= p.stock);
         const name = en ? p.nameEn || p.nameEs : p.nameEs;
         return <article key={p.id} className={`quick-product${value ? " is-selected" : ""}`}>
-          <div><h3>{name}</h3><p>{fmtCents(p.priceCents)} / {p.unit === "dozen" ? (en ? "dozen" : "docena") : (en ? "each" : "unidad")}{min > 1 && ` · ${en ? "Min." : "Mín."} ${min}`}</p></div>
+          <div><h3>{name}</h3><p>{fmtCents(p.priceCents)} / {p.unit === "dozen" ? (en ? "dozen" : "docena") : (en ? "each" : "unidad")}{min > step && ` · ${en ? "Min." : "Mín."} ${min}`}</p></div>
           <div className="quick-quantity" role="group" aria-label={name}>
-            <button type="button" aria-label={`${en ? "Remove" : "Quitar"} ${name}`} disabled={!value} onClick={() => setQty(p.id, options[Math.max(0, index - 1)] || 0)}>−</button>
+            <button type="button" aria-label={`${en ? "Remove" : "Quitar"} ${name}`} disabled={!value} onClick={() => setQty(p.id, stepDown(p, value, step))}>−</button>
             <output aria-live="polite" aria-label={`${en ? "Quantity" : "Cantidad"} ${name}`}>{value ? fmtQtyUnit(p.unit, value, locale) : "0"}</output>
-            <button type="button" aria-label={`${en ? "Add" : "Añadir"} ${name}`} disabled={p.stock === 0 || index >= options.length - 1} onClick={() => setQty(p.id, options[index + 1])}>+</button>
+            <button type="button" aria-label={`${en ? "Add" : "Añadir"} ${name}`} disabled={!canAdd} onClick={() => setQty(p.id, next)}>+</button>
           </div>
-          <div className="quick-product-foot">{p.stock === 0 ? (en ? "Sold out" : "Agotado") : value ? <><span>{p.unit === "dozen" ? `${value * 12} medialunas` : `${value} ${en ? "filled medialunas" : "medialunas rellenas"}`}</span><strong>{fmtCents(lineTotalCents(p, value))}</strong></> : p.unit === "dozen" ? (en ? "Sold by the half dozen or dozen" : "Por media docena o docena") : (en ? "Choose your quantity" : "Elige tu cantidad")}</div>
+          <div className="quick-product-foot">{p.stock === 0 ? (en ? "Sold out" : "Agotado") : value ? <><span>{p.unit === "dozen" ? `${value * 12} medialunas` : `${value} ${en ? "filled medialunas" : "medialunas rellenas"}`}</span><strong>{fmtCents(lineTotalCents(p, value))}</strong></> : p.unit === "dozen" ? allowsHalfDozen(p) ? (en ? "Sold by the half dozen or dozen" : "Por media docena o docena") : (en ? "Sold by the dozen" : "Por docena") : (en ? "Choose your quantity" : "Elige tu cantidad")}</div>
         </article>;
       })}
     </div>

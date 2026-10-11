@@ -52,19 +52,19 @@ export function normalizeLocale(raw: string | null | undefined): Locale | null {
 }
 
 interface ResolveInput {
-  /** Stored on the user's profile (highest priority when signed in). */
+  /** Account default, used until the customer chooses a language on this device. */
   profileLocale?: string | null;
-  /** Persisted choice (localStorage / cookie). */
+  /** Explicit choice on this device (localStorage / cookie), ahead of the profile. */
   stored?: string | null;
   /** Browser language (navigator.language / Accept-Language). */
   navigator?: string | null;
 }
 
-/** Resolve the effective locale: profile → stored → browser → default. */
+/** Resolve the effective locale: device choice → profile → browser → default. */
 export function resolveLocale(input: ResolveInput): Locale {
   return (
-    normalizeLocale(input.profileLocale) ??
     normalizeLocale(input.stored) ??
+    normalizeLocale(input.profileLocale) ??
     normalizeLocale(input.navigator) ??
     DEFAULT_LOCALE
   );
