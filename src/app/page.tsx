@@ -337,17 +337,21 @@ export default async function HomePage() {
         </p>
       </Reveal>
 
-      {/* FAQ */}
-      <section id="faq" style={{ padding: "100px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", maxWidth: 820, margin: "0 auto" }}>
-        <Reveal>
-          <div className="brand-eyebrow" style={{ marginBottom: 16 }}>
-            {t("landing.faq.eyebrow")}
+      {/* FAQ — two readable columns on desktop, stacked on small screens. */}
+      <section id="faq" className="landing-faq-section" aria-labelledby="landing-faq-title">
+        <div className="landing-faq-layout">
+          <Reveal className="landing-faq-heading">
+            <div className="brand-eyebrow" style={{ marginBottom: 16 }}>
+              {t("landing.faq.eyebrow")}
+            </div>
+            <h2 id="landing-faq-title" className="display landing-faq-title">
+              {t("landing.faq.title")}
+            </h2>
+          </Reveal>
+          <div className="landing-faq-list">
+            <Faq text={text} />
           </div>
-          <h2 className="display" style={{ margin: "0 0 40px", fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
-            {t("landing.faq.title")}
-          </h2>
-        </Reveal>
-        <Faq text={text} />
+        </div>
       </section>
 
       {/* FOOTER */}

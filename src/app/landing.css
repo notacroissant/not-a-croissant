@@ -63,3 +63,47 @@
   .landing-footer .footer-grid { grid-template-columns: 1fr 1fr; gap: 28px 20px; }
   .landing-footer .footer-grid > div:first-child { grid-column: 1 / -1; }
 }
+
+/* FAQ: the former 820px max-width combined with page-wide padding squeezed
+   desktop questions into a phone-sized column. Give each side real space. */
+.landing-faq-section {
+  padding: 100px max(clamp(20px, 5vw, 56px), calc((100% - var(--page-max)) / 2));
+  scroll-margin-top: 100px;
+}
+.landing-faq-layout {
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: clamp(40px, 5vw, 88px);
+  width: 100%;
+  max-width: 1140px;
+  margin-inline: auto;
+}
+.landing-faq-heading,
+.landing-faq-list {
+  min-width: 0;
+}
+.landing-faq-title {
+  margin: 0;
+  font-size: clamp(36px, 4.1vw, 58px);
+  line-height: 1.06;
+  overflow-wrap: break-word;
+}
+.landing-faq-list .nac-faq-q {
+  min-height: 72px;
+  width: 100%;
+  gap: 24px;
+  padding: 22px 4px;
+}
+.landing-faq-list .nac-faq-q > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 860px) {
+  .landing-faq-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .landing-faq-title { max-width: 720px; }
+}
+@media (max-width: 640px) {
+  .landing-faq-title { font-size: clamp(34px, 9vw, 50px); }
+  .landing-faq-list .nac-faq-q { min-height: 64px; font-size: 16px; gap: 16px; }
+}
