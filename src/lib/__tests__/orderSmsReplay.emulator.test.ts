@@ -173,6 +173,23 @@ describe.skipIf(!enabled)("retired SMS fields preserve order idempotency", () =>
     await expect(requests.claimOrderRequest(UID, { ...body, customerData: { smsConsent: "changed nested data" } })).rejects.toBeInstanceOf(requests.OrderRequestConflict);
   });
 
+  it("keeps new SMS choices immutable during a retry", async () => {
+    const body = { ...currentBody(), requestId: REQUEST_ID, smsConsent: false, smsConsentLocale: "en", smsConsentVersion: "order-sms-2026-10-11" };
+    await requests.claimOrderRequest(UID, body);
+    await expect(requests.claimOrderRequest(UID, { ...body, smsConsent: true })).rejects.toBeInstanceOf(requests.OrderRequestConflict);
+    expect(await requests.claimOrderRequest(UID, body)).toMatchObject({ busy: true });
+  });
+
+  it("replays an old committed order from an unchecked restored form without adding consent", async () => {
+    const saved = await committed(true, "en");
+    const response = await post({ smsConsent: false, smsConsentLocale: "en", smsConsentVersion: "order-sms-2026-10-11" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(saved.response);
+    expect((await db.doc(`orders/${saved.orderId}`).get()).data()).not.toHaveProperty("smsConsent");
+    const changed = await post({ smsConsent: true, smsConsentLocale: "en", smsConsentVersion: "order-sms-2026-10-11" });
+    expect(changed.status).toBe(409);
+  });
+
   it.each([["yes", "es"], [true, "fr"]])("rejects unsupported historical flag variants rather than guessing: %s/%s", async (consent, locale) => {
     const response = { orderId: "private-original", totalCents: 3000 };
     await seedLegacy(consent, String(locale), { response, status: 200 });

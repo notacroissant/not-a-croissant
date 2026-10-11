@@ -7,7 +7,7 @@ const auth = vi.hoisted(() => ({ getToken: vi.fn(async () => 'admin-token') }));
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }));
 import PromotionMetrics from '@/components/admin/PromotionMetrics';
 let node: HTMLDivElement, root: Root;
-const response = promotionMetrics([{ id: 'one', orderNum: '#0001', createdAt: Date.now(), couponCode: 'SOCIO10', totalCents: 2700, discountCents: 300, paymentStatus: 'paid' }], '2026-10-01', '2026-10-11');
+const response = promotionMetrics([{ id: 'one', orderNum: '#0001', createdAt: Date.now(), couponCode: 'PARTNER10', totalCents: 2700, discountCents: 300, paymentStatus: 'paid' }], '2026-10-01', '2026-10-11');
 beforeEach(() => {
   vi.clearAllMocks(); (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => response })));
@@ -19,7 +19,7 @@ it('loads authenticated metrics and opens order details', async () => {
   expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/api/admin/coupons/metrics?'), expect.objectContaining({ headers: { Authorization: 'Bearer admin-token' }, cache: 'no-store' }));
   expect(node.textContent).toContain('$27.00');
   expect(node.textContent).not.toContain('#0001');
-  await act(async () => [...node.querySelectorAll('button')].find(b => b.textContent === 'SOCIO10')!.click());
+  await act(async () => [...node.querySelectorAll('button')].find(b => b.textContent === 'PARTNER10')!.click());
   expect(node.textContent).toContain('#0001');
   expect(node.textContent).toContain('Pagado');
 });

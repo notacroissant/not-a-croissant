@@ -3,7 +3,6 @@ import { ALIAS_DE_SECCION, EDITOR_SECTIONS, GROUP_OF, NAV, SECTION_INFO, type Se
 const words = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const TASKS: { section: Section; label: string; keywords: string; hash?: string }[] = [
   { section: "ventas", label: "Consultar ventas de la tienda", keywords: "ventas ingresos contabilidad comisiones devoluciones descuentos informes csv" },
-  { section: "socios", label: "Gestionar socios y alianzas", keywords: "socio carnet miembro membresia alianza equipo club invitacion" },
   { section: "costos", label: "Calcular recetas y costos", keywords: "ingrediente ingredientes receta recetas costo costos masa medialuna docena packaging caja cajas sticker stickers envase margen rendimiento" },
   { section: "produccion", label: "Planificar producción y abrir el obrador", keywords: "produccion horno hornear preparar obrador congeladas unidades planificar" },
   { section: "disponibilidad", label: "Abrir o cerrar la tienda", keywords: "abrir cerrar tienda abierta cerrada pausar ventas horarios calendario disponibilidad", hash: "disponibilidad" },

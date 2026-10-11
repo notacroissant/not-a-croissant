@@ -1,6 +1,6 @@
 import { checkReferral, prepareReferralRelease } from "@/lib/referralServer";
 import { deliveryMinimumMissing, deliveryMinimumMessage } from "@/lib/deliveryMinimum";
-import { couponMembership, verifiedMemberAccount } from "@/lib/membersServer";
+import { verifiedCustomerAccount } from "@/lib/verifiedCustomerAccount";
 import { checkShopper } from "@/lib/botProtection";
 import { deliveryDateWarning, deliverySchedule, isTimeSlot, type TimeSlot } from '@/lib/serviceSchedule';
 import { NextResponse } from "next/server";
@@ -71,9 +71,10 @@ interface PostBody {
   timeSlot?: TimeSlot | null;
   address?: Partial<DeliveryAddress> | null;
   customerPhone?: string | null;
-  /** Legacy checkout inputs, ignored while SMS is paused. */
+  /** Optional, versioned affirmative consent. A logistics phone alone never opts in. */
   smsConsent?: boolean;
   smsConsentLocale?: "es" | "en";
+  smsConsentVersion?: string;
   paymentMethod: PaymentMethod;
   checkoutMode?: "zelle-link";
   notes?: string | null;
@@ -192,7 +193,12 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
   // Validate delivery details: a full address + phone are required to deliver.
   let address: DeliveryAddress | null = null;
   let customerPhone: string | null = cleanStr(body.customerPhone) || null;
-  const smsConsent = orderSmsConsent(body.smsConsent, customerPhone, body.smsConsentLocale, body.checkoutMode === "zelle-link" ? "/app/order" : "/app/checkout", Date.now());
+  let smsConsent;
+  try {
+    smsConsent = orderSmsConsent(body.smsConsent, customerPhone, body.smsConsentLocale, body.checkoutMode === "zelle-link" ? "/app/order" : "/app/checkout", Date.now(), body.smsConsentVersion);
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Consentimiento SMS inválido." }, { status: 400 });
+  }
   if (fulfillment === "delivery") {
     const line1 = cleanStr(body.address?.line1);
     const city = cleanStr(body.address?.city);
@@ -367,32 +373,24 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
   let discountCents = 0;
   let referralClaimKeys: string[] = [];
   let referrerUid: string | null = null;
-  let membership: Awaited<ReturnType<typeof couponMembership>> = null;
   const rawCoupon = normalizeCode(body.couponCode);
   if (rawCoupon) {
     if (!validCouponCode(rawCoupon)) return NextResponse.json({ error: "Código de cupón inválido." }, { status: 400 });
     const couponRef = adminDb().doc(`coupons/${rawCoupon}`);
     const initialCoupon = (await couponRef.get()).data();
     const priorAttempt = request ? (await request.ref.get()).data() : null;
-    const account = (initialCoupon?.memberGroupId || initialCoupon?.referrerUid || priorAttempt?.referralClaimKeys?.length) && decoded.guest !== true ? await verifiedMemberAccount(decoded.uid) : null;
+    const account = (initialCoupon?.referrerUid || priorAttempt?.referralClaimKeys?.length) && decoded.guest !== true ? await verifiedCustomerAccount(decoded.uid) : null;
     let reserveError: string | null = null;
     let pendingOrderId: string | undefined;
     const reserved = await adminDb().runTransaction(async (tx) => {
       const attempt = request ? await readOrderRequest(tx, request) : null;
       reserveError = null;
       pendingOrderId = undefined;
-      membership = null;
       referralClaimKeys = [];
       referrerUid = null;
       const snap = await tx.get(couponRef);
       const data = snap.exists ? (snap.data() as Record<string, unknown>) : null;
       if (attempt?.couponCode === rawCoupon) {
-        // Recheck membership on an idempotent retry: suspension must still apply.
-        const saved = attempt.couponMembership as Awaited<ReturnType<typeof couponMembership>>;
-        if (saved?.groupId) {
-          membership = await couponMembership(tx, saved.groupId, account);
-          if (!membership) { reserveError = "Necesitas una cuenta verificada con membresía activa para este cupón."; return null; }
-        }
         if (Array.isArray(attempt.referralClaimKeys) && attempt.referralClaimKeys.length) {
           referrerUid = typeof attempt.referrerUid === "string" ? attempt.referrerUid : typeof data?.referrerUid === "string" ? data.referrerUid : null;
           if (!referrerUid) { reserveError = "No pudimos verificar el referido de este intento. Vuelve a aplicar un código disponible."; return null; }
@@ -406,10 +404,6 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
       if (!coupon) {
         reserveError = "Ese cupón no existe.";
         return null;
-      }
-      if (coupon.memberGroupId) {
-        membership = await couponMembership(tx, coupon.memberGroupId, account);
-        if (!membership) { reserveError = "Necesitas una cuenta verificada con membresía activa para este cupón."; return null; }
       }
       let releaseLegacy = () => {};
       if (typeof data?.referrerUid === "string" && data.referrerUid) {
@@ -428,7 +422,7 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
       releaseLegacy();
       for (const key of referralClaimKeys) tx.set(adminDb().doc(`referralRedemptions/${key}`), { couponCode: rawCoupon, referrerUid, orderId: request!.orderId, state: "reserved", createdAt: Date.now() });
       tx.update(couponRef, { usedCount: coupon.usedCount + 1 });
-      if (request) tx.update(request.ref, { couponCode: rawCoupon, discountCents: discount, couponMembership: membership, referralClaimKeys, referrerUid });
+      if (request) tx.update(request.ref, { couponCode: rawCoupon, discountCents: discount, referralClaimKeys, referrerUid });
       return discount;
     });
     if (reserved === null) {
@@ -575,7 +569,6 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     deliveryFeeCents,
     cardFeeCents,
     couponCode,
-    couponMembership: membership,
     referralClaimKeys,
     referrerUid,
     discountCents,

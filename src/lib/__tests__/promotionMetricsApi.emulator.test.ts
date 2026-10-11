@@ -17,7 +17,7 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('metrics Firestore query',
     const start = couponDateBoundary('2026-10-01')!, end = couponDateBoundary('2026-10-11', true)!;
     for (let i = 0; i < 502; i += 400) {
       const b = db.batch();
-      for (let n = i; n < Math.min(i+400,502); n++) b.set(db.doc(`orders/order-${n}`), { orderNum: `#${n}`, createdAt: start, couponCode: 'SOCIO10', totalCents: 1000, paymentStatus: 'paid', customerEmail: 'same@example.test' });
+      for (let n = i; n < Math.min(i+400,502); n++) b.set(db.doc(`orders/order-${n}`), { orderNum: `#${n}`, createdAt: start, couponCode: 'PARTNER10', totalCents: 1000, paymentStatus: 'paid', customerEmail: 'same@example.test' });
       await b.commit();
     }
     const b = db.batch();
@@ -28,7 +28,7 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('metrics Firestore query',
     const response = await read(), data = await response.json();
     expect(response.status).toBe(200); expect(response.headers.get('cache-control')).toContain('no-store');
     expect(data.totals).toMatchObject({ orders: 503, paidOrders: 502, pendingOrders: 1, collectedCents: 502000, customers: 1 });
-    expect(data.codes.map((c: { code: string }) => c.code)).toEqual(['SOCIO10','END']);
+    expect(data.codes.map((c: { code: string }) => c.code)).toEqual(['PARTNER10','END']);
     expect(JSON.stringify(data)).not.toContain('same@example.test');
   }, 20000);
 });

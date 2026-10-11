@@ -1,3 +1,4 @@
+import { sendOrderSms } from "@/lib/orderSms";
 import { effectiveTimeSlot, isTimeSlot } from "@/lib/serviceSchedule";
 import { after, NextResponse } from "next/server";
 import { adminDb, verifyStaff } from "@/lib/firebase/admin";
@@ -21,8 +22,10 @@ async function notifyChange(result: Awaited<ReturnType<typeof changeKitchenOrder
     if ("dateChanged" in result && result.dateChanged) {
       sincronizarEntregaEnSegundoPlano(o as never);
       if (o.customerEmail) await sendEmail({ orderId: o.id, to: o.customerEmail, ...dateConfirmedEmail(o.orderNum, o.confirmedDate!, o.fulfillment, o.fulfillment === "delivery" && o.paymentStatus !== "paid", o.id, o.locale, effectiveTimeSlot(o), o.checkoutMode === "zelle-link") });
-    } else if ((result.action === "advance" || result.action === "ready") && result.to >= 2 && o.customerEmail) {
-      await sendEmail({ orderId: o.id, to: o.customerEmail, ...statusChangeEmail(o.orderNum, result.to as 2 | 3 | 4, o.fulfillment, o.locale) });
+      await sendOrderSms(o.id, "date-confirmed");
+    } else if ((result.action === "advance" || result.action === "ready") && result.to >= 2) {
+      await sendOrderSms(o.id, `status-${result.to as 2 | 3 | 4}`);
+      if (o.customerEmail) await sendEmail({ orderId: o.id, to: o.customerEmail, ...statusChangeEmail(o.orderNum, result.to as 2 | 3 | 4, o.fulfillment, o.locale) });
     }
   } catch (e) { console.error("[kitchen] customer notification failed", e); }
 }

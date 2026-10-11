@@ -1,3 +1,4 @@
+import { sendOrderSms } from "@/lib/orderSms";
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
@@ -28,6 +29,7 @@ export async function POST(req: Request) {
     const order = result.order;
     const needsPayment = order.fulfillment === "delivery" && order.paymentStatus !== "paid";
     if (order.customerEmail) await sendEmail({ orderId: order.id, to: order.customerEmail, ...dateConfirmedEmail(order.orderNum, date, order.fulfillment, needsPayment, order.id, order.locale, effectiveTimeSlot(order), order.checkoutMode === "zelle-link") });
+    await sendOrderSms(order.id, "date-confirmed");
     await auditLog({ action: "order.confirm-date", actor: actorFrom(decoded), summary: `Confirmó ${date} · ${timeSlotLabel(effectiveTimeSlot(order))} del pedido ${order.orderNum}`,
       meta: { orderId, date, timeSlot: effectiveTimeSlot(order), beforeDate: result.before.confirmedDate, beforeTimeSlot: effectiveTimeSlot(result.before), deliveryException: order.deliveryException === true }, flagged: order.deliveryException === true });
     sincronizarEntregaEnSegundoPlano(order);

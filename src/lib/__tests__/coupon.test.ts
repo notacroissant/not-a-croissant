@@ -71,7 +71,7 @@ describe("couponFromData", () => {
 
 describe("coupon scheduling and input safety", () => {
   it("rejects paths and accepts ordinary partner codes", () => {
-    expect(validCouponCode("SOCIO-5")).toBe(true);
+    expect(validCouponCode("PARTNER-5")).toBe(true);
     expect(validCouponCode("ABC/DEF")).toBe(false);
     expect(validCouponCode("A".repeat(41))).toBe(false);
   });

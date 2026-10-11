@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { promotionMetrics, promotionCsv, type PromotionOrder } from '../promotionMetrics';
-const order = (id: string, patch: Partial<PromotionOrder> = {}): PromotionOrder => ({ id, orderNum: `#${id}`, createdAt: 100, paymentStatus: 'pending', totalCents: 3000, couponCode: 'SOCIO10', discountCents: 300, customerEmail: 'buyer@example.test', ...patch });
+const order = (id: string, patch: Partial<PromotionOrder> = {}): PromotionOrder => ({ id, orderNum: `#${id}`, createdAt: 100, paymentStatus: 'pending', totalCents: 3000, couponCode: 'PARTNER10', discountCents: 300, customerEmail: 'buyer@example.test', ...patch });
 const report = (...orders: PromotionOrder[]) => promotionMetrics(orders, '2026-10-01', '2026-10-11');
 describe('promotion revenue', () => {
   it('separates pending, cancelled and paid orders, including paid cancellations', () => {

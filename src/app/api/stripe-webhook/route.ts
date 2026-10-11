@@ -1,3 +1,4 @@
+import { sendOrderSms } from "@/lib/orderSms";
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { stripePaymentDate } from "@/lib/stripePaymentDate";
@@ -164,4 +165,5 @@ async function updateOrderPayment(pi: Stripe.PaymentIntent, status: "paid" | "fa
     if (status === "paid") Object.assign(patch, { paidAt, paidAtSource: paidAt ? "stripe" : null });
     tx.update(ref, patch);
   });
+  if (status === "paid") await sendOrderSms(ref.id, "payment-confirmed");
 }

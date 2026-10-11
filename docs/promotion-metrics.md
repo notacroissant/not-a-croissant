@@ -1,6 +1,6 @@
 # Códigos de promoción
 
-El perfil ya no muestra el acceso a SOCIO. En Panel → Promociones se crean códigos
+El perfil ya no muestra el acceso a Collaboration. En Panel → Promociones se crean códigos
 públicos para compartir, sin solicitar carnet: elegir «Cualquier cliente» y usar
 «Partner o campaña» como etiqueta interna. No se crea ni activa ningún descuento
 por defecto. Se mantienen los grupos restringidos existentes para no cambiar
