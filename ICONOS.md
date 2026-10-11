@@ -2,6 +2,13 @@
 
 ## Estado: hecho
 
+La clave `medialuna` usa ahora la mascota oficial con patas (`public/mascot.svg`),
+el mismo SVG que usa el componente `Mascot`. Se conserva el tamaño solicitado y se trata
+como imagen decorativa junto a su texto. Esta ilustración de marca conserva sus
+colores originales; las reglas de trazo y `currentColor` de abajo corresponden
+a los iconos funcionales. La vista previa de Promos, sus plantillas y todas las
+pantallas que usan `Icon` o `IconLabel` con `medialuna` comparten esta mascota.
+
 **46 iconos** en `src/components/ui/Icon.tsx`, y las pantallas ya no usan emoji
 del sistema operativo. Se cambiaron unos 160 sitios en dos tandas: los 113 que
 vivían en JSX y las 44 claves de idioma que llevaban el emoji dentro del texto.
@@ -88,7 +95,7 @@ El número es en cuántos sitios estaba el emoji que sustituyeron.
 
 | nombre | reemplaza | sitios | qué tiene que decir |
 |---|---|---|---|
-| **`medialuna`** | 🥐 | 56 | Sacado del logotipo: cuerpo, dos alas y las marcas del horneado. Es el icono más nuestro que existe |
+| **`medialuna`** | 🥐 | 56 | Mascota oficial: la medialuna con patas de `public/mascot.svg` |
 | **`alert`** | ⚠️ | 27 | Aviso o error. Aparece en cada mensaje rojo del panel. Triángulo con admiración, o círculo con admiración — el que se lea mejor a 16px |
 | **`flame`** | 🔥 | 7 | "En el horno". Marca el pedido que se está horneando. Es de los pocos que pueden permitirse carácter: es la parte bonita del oficio |
 | **`paperclip`** | 📎 | 7 | El comprobante de pago que sube el cliente. Un clip, o una hoja con esquina doblada |
