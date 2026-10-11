@@ -490,9 +490,9 @@ export const es = {
   "landing.story.eyebrow": "Nuestra historia",
   "landing.story.title1": "Cómo nació",
   "landing.story.title2": "Not a Croissant.",
-  "landing.story.origin": "Empecé probando recetas de medialunas con una intención sencilla: hacer algo que disfrutaran las personas que tenía cerca. Fui probando harinas, ajustando masas y aprendiendo sobre los pliegues y la fermentación. Hubo dudas, errores y muchas pruebas. Poco a poco, hacer medialunas se convirtió en una obsesión y en un proyecto al que quería darle forma.",
-  "landing.story.body2": "Llevaba doce años trabajando en gastronomía. Siempre me había gustado cocinar, pero sobre todo ver la reacción de alguien al probar algo hecho con cariño. Eso es lo que quería llevar a este proyecto: que se notaran las manos, el tiempo y el cuidado detrás de cada medialuna.",
-  "landing.story.body3": "El nombre llegó con una idea clara: que quien la probara supiera que no era un croissant. Era una medialuna, con su propia identidad. Así fue tomando forma Not a Croissant, entre recetas, dudas y nuevas pruebas, con las ganas de compartirla en Nueva York y conseguir que la gente volviera por otra.",
+  "landing.story.origin": "Empezamos probando recetas de medialunas con una intención sencilla: hacer algo que disfrutaran las personas que teníamos cerca. Fuimos probando harinas, ajustando masas y aprendiendo sobre los pliegues y la fermentación. Hubo dudas, errores y muchas pruebas. Poco a poco, hacer medialunas se convirtió en una obsesión y en un proyecto al que queríamos darle forma.",
+  "landing.story.body2": "Partimos de doce años de experiencia en gastronomía. Siempre nos había gustado cocinar, pero sobre todo ver la reacción de alguien al probar algo hecho con cariño. Eso es lo que queríamos llevar a este proyecto: que se notaran las manos, el tiempo y el cuidado detrás de cada medialuna.",
+  "landing.story.body3": "El nombre llegó con una idea clara: que quien la probara supiera que no era un croissant. Era una medialuna, con su propia identidad. Así fuimos dando forma a Not a Croissant, entre recetas, dudas y nuevas pruebas, con las ganas de compartirla en Nueva York y conseguir que la gente volviera por otra.",
 
   "landing.testimonials.title": "Lo que nos cuentan",
   "landing.testimonials.home": "Estoy en USA hace 5 años y es la primera vez que como medialunas tan ricas como las de casa!",

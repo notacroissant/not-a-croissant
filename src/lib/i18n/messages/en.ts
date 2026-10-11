@@ -488,9 +488,9 @@ export const en: Messages = {
   "landing.story.eyebrow": "Our story",
   "landing.story.title1": "How it began.",
   "landing.story.title2": "Not a Croissant.",
-  "landing.story.origin": "I started trying medialuna recipes with a simple intention: to make something the people close to me would enjoy. I tried different flours, adjusted the dough and learned about folding and proofing. There were questions, mistakes and plenty of experiments. Little by little, making medialunas became an obsession and a project I wanted to build.",
-  "landing.story.body2": "I had spent twelve years working in hospitality. I had always loved cooking, especially seeing someone’s reaction to food made with care. That was what I wanted to bring to this project: for you to notice the hands, time and attention behind every medialuna.",
-  "landing.story.body3": "The name came from a clear idea: whoever tried one should know it wasn’t a croissant. It was a medialuna, with an identity of its own. That is how Not a Croissant took shape, through recipes, questions and more experiments, with the wish to share it in New York and give people a reason to come back for another.",
+  "landing.story.origin": "We started trying medialuna recipes with a simple intention: to make something the people close to us would enjoy. We tried different flours, adjusted the dough and learned about folding and proofing. There were questions, mistakes and plenty of experiments. Little by little, making medialunas became an obsession and a project we wanted to build.",
+  "landing.story.body2": "We drew on twelve years of experience in hospitality. We had always loved cooking, especially seeing someone’s reaction to food made with care. That was what we wanted to bring to this project: for you to notice the hands, time and attention behind every medialuna.",
+  "landing.story.body3": "The name came from a clear idea: whoever tried one should know it wasn’t a croissant. It was a medialuna, with an identity of its own. That is how we shaped Not a Croissant, through recipes, questions and more experiments, with the wish to share it in New York and give people a reason to come back for another.",
 
   "landing.testimonials.title": "What our customers say",
   "landing.testimonials.home": "I’ve been in the US for 5 years, and this is the first time I’ve had medialunas as delicious as the ones back home!",
