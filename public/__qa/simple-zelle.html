@@ -2137,4 +2137,94 @@ select:focus {
 .row button { min-height:44px; padding:10px 12px; background:var(--surface); color:var(--ink); border:1px solid var(--line-strong); border-radius:8px; font:inherit; cursor:pointer; }
 .row button:focus-visible { outline:3px solid var(--terracotta); outline-offset:3px; }
 .holder { margin:6px 0 0; font-size:12px; }
+/* Shared controls and page chrome. Route styles own layout, not a new palette. */
+button, input, select, textarea { font-family: inherit; }
+button, select { color: var(--ink); }
+button, [role=button], summary { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+input, textarea, select { accent-color: var(--brand-mahogany); }
+button { -webkit-appearance: none; appearance: none; }
+:focus-visible { outline: 2px solid var(--brand-mahogany); outline-offset: 3px; }
+.btn { line-height: 1.35; }
+.btn-secondary { background: transparent; border: 1px solid var(--line-strong); }
+.btn-cream { background: var(--brand-champagne); color: var(--brand-mahogany); }
+.btn-cream:hover { background: var(--brand-paper); color: var(--brand-mahogany); }
+.btn-link { border: 0; background: transparent; color: var(--brand-mahogany); font: inherit; font-weight: 600; cursor: pointer; padding: 10px 4px; text-decoration: underline; text-underline-offset: 4px; }
+.language-toggle { display: inline-flex; gap: 2px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); padding: 2px; }
+.language-toggle button { min-width: 40px; min-height: 40px; border: 0; border-radius: 3px; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 700; cursor: pointer; }
+.language-toggle button[aria-pressed=true] { background: var(--brand-mahogany); color: var(--brand-champagne); }
+.brand-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .13em; line-height: 1.5; text-transform: uppercase; }
+.page-header { flex: none; padding: 24px 20px 16px; }
+.page-header-title { font-size: clamp(25px, 3vw, 34px); line-height: 1.1; letter-spacing: -.04em; margin: 6px 0 0; }
+.page-header-subtitle { font-size: 14px; line-height: 1.5; color: var(--text-muted); margin-top: 10px; }
+.app-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 24px; flex: none; border-bottom: 1px solid var(--line); background: var(--brand-paper); }
+.app-header-brand { display: flex; align-items: center; gap: 18px; min-width: 0; }
+.app-header-logo { display: flex; flex: none; }
+.app-header-logo img { width: 136px; height: auto; display: block; }
+.app-header-site { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; padding: 8px 0; color: var(--text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.app-header.shop-brand-header { background: var(--brand-mahogany); color: var(--brand-champagne); border-bottom-color: rgb(246 221 190 / .22); }
+.shop-brand-header .app-header-site { color: var(--brand-champagne); }
+.shop-brand-header :focus-visible { outline-color: var(--brand-champagne); }
+.sheet-panel { background: var(--brand-paper); }
+.sheet-panel .field { background: var(--white); }
+.nac-seg, .nac-seg-thumb, .nac-seg-item { border-radius: var(--radius-control); }
+.field[type=date], .field[type=time] { -webkit-appearance: none; appearance: none; }
+.auth-page { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); background: var(--brand-paper); }
+.auth-brand { display: flex; flex-direction: column; justify-content: space-between; gap: 48px; padding: clamp(32px, 5vw, 80px); background: var(--brand-mahogany); color: var(--brand-champagne); }
+.auth-brand a { width: fit-content; color: inherit; }
+.auth-brand img { width: 180px; height: auto; }
+.auth-brand h2 { font-family: var(--font-display); font-size: clamp(44px, 4.8vw, 74px); line-height: .98; letter-spacing: -.05em; margin: 18px 0 22px; }
+.auth-brand p { font-size: 14px; line-height: 1.6; max-width: 300px; }
+.auth-brand :focus-visible { outline-color: var(--brand-champagne); }
+.auth-content { display: grid; align-items: center; padding: 48px 28px; }
+.auth-form { width: 100%; max-width: 380px; margin: auto; display: flex; flex-direction: column; gap: 16px; }
+.auth-form h1 { font-family: var(--font-display); font-size: clamp(30px, 3vw, 38px); letter-spacing: -.04em; line-height: 1.06; margin: 0; }
+.auth-subtitle { font-size: 14px; color: var(--text-muted); line-height: 1.6; margin: 0 0 12px; }
+.auth-form form { display: flex; flex-direction: column; gap: 16px; }
+.auth-form label { display: grid; gap: 7px; font-size: 13px; font-weight: 600; }
+.auth-form .field { min-height: 48px; }
+.auth-switch { font-size: 13px; text-align: center; color: var(--text-muted); }
+.auth-switch .btn-link { font-size: 13px; }
+.legal-page { min-height: 100dvh; background: var(--brand-paper); }
+.legal-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 24px max(20px, calc((100% - 1120px) / 2)); background: var(--brand-mahogany); color: var(--brand-champagne); }
+.legal-header a { display: flex; align-items: center; gap: 8px; min-height: 44px; color: inherit; font-size: 13px; }
+.legal-header img { width: 144px; height: auto; }
+.legal-content { max-width: 760px; margin: auto; padding: 64px 24px 80px; }
+.legal-content > h1 { font-size: clamp(32px, 5vw, 48px); letter-spacing: -.04em; line-height: 1.1; margin: 0; }
+.guest-page { max-width: 540px; margin: 48px auto; padding: 28px; background: var(--brand-paper); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.guest-page h1 { font-family: var(--font-display); letter-spacing: -.04em; }
+.guest-page p { font-size: 15px; line-height: 1.6; }
+.guest-page .btn { padding: 13px 18px; margin: 8px 0; width: 100%; }
+@media (max-width: 767px) {
+  .field, .sheet-panel input:not([type=checkbox]):not([type=radio]), .sheet-panel select, .sheet-panel textarea { font-size: 16px; }
+  .auth-page { grid-template-columns: 1fr; }
+  .auth-brand { padding: 24px; gap: 28px; }
+  .auth-brand img { width: 124px; }
+  .auth-brand h2 { font-size: clamp(32px, 8vw, 46px); margin: 0; }
+  .auth-brand .brand-eyebrow, .auth-brand p, .auth-brand > span { display: none; }
+  .auth-content { padding: 32px 24px; }
+  .auth-form { max-width: 420px; }
+  .app-header { padding: 14px 16px; gap: 10px; }
+  .app-header-brand { gap: 12px; }
+  .app-header-logo img { width: 116px; }
+  .page-header { padding-top: 20px; }
+  .legal-header { padding: 16px 20px; gap: 16px; }
+  .legal-header img { width: 112px; }
+  .legal-content { padding: 40px 20px 64px; }
+  .guest-page { margin: 24px 16px; padding: 24px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+
+._card_e0b8a0 { padding:18px; border:1px solid var(--line-strong); border-radius:16px; background:var(--cream-alt); min-width:0; }
+._heading_e0b8a0 { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+._heading_e0b8a0 > span { display:grid; place-items:center; width:30px; height:30px; border-radius:50%; background:var(--ink); color:var(--cream); font-size:14px; font-weight:700; }
+._heading_e0b8a0 h2 { margin:0; font-size:17px; }
+._heading_e0b8a0 strong { margin-left:auto; font-size:24px; font-variant-numeric:tabular-nums; }
+._hint_e0b8a0 { margin:10px 0 0; font-size:13px; line-height:1.5; }
+._row_e0b8a0 { display:block; margin-top:16px; font-size:12px; font-weight:600; }
+._row_e0b8a0 > div { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
+._row_e0b8a0 input { flex:1 1 200px; min-width:0; width:100%; border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:8px; font:inherit; font-size:16px; padding:11px 10px; }
+._row_e0b8a0 button { min-height:44px; padding:10px 12px; background:var(--surface); color:var(--ink); border:1px solid var(--line-strong); border-radius:8px; font:inherit; cursor:pointer; }
+._row_e0b8a0 button:focus-visible { outline:3px solid var(--terracotta); outline-offset:3px; }
+._holder_e0b8a0 { margin:6px 0 0; font-size:12px; }
 </style><body><div class="portal-shell portal-storefront"><div class="portal-frame"><header class="app-header shop-brand-header"><div class="app-header-brand"><a aria-label="Not a Croissant · Tienda" class="app-header-logo" href="/app"><img alt="Not a Croissant" width="176" height="59" decoding="async" data-nimg="1" style="color: transparent;" srcset="/_next/image?url=%2Flogo-wordmark-cream.png&amp;w=256&amp;q=75 1x, /_next/image?url=%2Flogo-wordmark-cream.png&amp;w=384&amp;q=75 2x" src="/_next/image?url=%2Flogo-wordmark-cream.png&amp;w=384&amp;q=75"></a><a class="app-header-site" href="/"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: 0 0 auto;" aria-hidden="true"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg>Sitio</a></div></header><div class="portal-content"><div class="checkout-flow"><header class="checkout-heading quick-heading"><button type="button" class="quick-back" aria-label="Volver"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: 0 0 auto;" aria-hidden="true"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg></button><div><span class="quick-step-label">PASO 3 / 3</span><h1 tabindex="-1">Pago con Zelle</h1></div></header><nav class="quick-progress" aria-label="Progreso del pedido"><span class="is-active"><b>✓</b>Elige</span><span class="is-active"><b>✓</b>Tus datos</span><span class="is-active" aria-current="step"><b>3</b>Pago</span></nav><div class="quick-receipt"><div class="quick-receipt-scroll"><p class="quick-order-number">Pedido DEMO-ONLY</p><section class="_card_e0b8a0" aria-label="Datos para la transferencia Zelle"><div class="_heading_e0b8a0"><span aria-hidden="true">1</span><h2>Envía por Zelle</h2><strong>$30.00</strong></div><p class="_hint_e0b8a0">Abre la app de tu banco y usa estos datos.</p><div class="_row_e0b8a0"><label for="_r_0_-recipient">Enviar a</label><div><input id="_r_0_-recipient" readonly="" value="pagos@notacroissant.com"><button type="button">Copiar destinatario</button></div></div><p class="_holder_e0b8a0">Not a Croissant</p><div class="_row_e0b8a0"><label for="_r_0_-reference">Nota / referencia del pedido</label><div><input id="_r_0_-reference" readonly="" value="DEMO-ONLY"><button type="button">Copiar referencia</button></div></div><p class="_hint_e0b8a0">Después vuelve aquí con una captura de la confirmación completa.</p></section><section class="quick-section"><h2 class="quick-receipt-title"><span aria-hidden="true">2</span>Sube el comprobante</h2><p>Debe verse el destinatario, importe, fecha y número de confirmación.</p><input accept="image/*" style="display: none;" type="file"><div><img alt="Comprobante" class="quick-receipt-image" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22400%22%20height%3D%221600%22%3E%3Crect%20width%3D%22400%22%20height%3D%221600%22%20fill%3D%22%23fff%22%2F%3E%3Ctext%20x%3D%2225%22%20y%3D%2260%22%20font-size%3D%2225%22%3EDEMO%20RECEIPT%3C%2Ftext%3E%3Ctext%20x%3D%2225%22%20y%3D%22105%22%20font-size%3D%2218%22%3ENot%20a%20real%20payment%3C%2Ftext%3E%3Ctext%20x%3D%2225%22%20y%3D%22170%22%20font-size%3D%2238%22%3E%2430.00%3C%2Ftext%3E%3Cpath%20d%3D%22M25%20220H375M25%20280H375M25%20340H375%22%20stroke%3D%22%23aaa%22%2F%3E%3Ctext%20x%3D%2225%22%20y%3D%221550%22%20font-size%3D%2220%22%3EEND%20OF%20TEST%20IMAGE%3C%2Ftext%3E%3C%2Fsvg%3E"><p class="quick-receipt-ready" role="status">Foto lista. Pulsa Enviar comprobante abajo para terminar.</p><button type="button" class="quick-secondary">Cambiar imagen</button></div></section><aside class="card" style="padding: 16px; width: 100%; font-size: 13px;"><strong>El enlace de tu pedido</strong><p style="line-height: 1.5;">Vuelve desde el enlace privado que recibes en guest@example.com, aunque cierres esta página.</p><details><summary style="cursor: pointer; padding: 8px 0px; font-weight: 600;">Guardar enlace o crear cuenta (opcional)</summary><button type="button" class="btn">Copiar enlace de mi pedido</button><p><a href="/login?next=%2Fapp%2Forders">Crear cuenta o iniciar sesión (opcional)</a></p><small>Después de verificar el mismo correo, abre el enlace del pedido para guardarlo en tu cuenta.</small></details></aside><button type="button" class="quick-secondary">Guardar y continuar más tarde</button></div><footer class="quick-dock"><div class="quick-dock-inner"><button type="button" class="btn btn-terracotta quick-send">Enviar comprobante</button></div></footer></div></div></div></div></div></body></html>
