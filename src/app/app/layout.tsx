@@ -6,6 +6,7 @@ import { useAuth } from "@/context/AuthContext";
 import AppHeader from "@/components/ui/AppHeader";
 import TabBar from "@/components/portal/TabBar";
 import InstalarApp from "@/components/portal/InstalarApp";
+import PromotionLinkNotice, { PromotionLinkCapture } from "@/components/PromotionLinkNotice";
 import { isRouteWithin, loginUrl } from "@/lib/nav";
 import "./workspace.css";
 import "./storefront.css";
@@ -35,7 +36,9 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
   const puedePintar = esCatalogo || (esPublica ? !loading || seCansoDeEsperar : !loading && !!user);
   return (
     <div className={`portal-shell${pathname.startsWith("/app/obrador") ? " portal-kitchen" : pathname.startsWith("/app/admin") ? " portal-admin" : storefront ? ` portal-storefront${esCatalogo ? " portal-storefront-catalog" : ""}` : ""}`}>
+      <PromotionLinkCapture />
       <div className="portal-frame">
+        {esCatalogo && <PromotionLinkNotice />}
         {!puedePintar ? <div style={{ flex: 1, display: "grid", placeItems: "center" }}><div className="spinner" /></div> : <>
           {storefront && !esCatalogo && <AppHeader tone="brand" center={showTabs ? <TabBar placement="header" /> : undefined} />}
           <div className="portal-content">{children}</div>

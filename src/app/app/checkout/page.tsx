@@ -33,6 +33,9 @@ import Icon, { IconLabel } from "@/components/ui/Icon";
 import SectionLabel from "@/components/ui/SectionLabel";
 import { checkoutRequestId, clearCheckoutAttempt, hasRecoverableCheckoutAttempt, markCheckoutAttemptSent, recoverableCheckoutRequestId, rememberedSentPickupDate } from "@/lib/checkoutAttempt";
 import { checkoutCartIdentity, consumeCheckoutOrder, rememberCheckoutOrder } from "@/lib/checkoutCart";
+import PromotionLinkNotice from "@/components/PromotionLinkNotice";
+import { clearPromotionLink, getPromotionLink, usePromotionLink } from "@/lib/promotionLinkClient";
+import { useLinkedPromotionCheckout } from "@/components/portal/useLinkedPromotionCheckout";
 
 /** Map a stored delivery address to the editable checkout field state. */
 function addrFromDelivery(a: DeliveryAddress): AddrState {
@@ -89,11 +92,12 @@ export default function CheckoutPage() {
   const [orderAttempt, setOrderAttempt] = useState<{ payload: string; requestId: string; recoverable: boolean } | null>(null);
   const [hasStoredAttempt, setHasStoredAttempt] = useState(false);
   useEffect(() => { setHasStoredAttempt(hasRecoverableCheckoutAttempt()); }, [orderAttempt]);
-  const { getToken, user, profile, isGuest, beginGuest } = useAuth();
+  const { getToken, user, profile, isGuest, beginGuest, loading: authLoading } = useAuth();
   const [guestName, setGuestName] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
   const { locale, t } = useI18n();
   const store = useStoreConfig();
+  const promotion = usePromotionLink();
   useEffect(() => { if (profile?.guest) { setGuestName(v => v || profile.name); setGuestEmail(v => v || profile.guestContactEmail || ""); } }, [profile]);
 
   // Localized product name for the order summary (falls back to the cart's Spanish name).
@@ -132,15 +136,16 @@ export default function CheckoutPage() {
     setPhone(value);
   };
 
-  // Discount coupon
+  // Discount coupon. A preview belongs to this cart AND this account.
   const [couponInput, setCouponInput] = useState("");
-  const [coupon, setCoupon] = useState<{ code: string; type: CouponType; value: number; cartKey: string; discountCents?: number; gifts?: import("@/lib/types").OrderItem[]; giftsFirstPurchaseOnly?: boolean } | null>(null);
+  const [coupon, setCoupon] = useState<{ code: string; type: CouponType; value: number; cartKey: string; ownerKey: string; discountCents?: number; gifts?: import("@/lib/types").OrderItem[]; giftsFirstPurchaseOnly?: boolean } | null>(null);
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponError, setCouponError] = useState("");
   const [pendingCouponOrder, setPendingCouponOrder] = useState<{ orderId: string; userId: string; code: string } | null>(null);
   const couponUserId = user && !isGuest ? user.uid : null;
-  const latestCouponOwner = useRef({ userId: couponUserId, code: couponInput.trim() });
-  latestCouponOwner.current = { userId: couponUserId, code: couponInput.trim() };
+  const couponOwnerKey = `${couponUserId ?? "guest"}:${user?.emailVerified === true ? "verified" : "unverified"}`;
+  const latestCouponOwner = useRef({ userId: couponUserId, ownerKey: couponOwnerKey, code: couponInput.trim() });
+  latestCouponOwner.current = { userId: couponUserId, ownerKey: couponOwnerKey, code: couponInput.trim() };
   const pendingCouponOrderId = pendingCouponOrder?.userId === couponUserId && pendingCouponOrder?.code === couponInput.trim()
     ? pendingCouponOrder.orderId : null;
 
@@ -278,13 +283,14 @@ export default function CheckoutPage() {
   const couponCartKey = JSON.stringify([totalCents, deliveryFee, fulfillment, lines.map(l => [l.productId, l.qty]).sort(([a], [b]) => String(a).localeCompare(String(b)))]);
   const latestCouponCart = useRef(couponCartKey);
   latestCouponCart.current = couponCartKey;
-  const applicableCoupon = coupon?.cartKey === couponCartKey ? coupon : null;
+  const applicableCoupon = coupon?.cartKey === couponCartKey && coupon.ownerKey === couponOwnerKey && coupon.code === couponInput.trim() ? coupon : null;
   useEffect(() => {
-    if (coupon && coupon.cartKey !== couponCartKey) {
+    if (coupon && (coupon.cartKey !== couponCartKey || coupon.ownerKey !== couponOwnerKey)) {
       setCoupon(null);
-      setCouponError(locale === "en" ? "Your order changed. Apply the code again to check your discount." : "Tu pedido cambió. Aplica el código otra vez para comprobar el descuento.");
+      setCouponError(locale === "en" ? "Your order or account changed. Check your promotion again." : "Tu pedido o tu cuenta cambiaron. Comprueba de nuevo la promoción.");
     }
-  }, [coupon, couponCartKey, locale]);
+  }, [coupon, couponCartKey, couponOwnerKey, locale]);
+  const linkedPromotionPending = !promotion.ready || !!promotion.code && applicableCoupon?.code !== promotion.code;
   const discountCents = applicableCoupon
     ? applicableCoupon.discountCents ?? discountFor({ type: applicableCoupon.type, value: applicableCoupon.value } as import("@/lib/types").Coupon, totalCents, deliveryFee)
     : 0;
@@ -325,7 +331,7 @@ export default function CheckoutPage() {
   // A response may have been lost after the server reserved the order. Recover
   // only that identical request; changing any submitted detail restores the cutoff.
   const canRecoverAttempt = orderAttempt?.recoverable === true && orderAttempt.payload === serializedOrder;
-  const canSubmit = canRecoverAttempt || hasItems && contactOk && dateOk && addressOk && phoneOk && store.preordersOpen && !store.loading && !store.error && ruleOk && !deliveryWarning && !scheduleWarning;
+  const canSubmit = !linkedPromotionPending && (canRecoverAttempt || hasItems && contactOk && dateOk && addressOk && phoneOk && store.preordersOpen && !store.loading && !store.error && ruleOk && !deliveryWarning && !scheduleWarning);
   // Re-entering the previous details is allowed after a closure. Sending them
   // still needs the exact digest above, or all the rules for a new order.
   const productsReady = hasStoredAttempt || orderAttempt?.recoverable === true || hasItems && ruleOk && store.preordersOpen && !store.loading && !store.error;
@@ -335,7 +341,10 @@ export default function CheckoutPage() {
     const code = couponInput.trim();
     const cartKey = couponCartKey;
     const userId = couponUserId;
-    const isCurrentOwner = () => latestCouponOwner.current.userId === userId && latestCouponOwner.current.code === code;
+    const ownerKey = couponOwnerKey;
+    const selectedLink = getPromotionLink().code;
+    const isCurrentOwner = () => latestCouponOwner.current.ownerKey === ownerKey && latestCouponOwner.current.code === code
+      && (!selectedLink || getPromotionLink().code === selectedLink);
     if (!code || couponBusy) return;
     setCouponBusy(true);
     setCouponError("");
@@ -363,7 +372,7 @@ export default function CheckoutPage() {
         setCouponError(data.reason || data.error || t("checkout.couponInvalid"));
         return;
       }
-      setCoupon({ code: data.code, type: data.type as CouponType, value: Number(data.value) || 0, cartKey,
+      setCoupon({ code: data.code, type: data.type as CouponType, value: Number(data.value) || 0, cartKey, ownerKey,
         ...(Number.isSafeInteger(data.discountCents) && data.discountCents >= 0 ? { discountCents: data.discountCents } : {}), gifts: Array.isArray(data.gifts) ? data.gifts : [], giftsFirstPurchaseOnly: data.giftsFirstPurchaseOnly === true });
     } catch {
       if (isCurrentOwner()) setCouponError(t("checkout.couponValidateError"));
@@ -372,7 +381,20 @@ export default function CheckoutPage() {
     }
   }
 
+  useLinkedPromotionCheckout({
+    promotion, input: couponInput, appliedCode: applicableCoupon?.code,
+    validationKey: JSON.stringify([couponCartKey, couponOwnerKey]),
+    ready: phase === "form" && hasItems && !store.loading && !store.error && !authLoading && !busy,
+    busy: couponBusy,
+    select: code => {
+      setCouponInput(code); setCoupon(null); setCouponError(""); setPendingCouponOrder(null);
+    },
+    apply: applyCoupon,
+  });
+
   function removeCoupon() {
+    latestCouponOwner.current = { userId: couponUserId, ownerKey: couponOwnerKey, code: "" };
+    clearPromotionLink(promotion.code);
     setCoupon(null);
     setCouponInput("");
     setCouponError("");
@@ -380,7 +402,7 @@ export default function CheckoutPage() {
   }
 
   async function placeOrder() {
-    if (submitting.current || couponBusy) return;
+    if (submitting.current || couponBusy || linkedPromotionPending) return;
     const recoveringAttempt = orderAttempt?.recoverable === true && orderAttempt.payload === serializedOrder;
     const currentDate = refreshDateLimit();
     if (!recoveringAttempt && !isPickupDateValid(pickupDate, currentDate)) {
@@ -393,6 +415,7 @@ export default function CheckoutPage() {
     setError("");
     setPendingCouponOrder(null);
     const cartIdentity = checkoutCartIdentity(lines);
+    const submittedLinkCode = promotion.code;
     try {
       const token = !user || (isGuest && (guestEmail.trim().toLowerCase() !== profile?.guestContactEmail || guestName.trim() !== profile?.name))
         ? await beginGuest({ name: guestName, email: guestEmail, phone, locale })
@@ -433,6 +456,7 @@ export default function CheckoutPage() {
       if (typeof data.orderId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(data.orderId)
         || !Number.isSafeInteger(data.totalCents) || data.totalCents < 0) throw new Error(t("checkout.createError"));
       rememberCheckoutOrder(data.orderId, cartIdentity);
+      if (submittedLinkCode) clearPromotionLink(submittedLinkCode);
 
       // Save this address/phone to the profile so next time it pre-fills.
       if (fulfillment === "delivery" && saveAddr && user && !isGuest) {
@@ -478,6 +502,7 @@ export default function CheckoutPage() {
 
   return (
     <>
+      {phase === "form" && <PromotionLinkNotice checkout applied={!!promotion.code && applicableCoupon?.code === promotion.code} busy={couponBusy || busy} reason={couponError || (pendingCouponOrderId ? t("checkout.couponReserved") : "")} onRemove={removeCoupon} onRetry={hasItems ? applyCoupon : undefined} loginHref={!user || isGuest ? (zelleOnly ? "/login?next=%2Fapp%2Forder" : "/login?next=%2Fapp%2Fcheckout") : undefined} />}
       <div className="checkout-heading quick-heading">
         <button
           onClick={() =>
@@ -755,16 +780,16 @@ export default function CheckoutPage() {
             )}
 
             {/* Optional fields stay available without interrupting the main flow. */}
-            <details className="quick-info">
+            <details className="quick-info" open={promotion.code || couponError ? true : undefined}>
             <summary>{locale === "en" ? "Have a discount code?" : "¿Tienes un código de descuento?"}</summary>
             <div style={{ flex: "none" }}>
               <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 6 }}>
                 {t("checkout.couponLabel")}
               </div>
-              {coupon ? (
+              {applicableCoupon ? (
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, background: "var(--cream-alt)", borderRadius: 12, padding: "10px 14px" }}>
                   <span style={{ fontSize: 13, fontWeight: 700, color: "var(--terracotta)" }}>
-                    <IconLabel name="tag" size={12}>{t("checkout.couponApplied", { code: coupon.code })}</IconLabel>
+                    <IconLabel name="tag" size={12}>{t("checkout.couponApplied", { code: applicableCoupon.code })}</IconLabel>
                   </span>
                   <button onClick={removeCoupon} className="btn" style={{ background: "transparent", border: "none", color: "var(--text-faint)", fontSize: 12.5, padding: 0 }}>
                     {t("checkout.couponRemove")}
@@ -780,7 +805,9 @@ export default function CheckoutPage() {
                     placeholder={t("checkout.couponPlaceholder")}
                     value={couponInput}
                     onChange={(e) => {
+                      clearPromotionLink(promotion.code);
                       setCouponInput(e.target.value.toUpperCase());
+                      setCoupon(null);
                       setCouponError("");
                       setPendingCouponOrder(null);
                     }}
@@ -1037,4 +1064,3 @@ function PaymentRow({ active, onClick, icon, label, hint }: { active: boolean; o
     </button>
   );
 }
-
