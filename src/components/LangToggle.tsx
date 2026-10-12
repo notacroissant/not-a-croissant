@@ -1,34 +1,20 @@
 "use client";
-
+import { usePathname } from "next/navigation";
 import type { Locale } from "@/lib/i18n";
 import { useI18n } from "@/context/I18nContext";
 
-/**
- * ES/EN language switch for public server-rendered pages (landing, legal).
- * Uses the same preference as the shop, then refreshes the server-rendered text.
- */
 export default function LangToggle({ locale }: { locale: Locale }) {
   const { setLocale } = useI18n();
-
-  function set(l: Locale) {
-    // Even the already-visible choice is explicit: a profile default can
-    // differ from the server page while authentication is still resolving.
-    setLocale(l);
-  }
-
-  return (
-    <div className="language-toggle" role="group" aria-label={locale === "es" ? "Idioma" : "Language"}>
-      {(["es", "en"] as Locale[]).map((l) => (
-        <button
-          key={l}
-          type="button"
-          onClick={() => set(l)}
-          aria-pressed={locale === l}
-
-        >
-          {l.toUpperCase()}
-        </button>
-      ))}
-    </div>
-  );
+  const pathname = usePathname();
+  return <div className="language-toggle" role="group" aria-label={locale === "es" ? "Idioma" : "Language"}>
+    {(["es", "en"] as Locale[]).map(l => <a
+      key={l} href={`${pathname}?lang=${l}`} hrefLang={l} lang={l}
+      aria-current={locale === l ? "page" : undefined}
+      onClick={event => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault(); setLocale(l);
+      }}
+      style={{ color: "inherit", display: "inline-block", padding: "6px 10px", textDecoration: "none", fontWeight: locale === l ? 700 : 400, opacity: locale === l ? 1 : .65 }}
+    >{l.toUpperCase()}</a>)}
+  </div>;
 }
