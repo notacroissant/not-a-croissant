@@ -52,8 +52,15 @@ export async function trackFunnel(stage: "visit" | "cart" | "checkout", token: s
   finally { pending.delete(key); }
 }
 export function funnelHeaders(): Record<string, string> {
-  if (!active || funnelOptedOut()) return {};
-  // Keep the checkout associated with its visit; never create a conversion-only session.
-  if (Date.now() - active.activeAt >= IDLE || Date.now() - active.createdAt >= MAX_AGE) return {};
-  return { "X-NAC-Visit": active.id };
+  if (funnelOptedOut()) return {};
+  try {
+    if (sessionStorage.getItem(INTERNAL)) return {};
+    // Guest sign-in pauses the tracker while its new profile loads. Preserve
+    // the existing visit through that transition; never create one here.
+    // The order API independently verifies the customer's role before attaching it.
+    const saved = active || JSON.parse(sessionStorage.getItem(KEY) || "null") as Session | null;
+    if (!saved || !validFunnelId(saved.id) || !Number.isFinite(saved.activeAt) || !Number.isFinite(saved.createdAt)) return {};
+    if (Date.now() - saved.activeAt >= IDLE || Date.now() - saved.createdAt >= MAX_AGE || Date.now() < saved.createdAt) return {};
+    return { "X-NAC-Visit": saved.id };
+  } catch { return {}; }
 }

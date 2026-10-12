@@ -22,6 +22,13 @@ it("starts a new session after inactivity and retries failed measurement without
   vi.mocked(fetch).mockRejectedValueOnce(new Error("blocked")); await trackFunnel("cart", null); await trackFunnel("cart", null);
   expect(funnelHeaders()).not.toEqual(first); expect(fetch).toHaveBeenCalledTimes(3);
 });
+it("preserves guest attribution while the new auth profile loads, without creating a new visit", async () => {
+  expect(funnelHeaders()).toEqual({});
+  await trackFunnel("checkout", null); const beforeLogin = funnelHeaders();
+  pauseFunnel(); // Auth changed; the guest profile has not arrived yet.
+  expect(funnelHeaders()).toEqual(beforeLogin); expect(fetch).toHaveBeenCalledTimes(1);
+  setFunnelOptOut(true); expect(funnelHeaders()).toEqual({});
+});
 it("honors opt-out, browser privacy and staff exclusion even after logout", async () => {
   setFunnelOptOut(true); await trackFunnel("visit", null); expect(fetch).not.toHaveBeenCalled(); expect(funnelHeaders()).toEqual({});
   setFunnelOptOut(false); Object.defineProperty(navigator, "doNotTrack", { configurable: true, value: "1" });
