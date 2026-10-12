@@ -1,3 +1,4 @@
+import { notifyAdminPayment } from "@/lib/paymentPush";
 import { validPaymentDate } from "@/lib/paymentDate";
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
@@ -92,8 +93,10 @@ export async function POST(req: Request) {
   // Si el pedido tenía una factura de Stripe sin pagar y ahora se cobró por
   // fuera, esa factura sigue abierta en Stripe pidiendo el dinero otra vez. La
   // aplicación no la anula sola —eso es una decisión suya— pero lo avisa.
+  if (patch.paymentStatus === "paid") await notifyAdminPayment(order.id);
   const facturaAbierta = patch.paymentStatus === "paid" && order.stripeInvoiceStatus === "open";
 
   return NextResponse.json({ ok: true, facturaAbierta, url: order.stripeInvoiceUrl ?? null });
 }
+
 

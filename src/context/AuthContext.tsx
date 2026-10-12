@@ -28,6 +28,7 @@ import {
 import { doc, getDoc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase/client";
 import { normalizeLocale } from "@/lib/i18n";
+import { removeDevicePush } from "@/lib/devicePush";
 import { requestPasswordReset } from "@/lib/requestPasswordReset";
 import type { UserProfile } from "@/lib/types";
 
@@ -206,6 +207,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await oauthSignIn(new OAuthProvider("apple.com"));
     },
     logout: async () => {
+      await removeDevicePush(auth.currentUser ? await auth.currentUser.getIdToken() : null).catch(() => {});
       await signOut(auth);
     },
     getToken: async () => (auth.currentUser ? auth.currentUser.getIdToken() : null),
@@ -219,4 +221,5 @@ export function useAuth(): AuthContextValue {
   if (!ctx) throw new Error("useAuth must be used within <AuthProvider>");
   return ctx;
 }
+
 

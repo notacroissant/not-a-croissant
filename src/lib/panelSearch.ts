@@ -2,6 +2,7 @@ import { ALIAS_DE_SECCION, EDITOR_SECTIONS, GROUP_OF, NAV, SECTION_INFO, type Se
 
 const words = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const TASKS: { section: Section; label: string; keywords: string; hash?: string }[] = [
+  { section: "whatsapp", label: "Atender WhatsApp y activar avisos al móvil", keywords: "whatsapp mensajes conversacion bandeja movil telefono notificaciones push twilio" },
   { section: "ventas", label: "Consultar ventas de la tienda", keywords: "ventas ingresos contabilidad comisiones devoluciones descuentos informes csv" },
   { section: "costos", label: "Calcular recetas y costos", keywords: "ingrediente ingredientes receta recetas costo costos masa medialuna docena packaging caja cajas sticker stickers envase margen rendimiento" },
   { section: "produccion", label: "Planificar producción y abrir el obrador", keywords: "produccion horno hornear preparar obrador congeladas unidades planificar" },
@@ -40,3 +41,4 @@ export function resolvePanelSection(value: string | null, editor: boolean, hash 
   if (!Object.hasOwn(GROUP_OF, candidate) || (editor && !EDITOR_SECTIONS.has(candidate))) return editor ? "productos" : "hoy";
   return candidate;
 }
+

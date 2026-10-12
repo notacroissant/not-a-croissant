@@ -85,6 +85,8 @@ import type { TeamMember } from "@/app/api/admin/team/route";
 import type { AuditRow } from "@/app/api/admin/audit/route";
 import type { InviteRow } from "@/app/api/admin/invites/route";
 
+const WhatsAppInbox = dynamic(() => import("@/components/admin/WhatsAppInbox"), { loading: () => <p>Cargando WhatsApp…</p> });
+
 const AccountingWorkspace = dynamic(() => import("@/components/admin/accounting/AccountingWorkspace"), { loading: () => <p>Cargando recetas y costos…</p> });
 
 const PAY_LABEL: Record<string, string> = {
@@ -796,6 +798,8 @@ export default function AdminPage() {
               <NegocioTab onSave={productActions.saveConfig} />
             ) : section === "equipo" ? (
               <EquipoTab actions={teamActions} meUid={user?.uid ?? ""} />
+            ) : section === "whatsapp" ? (
+              <WhatsAppInbox orders={orders} />
             ) : section === "correos" ? (
               <CorreosTab actions={correosActions} />
             ) : section === "registro" ? (
@@ -2209,4 +2213,5 @@ function Stat({ value, label, dark }: { value: string; label: string; dark?: boo
     </div>
   );
 }
+
 

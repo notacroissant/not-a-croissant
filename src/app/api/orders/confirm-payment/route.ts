@@ -1,3 +1,4 @@
+import { notifyAdminPayment } from "@/lib/paymentPush";
 import { sendOrderSms } from "@/lib/orderSms";
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
@@ -109,6 +110,7 @@ export async function POST(req: Request) {
     );
   }
   if (result.flipped) {
+    await notifyAdminPayment(order.id);
     await sendOrderSms(order.id, "payment-confirmed");
     const mail = paymentConfirmedEmail(order.orderNum, result.totalCents!, order.locale);
     if (order.customerEmail) await sendEmail({ orderId: order.id, to: order.customerEmail, ...mail });
@@ -116,3 +118,4 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ ok: true, paid: result.paid, ...(result.faltanCents ? { faltanCents: result.faltanCents } : {}) });
 }
+
