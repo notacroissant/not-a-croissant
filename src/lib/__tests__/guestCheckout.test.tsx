@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
   memberId: null as string | null,
   locale: "es" as "es" | "en",
   pathname: "/app/checkout", search: "",
-  getDoc: vi.fn(),
+  getDoc: vi.fn(), upload: vi.fn(async () => {}),
   date: "2099-09-19", fulfillment: "pickup", timeSlot: "morning" as "morning" | null, maps: false, setPreferredDate: vi.fn(), setFulfillment: vi.fn(),
   beginGuest: vi.fn(async () => "guest-id-token"), getToken: vi.fn(async (): Promise<string | null> => null),
   openGuest: vi.fn(async () => {}), logout: vi.fn(async () => {}), push: vi.fn(), replace: vi.fn(), clear: vi.fn(),
@@ -45,12 +45,13 @@ vi.mock("firebase/firestore", () => ({
 }));
 vi.mock("@/components/ui/Animated", () => ({ default: ({ cents }: { cents: number }) => createElement("span", null, cents) }));
 vi.mock("@/components/portal/QuickOrderProducts", () => ({ default: () => createElement("div", null, "Products") }));
-vi.mock("@/components/portal/useZelleUpload", () => ({ useZelleUpload: () => vi.fn() }));
+vi.mock("@/components/portal/useZelleUpload", () => ({ useZelleUpload: () => mocks.upload }));
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   mocks.total = 3000; mocks.cardFeePct = 0; mocks.qty = 1; mocks.dozenFactor = 1; mocks.storeOpen = true; mocks.scheduleWarning = null;
   mocks.guest = false;
   mocks.memberId = null;
+  mocks.upload.mockReset().mockResolvedValue(undefined);
   mocks.locale = "es";
   mocks.pathname = "/app/checkout";
   mocks.search = "";
@@ -81,12 +82,17 @@ const submit = () => host.querySelector<HTMLButtonElement>("button.btn-terracott
 it.each(["es", "en"] as const)("lets a guest reach card payment with email updates and a logistical phone, without SMS consent (%s)", async locale => {
   mocks.locale = locale;
   await act(async () => root.render(createElement(CheckoutPage)));
-  expect(submit().disabled).toBe(true);
+  expect(submit().disabled).toBe(false);
+  await act(async () => submit().click());
+  expect(document.activeElement).toBe(host.querySelector('input[autocomplete="name"]'));
+  expect(mocks.beginGuest).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
   await fill('input[autocomplete="name"]', "Guest customer");
   await fill('input[type="email"]', "guest@example.com");
   await fill('input[type="tel"]', "2125551234");
   expect(submit().disabled).toBe(false);
   expect(host.querySelector<HTMLInputElement>('input[name="smsConsent"]')?.checked).toBe(false);
+  expect(host.querySelector<HTMLInputElement>('input[name="smsConsent"]')?.closest("details")?.open).toBe(false);
   expect(host.querySelector('a[href="/privacy#sms"]')).not.toBeNull();
   expect(host.querySelector('a[href="/terms#sms"]')).not.toBeNull();
   expect(host.textContent).toContain(t(locale, "checkout.emailUpdates"));
@@ -101,6 +107,64 @@ it.each(["es", "en"] as const)("lets a guest reach card payment with email updat
   expect(submitted).toMatchObject({ smsConsent: false, smsConsentLocale: locale, smsConsentVersion: SMS_CONSENT_VERSION });
   expect(host.querySelector('[data-payment="test-client-secret"]')).not.toBeNull();
   expect(mocks.push).not.toHaveBeenCalled();
+});
+
+it("guides a guest through missing fields without starting an order or requesting SMS consent", async () => {
+  mocks.fulfillment = "delivery"; mocks.qty = 2;
+  await act(async () => root.render(createElement(CheckoutPage)));
+  for (const [field, value] of [["name", "Guest customer"], ["email", "guest@example.com"], ["phone", "2125551234"], ["street", "123 Main St"], ["zip", "10029"]]) {
+    await act(async () => submit().click());
+    expect(document.activeElement).toBe(host.querySelector(`[data-checkout-field="${field}"]`));
+    expect(fetch).not.toHaveBeenCalled();
+    expect(mocks.beginGuest).not.toHaveBeenCalled();
+    await fill(`[data-checkout-field="${field}"]`, value);
+  }
+  expect(submit().textContent).toBe(t("es", "checkout.reserveOrder"));
+  expect(submit().disabled).toBe(false);
+  expect(host.querySelectorAll('input[type="tel"]')).toHaveLength(1);
+  expect(host.querySelector<HTMLInputElement>('input[name="smsConsent"]')?.checked).toBe(false);
+});
+
+it("keeps a valid checkout receipt after cancel or an invalid replacement and sends it only once", async () => {
+  const createURL = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
+  const revokeURL = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:checkout-proof") });
+  Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+  try {
+    mocks.pathname = "/app/order";
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ orderId: "guest-order", orderNum: "TEST-1", totalCents: 3000, requiresPayment: false })));
+    await act(async () => root.render(createElement(CheckoutPage)));
+    await act(async () => submit().click());
+    await fill('input[autocomplete="name"]', "Guest customer");
+    await fill('input[type="email"]', "guest@example.com");
+    await fill('input[type="tel"]', "2125551234");
+    await act(async () => submit().click());
+    const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const choose = async (files: File[]) => {
+      Object.defineProperty(input, "files", { configurable: true, value: files });
+      await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
+    };
+    expect(submit().disabled).toBe(true);
+    const file = new File(["synthetic receipt"], "receipt.jpg", { type: "image/jpeg" });
+    await choose([file]); await choose([]);
+    await choose([new File(["invalid"], "video.mp4", { type: "video/mp4" })]);
+    expect(host.querySelector('img[src="blob:checkout-proof"]')).not.toBeNull();
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("es", "checkout.zelleImageOnly"));
+    expect(submit().disabled).toBe(false);
+    expect(mocks.upload).not.toHaveBeenCalled();
+    let finish!: () => void;
+    mocks.upload.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await act(async () => { submit().click(); submit().click(); });
+    expect(mocks.upload).toHaveBeenCalledExactlyOnceWith("guest-order", file);
+    expect(submit().disabled).toBe(true); expect(input.disabled).toBe(true);
+    expect(mocks.push).not.toHaveBeenCalled();
+    await act(async () => finish());
+    expect(mocks.push).toHaveBeenCalledExactlyOnceWith("/app/confirm?order=guest-order");
+  } finally {
+    await act(async () => root.unmount()); root = createRoot(host);
+    if (createURL) Object.defineProperty(URL, "createObjectURL", createURL); else Reflect.deleteProperty(URL, "createObjectURL");
+    if (revokeURL) Object.defineProperty(URL, "revokeObjectURL", revokeURL); else Reflect.deleteProperty(URL, "revokeObjectURL");
+  }
 });
 
 it("clears the checkout cart once after a Stripe return reload, then preserves an identical cart on an old confirmation", async () => {
@@ -186,10 +250,10 @@ it("offers product editing from standard checkout without losing contact details
   await fill('input[type="email"]', "guest@example.com");
   const edit = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(b => b.textContent?.includes("Editar productos"))!;
   await act(async () => edit.click());
-  expect(host.querySelector('[aria-current="step"]')?.textContent).toContain("Productos");
+  expect(host.querySelector('[aria-current="step"]')?.textContent).toContain("Elige");
   await act(async () => submit().click());
   expect(host.querySelector<HTMLInputElement>('input[type="email"]')?.value).toBe("guest@example.com");
-  expect(host.textContent).toContain("Stripe");
+  expect(host.querySelector('.quick-payment-choice[aria-pressed="true"]')?.textContent).toContain("Tarjeta");
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -715,13 +779,13 @@ it.each(["card", "zelle"])("uses the server's reserved total for %s and its summ
   })));
   await act(async () => submit().click());
   expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body))).toEqual(first);
-  const summary = () => host.querySelector(".pane-side")!.textContent;
+  const summary = () => host.querySelector(payment === "card" ? ".pane-side" : 'section[aria-label="Datos para la transferencia Zelle"]')!.textContent;
   expect(summary()).toContain(fmtCents(3000));
   expect(summary()).not.toContain(fmtCents(2500));
   expect(summary()).not.toContain(fmtCents(2600));
   expect(summary()).not.toContain(t("es", "checkout.cardFee", { pct: 4 }));
   if (payment === "card") expect(host.querySelector("[data-payment]")!.getAttribute("data-payment-total")).toBe("3000");
-  else expect(host.textContent).toContain(t("es", "checkout.zellePayAmount", { total: fmtCents(3000) }));
+  else expect(summary()).toContain(fmtCents(3000));
   mocks.total = 2000;
   await act(async () => root.render(createElement(CheckoutPage)));
   expect(summary()).toContain(fmtCents(3000));
@@ -775,7 +839,7 @@ it("lets a reloaded Zelle link reach its details after closure, but only sends a
   mocks.storeOpen = false;
   root = createRoot(host);
   await act(async () => root.render(createElement(CheckoutPage)));
-  expect(host.querySelector('[aria-current="step"]')?.textContent).toContain("Productos");
+  expect(host.querySelector('[aria-current="step"]')?.textContent).toContain("Elige");
   expect(submit().disabled).toBe(false);
   await act(async () => submit().click());
   expect(host.querySelector('[aria-current="step"]')?.textContent).toContain("Tus datos");
@@ -793,7 +857,7 @@ it("lets a reloaded Zelle link reach its details after closure, but only sends a
   })));
   await act(async () => submit().click());
   expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body))).toEqual(first);
-  expect(host.textContent).toContain(t("es", "checkout.zellePayAmount", { total: fmtCents(3000) }));
+  expect(host.querySelector('section[aria-label="Datos para la transferencia Zelle"]')?.textContent).toContain(fmtCents(3000));
 });
 
 
@@ -825,6 +889,8 @@ it("opens the real optional SMS form through its public direct link without choo
     await act(async () => root.render(createElement(CheckoutPage)));
     expect(host.querySelector<HTMLElement>(".pane-main")?.style.display).not.toBe("none");
     expect(host.querySelector<HTMLInputElement>('input[name="smsConsent"]')?.checked).toBe(false);
+    expect(host.querySelector<HTMLInputElement>('input[name="smsConsent"]')?.closest("details")?.open).toBe(true);
     expect(fetch).not.toHaveBeenCalled();
   } finally { window.history.replaceState(null, "", "/"); }
 });
+

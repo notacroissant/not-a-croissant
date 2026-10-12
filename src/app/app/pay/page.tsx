@@ -16,6 +16,7 @@ import { fmtCents } from "@/lib/format";
 import type { Order } from "@/lib/types";
 import Icon, { IconLabel } from "@/components/ui/Icon";
 import styles from "./payment.module.css";
+import ZelleInstructions from "@/components/portal/ZelleInstructions";
 
 // Stripe SDK (~heavy) loads only when the card step is reached.
 const StripePayment = dynamic(() => import("@/components/portal/StripePayment"), {
@@ -238,13 +239,8 @@ function PayInner() {
       {order.checkoutMode === "zelle-link" && order.zelleProofUrl && <ZelleOrderStatus order={order} />}
       {phase === "zelle" && (
         <>
-          <div className="card" style={{ padding: "14px 16px", background: "var(--cream-alt)", flex: "none", fontSize: 13, lineHeight: 1.6 }}>
-            <div style={{ fontWeight: 700, marginBottom: 4 }}>{t("pay.zelleTo", { total: fmtCents(order.totalCents) })}</div>
-            <div><IconLabel name="mail" size={13}><b>{store.zelleRecipient}</b></IconLabel></div>
-            <div><IconLabel name="user" size={13}>{store.zelleName}</IconLabel></div>
-            <div><IconLabel name="bookmark" size={13}>{t("pay.reference")} <b>{order.orderNum}</b></IconLabel></div>
-            <p style={{ fontSize: 14 }}>{locale === "en" ? "Upload the full confirmation showing the recipient, amount, date and confirmation number." : "Sube la confirmación completa: destinatario, importe, fecha y número de confirmación."}</p>
-          </div>
+          <ZelleInstructions orderNum={order.orderNum} totalCents={order.totalCents} />
+          <div><strong>{locale === "en" ? "2. Upload your receipt" : "2. Sube el comprobante"}</strong><p style={{ fontSize: 13 }}>{locale === "en" ? "Show the recipient, amount, date and confirmation number." : "Debe verse el destinatario, importe, fecha y número de confirmación."}</p></div>
           <input ref={fileRef} type="file" accept="image/*" disabled={busy} style={{ display: "none" }} onChange={(e) => {
             const f = e.target.files?.[0];
             if (!f || busy) return;

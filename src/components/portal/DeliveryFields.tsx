@@ -45,6 +45,7 @@ export default function DeliveryFields({
   phone,
   setPhone,
   showError,
+  showPhone = true,
 }: {
   addr: AddrState;
   setAddr: (updater: (a: AddrState) => AddrState) => void;
@@ -53,6 +54,7 @@ export default function DeliveryFields({
   phone: string;
   setPhone: (v: string) => void;
   showError: boolean;
+  showPhone?: boolean;
 }) {
   const { t, locale } = useI18n();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -211,18 +213,20 @@ export default function DeliveryFields({
       </div>
       <input
         ref={inputRef}
+        data-checkout-field="street"
+        aria-label={t("delivery.street")}
         className="field"
         placeholder={autocompleteOn ? t("delivery.searchGoogle") : t("delivery.street")}
         value={addr.line1}
         onChange={updText("line1")}
-        autoComplete="off"
+        autoComplete="address-line1"
       />
-      <input className="field" placeholder={t("delivery.unitOpt")} value={addr.line2} onChange={upd("line2")} />
+      <input className="field" aria-label={t("delivery.unitOpt")} autoComplete="address-line2" placeholder={t("delivery.unitOpt")} value={addr.line2} onChange={upd("line2")} />
       <div style={{ display: "flex", gap: 8 }}>
-        <input className="field" style={{ flex: 2 }} placeholder={t("delivery.city")} value={addr.city} onChange={updText("city")} />
-        <input className="field" style={{ flex: 1 }} placeholder={t("delivery.zip")} value={addr.zip} onChange={updText("zip")} inputMode="numeric" />
+        <input className="field" data-checkout-field="city" aria-label={t("delivery.city")} autoComplete="address-level2" style={{ flex: 2 }} placeholder={t("delivery.city")} value={addr.city} onChange={updText("city")} />
+        <input className="field" data-checkout-field="zip" aria-label={t("delivery.zip")} autoComplete="postal-code" style={{ flex: 1 }} placeholder={t("delivery.zip")} value={addr.zip} onChange={updText("zip")} inputMode="numeric" />
       </div>
-      <input className="field" type="tel" placeholder={t("delivery.contactPhone")} value={phone} onChange={(e) => setPhone(e.target.value)} />
+      {showPhone && <input className="field" type="tel" data-checkout-field="phone" aria-label={t("delivery.contactPhone")} autoComplete="tel" placeholder={t("delivery.contactPhone")} value={phone} onChange={(e) => setPhone(e.target.value)} />}
       <input className="field" placeholder={t("delivery.driverInstructions")} value={addr.instructions} onChange={upd("instructions")} />
 
       {/* Location confirmation */}
@@ -270,3 +274,4 @@ export default function DeliveryFields({
     </div>
   );
 }
+

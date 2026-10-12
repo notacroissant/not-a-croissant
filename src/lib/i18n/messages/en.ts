@@ -399,8 +399,8 @@ export const en: Messages = {
 
   // Checkout
   "checkout.reserveGuestRest": "We confirm delivery and email you a private link to track your order and pay by card or Zelle.",
-  "checkout.title": "Checkout",
-  "checkout.titlePay": "Payment",
+  "checkout.title": "Complete your order",
+  "checkout.titlePay": "Last step: payment",
   "checkout.titleZelle": "Zelle payment",
   "checkout.subtotal": "Subtotal",
   "checkout.cardFee": "Card processing ({pct}%)",
@@ -439,9 +439,9 @@ export const en: Messages = {
   "checkout.couponResume": "Resume order",
   "checkout.couponPendingHelp": "How to request an order change or cancellation from the bakery",
   "checkout.storeClosed": "Store closed",
-  "checkout.reserveOrder": "Reserve order →",
+  "checkout.reserveOrder": "Request delivery →",
   "checkout.continueZelle": "Continue with Zelle →",
-  "checkout.payTotal": "Pay {total}",
+  "checkout.payTotal": "Continue to payment · {total}",
   "checkout.tentativeNote": "Tentative date · we'll confirm by email",
   "checkout.createError": "Couldn't create the order",
   "checkout.emptyCart": "Your cart is empty.",
@@ -455,7 +455,7 @@ export const en: Messages = {
   "checkout.uploadProofLabel": "Upload the proof photo",
   "checkout.changeImage": "Change image",
   "checkout.pickPhoto": "Tap to choose a photo or screenshot",
-  "checkout.uploadLater": "Upload later",
+  "checkout.uploadLater": "Save and finish later",
 
   // Push (PushToggle)
   "push.registerError": "Couldn't register the device.",
