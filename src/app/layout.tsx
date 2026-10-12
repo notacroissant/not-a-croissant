@@ -6,6 +6,7 @@ import { Analytics } from "@vercel/analytics/react";
 import { AuthProvider } from "@/context/AuthContext";
 import { I18nProvider } from "@/context/I18nContext";
 import { CartProvider } from "@/context/CartContext";
+import FunnelTracker from "@/components/FunnelTracker";
 import { siteBaseUrl } from "@/lib/site";
 
 // Self-hosted via next/font: no render-blocking request to Google Fonts, no layout shift.
@@ -73,7 +74,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
         <AuthProvider>
           <I18nProvider>
-            <CartProvider>{children}</CartProvider>
+            <CartProvider>{children}<FunnelTracker /></CartProvider>
           </I18nProvider>
         </AuthProvider>
         <Analytics />
@@ -81,3 +82,4 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     </html>
   );
 }
+

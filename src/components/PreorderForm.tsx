@@ -5,7 +5,7 @@ import Link from "next/link";
 import { isPickupDateValid, minPickupDate } from "@/lib/format";
 import { MIN_LEAD_HOURS } from "@/lib/catalog";
 import { usePickupDateLimit } from "./usePickupDateLimit";
-import { usePreordersOpen } from "./usePreordersOpen";
+import { useStoreConfig } from "./useStoreConfig";
 import { bindText, type SiteTextData } from "@/lib/i18n/siteText";
 import { IconLabel } from "@/components/ui/Icon";
 
@@ -36,7 +36,7 @@ export default function PreorderForm({ text, menu, specialInquiry = false }: { t
   // en el panel. El porqué de que sea dato y no traductor: lib/i18n/siteText.ts.
   const { t } = bindText(text);
 
-  const preordersOpen = usePreordersOpen();
+  const { preordersOpen, loading: storeLoading, error: storeError } = useStoreConfig();
   const { minDate, now: dateNow, refresh: refreshDateLimit } = usePickupDateLimit();
   const PRODUCTS = menu;
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
@@ -123,6 +123,13 @@ export default function PreorderForm({ text, menu, specialInquiry = false }: { t
         </Link>
       </div>
     );
+  }
+
+  if (storeLoading || storeError) {
+    return <div role="status" style={{ background: "var(--ink)", color: "var(--cream)", borderRadius: 24, padding: 44, textAlign: "center" }}>
+      <p>{t(storeError ? "ordering.unavailable" : "ordering.loading")}</p>
+      {storeError && <button type="button" className="btn" onClick={() => window.location.reload()}>{text.locale === "en" ? "Try again" : "Volver a intentar"}</button>}
+    </div>;
   }
 
   if (!preordersOpen) {
@@ -288,4 +295,5 @@ export default function PreorderForm({ text, menu, specialInquiry = false }: { t
     </form>
   );
 }
+
 

@@ -1,3 +1,4 @@
+import FunnelPrivacy from "@/components/FunnelPrivacy";
 import type { Metadata } from "next";
 import LegalPage, { LH, LP } from "@/components/LegalPage";
 import { t } from "@/lib/i18n";
@@ -57,6 +58,15 @@ export default async function PrivacyPage() {
         <strong>{t(locale, "privacy.share.vercelLabel")}</strong> {t(locale, "privacy.share.vercelBody")}
       </LP>
       <LP>{t(locale, "privacy.share.p2")}</LP>
+
+      <section id="purchase-measurement">
+        <LH>{locale === "en" ? "Purchase journey measurement" : "Medición del recorrido de compra"}</LH>
+        <LP>{locale === "en"
+          ? "We measure store visits, carts, checkout openings, orders and confirmed payments to improve our shop. We use a random identifier stored in your browser tab, expiring after 30 minutes of inactivity or 24 hours. It may be attached to your order to attribute a later payment to that visit for up to 90 days. Analytics records contain dates, stages, a general traffic source and device category, without names, email addresses, phone numbers, full URLs or payment details. Session records are scheduled for deletion after 120 days; aggregate daily counts are retained. Firebase processes these records on our behalf."
+          : "Medimos visitas a la tienda, carritos, aperturas del checkout, pedidos y pagos confirmados para mejorar la web. Usamos un identificador aleatorio en la pestaña del navegador, que caduca tras 30 minutos de inactividad o 24 horas. Puede vincularse al pedido para atribuir un pago posterior a esa visita durante hasta 90 días. Los registros analíticos contienen fechas, etapas, un origen general y una categoría de dispositivo, sin nombres, correos, teléfonos, URL completas ni datos de pago. Programamos la eliminación de los registros de sesión tras 120 días; conservamos los recuentos diarios agregados. Firebase procesa estos registros por nuestra cuenta."}</LP>
+        <LP>{locale === "en" ? "This measurement respects Do Not Track and Global Privacy Control. You can also turn it off below without affecting your purchase. This browser preference applies to future purchase journey tracking; it does not change essential order records or other site services." : "Esta medición respeta Do Not Track y Global Privacy Control. También puedes desactivarla aquí sin afectar a tu compra. Esta preferencia del navegador afecta a la medición futura del recorrido; no modifica los registros necesarios del pedido ni otros servicios de la web."}</LP>
+        <FunnelPrivacy en={locale === "en"} />
+      </section>
 
       <LH>{t(locale, "privacy.retention.h")}</LH>
       <LP>{t(locale, "privacy.retention.p")}</LP>

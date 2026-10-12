@@ -1,3 +1,5 @@
+import { validFunnelId } from "@/lib/funnel";
+import { recordOrderFunnel } from "@/lib/funnelServer";
 import { checkReferral, prepareReferralRelease } from "@/lib/referralServer";
 import { deliveryMinimumMissing, deliveryMinimumMessage } from "@/lib/deliveryMinimum";
 import { verifiedCustomerAccount } from "@/lib/verifiedCustomerAccount";
@@ -136,12 +138,15 @@ export async function POST(req: Request) {
   try {
     const claim = await claimOrderRequest(decoded.uid, body as unknown as Record<string, unknown>);
     if (claim.response) {
-      if (claim.status === 200) await ensureOrderRecoveryEmail((claim.response as { orderId: string }).orderId, decoded.uid);
+      if (claim.status === 200) {
+        const id = (claim.response as { orderId: string }).orderId;
+        await Promise.all([ensureOrderRecoveryEmail(id, decoded.uid), recordOrderFunnel(id, "order")]);
+      }
       return NextResponse.json(claim.response, { status: claim.status });
     }
     if (claim.busy) return NextResponse.json({ error: "Tu pedido se está procesando. Vuelve a intentarlo en unos segundos.", retryable: true }, { status: 409, headers: { "Retry-After": "3" } });
     request = claim.request;
-    const response = await createOrder(body, decoded, request);
+    const response = await createOrder(body, decoded, request, req.headers.get("X-NAC-Visit"));
     if (request) await finishOrderRequest(request, response);
     return response;
   } catch (error) {
@@ -160,7 +165,7 @@ export async function POST(req: Request) {
   }
 }
 
-async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnType<typeof verifyBearer>>>, request: OrderRequest | null) {
+async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnType<typeof verifyBearer>>>, request: OrderRequest | null, visitId: string | null) {
   const { items, fulfillment, pickupDate, notes } = body;
   if (body.checkoutMode !== undefined && body.checkoutMode !== "zelle-link") return NextResponse.json({ error: "Formulario inválido" }, { status: 400 });
   const paymentMethod = body.checkoutMode === "zelle-link" ? "zelle" : body.paymentMethod;
@@ -561,12 +566,14 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
   totalCents += cardFeeCents;
   let orderNum: string;
   let customerLocale: "es" | "en";
+  let funnelSessionId: string | null = null;
   let customerName = decoded.name ?? decoded.email ?? "Cliente";
   let customerEmail = decoded.email ?? "";
   try {
     orderNum = await requestOrderNumber(request, nextOrderNum);
     const profile = (await adminDb().doc(`users/${decoded.uid}`).get()).data();
     customerLocale = normalizeLocale(profile?.locale) ?? "es";
+    if (process.env.VERCEL_ENV === "production" && profile?.role === "customer" && validFunnelId(visitId)) funnelSessionId = visitId;
     if (typeof profile?.name === "string" && profile.name.trim()) customerName = profile.name.trim();
     if (decoded.guest === true) {
       if (!profile?.guest || profile.role !== "customer" || !profile.guestContactEmail) throw new Error("Sesión de invitado inválida");
@@ -592,6 +599,7 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
   const orderData = {
     orderNum,
     userId: decoded.uid,
+    ...(funnelSessionId ? { funnelSessionId } : {}),
     locale: customerLocale,
     customerName,
     customerEmail,
@@ -685,6 +693,8 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     if (!(e instanceof OrderReservationError)) await notifyError("Guardar pedido", e);
     return failure;
   }
+
+  await recordOrderFunnel(orderRef.id, "order");
 
   // Si el cliente pidió a domicilio, la entrega entra en el calendario. Sin
   // esperarlo: un pedido no puede tardar más porque Google esté lento.

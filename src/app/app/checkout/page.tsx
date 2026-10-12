@@ -16,6 +16,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useCart } from "@/context/CartContext";
+import { funnelHeaders } from "@/lib/funnelClient";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { fmtCents, fmtQtyUnit, isPickupDateValid, minPickupDate } from "@/lib/format";
@@ -409,7 +410,7 @@ export default function CheckoutPage() {
       setOrderAttempt({ ...attempt, recoverable: true });
       const res = await fetch("/api/orders", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...funnelHeaders() },
         body: JSON.stringify({ ...orderPayload, requestId: attempt.requestId }),
       });
       const data = await res.json();
@@ -1036,3 +1037,4 @@ function PaymentRow({ active, onClick, icon, label, hint }: { active: boolean; o
     </button>
   );
 }
+
