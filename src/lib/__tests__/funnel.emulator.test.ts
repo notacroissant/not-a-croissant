@@ -19,7 +19,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   if (!enabled) return;
   vi.stubEnv("VERCEL_ENV", "production"); vi.stubEnv("NEXT_PUBLIC_SITE_URL", base);
-  for (const name of ["websiteFunnelDays", "websiteFunnelSessions", "websiteAnalyticsConsents", "orders", "users", "rateLimits"]) await db.recursiveDelete(db.collection(name));
+  for (const name of ["websiteFunnelDays", "websiteFunnelSessions", "websiteAnalyticsConsents", "orders", "users", "rateLimits", "websiteCampaigns", "systemHealth"]) await db.recursiveDelete(db.collection(name));
 });
 afterEach(() => vi.unstubAllEnvs());
 describe.skipIf(!enabled)("production conversion funnel", () => {
@@ -113,5 +113,46 @@ describe.skipIf(!enabled)("production conversion funnel", () => {
     expect((await admin.GET(req("9000", "Bearer admin"))).status).toBe(400);
     const result = await admin.GET(req("30", "Bearer admin")); expect(result.status).toBe(200); expect(result.headers.get("Cache-Control")).toBe("no-store");
     expect(await result.json()).toMatchObject({ days: 30, trackingSince: null, totals: { visit: 0, paid: 0 } });
+  });
+});
+
+const campaignId = "12345678-1234-4567-89ab-123456789ac0";
+describe.skipIf(!enabled)("campaign attribution and administration", () => {
+  it("deduplicates all campaign stages, fixes source at the first visit, and respects withdrawal", async () => {
+    await db.doc(`websiteCampaigns/${campaignId}`).set({ id: campaignId, name: "QR · mostrador", source: "qr", landing: "/app", createdAt: Date.now() });
+    await Promise.all([funnel.recordFunnelStage(id, "visit", { ...meta, campaignId }), funnel.recordFunnelStage(id, "checkout", { ...meta, campaignId })]);
+    await Promise.all([funnel.recordFunnelStage(id, "paid"), funnel.recordFunnelStage(id, "paid")]);
+    const report = await funnel.readFunnelReport(1);
+    expect(report.totals).toEqual({ visit: 1, cart: 1, checkout: 1, order: 1, paid: 1 });
+    expect(report.campaigns[0].counts).toEqual(report.totals); expect(report.sources[0].source).toBe("qr");
+    await funnel.recordFunnelStage(second, "visit", { ...meta, campaignId });
+    await funnel.revokeAnalyticsConsent(consentId); await funnel.recordFunnelStage(second, "paid");
+    expect((await funnel.readFunnelReport(1)).campaigns[0].counts).toMatchObject({ visit: 2, paid: 1 });
+  });
+  it("ignores unknown ids and cannot reattribute an existing session on a later event", async () => {
+    await funnel.recordFunnelStage(id, "visit", { ...meta, campaignId });
+    expect((await db.doc(`websiteFunnelSessions/${id}`).get()).data()).not.toHaveProperty("campaignId");
+    await db.doc(`websiteCampaigns/${campaignId}`).set({ id: campaignId, name: "QR", source: "qr", landing: "/app", createdAt: Date.now() });
+    await funnel.recordFunnelStage(id, "checkout", { ...meta, campaignId });
+    expect((await funnel.readFunnelReport(1)).campaigns[0].counts.visit).toBe(0);
+    expect((await funnel.readFunnelReport(1)).sources[0].source).toBe("instagram");
+  });
+  it("allows only admins to create safe links, atomically caps their number, and limits requests", async () => {
+    const campaigns = await import("@/app/api/admin/analytics/campaigns/route");
+    const req = (value: unknown, auth = "Bearer admin") => new Request(`${base}/api/admin/analytics/campaigns`, { method: "POST", headers: { Authorization: auth }, body: JSON.stringify(value) });
+    const input = { name: "Instagram · bio", source: "instagram", landing: "/app" };
+    expect((await campaigns.POST(req(input, ""))).status).toBe(403);
+    expect((await campaigns.POST(req(input, "Bearer staff"))).status).toBe(403);
+    expect((await campaigns.POST(req({ ...input, landing: "https://evil.example" }))).status).toBe(400);
+    expect((await db.collection("websiteCampaigns").get()).size).toBe(0);
+    await db.doc("systemHealth/websiteCampaigns").set({ count: 99 });
+    const replies = await Promise.all([campaigns.POST(req(input)), campaigns.POST(req(input))]);
+    expect(replies.map(r => r.status).sort()).toEqual([201, 409]);
+    const data = await replies.find(r => r.status === 201)!.json();
+    expect(new URL(data.url).origin).toBe(base); expect(new URL(data.url).searchParams.get("utm_campaign")).toBe(data.campaign.id);
+    expect(data.url).not.toContain("bio");
+    expect((await db.collection("websiteCampaigns").get()).size).toBe(1);
+    await db.doc("rateLimits/analytics-campaign:admin").set({ count: 10, windowStart: Date.now() });
+    expect((await campaigns.POST(req(input))).status).toBe(429);
   });
 });
