@@ -1,0 +1,2029 @@
+<!doctype html><html lang="en"><head><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"/><style>/* NOT design system — Champagne Mist + Rich Mahogany.
+   Shared by the public site, customer portal, workspace and body-level dialogs.
+   Semantic status colors remain separate from brand/navigation colors. */
+:root {
+  --brand-mahogany: #490000;
+  --brand-champagne: #f6ddbe;
+  --brand-hover: #650e0e;
+  --brand-paper: #fffaf3;
+  --brand-wash: #f9e9d5;
+  --ink-rgb: 73 0 0;
+  --accent-rgb: 73 0 0;
+  --cream-rgb: 246 221 190;
+  --ink: var(--brand-mahogany);
+  --terracotta: var(--brand-mahogany);
+  --maroon: var(--brand-mahogany);
+  --cream: var(--brand-champagne);
+  --cream-alt: var(--brand-wash);
+  --surface: #fbf5ec;
+  --white: var(--brand-paper);
+  --gold: var(--brand-champagne);
+  --text-faint: #765346;
+  --text-muted: #69463a;
+  --line: rgb(var(--ink-rgb) / .14);
+  --line-strong: rgb(var(--ink-rgb) / .27);
+  --card-shadow: none;
+  --shadow-sm: 0 2px 10px rgb(var(--ink-rgb) / .05);
+  --shadow-md: 0 8px 28px rgb(var(--ink-rgb) / .09);
+  --shadow-lg: 0 18px 50px rgb(var(--ink-rgb) / .14);
+  --page-max: 1280px;
+  --radius-control: 6px;
+  --radius-card: 10px;
+  --radius-lg: 12px;
+  --radius-pill: var(--radius-control);
+  --dur-1: 130ms;
+  --dur-2: 240ms;
+  --dur-3: 420ms;
+  --ease-out: cubic-bezier(.2, .8, .3, 1);
+  --ease-pop: cubic-bezier(.2, 1.3, .4, 1);
+  --amber-bg: #fff0d8;
+  --amber-fg: #80511e;
+  --green-bg: #eaf1e9;
+  --green-fg: #285841;
+  --blue-bg: #e9eff4;
+  --blue-fg: #34556c;
+  --font-sans: "Archivo", system-ui, sans-serif;
+  --font-display: "Archivo Black", var(--font-sans);
+  --font-serif: "Instrument Serif", Georgia, serif;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: var(--cream);
+  font-family: var(--font-sans);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+a {
+  color: var(--ink);
+  text-decoration: none;
+}
+a:hover {
+  color: var(--terracotta);
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: var(--terracotta);
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.16);
+}
+
+.display {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+}
+
+.serif-italic {
+  font-family: var(--font-serif);
+  font-style: italic;
+}
+
+/* Buttons */
+.btn {
+  border: 1px solid var(--line-strong);
+  background: var(--white);
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  min-height: 44px;
+  border-radius: var(--radius-control);
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.08s ease, box-shadow 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.975);
+}
+.btn-primary {
+  border-color: var(--brand-mahogany);
+  background: var(--brand-mahogany);
+  color: var(--brand-champagne);
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--brand-hover);
+}
+.btn-terracotta {
+  border-color: var(--brand-mahogany);
+  background: var(--brand-mahogany);
+  color: var(--brand-champagne);
+}
+.btn-terracotta:hover:not(:disabled) {
+  background: var(--brand-hover);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.card {
+  background: var(--white);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--line);
+  box-shadow: var(--card-shadow);
+}
+
+.field {
+  width: 100%;
+  background: var(--white);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 13px 14px;
+  font-size: 15px;
+  font-family: inherit;
+  color: var(--ink);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.field::placeholder {
+  color: var(--text-faint);
+}
+
+/* Small caps section label (editorial rhythm). */
+.section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+/* Status chip. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  line-height: 1;
+}
+
+/* Loading skeleton (shimmer). */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: rgb(var(--ink-rgb) / 0.07);
+  border-radius: 12px;
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  animation: shimmer 1.3s ease-in-out infinite;
+}
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* Hide scrollbar but keep scroll (e.g. swipeable tab rows). */
+.hide-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.hide-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* Simple spinner */
+.spinner {
+  width: 26px;
+  height: 26px;
+  border: 3px solid rgb(var(--ink-rgb) / 0.15);
+  border-top-color: var(--terracotta);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--ink-rgb) / 0.18);
+  border-radius: 8px;
+}
+
+/* ── Zonas de toque ──────────────────────────────────────────────────
+   Un enlace de una línea mide lo que mide su texto: 14 o 15 píxeles de alto.
+   Con el ratón da igual, porque el ratón apunta a un punto; con el dedo, no
+   —un dedo cubre unos 9 milímetros— y esas filas del pie eran de las que se
+   fallan y se acaba tocando la de al lado.
+
+   Sólo en pantallas de dedo, y sólo donde el enlace ES la fila entera: el
+   relleno no mueve nada porque el hueco ya estaba ahí, sólo pasa a formar
+   parte del blanco al que se puede apuntar. */
+@media (max-width: 640px) {
+  .tap-rows > a,
+  .tap-rows > .tap-row {
+    padding-block: 10px;
+    margin-block: -6px;
+  }
+  .tap-inline > a {
+    padding: 8px 2px;
+    margin: -8px -2px;
+  }
+}
+
+/* ── El ancho de la portada ──────────────────────────────────────────
+   Cada sección ocupa la pantalla entera (su fondo llega a los bordes), pero su
+   CONTENIDO se para en --page-max y se centra. Es la diferencia entre una web
+   que aprovecha un monitor grande y una que se estira hasta romperse.
+
+   `.page-wide` es para lo que sí quiere respirar (la rejilla de productos de la
+   portada); `.page-bleed` deja algo a sangre completa a propósito. */
+/* El tope NO va como max-width en la sección: la sección es la que lleva el
+   fondo, y recortarla convertía la franja oscura del proceso en una caja
+   flotando con crema a los lados. El fondo sangra entero y lo que se para es el
+   CONTENIDO, con relleno lateral — por eso cada sección usa
+   `max(relleno, (100% - --page-max) / 2)` en su padding. */
+.page-max {
+  max-width: var(--page-max);
+  margin-inline: auto;
+  width: 100%;
+}
+
+/* ── Marketing layout helpers (responsive) ── */
+.nav-links-wrap {
+  display: flex;
+}
+.two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 64px;
+  align-items: center;
+}
+.three-col {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 28px;
+}
+.order-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 44px;
+  align-items: start;
+}
+/* A grid item defaults to `min-width: auto`, i.e. it refuses to shrink below
+   its content's minimum. That is why the carta was 392px wide inside a 320px
+   column on a 360px phone and pushed the WHOLE PAGE into horizontal scroll.
+   Letting it shrink is what makes the price text wrap instead. */
+.order-grid > * {
+  min-width: 0;
+}
+.footer-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 44px;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .two-col,
+  .three-col,
+  .order-grid,
+  .footer-grid {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+  /* On mobile, stack the image below the text in the process section. */
+}
+
+/* The logotype in the landing nav. Height here, width from the aspect ratio —
+   the source is 1225×411 (2.98:1). */
+.nav-logo {
+  height: 42px;
+}
+
+@media (max-width: 640px) {
+  nav .nav-link {
+    display: none;
+  }
+  /* The row is logo + ES/EN + "Ordenar online" on ~350px of usable width, and
+     it only ever fit because the logo was rendering at a twelfth of its box.
+     At the real size it needs the space back. */
+  .nav-logo {
+    height: 30px;
+  }
+  nav > div {
+    gap: 12px !important;
+  }
+  nav .btn-primary {
+    padding: 10px 16px !important;
+    font-size: 13px !important;
+  }
+}
+
+/* ── Customer portal shell (/app) ───────────────────────────────────────
+   Mobile-first: a fixed phone-width column locked to the viewport with an
+   internal scroll and a bottom tab bar. The desktop breakpoint below turns
+   it into a proper centered web page (wider column, top nav) — mobile is
+   untouched. */
+.portal-shell {
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  justify-content: center;
+  background: var(--surface);
+  overflow: hidden;
+}
+.portal-frame {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--cream);
+  box-shadow: 0 0 40px rgb(var(--ink-rgb) / 0.06);
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.portal-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+/* Responsive product grid on the shop (1 col on mobile, 2 on desktop). */
+/* The shop: photo-forward tiles, two per row even on a phone. The medialuna is
+   the product, so it gets the space — and four products still fit without
+   scrolling. Desktop just widens to three. */
+.portal-grid {
+  display: grid;
+  /* Dos por fila en el teléfono, y a partir de ahí las que quepan.
+     Antes eran 2 fijas y 3 fijas a partir de 768px, y entre medias —una tablet,
+     o la columna de productos cuando aparece el carrito al lado— salían tres
+     tarjetas de 136px, más estrechas que en un móvil. Con auto-fill la tarjeta
+     nunca baja de su tamaño legible y el número de columnas lo decide el hueco
+     que hay, no una tabla de anchos de pantalla que siempre se queda corta. */
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+@media (min-width: 560px) {
+  .portal-grid {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 14px;
+  }
+}
+
+@media (min-width: 768px) {
+  /* Desktop = a real web page, not a phone frame:
+     full-width layout, a top nav header spanning the screen, a centered
+     content container, and natural document scroll (no locked viewport). */
+  .portal-shell:not(.portal-admin):not(.portal-kitchen) {
+    --portal-max: 1280px;
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: block;
+    overflow: visible;
+  }
+  /* Keep the flex column (so the nav's order:-1 puts it on top) but let it
+     grow with content instead of being locked to the viewport height. */
+  .portal-shell:not(.portal-admin):not(.portal-kitchen) .portal-frame {
+    width: 100%;
+    max-width: none;
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--cream);
+    box-shadow: none;
+    border: none;
+    overflow: visible;
+  }
+  .portal-shell:not(.portal-admin):not(.portal-kitchen) .portal-content {
+    flex: none;
+    min-height: 0;
+    width: 100%;
+    max-width: var(--portal-max);
+    margin-inline: auto;
+    padding: 0 24px;
+  }
+  /* The bottom tab bar becomes a full-width sticky top nav header. */
+  .portal-nav {
+    order: -1;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    justify-content: flex-start !important;
+    gap: 4px;
+    /* Left-align items to the same centered content column. */
+    padding: 12px max(24px, calc((100% - var(--portal-max)) / 2)) !important;
+    border-top: none !important;
+    border-bottom: 1px solid var(--line);
+  }
+  .portal-nav a {
+    flex-direction: row !important;
+    gap: 8px;
+    padding: 8px 14px !important;
+    border-radius: var(--radius-control);
+    font-size: 13px !important;
+  }
+  /* Inner pages assume a fixed-height column with internal scroll; on desktop
+     let them flow in the normal document instead so the page scrolls as a whole. */
+  .portal-shell:not(.portal-admin):not(.portal-kitchen) .portal-content > * {
+    overflow: visible !important;
+  }
+}
+
+/* ── La tienda en un monitor ─────────────────────────────────────────
+   Hasta aquí, /app era la misma columna del teléfono estirada: los productos
+   uno debajo de otro y el botón de pagar pegado al borde de abajo. Eso en un
+   móvil es lo correcto —el pulgar llega ahí— pero en un monitor deja media
+   pantalla vacía y el carrito fuera de la vista.
+
+   A partir de 1024px la tienda y el checkout pasan a dos columnas, con el
+   carrito y el resumen fijos a la derecha: el patrón de cualquier tienda de
+   escritorio, y el que hace que el total esté siempre visible sin una barra
+   flotando abajo.
+
+   Pedidos y Cuenta NO se ensanchan: son listas de texto, y una línea de 1200px
+   se lee peor que una de 720. Ahí lo correcto es una columna centrada. */
+/* La columna del teléfono. Vive en la clase y NO en el style= de cada pantalla
+   a propósito: un estilo en línea gana siempre sobre la hoja, así que con
+   `display:flex` escrito ahí la maqueta de escritorio no llegaba a aplicarse
+   nunca. */
+.pane-2col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* En el teléfono estas dos cajas no existen: `display: contents` hace que sus
+   hijos sigan siendo hijos directos de la columna, exactamente como antes. La
+   maqueta de móvil no cambia ni un píxel. */
+.pane-main,
+.pane-side {
+  display: contents;
+}
+
+/* 900 y no 1024: a 900px de ancho ya sobra sitio para el carrito al lado, y
+   dejarlo debajo hasta un portátil desperdiciaba una tablet entera en
+   horizontal. La columna del carrito se estrecha un poco para que la de
+   productos no se ahogue. */
+@media (min-width: 900px) {
+  .pane-2col {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 340px);
+    gap: 28px;
+    align-items: start;
+  }
+  .pane-main,
+  .pane-side {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  /* El orden lo manda el CSS y no el DOM: en el checkout el resumen va PRIMERO
+     en el HTML —en un teléfono es lo que hay que ver al llegar— pero a la
+     derecha en un monitor. */
+  .pane-2col > .pane-main {
+    order: 1;
+  }
+  .pane-2col > .pane-side {
+    order: 2;
+  }
+  /* El resumen acompaña al scroll en vez de esperar al final de la página. */
+  .pane-side {
+    position: sticky;
+    top: 24px;
+  }
+  /* La barra de pagar deja de estar pegada abajo: dentro de la columna
+     derecha ya está a la vista, y pegada quedaba flotando en medio de la nada. */
+  .pane-side .nac-bar-up {
+    position: static !important;
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    background: none !important;
+  }
+  .pane-narrow {
+    max-width: 760px;
+    margin-inline: auto;
+    width: 100%;
+  }
+}
+
+/* ── Immersive order journey (OrderJourney.tsx) ─────────────────────── */
+/* Mascot "walking" along the progress track. */
+.nac-walk {
+  animation: nac-walk 0.9s ease-in-out infinite;
+}
+@keyframes nac-walk {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-4deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(4deg);
+  }
+}
+
+/* Warm "steam" glow while baking (status 1). */
+.nac-steam {
+  animation: nac-steam 2s ease-in-out infinite;
+}
+@keyframes nac-steam {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 0 rgba(224, 163, 116, 0));
+  }
+  50% {
+    filter: drop-shadow(0 -4px 6px rgba(224, 163, 116, 0.55));
+  }
+}
+
+/* Pulsing ring on the current step node. */
+.nac-pulse-ring {
+  box-shadow: 0 0 0 0 rgba(224, 163, 116, 0.6);
+  animation: nac-pulse-ring 1.6s ease-out infinite;
+}
+@keyframes nac-pulse-ring {
+  70% {
+    box-shadow: 0 0 0 8px rgba(224, 163, 116, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(224, 163, 116, 0);
+  }
+}
+
+/* One-shot celebration pop when the order reaches "Listo". */
+.nac-pop {
+  animation: nac-pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+@keyframes nac-pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* ── The shop, alive (/app) ─────────────────────────────────────────────
+   All of this is CSS on purpose: it's the most-visited screen in the app, and
+   keyframes cost nothing to ship. motion/react only shows up next door, for the
+   two things CSS genuinely can't do (auto height with an exit, rolling numbers).
+
+   Every entrance starts from opacity 0 INSIDE its keyframes, never in the
+   element's own style. That way `animation: none` under reduced motion leaves
+   the thing visible instead of hiding it forever. */
+
+/* Cards arriving one after the other. --i is the position in the grid; the
+   caller caps it so the last tile never waits noticeably. */
+.nac-rise {
+  /* `backwards`, NOT `both`, and it matters: a filled-forwards animation keeps
+     applying its last keyframe forever, and an animated property beats any
+     declarative rule. With `both` the `transform: none` below outranked
+     .nac-lift.is-on and a selected card simply never lifted. `backwards` holds
+     the start during the delay and then gets out of the way. */
+  animation: nac-rise var(--dur-3) var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+@keyframes nac-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* A photo shouldn't snap in half-decoded. Starts hidden and slightly zoomed;
+   the component adds .is-in once the file has actually loaded. Driven by a
+   class rather than a keyframe so a cached image can't miss its cue. */
+.nac-photo {
+  opacity: 0;
+  transform: scale(1.05);
+  transition: opacity var(--dur-3) var(--ease-out), transform 620ms var(--ease-out);
+}
+.nac-photo.is-in {
+  opacity: 1;
+  transform: none;
+}
+
+/* A product with no photo used to be a 40px system emoji floating in a beige
+   box. Now it's the brand: warm gradient, the mascot watermarked behind. */
+.nac-photo-empty {
+  background:
+    radial-gradient(120% 88% at 28% 12%, rgba(255, 250, 241, 0.95) 0%, rgba(255, 250, 241, 0) 62%),
+    linear-gradient(152deg, var(--cream) 0%, var(--cream-alt) 52%, rgba(224, 163, 116, 0.42) 100%);
+}
+.nac-photo-mark {
+  position: absolute;
+  right: -9%;
+  bottom: -16%;
+  opacity: 0.17;
+  transform: rotate(-9deg);
+  pointer-events: none;
+}
+/* Until the owner uploads photos, EVERY tile is this backdrop — five identical
+   mascots in the same corner read as a stamp, not as a bakery. Two variants,
+   picked from the product id so a tile always looks the same to the same
+   customer. */
+.nac-photo-mark.v1 {
+  right: auto;
+  left: -11%;
+  bottom: -19%;
+  transform: rotate(7deg);
+  opacity: 0.15;
+}
+.nac-photo-mark.v2 {
+  right: -5%;
+  bottom: auto;
+  top: -18%;
+  transform: rotate(15deg);
+  opacity: 0.13;
+}
+
+/* Picking a product lifts it off the page. Uses --shadow-md, which was defined
+   and used nowhere: a $50 dozen and an error notice had the same weight. */
+.nac-lift {
+  transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
+}
+.nac-lift.is-on {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+/* +/− answering the thumb. Deeper than the generic .btn press because these are
+   30px targets — the small ones need the bigger reaction to register. */
+.nac-press {
+  transition: transform var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+.nac-press:active:not(:disabled) {
+  transform: scale(0.86);
+}
+
+/* The pay bar rises into place instead of materialising. */
+.nac-bar-up {
+  animation: nac-bar-up var(--dur-2) var(--ease-out) backwards;
+}
+@keyframes nac-bar-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* A number that changes shouldn't blink into its new value — it arrives from
+   the direction it moved. The caller re-keys the span so this replays, and
+   flips --nac-roll-from to -6px when the number went down. */
+.nac-roll {
+  display: inline-block;
+  animation: nac-roll var(--dur-2) var(--ease-out) backwards;
+}
+@keyframes nac-roll {
+  from {
+    opacity: 0;
+    transform: translateY(var(--nac-roll-from, 7px));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The mascot in the header reacting to something landing in the cart. */
+.nac-nudge {
+  display: inline-flex;
+  animation: nac-nudge 460ms var(--ease-pop) backwards;
+}
+@keyframes nac-nudge {
+  0% {
+    transform: none;
+  }
+  38% {
+    transform: translateY(-5px) rotate(-9deg) scale(1.07);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* Open and close at the content's own height, with no JS and no measuring:
+   0fr → 1fr on a one-row grid is animatable where `height: auto` is not.
+   Both directions animate, so notices stop making the page jump when they go.
+
+   The element stays mounted while closed, which means a flex parent still puts
+   its gap on both sides of a zero-height box — hence --nac-gap, set to that
+   parent's gap so the space collapses with it. */
+.nac-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin-bottom: calc(-1 * var(--nac-gap, 0px));
+  transition: grid-template-rows var(--dur-2) var(--ease-out), opacity var(--dur-2) var(--ease-out),
+    margin-bottom var(--dur-2) var(--ease-out);
+}
+.nac-collapse.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-bottom: 0;
+}
+.nac-collapse > * {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Segmented control (retiro / envío): one track, and the selection SLIDES
+   between the two instead of one box going dark while the other goes light.
+   Two options for the same decision now look like one control.
+   --nac-seg-i is the index of the active option. */
+.nac-seg {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  background: #fff;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  padding: 4px;
+}
+.nac-seg-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 12px;
+  background: var(--ink);
+  transform: translateX(calc(var(--nac-seg-i, 0) * 100%));
+  transition: transform var(--dur-2) var(--ease-out);
+}
+.nac-seg-item {
+  position: relative;
+  z-index: 1;
+  border: none;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+  transition: color var(--dur-2) var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ── The public page (/) ────────────────────────────────────────────────
+   Nine sections and, until now, zero movement: the only thing that moved on
+   the whole landing was `scroll-behavior: smooth`.
+
+   The hidden states here are only ever applied by Reveal.tsx, and only to
+   elements that are off-screen at the time — see the note in that file. Nothing
+   in this block may hide something a person is currently looking at. */
+.nac-reveal,
+.nac-stagger-item {
+  transition: opacity var(--dur-3) var(--ease-out), transform var(--dur-3) var(--ease-out);
+}
+.nac-reveal.is-hidden,
+.nac-stagger.is-hidden > .nac-stagger-item {
+  opacity: 0;
+  transform: translateY(22px);
+}
+.nac-reveal.is-in,
+.nac-stagger.is-in > .nac-stagger-item {
+  opacity: 1;
+  transform: none;
+}
+/* Each child waits its turn. --d is set per item by <Stagger>. */
+.nac-stagger.is-in > .nac-stagger-item {
+  transition-delay: var(--d, 0ms);
+}
+
+/* The headline arriving word by word. Above the fold, so it plays on load —
+   the words are whole words, so the sentence still reads as a sentence. */
+.nac-word {
+  display: inline-block;
+  animation: nac-word var(--dur-3) var(--ease-out) backwards;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes nac-word {
+  from {
+    opacity: 0;
+    transform: translateY(0.24em) rotate(1.5deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Nav links: the class was on four anchors in the markup and had NO rules at
+   all. Now it underlines from the middle out, and the section you're reading
+   stays underlined (ScrollSpy sets .is-current). */
+.nav-link {
+  position: relative;
+  padding-bottom: 3px;
+  transition: color var(--dur-2) var(--ease-out);
+}
+.nav-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--terracotta);
+  transform: scaleX(0);
+  transition: transform var(--dur-2) var(--ease-out);
+}
+.nav-link:hover::after,
+.nav-link.is-current::after {
+  transform: scaleX(1);
+}
+.nav-link.is-current {
+  color: var(--terracotta);
+}
+
+/* A gallery photo leans in when you point at it. The frame does the clipping so
+   the zoom never spills over the rounded corner. */
+.nac-zoom {
+  overflow: hidden;
+  border-radius: 18px;
+  /* Its own layer, so the transform below doesn't repaint the section. */
+  transform: translateZ(0);
+}
+.nac-zoom img {
+  display: block;
+  transition: transform 620ms var(--ease-out);
+}
+.nac-zoom:hover img {
+  transform: scale(1.055);
+}
+
+/* The FAQ's "+" BECOMING a "−" instead of being swapped for one: two bars, and
+   the upright one turns flat. (A text glyph can't do this — a "+" rotated is
+   still a "+".) */
+.nac-faq-sign {
+  position: relative;
+  width: 17px;
+  height: 17px;
+  flex: none;
+  transition: transform var(--dur-3) var(--ease-out);
+}
+.nac-faq-sign i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2.4px;
+  margin-top: -1.2px;
+  border-radius: 2px;
+  background: var(--terracotta);
+  transition: transform var(--dur-3) var(--ease-out);
+}
+.nac-faq-sign i:last-child {
+  transform: rotate(90deg);
+}
+.nac-faq-sign.is-open {
+  transform: rotate(180deg);
+}
+.nac-faq-sign.is-open i:last-child {
+  transform: rotate(0deg);
+}
+
+/* The question itself is a real button now, so it needs the row styling the
+   surrounding <div> used to carry. */
+.nac-faq-q {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  padding: 22px 4px;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--dur-2) var(--ease-out);
+}
+.nac-faq-q:hover {
+  color: var(--terracotta);
+}
+
+/* The card behind each product on the price list, now that the row carries a
+   real photo instead of a 30px system emoji. */
+.nac-carta-photo {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  flex: none;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--cream-alt);
+  display: grid;
+  place-items: center;
+}
+
+/* ── Invitation (/invite) ───────────────────────────────────────────────
+   Opening this link is somebody's first moment inside the business, so it is
+   staged like a real invitation instead of shown like a form: a wax seal holds
+   the letter shut while the token is checked (the wait becomes anticipation
+   instead of a spinner), the wax cracks along a seam, and the letter opens on
+   that same seam. Motion lives in motion/react; this file owns the paper.
+
+   Everything here is decoration on top of a page that already works: with
+   reduced motion the flaps, seal and flour never mount at all. */
+.invite-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 30px 20px;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(112% 62% at 50% 8%, rgba(255, 249, 240, 0.95) 0%, rgb(var(--cream-rgb) / 0) 64%),
+    radial-gradient(78% 52% at 78% 96%, rgba(224, 163, 116, 0.2) 0%, rgba(224, 163, 116, 0) 70%),
+    radial-gradient(70% 48% at 14% 88%, rgb(var(--accent-rgb) / 0.12) 0%, rgb(var(--accent-rgb) / 0) 70%),
+    var(--surface);
+}
+
+/* Flour in the air, behind everything and immune to clicks. */
+.invite-flour {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.invite-stage {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 404px;
+  /* The depth every 3D transform on this page is read through. */
+  perspective: 1500px;
+  perspective-origin: 50% 50%;
+  /* Holds the letter's footprint while the token loads, so nothing jumps when
+     the real content arrives and decides the card's true height. */
+  min-height: 468px;
+  display: grid;
+  place-items: center;
+}
+
+.invite-letter {
+  position: relative;
+  width: 100%;
+  transform-style: preserve-3d;
+  /* The closed letter keeps letter proportions no matter how little the card
+     inside it ends up saying — an expired invitation is three lines, and without
+     this floor the sealed envelope came out as a squat box with the wax spilling
+     over its edge. The card is centred in that footprint so the seam the wax
+     sits on is also the card's midline. */
+  min-height: 460px;
+  display: flex;
+  align-items: center;
+}
+
+/* ── The invitation itself ─────────────────────────────────────────────── */
+.invite-card {
+  position: relative;
+  width: 100%;
+  background: linear-gradient(168deg, #fdf8ef 0%, var(--cream) 58%, #f2e7d7 100%);
+  border-radius: 26px;
+  padding: 34px 28px 30px;
+  box-shadow:
+    0 2px 0 rgba(255, 255, 255, 0.6) inset,
+    0 26px 60px rgb(var(--ink-rgb) / 0.16),
+    0 4px 14px rgb(var(--ink-rgb) / 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+/* A thin gold rule just inside the edge — the formal-invitation cue, done with
+   a pseudo-element so it costs no markup. */
+.invite-card::after {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border: 1px solid rgba(255, 244, 224, 0.5);
+  border-radius: 19px;
+  pointer-events: none;
+}
+
+.invite-eyebrow {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--terracotta);
+  text-align: center;
+}
+.invite-h1 {
+  font-size: 29px;
+  line-height: 1.04;
+  text-align: center;
+  margin: 3px 0 0;
+}
+/* Each word animates on its own, so it needs to be its own inline block. */
+.invite-word {
+  display: inline-block;
+  margin-right: 0.26em;
+}
+.invite-word:last-child {
+  margin-right: 0;
+}
+.invite-muted {
+  font-size: 13.5px;
+  color: rgb(var(--ink-rgb) / 0.65);
+  text-align: center;
+}
+.invite-email {
+  font-size: 12.5px;
+  text-align: center;
+  color: var(--text-faint);
+}
+.invite-form {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.invite-error {
+  color: var(--terracotta);
+  font-size: 13px;
+  text-align: center;
+}
+.invite-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 16px;
+  font-size: 15px;
+  text-align: center;
+}
+.invite-cta-ghost {
+  background: #fff;
+  border: 1px solid var(--line);
+}
+.invite-footnote {
+  font-size: 12px;
+  color: var(--text-faint);
+  text-align: center;
+}
+.invite-tagline {
+  font-size: 13.5px;
+  color: var(--terracotta);
+  text-align: center;
+  margin-top: 4px;
+}
+
+/* The role card: same copy as the invitation email, so the promise matches. */
+.invite-role {
+  display: flex;
+  gap: 12px;
+  background: var(--cream-alt);
+  border-radius: 14px;
+  padding: 13px 15px;
+}
+.invite-role > span {
+  display: block;
+}
+.invite-role-rule {
+  width: 3px;
+  border-radius: 3px;
+  background: var(--gold);
+  flex: none;
+  align-self: stretch;
+  transform-origin: 50% 0%;
+}
+.invite-role-label {
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--terracotta);
+}
+.invite-role-name {
+  display: block;
+  font-size: 16px;
+  font-weight: 800;
+  margin-top: 2px;
+  text-transform: capitalize;
+}
+.invite-role-blurb {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: rgb(var(--ink-rgb) / 0.7);
+  margin-top: 4px;
+}
+
+/* ── The closed letter: two flaps meeting under the seal ───────────────── */
+.invite-flaps {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  /* Lifted off the card so it covers it inside the 3D scene. */
+  transform: translateZ(1px);
+  /* Decoration only, and it MUST stay that way: an inset:0 overlay is hit-tested
+     even with no background, so without this the flaps kept swallowing every
+     click on the form underneath long after they'd faded out — the invitation
+     was impossible to accept. */
+  pointer-events: none;
+}
+/* El lacre es lo único que abre la carta, así que es un <button>. Sin cromo de
+   botón —el sello ya se ve como un sello— pero con el área táctil y el anillo de
+   foco que un botón debe tener. */
+.invite-seal-btn {
+  /* Su capa contenedora es `pointer-events: none` a propósito (ver
+     .invite-seal-slot), así que el botón tiene que recuperarlos para sí. Sin
+     esto el toque atravesaba el sello y no abría nada. */
+  pointer-events: auto;
+  background: none;
+  border: 0;
+  padding: 8px;
+  margin: -8px;
+  cursor: pointer;
+  border-radius: 999px;
+  display: block;
+  -webkit-tap-highlight-color: transparent;
+}
+.invite-seal-btn:focus-visible {
+  outline: 2px solid var(--terracotta);
+  outline-offset: 4px;
+}
+.invite-seal-btn:disabled {
+  cursor: default;
+}
+
+.invite-flap {
+  /* Sin esto los hijos se aplanan y `backface-visibility` no distingue cara de
+     dorso: el reverso del papel no llegaba a verse nunca. */
+  transform-style: preserve-3d;
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+  overflow: hidden;
+  backface-visibility: visible;
+}
+.invite-flap-top {
+  top: 0;
+  transform-origin: 50% 0%;
+}
+.invite-flap-bottom {
+  bottom: 0;
+  transform-origin: 50% 100%;
+}
+/* Each flap holds a full-height copy of the closed letter, anchored to its own
+   outer edge — that's what keeps the gold rule and the rounded corners
+   continuous across the seam while the letter is still shut. */
+.invite-flap-inner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 200%;
+  border-radius: 26px;
+  /* Papel MANILA, no crema. Antes la solapa usaba el mismo degradado que la
+     carta de debajo: crema girando sobre crema, y por eso la apertura "no se
+     veía" — medido, no era impresión. El exterior de un sobre es más oscuro
+     que la carta que guarda, y ese contraste es justo lo que delata el giro y
+     lo que revela la carta clara al abrirse. */
+  background: linear-gradient(168deg, #d9b98f 0%, #c9a575 58%, #b98f5a 100%);
+  box-shadow:
+    0 2px 0 rgba(255, 255, 255, 0.35) inset,
+    0 26px 60px rgb(var(--ink-rgb) / 0.2);
+}
+/* El pliegue por donde se abre. Sin esto no hay nada que delate dónde está la
+   junta, y una carta cerrada se lee como una tarjeta lisa. */
+.invite-flap-inner-top::before,
+.invite-flap-inner-bottom::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 40px;
+  pointer-events: none;
+}
+.invite-flap-inner-top::before {
+  bottom: 50%;
+  background: linear-gradient(to bottom, rgb(var(--ink-rgb) / 0) 0%, rgb(var(--ink-rgb) / 0.28) 100%);
+}
+.invite-flap-inner-bottom::before {
+  top: 50%;
+  background: linear-gradient(to top, rgb(var(--ink-rgb) / 0) 0%, rgb(var(--ink-rgb) / 0.28) 100%);
+}
+
+/* El DORSO del papel, que es lo que se ve cuando la solapa pasa de los 90°.
+   Antes la solapa llevaba el mismo degradado que la tarjeta por las dos caras:
+   crema girando sobre crema, y el giro no se percibía. El reverso de una hoja
+   nunca es igual que la cara. */
+.invite-flap-inner {
+  backface-visibility: hidden;
+}
+.invite-flap-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 26px;
+  transform: rotateX(180deg);
+  backface-visibility: hidden;
+  background: linear-gradient(168deg, #efe2cf 0%, #e7d7c0 60%, #dcc9ad 100%);
+  box-shadow: 0 2px 14px rgb(var(--ink-rgb) / 0.12) inset;
+}
+
+.invite-flap-inner::after {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border: 1px solid rgba(255, 244, 224, 0.5);
+  border-radius: 19px;
+}
+.invite-flap-inner-top {
+  top: 0;
+}
+.invite-flap-inner-bottom {
+  bottom: 0;
+}
+
+/* ── The wax seal ──────────────────────────────────────────────────────── */
+.invite-seal-slot {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  transform: translateZ(3px);
+  /* La CAPA no recibe eventos: cubre la carta entera, y con `auto` se comía los
+     clics del formulario de debajo — el mismo fallo que ya está documentado en
+     `.invite-flaps`, que dejaba la invitación imposible de aceptar. Lo que sí
+     los recibe es el botón del lacre, y sólo él. */
+  pointer-events: none;
+}
+.invite-seal-line {
+  position: absolute;
+  top: calc(50% + 88px);
+  font-size: 14px;
+  color: var(--text-faint);
+  text-align: center;
+  margin: 0;
+}
+
+.invite-seal-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+/* Two clipped copies of the same face; the clip boundary is the crack. */
+.invite-seal-half {
+  position: absolute;
+  inset: 0;
+}
+.invite-seal-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  /* Wax is never a perfect circle — the uneven radii are what sell it. */
+  border-radius: 47% 53% 51% 49% / 49% 46% 54% 51%;
+  /* Real sealing wax, not gold leaf: the brand's terracotta is what reads as
+     wax on cream paper. The pale gold version disappeared into the letter. */
+  background:
+    radial-gradient(circle at 33% 26%, rgba(255, 226, 196, 0.6) 0%, rgba(255, 226, 196, 0) 45%),
+    radial-gradient(circle at 68% 78%, rgba(74, 20, 6, 0.45) 0%, rgba(74, 20, 6, 0) 58%),
+    linear-gradient(150deg, #dc8b53 0%, var(--terracotta) 46%, #7f3418 100%);
+  box-shadow:
+    0 14px 32px rgba(96, 38, 16, 0.42),
+    0 3px 7px rgba(96, 38, 16, 0.34),
+    inset 0 0 0 4px rgba(255, 226, 196, 0.2),
+    inset 0 -7px 16px rgba(74, 20, 6, 0.4),
+    inset 0 7px 14px rgba(255, 226, 196, 0.34);
+}
+/* The medialuna, pressed into the wax rather than sitting on top of it.
+   Deliberately NOT mix-blend-mode: blending inside the seal's own composited
+   layer made Chromium flatten the group and paint a visible square around it. */
+.invite-seal-stamp {
+  opacity: 0.92;
+  filter: drop-shadow(0 1.5px 0 rgba(255, 226, 196, 0.4)) drop-shadow(0 -1px 1px rgba(74, 20, 6, 0.45));
+}
+/* The light that escapes the moment the wax gives way. */
+.invite-seal-bloom {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 246, 231, 0.95) 0%, rgba(233, 176, 128, 0.5) 30%, rgba(224, 163, 116, 0) 62%);
+}
+
+/* ── They're in ────────────────────────────────────────────────────────── */
+.invite-welcome {
+  text-align: center;
+  padding: 30px 0;
+}
+.invite-welcome-title {
+  font-size: 32px;
+  line-height: 1.04;
+  margin-top: 16px;
+}
+.invite-welcome-sub {
+  font-size: 16px;
+  color: var(--terracotta);
+  margin-top: 7px;
+}
+
+@media (max-width: 420px) {
+  .invite-stage {
+    min-height: 440px;
+  }
+  .invite-h1 {
+    font-size: 26px;
+  }
+  .invite-card {
+    padding: 30px 22px 26px;
+  }
+}
+
+/* Announced to screen readers, invisible to everyone else. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Respect users who prefer reduced motion — keep the state, drop the movement.
+   The invitation's seal, flaps and flour are not rendered at all in that case
+   (see /invite), so there is nothing here to switch off for them.
+
+   The rule this file follows: nothing may become invisible or unreachable when
+   motion is off. Entrances animate FROM opacity 0 inside their keyframes, so
+   killing the animation leaves them shown; and where movement carried meaning
+   (a selected card lifting) the meaning stays and only the travel goes. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .nac-walk,
+  .nac-steam,
+  .nac-pulse-ring,
+  .nac-pop,
+  .nac-rise,
+  .nac-bar-up,
+  .nac-roll,
+  .nac-nudge,
+  .nac-word,
+  /* The skeleton's shimmer loops forever — the loudest thing on the page for
+     someone who asked for stillness. The block stays; only the sweep goes. */
+  .skeleton::after {
+    animation: none !important;
+  }
+  .nac-photo,
+  .nac-press,
+  .nac-lift,
+  .nac-seg-thumb,
+  .nac-collapse,
+  .nac-reveal,
+  .nac-stagger-item,
+  .nac-faq-sign,
+  .nac-faq-sign i,
+  .nac-zoom img,
+  .nav-link::after {
+    transition: none !important;
+  }
+  /* Reveal never hides anything when motion is off (it checks first), but say
+     it in CSS too — a stuck class must not be able to blank the page. */
+  .nac-reveal.is-hidden,
+  .nac-stagger.is-hidden > .nac-stagger-item {
+    opacity: 1;
+    transform: none;
+  }
+  .nac-zoom:hover img {
+    transform: none;
+  }
+  /* Still selected, still obviously so — just without the travel. */
+  .nac-lift.is-on {
+    transform: none;
+  }
+  .btn:active:not(:disabled),
+  .nac-press:active:not(:disabled),
+  .admin-bar-item:active {
+    transform: none;
+  }
+  /* Deliberately NOT switched off: .spinner. It is the only sign that something
+     is loading, and a frozen one reads as a hung screen. */
+}
+
+/* ── Admin panel bottom bar ─────────────────────────────────────────────
+   The panel is run one-handed from a phone in a bakery, so the four things
+   touched every day live where the thumb already is instead of costing a row
+   of screen at the top all day. Same shape as the customer tab bar, so it's
+   one thing to learn, not two. */
+.admin-bar {
+  /* Its own height, so the "Más" sheet can stop exactly on top of it. */
+  --admin-bar-h: calc(54px + env(safe-area-inset-bottom));
+  flex: none;
+  display: flex;
+  overflow-x: auto;
+  border-top: 1px solid var(--line);
+  background: rgba(255, 253, 249, 0.94);
+  backdrop-filter: blur(10px);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.admin-bar-item {
+  flex: 1 0 90px;
+  min-width: 90px;
+  border: none;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 9px 4px 8px;
+  font-size: clamp(9px, 2.25vw, 10.5px);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--text-faint);
+  transition: color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.admin-bar-item.is-on {
+  color: var(--terracotta);
+}
+.admin-bar-item:active {
+  transform: scale(0.96);
+}
+/* Count of what needs you: orders to coordinate, Zelle left to check. */
+.admin-bar-dot {
+  position: absolute;
+  top: -5px;
+  right: -8px;
+  background: var(--terracotta);
+  color: #fff;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-bar-glyph {
+  position: relative;
+  display: inline-flex;
+}
+
+/* ── Help tips ("?" popover) used across the admin panel (HelpTip.tsx) ── */
+.helptip {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+}
+.helptip-btn {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid rgb(var(--ink-rgb) / 0.28);
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.helptip-btn:hover {
+  border-color: var(--terracotta);
+  color: var(--terracotta);
+}
+.helptip-bubble {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 7px);
+  width: max-content;
+  max-width: min(240px, 72vw);
+  background: var(--ink);
+  color: var(--cream);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  white-space: normal;
+  padding: 8px 10px;
+  border-radius: 8px;
+  box-shadow: 0 6px 22px rgb(var(--ink-rgb) / 0.28);
+  display: none;
+}
+/* Horizontal anchoring — pick per placement to avoid clipping at screen edges. */
+.helptip-center { left: 50%; transform: translateX(-50%); }
+.helptip-left { left: -6px; }
+.helptip-right { right: -6px; }
+.helptip-bubble::after {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  border: 5px solid transparent;
+  border-bottom-color: var(--ink);
+}
+.helptip-center::after { left: 50%; transform: translateX(-50%); }
+.helptip-left::after { left: 10px; }
+.helptip-right::after { right: 10px; }
+.helptip.open .helptip-bubble { display: block; }
+@media (hover: hover) {
+  .helptip:hover .helptip-bubble { display: block; }
+}
+
+/* ── Admin panel on wide screens: card lists flow into two columns ── */
+.admin-2col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: none;
+}
+/* 900 y no 1024, igual que la tienda: una tablet en horizontal ya tiene sitio
+   para dos tarjetas de pedido, y a 976px de ancho una sola se ve estirada. */
+@media (min-width: 900px) {
+  .admin-2col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    align-items: start;
+  }
+}
+
+
+/* Una franja que se desvanece justo encima de la barra del pop-up.
+   Sirve para una cosa concreta: cuando el contenido sigue por debajo del borde,
+   la línea que queda a medias se ve difuminada y eso se lee como "hay más",
+   mientras que un corte limpio contra un borde sólido se lee como un fallo.
+   Va por encima del contenido y no recibe toques. */
+.sheet-foot {
+  position: relative;
+}
+.sheet-foot::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 22px;
+  pointer-events: none;
+  background: linear-gradient(to top, var(--cream), rgb(var(--cream-rgb) / 0));
+}
+
+/* ── El pop-up (components/ui/Sheet.tsx) ──────────────────────────────
+   Teléfono: la pantalla entera, subiendo desde abajo. Una tarjeta centrada
+   en 390px deja dos dedos de margen muerto a los lados y encoge justo el
+   formulario que se vino a llenar. En pantalla grande sí es una tarjeta. */
+.sheet-panel {
+  border-radius: 18px 18px 0 0;
+  height: 100dvh;
+  animation: sheet-up .22s ease-out;
+}
+@media (min-width: 560px) {
+  .sheet-panel {
+    border-radius: 18px;
+    height: auto;
+    max-height: min(88dvh, 780px);
+    margin: auto;
+  }
+}
+@keyframes sheet-up {
+  from { transform: translateY(14px); opacity: 0; }
+  to   { transform: none; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-panel { animation: none; }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Los dibujos de la Ayuda (Diagrama.tsx)
+
+   La regla que gobierna todo lo de abajo: la letra de un dibujo mide lo
+   mismo que la del párrafo que tiene al lado. Antes eran SVG sobre un
+   lienzo fijo, y en un teléfono el lienzo encogía arrastrando el texto
+   hasta 6px — ilegible justo donde más falta hace, que es en el móvil.
+   ───────────────────────────────────────────────────────────── */
+.dia {
+  margin: 12px 0 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dia-nota {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: .02em;
+  color: var(--text-faint);
+}
+.dia-nota-acento { color: var(--terracotta); }
+.dia-nota-titulo { color: var(--ink); font-size: 12.5px; }
+
+/* Las paradas y los caminos */
+.dia-fila,
+.dia-flujo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+/* Cada parada viaja pegada a su flecha, para que una línea nunca acabe
+   en una flecha que no lleva a ningún sitio. */
+.dia-tramo {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.dia-pastilla {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  border: 1.4px solid rgb(var(--ink-rgb) / .22);
+  border-radius: 999px;
+  padding: 7px 13px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink);
+  text-align: center;
+  background: transparent;
+}
+.dia-pastilla small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-faint);
+  margin-top: 1px;
+}
+.dia-fin {
+  background: var(--terracotta);
+  border-color: var(--terracotta);
+  color: #fff;
+}
+
+.dia-flecha {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--terracotta);
+  flex: none;
+}
+.dia-punta {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+}
+.dia-flecha-nota {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  margin-bottom: 2px;
+}
+
+/* La llave que abarca todo el recorrido: dice "esto pasa en cada paso". */
+.dia-llave {
+  border-top: 1.2px solid rgb(var(--ink-rgb) / .22);
+  padding-top: 6px;
+}
+
+/* Los dos caminos del dinero son DOS. Apilados en un teléfono, sin una raya
+   en medio se leían como una sola cadena de cinco pasos: el cliente paga con
+   tarjeta y luego, aparentemente, también por Zelle. */
+.dia-flujo + .dia-flujo {
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid rgb(var(--ink-rgb) / .14);
+}
+
+.dia-pie {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+
+/* Quién ve qué: una tabla, que es lo que siempre fue */
+.dia-tabla {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.dia-tabla th,
+.dia-tabla td {
+  padding: 7px 4px;
+  border-top: 1px solid rgb(var(--ink-rgb) / .14);
+  vertical-align: middle;
+}
+.dia-tabla thead th { border-top: 0; }
+.dia-tabla thead th:not(:first-child) {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ink);
+  text-align: center;
+}
+.dia-tabla tbody th {
+  text-align: left;
+  font-weight: 500;
+  color: rgb(var(--ink-rgb) / .85);
+  line-height: 1.35;
+}
+.dia-tabla td {
+  text-align: center;
+  width: 3.6em;
+}
+.dia-si { color: var(--terracotta); font-size: 15px; font-weight: 800; }
+/* Apagado, no invisible: una ✗ es contenido, no una raya de separación. */
+.dia-no { color: rgb(var(--ink-rgb) / .5); font-size: 14px; }
+.dia-parcial {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-faint);
+  line-height: 1.2;
+  display: inline-block;
+}
+
+/* En un teléfono los caminos del dinero se apilan, y la flecha —que es una
+   sola en el marcado— gira para seguir apuntando a donde va. */
+@media (max-width: 559px) {
+  .dia-flujo {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .dia-flujo .dia-flecha {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    align-self: center;
+  }
+  .dia-flujo .dia-punta { transform: rotate(90deg); }
+  .dia-flujo .dia-flecha-nota { margin-bottom: 0; }
+  .dia-tabla td { width: 3.1em; }
+  .dia-tabla th,
+  .dia-tabla td { padding: 7px 2px; }
+}
+
+/* El índice de la Ayuda. Eran fichas de 26px de alto: se leían, pero
+   acertarlas con el pulgar era otra cosa. */
+.dia-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid rgb(var(--accent-rgb) / .3);
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--terracotta);
+  text-decoration: none;
+}
+
+/* Los días alternativos que se ofrecen cuando el elegido no está disponible.
+   Mismo tamaño de toque que el índice de la Ayuda: son la salida del cliente,
+   no un adorno. */
+.dia-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid rgb(var(--accent-rgb) / .4);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--terracotta);
+  cursor: pointer;
+}
+
+/* El interruptor de Ajustes › Correos.
+   Vive aquí y no en un `style=` porque el estado de foco no se puede escribir
+   en línea, y sin él quien navega con teclado no ve dónde está: el checkbox de
+   verdad está escondido debajo de la pastilla pintada. El input cubre la
+   etiqueta entera, así que el objetivo táctil es todo el interruptor y no sólo
+   el círculo. */
+.switch {
+  position: relative;
+}
+.switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.switch input:focus-visible + span {
+  outline: 2px solid var(--terracotta);
+  outline-offset: 3px;
+}
+/* La pastilla es decoración: va después del input en el HTML, así que sin esto
+   se queda ella con los clics y el input de debajo no es nunca el objetivo. */
+.switch > span {
+  pointer-events: none;
+}
+
+
+
+/* Ordering facts are readable before login and shared across both entry points. */
+.order-entry { display: flex; flex-direction: column; gap: 16px; }
+.order-entry > .btn { width: 100%; padding: 18px 24px; font-size: 16px; text-align: center; }
+.order-info { padding: clamp(20px, 3vw, 30px); border: 1px solid rgb(var(--ink-rgb) / .18); border-radius: var(--radius-card); background: var(--white); font-size: 15px; line-height: 1.55; }
+.order-info h3 { margin: 0 0 16px; font-size: 22px; line-height: 1.2; }
+.order-info p { margin: 8px 0 14px; }
+.order-info-note { font-size: 14px; line-height: 1.5; color: rgb(var(--ink-rgb) / .72); margin: 0; }
+.order-info-facts { margin: 16px 0 0; font-size: 14px; line-height: 1.55; }
+.order-info-facts > div { padding: 14px 0; border-top: 1px solid rgb(var(--ink-rgb) / .15); }
+.order-info-facts dt { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
+.order-info-facts dd { margin: 3px 0 0; color: rgb(var(--ink-rgb) / .75); }
+.order-date-options { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.order-date-options .dia-chip { font-size: 14px; min-height: 44px; display: inline-flex; align-items: center; }
+.order-date-options button[aria-pressed="true"] { background: var(--ink); color: var(--cream); border-color: var(--ink); }
+.order-date-label { display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 600; margin: 14px 0; }
+.order-date-label .field { min-width: 0; max-width: 100%; }
+.order-fulfillment { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.order-fulfillment button { min-height: 44px; flex: 1; padding: 10px 14px; border: 1px solid rgb(var(--ink-rgb) / .3); border-radius: 10px; color: var(--ink); background: transparent; font: inherit; cursor: pointer; }
+.order-fulfillment button[aria-pressed="true"] { background: var(--ink); color: var(--cream); }
+.special-order { margin-top: 24px; padding-top: 18px; border-top: 1px solid rgb(var(--ink-rgb) / .2); }
+.special-order summary { font-size: 16px; font-weight: 600; cursor: pointer; padding: 12px 0; line-height: 1.4; }
+.special-order[open] summary { margin-bottom: 14px; }
+.order-grid, #how, #order { scroll-margin-top: 100px; }
+
+/* The management menu stays reachable while the active section scrolls. */
+.portal-admin { height: 100vh; height: 100dvh; min-height: 0; display: flex; overflow: hidden; }
+.portal-admin .portal-frame { max-width: 1440px; height: 100%; min-height: 0; overflow: hidden; }
+.portal-admin .portal-content { flex: 1; min-height: 0; max-width: none; margin: 0; }
+.portal-admin .admin-bar { flex-shrink: 0; }
+.portal-admin .admin-scroll { min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.portal-admin :focus-visible, .shop-categories :focus-visible, .shop-dock :focus-visible { outline: 3px solid var(--terracotta); outline-offset: 3px; }
+
+.admin-workspace, .admin-main { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
+.admin-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex: none; padding: 16px 20px 12px; }
+.admin-header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; max-width: 58%; }
+.admin-header-actions .btn { min-height: 42px; padding: 8px 12px; font-size: 13px; }
+.admin-sidebar { display: none; }
+.admin-scroll > * { flex-shrink: 0; }
+.admin-sidebar-brand { display: block; padding: 20px 16px 12px; color: var(--maroon); font-size: 28px; }
+.admin-sidebar-brand span { display: block; font-size: 12px; font-weight: 500; margin-top: 4px; color: var(--text-faint); }
+.admin-sidebar-group { padding: 8px; }
+.admin-sidebar-group > div { display: flex; align-items: center; gap: 7px; padding: 5px 10px; color: var(--text-faint); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
+.admin-sidebar button { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; min-height: 44px; padding: 9px 12px; border: 0; background: transparent; border-radius: 10px; text-align: left; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
+.admin-sidebar button[aria-current="page"] { background: var(--maroon); color: var(--cream); font-weight: 700; }
+.admin-sidebar button b { border-radius: 20px; padding: 2px 6px; font-size: 11px; background: rgb(var(--accent-rgb) / .12); }
+.today-store { display: flex; align-items: center; justify-content: space-between; flex: none; gap: 12px; padding: 14px 16px; font-size: 13px; }
+.today-store small { display: block; margin-top: 4px; color: var(--text-faint); }
+.zelle-bank-notice, .zelle-review-alert { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--cream-alt); font-size: 12.5px; line-height: 1.5; }
+.zelle-bank-notice p, .zelle-review-alert p { margin: 5px 0 0; }
+.zelle-review-alert { background: #fff3dc; border-color: #b76d14; color: #663e09; }
+.payment-queues { display: flex; flex-wrap: wrap; gap: 8px; }
+.payment-queues button { min-height: 44px; padding: 8px 13px; font-size: 12.5px; border: 1px solid var(--line); background: transparent; border-radius: 12px; cursor: pointer; }
+.payment-queues button[aria-pressed="true"] { background: var(--maroon); color: var(--cream); }
+.payment-invoice { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px; flex: none; }
+.payment-invoice p { margin: 5px 0; font-size: 13px; }
+@media (min-width: 760px) and (orientation: landscape), (min-width: 1100px) {
+  .admin-workspace { flex-direction: row; }
+  .admin-sidebar { display: block; width: 204px; flex: none; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; border-right: 1px solid var(--line); }
+  .admin-main > .admin-bar, .admin-main > .admin-pills { display: none !important; }
+  .admin-main .admin-scroll { padding-bottom: 28px !important; }
+}
+@media (max-width: 560px) {
+  .admin-header { align-items: flex-start; padding: 12px 16px; }
+  .admin-header-actions { gap: 6px; }
+  .admin-header h1 { font-size: 22px !important; }
+}
+
+/* NOT storefront: Champagne Mist and Rich Mahogany from the brandboard. */
+.portal-storefront { color: var(--ink); color-scheme: light; }
+.portal-storefront .portal-frame { box-shadow: none; }
+.portal-storefront .btn { border-radius: var(--radius-control); box-shadow: none; }
+.portal-storefront .btn:not(.btn-primary):not(.btn-terracotta) { color: var(--ink); }
+.portal-storefront .btn-primary { background: var(--brand-mahogany); color: var(--brand-champagne); }
+.portal-storefront .btn-primary:hover:not(:disabled) { background: var(--brand-hover); }
+.portal-storefront .field { border-radius: var(--radius-control); background: var(--brand-paper); min-height: 44px; }
+.portal-storefront :focus-visible { outline: 2px solid var(--brand-mahogany); outline-offset: 4px; }
+
+
+
+.portal-storefront .shop-cart-button { display: inline-flex; align-items: center; gap: 7px; text-align: left; flex: none; background: transparent; border: 1px solid rgb(73 0 0 / 0.314); min-height: 44px; padding: 9px 12px; font-size: 13px; }
+.portal-storefront .shop-cart-button small { font-size: 12px; font-variant-numeric: tabular-nums; }
+.portal-storefront .portal-nav { border-color: rgb(73 0 0 / 0.188); background: var(--brand-champagne) !important; }
+.portal-storefront .portal-nav a { color: var(--text-faint) !important; font-size: 12px !important; min-height: 44px; text-decoration: none; }
+.portal-storefront .portal-nav a[aria-current=page] { color: var(--brand-mahogany) !important; }
+.portal-storefront .portal-nav a[aria-current=page] svg { stroke-width: 2.5; }
+.portal-storefront .order-info { border-radius: 10px; background: var(--brand-paper); padding: 20px; font-size: 14px; }
+.portal-storefront .order-info h3 { font-size: 20px; letter-spacing: -.025em; }
+.portal-storefront .order-info-note { font-size: 13px; color: var(--text-faint); }
+.portal-storefront .dia-chip { border-radius: 6px; min-height: 44px; background: var(--brand-paper); }
+.portal-storefront .dia-chip[aria-pressed=true] { background: var(--brand-mahogany); color: var(--brand-champagne); }
+.portal-storefront .order-fulfillment button { border-radius: 6px; }
+.portal-storefront .qty-stepper { padding: 0 !important; gap: 0 !important; border: 1px solid rgb(73 0 0 / 0.22); border-radius: 6px !important; background: var(--brand-paper) !important; min-height: 44px; }
+.portal-storefront .qty-stepper-button { border: 0 !important; background: transparent !important; min-width: 40px; min-height: 44px; border-radius: 5px !important; }
+.portal-storefront .qty-stepper-button:disabled { opacity: .4; }
+.portal-storefront .qty-stepper-entry { min-height: 44px; }
+.portal-storefront .qty-stepper-entry .qty-stepper-button { background: var(--brand-mahogany) !important; color: var(--brand-paper) !important; }
+@media (min-width: 768px) {
+  .portal-storefront .portal-nav { padding-block: 6px !important; }
+  .portal-storefront .portal-nav a { border-radius: 0; font-size: 13px !important; border-bottom: 2px solid transparent; }
+  .portal-storefront .portal-nav a[aria-current=page] { border-bottom-color: var(--brand-mahogany); }
+  .portal-storefront .app-header { padding-block: 18px !important; }
+  .portal-storefront .app-header img { width: 150px; }
+}
+@media (max-width: 767px) {
+  .portal-storefront .portal-frame { max-width: none; }
+  .portal-storefront .app-header { padding: 14px 16px !important; gap: 8px !important; }
+  .portal-storefront .field { font-size: 16px !important; }
+  .portal-storefront .app-header img { width: 102px; }
+  .portal-storefront .shop-cart-button { gap: 6px; padding: 8px; font-size: 12px; }
+  .portal-storefront .shop-cart-button > svg { width: 18px; }
+}
+@media (max-width: 359px) {
+  .portal-storefront .app-header { flex-wrap: wrap; }
+  .portal-storefront .shop-cart-button { margin-left: auto; }
+}
+
+.portal-storefront .shop-brand-header { background: var(--brand-mahogany); color: var(--brand-champagne); }
+.portal-storefront .shop-brand-header .app-header-site { color: var(--brand-champagne); }
+.portal-storefront .shop-brand-header :focus-visible { outline-color: var(--brand-champagne); }
+@media (min-width: 768px) {
+  .portal-storefront > .portal-frame > .app-header { padding-inline: max(24px, calc((100% - 1200px) / 2)); }
+  .portal-storefront .portal-frame > .portal-nav { display: none !important; }
+  .portal-storefront .storefront-header-nav { display: flex !important; background: transparent !important; border: 0 !important; padding: 0 !important; gap: 10px; }
+  .portal-storefront .storefront-header-nav a { flex-direction: row !important; padding: 12px 10px !important; min-height: 44px; color: var(--brand-champagne) !important; font-size: 13px !important; border-bottom: 1px solid transparent; }
+  .portal-storefront .storefront-header-nav a[aria-current=page] { border-bottom-color: var(--brand-champagne); }
+  .portal-storefront .storefront-header-nav svg { display: none; }
+}
+@media (max-width: 767px) { .portal-storefront .storefront-header-nav { display: none !important; } }
+
+.portal-storefront:not(.portal-storefront-catalog) .portal-frame { background: var(--surface); }
+.checkout-heading { display: flex; align-items: center; gap: 14px; padding: 24px 20px 20px; flex: none; }
+.checkout-form { padding: 0 20px 32px; flex: 1; overflow-y: auto; gap: 20px; }
+.checkout-form .pane-main { gap: 18px; }
+.checkout-form .pane-main > section > label { display: grid; gap: 6px; margin-top: 14px; font-size: 13px; font-weight: 600; }
+@media (max-width: 767px) { .checkout-heading { padding-top: 18px; } }
+
+/* Mobile portal ancestors clip to the viewport. Let the receipt body shrink
+   and scroll, while submission stays outside that scrolling area. Desktop's
+   auto-height portal keeps its normal document flow. */
+._page_947ff4 { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+._content_947ff4 { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 14px; padding: 16px 20px calc(20px + env(safe-area-inset-bottom, 0px)); }
+._content_947ff4 > * { flex-shrink: 0; }
+._actions_947ff4 { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px 20px calc(16px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: var(--surface); }
+._actions_947ff4 > * { flex-shrink: 0; }
+._preview_947ff4 { display: block; width: 100%; height: auto; max-height: 260px; max-height: min(38dvh, 260px); object-fit: contain; border-radius: 14px; background: var(--cream-alt); }
+._changeImage_947ff4 { margin-top: 10px; min-height: 44px; padding: 8px 14px; font-size: 13px; background: transparent; border: 1px solid var(--line-strong); }
+._error_947ff4 { margin: 0; font-size: 13px; color: var(--terracotta); line-height: 1.5; }
+</style></head><body><div class="portal-shell portal-storefront"><div class="portal-frame"><header style="height:64px;flex:none;background:#490000;color:#f6ddbe;display:flex;align-items:center;padding:0 20px;font-weight:700">NOT A CROISSANT · TEST VIEW</header><div class="portal-content"><div style="" class="_page_947ff4"><div class="_content_947ff4"><div class="display" style="font-size: 22px;">Pay</div><div class="card" style="padding: 14px 18px; flex: 0 0 auto;"><div style="font-weight: 700;">TEST ONLY</div><div style="display: flex; justify-content: space-between; margin-top: 8px; font-weight: 700;"><span>Total</span><span style="color: var(--terracotta);">$40.00</span></div><div style="font-size: 11.5px; color: var(--text-faint); margin-top: 3px;">Includes $10.00 shipping</div></div><div class="card" style="padding: 14px 16px; background: var(--cream-alt); flex: 0 0 auto; font-size: 13px; line-height: 1.6;"><div style="font-weight: 700; margin-bottom: 4px;">Pay $40.00 via Zelle to:</div><div><span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: 0 0 auto;" aria-hidden="true"><rect x="2.6" y="4.6" width="18.8" height="14.8" rx="5"></rect><path d="M4.2 7 12 13l7.8-6"></path></svg><b>test-only@example.invalid</b></span></div><div><span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: 0 0 auto;" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>Layout test</span></div><div><span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: 0 0 auto;" aria-hidden="true"><path d="M6.6 2.8h10.8a2.2 2.2 0 0 1 2.2 2.2v14.6c0 1.6-1.8 2.6-3.2 1.8L12 18.6l-4.4 2.8c-1.4.8-3.2-.2-3.2-1.8V5a2.2 2.2 0 0 1 2.2-2.2Z"></path></svg>Reference: <b>TEST ONLY</b></span></div><p style="font-size: 14px;">Upload the full confirmation showing the recipient, amount, date and confirmation number.</p></div><input accept="image/*" style="display: none;" type="file"><div><img alt="Proof" class="_preview_947ff4" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22500%22%20height%3D%221800%22%3E%3Crect%20width%3D%22500%22%20height%3D%221800%22%20fill%3D%22%23fffaf3%22%2F%3E%3Ctext%20x%3D%22250%22%20y%3D%22100%22%20text-anchor%3D%22middle%22%20font-size%3D%2232%22%20fill%3D%22%23490000%22%3ELAYOUT%20TEST%3C%2Ftext%3E%3Cpath%20d%3D%22M50%20200H450M50%20400H450M50%20600H450M50%20800H450M50%201000H450M50%201200H450M50%201400H450M50%201600H450%22%20stroke%3D%22%23490000%22%20stroke-width%3D%225%22%2F%3E%3Ctext%20x%3D%22250%22%20y%3D%221750%22%20text-anchor%3D%22middle%22%20font-size%3D%2228%22%20fill%3D%22%23490000%22%3ENOT%20A%20PAYMENT%3C%2Ftext%3E%3C%2Fsvg%3E"><button type="button" class="btn _changeImage_947ff4">Change image</button></div></div><div class="_actions_947ff4"><button type="button" class="btn btn-terracotta" style="padding: 16px; font-size: 15px;">Send proof</button></div></div></div></div></div></body></html>
