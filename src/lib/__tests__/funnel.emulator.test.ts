@@ -8,7 +8,8 @@ vi.mock("@/lib/firebase/admin", () => ({
 }));
 const enabled = !!process.env.FIRESTORE_EMULATOR_HOST;
 const id = "12345678-1234-4567-89ab-123456789abc", second = "12345678-1234-4567-89ab-123456789abd";
-const meta = { source: "instagram", device: "mobile" } as const;
+const consentId = "12345678-1234-4567-89ab-123456789abe";
+const meta = { source: "instagram", device: "mobile", consent: { id: consentId, version: 1, chosenAt: Date.now() } } as const;
 const base = "https://www.notacroissant.com";
 let db: FirebaseFirestore.Firestore, funnel: typeof import("../funnelServer"), route: typeof import("@/app/api/analytics/funnel/route"), admin: typeof import("@/app/api/admin/analytics/funnel/route");
 beforeAll(async () => {
@@ -18,7 +19,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   if (!enabled) return;
   vi.stubEnv("VERCEL_ENV", "production"); vi.stubEnv("NEXT_PUBLIC_SITE_URL", base);
-  for (const name of ["websiteFunnelDays", "websiteFunnelSessions", "orders", "users", "rateLimits"]) await db.recursiveDelete(db.collection(name));
+  for (const name of ["websiteFunnelDays", "websiteFunnelSessions", "websiteAnalyticsConsents", "orders", "users", "rateLimits"]) await db.recursiveDelete(db.collection(name));
 });
 afterEach(() => vi.unstubAllEnvs());
 describe.skipIf(!enabled)("production conversion funnel", () => {
@@ -32,7 +33,7 @@ describe.skipIf(!enabled)("production conversion funnel", () => {
   });
   it("attributes delayed payments to the NY visit date across midnight and DST", async () => {
     const first = Date.parse("2026-11-01T03:59:59Z"), paid = Date.parse("2026-11-03T12:00:00Z");
-    await funnel.recordFunnelStage(id, "visit", meta, first);
+    await funnel.recordFunnelStage(id, "visit", { ...meta, consent: { ...meta.consent, chosenAt: first } }, first);
     await funnel.recordFunnelStage(id, "paid", undefined, paid);
     const report = await funnel.readFunnelReport(7, paid);
     expect(report.from).toBe("2026-10-28"); expect(report.trackingSince).toBe("2026-10-31");
@@ -42,7 +43,7 @@ describe.skipIf(!enabled)("production conversion funnel", () => {
   });
   it("does not recreate missing or expired sessions when old orders pay", async () => {
     const start = Date.now() - 121 * 86400000;
-    await funnel.recordFunnelStage(id, "visit", meta, start);
+    await funnel.recordFunnelStage(id, "visit", { ...meta, consent: { ...meta.consent, chosenAt: start } }, start);
     await funnel.recordFunnelStage(id, "paid");
     expect(await funnel.expireFunnelSessions()).toBe(1);
     await funnel.recordFunnelStage(id, "paid"); await funnel.recordFunnelStage(second, "order");
@@ -79,6 +80,32 @@ describe.skipIf(!enabled)("production conversion funnel", () => {
     expect((await route.POST(request("visit"))).status).toBe(204);
     const saved = (await db.doc(`websiteFunnelSessions/${id}`).get()).data();
     expect(saved).not.toHaveProperty("email"); expect(saved).not.toHaveProperty("url");
+  });
+  it("requires affirmative consent and ignores legacy sessions", async () => {
+    const req = new Request(`${base}/api/analytics/funnel`, { method: "POST", headers: { Origin: base }, body: JSON.stringify({ id, stage: "visit", source: "direct", device: "mobile" }) });
+    expect((await route.POST(req)).status).toBe(204);
+    expect((await db.collection("websiteFunnelSessions").get()).empty).toBe(true);
+    await db.doc(`websiteFunnelSessions/${id}`).set({ createdAt: Date.now(), stageIndex: 0 });
+    await funnel.recordFunnelStage(id, "paid");
+    expect((await funnel.readFunnelReport(7)).totals.paid).toBe(0);
+  });
+  it("withdraws across sessions and blocks delayed payments and replayed visits", async () => {
+    await funnel.recordFunnelStage(id, "checkout", meta);
+    await funnel.recordFunnelStage(second, "visit", meta);
+    const revoke = new Request(`${base}/api/analytics/funnel`, { method: "POST", headers: { Origin: base, DNT: "1" }, body: JSON.stringify({ action: "revoke", consentId }) });
+    expect((await route.POST(revoke)).status).toBe(204);
+    await Promise.all([funnel.recordFunnelStage(id, "paid"), funnel.recordFunnelStage(second, "cart", meta)]);
+    expect((await funnel.readFunnelReport(7)).totals).toEqual({ visit: 2, cart: 1, checkout: 1, order: 0, paid: 0 });
+    const fresh = "12345678-1234-4567-89ab-123456789abf";
+    await funnel.recordFunnelStage(fresh, "visit", meta);
+    expect((await db.doc(`websiteFunnelSessions/${fresh}`).get()).exists).toBe(false);
+  });
+  it("honors withdrawal before a queued first visit arrives, and prunes consent receipts", async () => {
+    await funnel.revokeAnalyticsConsent(consentId);
+    await funnel.recordFunnelStage(id, "visit", meta);
+    expect((await db.collection("websiteFunnelSessions").get()).empty).toBe(true);
+    await funnel.expireFunnelSessions(Date.now() + 301 * 86400000);
+    expect((await db.collection("websiteAnalyticsConsents").get()).empty).toBe(true);
   });
   it("keeps reporting private and returns bounded, explicit empty periods", async () => {
     const req = (query: string, auth = "") => new Request(`${base}/api/admin/analytics/funnel?days=${query}`, { headers: { Authorization: auth } });

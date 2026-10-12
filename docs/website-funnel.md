@@ -6,7 +6,7 @@ These are sessions, not unique people or order counts. There is no historical
 visitor backfill. Income totals below the funnel remain based on payment dates.
 
 Only production collects events. Auth must resolve before tracking; authenticated
-admin/editor/driver visits, admin pages, known bots, DNT, GPC and browser opt-outs
+admin/editor/driver visits, admin pages, known bots, DNT, GPC and absent/rejected consent
 are excluded. Staff logout remains excluded for the lifetime of that tab. Anonymous
 staff on another tab/device cannot be distinguished from customers. Blockers,
 storage restrictions, unavailable analytics and untracked purchases cause undercounting.
@@ -34,9 +34,23 @@ Server-only Firestore collections `websiteFunnelSessions` and `websiteFunnelDays
 have no client rules granting access. Reporting requires verifyAdmin. Raw sessions
 are pruned after 120 days by the existing secured daily cleanup cron (up to 4,000
 per run); daily aggregates remain. Expired/missing sessions are never recreated by
-late order/payment events. A browser opt-out affects future tracking; it does not
-retroactively remove conversions or the order's essential records. No third-party
-analytics plan or new secrets are required. Existing Vercel analytics is separate.
+late order/payment events. Optional measurement starts only after an explicit
+analytics choice in the bilingual cookie banner. The versioned localStorage
+choice lasts 180 days; legacy opt-out=0 does not count as consent. The footer and
+Privacy page reopen the same controls. Essential auth/cart/payments and SMS consent
+are independent. Vercel Analytics uses the same gate and a per-event beforeSend
+check (SDK unmount does not remove its script); private paths are excluded and
+page URLs lose query/fragment fields.
+
+Every funnel session links to a browser consent UUID. Server-only
+`websiteAnalyticsConsents` receipts/tombstones are checked in the same transaction
+as stage increments. Withdrawal blocks later browsing/order/payment attribution,
+including concurrent in-flight visits and other sessions under the same choice.
+An offline withdrawal queue retries on reconnection/reload. Privacy operations
+remain allowed with DNT/GPC; a separate rate limit bounds them. Old sessions without
+explicit consent cannot advance. Re-consenting generates a fresh consent UUID.
+Receipts/tombstones are pruned after up to 300 days from choice/withdrawal. Existing
+aggregates and necessary order records are unchanged. No new service or secrets.
 
 Verification: Vitest client/privacy regressions; Firestore emulator concurrent
 deduplication, source/device reconciliation, NYC/DST attribution, expiry, real

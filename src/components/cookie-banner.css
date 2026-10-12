@@ -1,0 +1,45 @@
+.cookie-banner {
+  position: fixed;
+  z-index: 10000;
+  inset: auto 20px max(20px, env(safe-area-inset-bottom));
+  max-width: 1040px;
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 185px;
+  align-items: center;
+  gap: 24px;
+  padding: 26px;
+  border: 2px solid #490000;
+  border-radius: 18px;
+  color: #490000;
+  background: #f6ddbe;
+  box-shadow: 0 8px 0 #490000, 0 16px 44px #49000026;
+  font-family: var(--font-sans), sans-serif;
+}
+.cookie-banner h2 { margin: 0; font-family: var(--font-display), sans-serif; font-size: clamp(18px, 2vw, 23px); line-height: 1.2; letter-spacing: -.5px; }
+.cookie-banner p { margin: 9px 0; font-size: 13px; line-height: 1.5; }
+.cookie-banner .cookie-banner-joke { margin-top: 5px; font-weight: 700; font-size: 14px; }
+.cookie-banner a { color: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.cookie-banner-actions { display: grid; gap: 10px; }
+.cookie-banner-actions button {
+  min-height: 46px;
+  padding: 11px 14px;
+  border: 2px solid #490000;
+  border-radius: 8px;
+  background: #490000;
+  color: #f6ddbe;
+  font: 700 13px/1.3 var(--font-sans), sans-serif;
+  cursor: pointer;
+}
+.cookie-banner-actions button:hover { background: #6b1b16; }
+.cookie-banner-actions button:disabled { opacity: .55; cursor: default; }
+.cookie-banner-actions .cookie-banner-close { border: 0; background: transparent; color: #490000; text-decoration: underline; font-weight: 500; }
+.cookie-banner :focus-visible, .cookie-banner:focus-visible { outline: 3px solid #b74123; outline-offset: 4px; }
+@media (max-width: 640px) {
+  .cookie-banner { inset-inline: 12px; bottom: max(16px, env(safe-area-inset-bottom)); padding: 20px; grid-template-columns: minmax(0, 1fr); gap: 16px; max-height: calc(100dvh - 32px); }
+  .cookie-banner-art { display: none; }
+  .cookie-banner-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cookie-banner-actions .cookie-banner-close { grid-column: 1 / -1; }
+}

@@ -1,13 +1,17 @@
 "use client";
-import { useEffect, useState } from "react";
-import { funnelOptedOut, setFunnelOptOut } from "@/lib/funnelClient";
+import { openPrivacyPreferences, usePrivacy } from "@/lib/privacyClient";
+export function PrivacyButton({ en, footer = false }: { en: boolean; footer?: boolean }) {
+  return <button type="button" onClick={openPrivacyPreferences} className={footer ? undefined : "btn btn-outline"}
+    style={footer ? { color: "inherit", background: "none", border: 0, padding: 0, font: "inherit", cursor: "pointer", textDecoration: "underline" } : undefined}>
+    {en ? "Cookie preferences" : "Preferencias de cookies"}
+  </button>;
+}
 export default function FunnelPrivacy({ en }: { en: boolean }) {
-  const [disabled, setDisabled] = useState<boolean | null>(null);
-  useEffect(() => { setDisabled(funnelOptedOut()); }, []);
+  const { ready, allowed, signal } = usePrivacy();
   return <div>
-    <button type="button" className="btn btn-outline" disabled={disabled === null} onClick={() => { setFunnelOptOut(!disabled); setDisabled(funnelOptedOut()); }}>
-      {disabled ? (en ? "Allow purchase journey measurement" : "Permitir la medición del recorrido de compra") : (en ? "Turn off purchase journey measurement" : "Desactivar la medición del recorrido de compra")}
-    </button>
-    <p role="status" style={{ fontSize: 12 }}>{disabled === null ? "" : en ? `Purchase journey measurement is ${disabled ? "off" : "on"} in this browser. Browser privacy signals take priority.` : `La medición del recorrido de compra está ${disabled ? "desactivada" : "activada"} en este navegador. Las señales de privacidad del navegador tienen prioridad.`}</p>
+    <PrivacyButton en={en} />
+    <p role="status" style={{ fontSize: 12 }}>{!ready ? "" : en
+      ? `Optional analytics is ${allowed ? "on" : "off"} in this browser.${signal ? " Your browser privacy signal takes priority." : ""}`
+      : `La analítica opcional está ${allowed ? "activada" : "desactivada"} en este navegador.${signal ? " La señal de privacidad de tu navegador tiene prioridad." : ""}`}</p>
   </div>;
 }

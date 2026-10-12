@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+const state = vi.hoisted(() => ({ locale: "es" }));
+vi.mock("@/context/I18nContext", () => ({ useI18n: () => state }));
+vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({ loading: false, user: null, profile: null }) }));
+vi.mock("@vercel/analytics/react", () => ({ Analytics: () => createElement("div", { "data-analytics": "mounted" }) }));
+import CookieBanner from "@/components/CookieBanner";
+import OptionalAnalytics, { consentedPageview } from "@/components/OptionalAnalytics";
+import FunnelPrivacy from "@/components/FunnelPrivacy";
+import { analyticsConsent, choosePrivacy, flushPrivacyRevocations, PRIVACY_KEY, privacyPreference } from "../privacyClient";
+import { funnelHeaders, trackFunnel } from "../funnelClient";
+let host: HTMLDivElement, root: Root;
+beforeEach(() => {
+  localStorage.clear(); sessionStorage.clear(); state.locale = "es";
+  Object.defineProperty(navigator, "doNotTrack", { configurable: true, value: "0" });
+  Object.defineProperty(navigator, "globalPrivacyControl", { configurable: true, value: false });
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+});
+afterEach(async () => { await act(async () => root.unmount()); await flushPrivacyRevocations(); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+async function render() { await act(async () => root.render(createElement("div", null, createElement(CookieBanner), createElement(OptionalAnalytics), createElement(FunnelPrivacy, { en: state.locale === "en" })))); }
+async function click(text: string) {
+  const button = [...host.querySelectorAll("button")].find(b => b.textContent === text)!;
+  expect(button).toBeTruthy(); await act(async () => button.click());
+}
+it("defaults to essential only, including legacy opt-out=0, with no analytics request or script", async () => {
+  localStorage.setItem("nac_funnel_opt_out", "0");
+  await render(); await trackFunnel("visit", null);
+  expect(host.textContent).toContain("Tenemos cookies, pero no las vendemos.");
+  expect(host.querySelector("[data-analytics]")).toBeNull(); expect(fetch).not.toHaveBeenCalled();
+  expect(funnelHeaders()).toEqual({}); expect(sessionStorage.getItem("nac_funnel_v1")).toBeNull();
+});
+it("only necessary dismisses the banner and persists across reloads without touching essential storage", async () => {
+  localStorage.setItem("nac_cart", "keep"); localStorage.setItem("nac_locale", "es");
+  await render(); await click("Solo necesarias");
+  expect(host.querySelector(".cookie-banner")).toBeNull(); expect(privacyPreference()?.analytics).toBe(false);
+  await render(); expect(host.querySelector(".cookie-banner")).toBeNull();
+  expect(localStorage.getItem("nac_cart")).toBe("keep"); expect(localStorage.getItem("nac_locale")).toBe("es");
+  await trackFunnel("checkout", null); expect(fetch).not.toHaveBeenCalled();
+});
+it("accepts both analytics systems, then truly withdraws via the same preferences", async () => {
+  await render(); await click("Aceptar analítica");
+  const original = analyticsConsent()!;
+  expect(host.querySelector("[data-analytics]")).not.toBeNull();
+  await trackFunnel("visit", null); expect(funnelHeaders()["X-NAC-Visit"]).toBeTruthy();
+  const page = { type: "pageview" as const, url: "https://www.notacroissant.com/app?email=private#token" };
+  expect(consentedPageview(page)?.url).toBe("https://www.notacroissant.com/app");
+  expect(consentedPageview({ ...page, url: "https://www.notacroissant.com/guest?token=private" })).toBeNull();
+  await click("Preferencias de cookies"); expect(document.activeElement).toBe(host.querySelector(".cookie-banner"));
+  await click("Solo necesarias");
+  expect(host.querySelector("[data-analytics]")).toBeNull(); expect(consentedPageview(page)).toBeNull(); expect(funnelHeaders()).toEqual({});
+  expect(vi.mocked(fetch).mock.calls.some(call => JSON.parse(String(call[1]?.body)).consentId === original.id)).toBe(true);
+  await click("Preferencias de cookies"); await click("Aceptar analítica");
+  expect(analyticsConsent()?.id).not.toBe(original.id);
+});
+it("reacts to a necessary-only choice made in another tab", async () => {
+  choosePrivacy(true); await render(); expect(host.querySelector("[data-analytics]")).not.toBeNull();
+  const old = localStorage.getItem(PRIVACY_KEY)!;
+  await act(async () => {
+    localStorage.setItem(PRIVACY_KEY, JSON.stringify({ ...JSON.parse(old), analytics: false }));
+    window.dispatchEvent(new StorageEvent("storage", { key: PRIVACY_KEY, oldValue: old, newValue: localStorage.getItem(PRIVACY_KEY) }));
+  });
+  expect(host.querySelector("[data-analytics]")).toBeNull(); expect(host.textContent).toContain("desactivada");
+});
+it("honors GPC even with a previous grant and requires a new explicit grant after the signal", async () => {
+  choosePrivacy(true);
+  Object.defineProperty(navigator, "globalPrivacyControl", { configurable: true, value: true });
+  await render(); expect(analyticsConsent()).toBeNull(); expect(host.querySelector("[data-analytics]")).toBeNull();
+  Object.defineProperty(navigator, "globalPrivacyControl", { configurable: true, value: false });
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  expect(analyticsConsent()).toBeNull();
+});
+it("expires old choices instead of inferring new consent", async () => {
+  vi.useFakeTimers(); choosePrivacy(true); await render();
+  await act(async () => { vi.advanceTimersByTime(180 * 86400000 + 1); });
+  expect(host.querySelector(".cookie-banner")).not.toBeNull(); expect(host.querySelector("[data-analytics]")).toBeNull();
+});
+it("fails closed and explains blocked preference storage", async () => {
+  await render();
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
+  await click("Aceptar analítica");
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("No pudimos guardar");
+  expect(host.querySelector("[data-analytics]")).toBeNull(); await trackFunnel("visit", null); expect(funnelHeaders()).toEqual({});
+});
+it("supports the same explicit choices in English", async () => {
+  state.locale = "en"; await render();
+  expect(host.textContent).toContain("We have cookies. We just don’t sell them.");
+  await click("Necessary only"); expect(host.querySelector(".cookie-banner")).toBeNull();
+});

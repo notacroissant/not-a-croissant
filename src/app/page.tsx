@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
+import { PrivacyButton } from "@/components/FunnelPrivacy";
 import Faq from "@/components/Faq";
 import NewsletterForm from "@/components/NewsletterForm";
 import PreorderForm from "@/components/PreorderForm";
@@ -406,6 +407,7 @@ export default async function HomePage() {
           <span className="tap-inline" style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
             <Link href="/terms" style={{ color: "rgb(var(--cream-rgb) / .7)" }}>{t("landing.footer.terms")}</Link>
             <Link href="/privacy" style={{ color: "rgb(var(--cream-rgb) / .7)" }}>{t("landing.footer.privacy")}</Link>
+            <PrivacyButton en={locale === "en"} footer />
             <Link href="/refunds" style={{ color: "rgb(var(--cream-rgb) / .7)" }}>{t("landing.footer.refunds")}</Link>
           </span>
         </div>
@@ -413,3 +415,4 @@ export default async function HomePage() {
     </main>
   );
 }
+
