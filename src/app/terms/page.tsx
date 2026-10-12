@@ -19,8 +19,8 @@ export default async function TermsPage() {
           ? "We send account and order communications to the email address you provide, including private order links, payment instructions when payment is available, confirmations, and pickup or delivery updates. These are service communications about your account or purchase. Ordering does not subscribe you to marketing emails; newsletter subscriptions are separate and optional."
           : "Enviamos las comunicaciones de tu cuenta y tus pedidos al correo que facilitas, incluidos enlaces privados, instrucciones de pago cuando esté habilitado, confirmaciones y avisos de recogida o entrega. Son comunicaciones de servicio sobre tu cuenta o compra. Hacer un pedido no te suscribe a correos de marketing; la suscripción al newsletter es independiente y opcional."}</LP>
         <LP>{locale === "en"
-          ? "Provide an email address you can access and check that it is correct. Keep your private order link confidential because it grants access to your order. Your contact phone number helps us coordinate pickup or delivery when needed. For assistance with a notification, contact hola@notacroissant.com and include your order number."
-          : "Facilita un correo al que tengas acceso y comprueba que sea correcto. Mantén privado el enlace de tu pedido porque permite acceder a él. Tu teléfono de contacto nos ayuda a coordinar la recogida o entrega cuando sea necesario. Si necesitas ayuda con un aviso, escribe a hola@notacroissant.com e incluye tu número de pedido."}</LP>
+          ? "Provide an email address you can access and check that it is correct. Keep your private order link confidential because it grants access to your order. Your contact phone number helps us coordinate pickup or delivery when needed. For assistance with a notification, contact orders@notacroissant.com and include your order number."
+          : "Facilita un correo al que tengas acceso y comprueba que sea correcto. Mantén privado el enlace de tu pedido porque permite acceder a él. Tu teléfono de contacto nos ayuda a coordinar la recogida o entrega cuando sea necesario. Si necesitas ayuda con un aviso, escribe a orders@notacroissant.com e incluye tu número de pedido."}</LP>
         <section id="sms">
           <LH>{locale === "en" ? "Not a Croissant order SMS terms" : "Condiciones de SMS del pedido de Not a Croissant"}</LH>
           <LP>{locale === "en" ? "By choosing the optional SMS checkbox when submitting an order, you agree to receive automated messages from Not a Croissant at the mobile number you provide about that order: confirmations, private order links, payment instructions and reminders, and pickup or delivery updates. Message frequency varies by order. Message and data rates may apply. No marketing messages. Consent is not a condition of purchase. The checkbox is not preselected and you can complete checkout with it unchecked." : "Al elegir la casilla SMS opcional al enviar un pedido, aceptas recibir mensajes automáticos de Not a Croissant en el móvil que facilitas sobre ese pedido: confirmaciones, enlaces privados, instrucciones y recordatorios de pago, y avisos de recogida o entrega. La frecuencia varía según el pedido. Pueden aplicarse cargos por mensajes y datos. No se enviará publicidad. El consentimiento no es condición de compra. La casilla no está preseleccionada y puedes completar la compra sin marcarla."}</LP>
@@ -88,11 +88,12 @@ export default async function TermsPage() {
           @notacroissantnyc
         </a>{" "}
         {t(locale, "legal.contact.mid")}{" "}
-        <a href="mailto:hola@notacroissant.com" style={{ color: "var(--terracotta)", fontWeight: 700 }}>
-          hola@notacroissant.com
+        <a href="mailto:orders@notacroissant.com" style={{ color: "var(--terracotta)", fontWeight: 700 }}>
+          orders@notacroissant.com
         </a>
         .
       </LP>
     </LegalPage>
   );
 }
+

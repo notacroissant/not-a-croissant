@@ -359,7 +359,8 @@ export const es = {
   "confirm.orderLine": "Pedido {num} · {total}",
   "confirm.registered": "Tu pedido fue registrado",
   "confirm.chipReserved": "Reservado · todavía no pagaste",
-  "confirm.chipZelle": "Pago por Zelle en verificación",
+  "confirm.chipZelle": "Comprobante de Zelle recibido · en revisión",
+  "confirm.chipZellePending": "Pago por Zelle pendiente",
   "confirm.reservedBodyBold": "No te cobramos nada todavía.",
   "confirm.reservedBodyRest": "Confirmamos la fecha de entrega y recién ahí habilitamos el pago (tarjeta o Zelle) desde “Mis pedidos”.",
   "confirm.deliveryBody": "Te avisamos cuando tu pedido salga para tu dirección. Gracias por elegir hecho a mano. 🥐",
@@ -718,3 +719,4 @@ export const es = {
   "refunds.contact.lead": "Para gestionar una cancelación o un reembolso escríbenos por Instagram",
   "refunds.contact.tail": "con tu número de pedido.",
 } as const;
+

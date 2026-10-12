@@ -1,3 +1,4 @@
+import { expireFunnelSessions } from "@/lib/funnelServer";
 import { sendOrderSms } from "@/lib/orderSms";
 import { runBackup } from "@/lib/backupServer";
 import { expireLegacyUploads } from "@/lib/expiredUploads";
@@ -40,6 +41,7 @@ export async function GET(req: Request) {
   const now = Date.now();
   const db = adminDb();
   const expiredUploads = await expireLegacyUploads(now);
+  const expiredFunnelSessions = await expireFunnelSessions(now).catch(() => { console.error("[analytics] session cleanup unavailable"); return null; });
 
   // status == 0 is a single-field (auto-indexed) filter that bounds the read;
   // the rest of the criteria is applied in code. Unpaid orders live at status 0
@@ -92,5 +94,6 @@ export async function GET(req: Request) {
   }
 
 
-  return NextResponse.json({ ok: backup.state !== "error", reminded, cancelled, expiredUploads, backup: backup.state }, { status: backup.state === "error" ? 503 : 200 });
+  return NextResponse.json({ ok: backup.state !== "error", reminded, cancelled, expiredUploads, expiredFunnelSessions, backup: backup.state }, { status: backup.state === "error" ? 503 : 200 });
 }
+

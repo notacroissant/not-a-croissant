@@ -357,7 +357,8 @@ export const en: Messages = {
   "confirm.orderLine": "Order {num} · {total}",
   "confirm.registered": "Your order was placed",
   "confirm.chipReserved": "Reserved · not paid yet",
-  "confirm.chipZelle": "Zelle payment being verified",
+  "confirm.chipZelle": "Zelle receipt received · under review",
+  "confirm.chipZellePending": "Zelle payment pending",
   "confirm.reservedBodyBold": "We haven't charged you anything yet.",
   "confirm.reservedBodyRest": "We confirm the delivery date and only then enable payment (card or Zelle) from “My orders”.",
   "confirm.deliveryBody": "We'll let you know when your order heads out to your address. Thanks for choosing handmade. 🥐",
@@ -716,3 +717,4 @@ export const en: Messages = {
   "refunds.contact.lead": "To handle a cancellation or refund, message us on Instagram",
   "refunds.contact.tail": "with your order number.",
 };
+

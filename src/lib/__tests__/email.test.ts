@@ -324,6 +324,7 @@ describe("customer email accuracy", () => {
     const link = "https://notacroissant.com/guest#test-private-token";
     delivery.guest.mockResolvedValueOnce(link);
     await sendEmail({orderId:"order-test", to:"customer@example.com", ...orderConfirmationEmail("NAC-1",3000,true,"en","pickup")});
+    expect(delivery.send.mock.calls.at(-1)?.[0]).toMatchObject({ reply_to: "orders@notacroissant.com" });
     const payload = delivery.send.mock.calls.at(-1)![0] as unknown as { html:string; text:string };
     expect(payload.html).toContain(`href="${link}"`);
     expect(payload.text).toContain(link);
@@ -339,3 +340,4 @@ describe("customer email accuracy", () => {
     expect(payload.headers["List-Unsubscribe"]).toBe(`<${url}>`);
   });
 });
+

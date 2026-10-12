@@ -1,4 +1,5 @@
 "use client";
+import ConversionFunnel from "./ConversionFunnel";
 import { useMemo, useState } from "react";
 import type { Order } from "@/lib/types";
 import { filterSalesSource, hasRecordedPayment, websitePayment, websiteSalesSummary, type SalesSource } from "@/lib/websiteSales";
@@ -87,6 +88,7 @@ export default function WebsiteSales({ orders: allOrders, onOpen }: { orders: Or
 
   return (
     <>
+      <ConversionFunnel />
       <label style={{ display: "grid", gap: 6 }}>Origen del pedido<select className="field" value={source} onChange={e => setSource(e.target.value as SalesSource)}><option value="all">Todos los pedidos del panel</option><option value="app">Compras online</option><option value="manual">Pedidos manuales</option><option value="unknown">Históricos sin origen registrado</option></select></label>
       <p style={{ fontSize: 12, color: "var(--text-faint)" }}>Ingresos por fecha de cobro · hora de Nueva York. Incluyen propinas y descuentan las devoluciones registradas del pedido original; no es un informe de devoluciones por fecha de reembolso.</p>
       {undated.length > 0 && <div className="card" role="status" style={{ padding: 14 }}>{undated.length} pagos antiguos ({fmtCents(websiteSalesSummary(undated, 0, now).net)}) sin fecha de cobro comprobada. Están en Total; quedan fuera de los períodos hasta completar la fecha desde el pedido.</div>}
@@ -272,4 +274,5 @@ export default function WebsiteSales({ orders: allOrders, onOpen }: { orders: Or
     </>
   );
 }
+
 

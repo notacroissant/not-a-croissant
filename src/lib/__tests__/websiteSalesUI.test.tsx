@@ -3,6 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 import type { Order } from '../types';
+vi.mock('@/components/admin/ConversionFunnel', () => ({ default: () => null }));
 vi.mock('@/components/admin/usePaymentDates', () => ({ usePaymentDates: () => {} }));
 import WebsiteSales from '@/components/admin/WebsiteSales';
 let host: HTMLDivElement, root: Root;
@@ -36,3 +37,4 @@ it('shows an unresolved historical invoice fee as pending rather than a confirme
   expect(host.textContent).not.toContain('comisión pendiente de verificar');
   expect(host.textContent).toContain('Comisiones registradas');
 });
+

@@ -54,11 +54,12 @@ export default async function RefundsPage() {
           @notacroissantnyc
         </a>{" "}
         {t(locale, "legal.contact.mid")}{" "}
-        <a href="mailto:hola@notacroissant.com" style={{ color: "var(--terracotta)", fontWeight: 700 }}>
-          hola@notacroissant.com
+        <a href="mailto:orders@notacroissant.com" style={{ color: "var(--terracotta)", fontWeight: 700 }}>
+          orders@notacroissant.com
         </a>{" "}
         {t(locale, "refunds.contact.tail")}
       </LP>
     </LegalPage>
   );
 }
+

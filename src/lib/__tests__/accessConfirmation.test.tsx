@@ -215,3 +215,17 @@ it("shows a closed order without a success confirmation or clearing the basket",
   await render(ConfirmPage);
   expect(state.clear).not.toHaveBeenCalled(); expect(host.textContent).toContain(t("es", "confirm.cancelledTitle"));
 });
+
+
+it.each(["es", "en"] as const)("distinguishes a pending Zelle payment from a received receipt in %s", async locale => {
+  state.locale = locale; state.search = "order=order-123";
+  state.getDoc.mockResolvedValue(savedOrder({ paymentStatus: "pending", paymentMethod: "zelle", zelleProofUrl: null }));
+  await render(ConfirmPage);
+  expect(host.textContent).toContain(t(locale, "confirm.chipZellePending"));
+  expect(host.textContent).not.toContain(t(locale, "confirm.chipZelle"));
+  await act(async () => root.unmount()); root = createRoot(host);
+  state.getDoc.mockResolvedValue(savedOrder({ paymentStatus: "pending", paymentMethod: "zelle", zelleProofUrl: "/receipt" }));
+  await render(ConfirmPage);
+  expect(host.textContent).toContain(t(locale, "confirm.chipZelle"));
+  expect(host.textContent).not.toContain(t(locale, "confirm.chipZellePending"));
+});

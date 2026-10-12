@@ -1,10 +1,12 @@
 import "server-only";
+import { recordOrderFunnel } from "./funnelServer";
 import { adminDb } from "./firebase/admin";
 import { sendAdminPush } from "./push";
 import { webPushConfigured } from "./adminWebPush";
 
 /** A confirmed payment alerts the team once, regardless of which reconciliation path won. */
 export async function notifyAdminPayment(orderId: string) {
+  await recordOrderFunnel(orderId, "paid");
   if (!webPushConfigured() && !process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY) return;
   try {
     const db = adminDb(), event = db.doc(`adminNotificationEvents/payment-${orderId}`);

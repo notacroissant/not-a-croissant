@@ -139,7 +139,7 @@ function ConfirmInner() {
           ) : confirmed ? (
             <Chip tone="green" icon={<Icon name="check" size={14} />}>{locale === "en" ? "Receipt accepted" : "Comprobante aceptado"}</Chip>
           ) : zellePending ? (
-            <Chip tone="blue" icon={<Icon name="bank" size={13} stroke={2} />}>{t("confirm.chipZelle")}</Chip>
+            <Chip tone={order.zelleProofUrl ? "blue" : "amber"} icon={<Icon name="bank" size={13} stroke={2} />}>{t(order.zelleProofUrl ? "confirm.chipZelle" : "confirm.chipZellePending")}</Chip>
           ) : null}
         </>
       <div style={{ fontSize: 13.5, lineHeight: 1.6, color: "rgb(var(--ink-rgb) / .7)" }}>
@@ -184,6 +184,7 @@ function ConfirmInner() {
       <Link href="/app" style={{ fontSize: 13, fontWeight: 700, color: "var(--terracotta)" }}>
         {t("confirm.keepShopping")}
       </Link>
+      <a href="mailto:orders@notacroissant.com" style={{ fontSize: 12, color: "var(--text-faint)" }}>orders@notacroissant.com</a>
     </div>
   );
 }
@@ -195,3 +196,4 @@ export default function ConfirmPage() {
     </Suspense>
   );
 }
+

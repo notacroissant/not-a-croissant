@@ -5,10 +5,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import PreorderForm from "@/components/PreorderForm";
 import type { Locale } from "../i18n";
 
-vi.mock("@/components/usePreordersOpen", () => ({ usePreordersOpen: () => true }));
+const store = vi.hoisted(() => ({ preordersOpen: true, loading: false, error: false }));
+vi.mock("@/components/useStoreConfig", () => ({ useStoreConfig: () => store }));
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
+  Object.assign(store, { preordersOpen: true, loading: false, error: false });
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-05T03:59:59.999Z"));
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -72,4 +74,16 @@ it("updates an open inquiry at the cutoff before another user action", async () 
   expect(date.getAttribute("aria-invalid")).toBe("true");
   expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
   expect(fetch).not.toHaveBeenCalled();
+});
+
+
+it("does not announce closed preorders while configuration is loading or unavailable", async () => {
+  Object.assign(store, { preordersOpen: false, loading: true });
+  const show = () => root.render(createElement(PreorderForm, { text: { locale: "en", overrides: {} }, menu: ["Clásicas"] }));
+  await act(async () => show());
+  expect(host.textContent).toContain("Checking ordering information"); expect(host.textContent).not.toContain("closed");
+  Object.assign(store, { loading: false, error: true }); await act(async () => show());
+  expect(host.querySelector("button")?.textContent).toBe("Try again"); expect(host.textContent).not.toContain("closed");
+  Object.assign(store, { error: false }); await act(async () => show());
+  expect(host.textContent?.toLowerCase()).toContain("closed");
 });

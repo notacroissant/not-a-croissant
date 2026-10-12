@@ -9,6 +9,7 @@ import { ROLE_BLURB_EN, ROLE_BLURB_ES, ROLE_EN, ROLE_ES } from "./invites";
 import type { UserRole } from "./types";
 import type { CorreoId } from "./correos";
 import { correoApagado } from "./correosServer";
+import { ORDER_SUPPORT_EMAIL } from "./orderSupport";
 
 /**
  * Centralized transactional email via Resend. All sends are best-effort and
@@ -162,10 +163,11 @@ export async function sendEmail(args: SendArgs): Promise<boolean> {
         content += `<p><a href="${link}">${locale === "en" ? "View your order without a password" : "Ver tu pedido sin contraseña"}</a></p>`;
       }
     }
+    if (orderId) content += `<p style="font-size:12px">${locale === "en" ? "Questions about your order?" : "¿Necesitas ayuda con tu pedido?"} <a href="mailto:${ORDER_SUPPORT_EMAIL}">${ORDER_SUPPORT_EMAIL}</a></p>`;
     if (unsubscribeUrl) {
       content += `<p style="margin-top:24px;font-size:12px"><a href="${escapeHtml(unsubscribeUrl)}">${locale === "en" ? "Unsubscribe from these updates" : "Dejar de recibir estas novedades"}</a></p>`;
     }
-    const replyTo = process.env.RESEND_REPLY_TO?.trim() || (process.env.ADMIN_EMAILS ?? "").split(",")[0]?.trim() || "";
+    const replyTo = orderId ? ORDER_SUPPORT_EMAIL : process.env.RESEND_REPLY_TO?.trim() || (process.env.ADMIN_EMAILS ?? "").split(",")[0]?.trim() || "";
     return await sendTrackedEmail({
       from: fromHeader(process.env.RESEND_FROM || ""), to, subject,
       html: shell(content, preview, locale, footerNote), text: htmlToText(content),
@@ -708,3 +710,4 @@ export function newsletterWelcomeEmail(locale: Locale = "es") {
       <p style="margin:16px 0 0">${cta(siteUrl(), "Ver la carta")}</p>`,
   };
 }
+
