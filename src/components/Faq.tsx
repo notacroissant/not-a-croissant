@@ -7,6 +7,7 @@ import { useState } from "react";
 import type { MessageKey } from "@/lib/i18n";
 import { bindText, type SiteTextData } from "@/lib/i18n/siteText";
 import Collapse from "@/components/ui/Collapse";
+import { ORDER_SUPPORT_EMAIL } from "@/lib/orderSupport";
 
 // Service answers are tied to checkout rules; marketing overrides cannot change them.
 const FAQ_KEYS: { q: MessageKey; a: MessageKey; href?: string; link?: MessageKey }[] = [
@@ -48,6 +49,7 @@ export default function Faq({ text }: { text: SiteTextData }) {
                 <p style={{ margin: 0, fontSize: 15, lineHeight: 1.65, color: "rgb(var(--ink-rgb) / .8)" }}>
                   {t(f.a, vars)}
                 </p>
+                {f.q === "ordering.faqChangesQuestion" && <a href={`mailto:${ORDER_SUPPORT_EMAIL}`} style={{ display: "block", marginTop: 12, fontSize: 15, fontWeight: 600, textDecoration: "underline" }}>{ORDER_SUPPORT_EMAIL}</a>}
                 {f.href && f.link && <Link href={f.href} style={{ display: "inline-block", marginTop: 12, fontSize: 15, fontWeight: 600, textDecoration: "underline" }}>{t(f.link)}</Link>}
               </div>
             </Collapse>
@@ -57,4 +59,5 @@ export default function Faq({ text }: { text: SiteTextData }) {
     </>
   );
 }
+
 

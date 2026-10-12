@@ -18,8 +18,8 @@ vi.mock("@/lib/firebase/admin", () => ({
 vi.mock("@/lib/rateLimit", () => ({ clientIp: () => "127.0.0.1", rateLimit: async () => ({ ok: true }) }));
 vi.mock("@/lib/backupServer", () => ({ runBackup: async () => ({ state: "ok" }) }));
 vi.mock("@/lib/notifyError", () => ({ notifyError: vi.fn() }));
-const sendEmail = vi.fn();
-vi.mock("@/lib/email", () => ({ sendEmail: (...a: unknown[]) => sendEmail(...a), paymentConfirmedEmail: vi.fn(), paymentReminderEmail: vi.fn(() => ({ subject: "test", html: "test" })) }));
+const sendEmail = vi.fn(async (..._args: unknown[]) => true);
+vi.mock("@/lib/email", () => ({ sendEmail: (...a: unknown[]) => sendEmail(...a), paymentConfirmedEmail: vi.fn(() => ({ subject: "Payment confirmed", body: "Paid" })), paymentReminderEmail: vi.fn(() => ({ subject: "test", html: "test" })) }));
 const invoices = new Map<string, Stripe.Invoice>();
 const retrieve = vi.fn(async (id: string) => {
   const invoice = invoices.get(id);
@@ -110,7 +110,7 @@ describe.skipIf(!enabled)("Stripe invoice recovery", () => {
     const res = await event(type, paidInvoice(invoiceId, id, { status: "open", amount_paid: 0 }));
     expect(res.status).toBe(200);
     expect(await read(id)).toMatchObject({ paymentStatus: "paid", stripeInvoiceStatus: "paid", stripeInvoiceId: invoiceId, balanceDueCents: 0, stripeFeeCents: 117 });
-    expect(sendEmail).not.toHaveBeenCalled();
+    expect(sendEmail).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ orderId: id, dedupeKey: "order-event:payment-confirmed:v1", to: "customer@example.com" }));
   });
 
   it("finds the invoice for a successful PaymentIntent without order metadata", async () => {
@@ -181,7 +181,9 @@ describe.skipIf(!enabled)("Stripe invoice recovery", () => {
     await Promise.all([sync(invoiceId), sync(invoiceId), sync(invoiceId)]);
     const logs = await db.collection("auditLog").where("meta.orderId", "==", id).get();
     expect(logs.size).toBe(1);
-    expect(sendEmail).not.toHaveBeenCalled();
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    await sync(invoiceId);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
     expect((await read(id)).paymentStatus).toBe("paid");
   });
 
@@ -284,3 +286,4 @@ describe.skipIf(!enabled)("Stripe invoice recovery", () => {
     expect(retrieve).not.toHaveBeenCalled();
   });
 });
+

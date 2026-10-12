@@ -3,6 +3,7 @@ import { adminDb } from "./firebase/admin";
 import { prepareReferralRelease } from "./referralServer";
 import { preparePromotionRelease } from "./promotionUsage";
 import type { Order } from "./types";
+import { queueOrderEmail } from "./orderEmailEvents";
 
 type CancellationResult =
   | { state: "missing" }
@@ -26,7 +27,7 @@ export async function restoreOrderStockInTransaction(tx: FirebaseFirestore.Trans
  * failed write, or concurrent/repeated cancellation cannot return stock twice. */
 export async function cancelOrderAndRestoreStock(
   orderId: string,
-  options: { canCancel: (order: Order) => boolean; refunded?: boolean; now?: number; internalNote?: string },
+  options: { canCancel: (order: Order) => boolean; refunded?: boolean; now?: number; internalNote?: string; notifyExpiry?: boolean },
 ): Promise<CancellationResult> {
   const db = adminDb();
   const ref = db.doc(`orders/${orderId}`);
@@ -55,6 +56,7 @@ export async function cancelOrderAndRestoreStock(
       ...(options.internalNote ? { adminNote: null } : {}),
     };
     tx.update(ref, patch);
+    if (options.notifyExpiry && unpaid) queueOrderEmail(tx, order, "unpaid-expired");
     if (options.internalNote) tx.set(db.doc(`orderNotes/${orderId}`), { note: options.internalNote, updatedAt: now });
     return { state: "cancelled", order: { ...order, ...patch } };
   });
@@ -69,3 +71,4 @@ export function canExpireUnpaidOrder(order: Partial<Order>, cutoff: number): boo
     !order.stripeInvoiceId && !order.stripePaymentIntentId &&
     typeof order.createdAt === "number" && order.createdAt < cutoff;
 }
+

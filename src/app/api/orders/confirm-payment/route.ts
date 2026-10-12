@@ -1,4 +1,5 @@
 import { notifyAdminPayment } from "@/lib/paymentPush";
+import { queueOrderEmail, dispatchOrderEmail } from "@/lib/orderEmailEvents";
 import { sendOrderSms } from "@/lib/orderSms";
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
@@ -8,7 +9,6 @@ import { stripe } from "@/lib/stripe";
 import { stripePaymentDate } from "@/lib/stripePaymentDate";
 import { cobroCubreElPedido, faltaPorCobrar } from "@/lib/payments";
 import { notifyError } from "@/lib/notifyError";
-import { sendEmail, paymentConfirmedEmail } from "@/lib/email";
 import { prepareFirstPayment } from "@/lib/referralServer";
 import type { Order } from "@/lib/types";
 
@@ -47,7 +47,10 @@ export async function POST(req: Request) {
   const order = { id: snap.id, ...(snap.data() as Omit<Order, "id">) };
 
   if (order.userId !== decoded.uid) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
-  if (order.paymentStatus === "paid") return NextResponse.json({ ok: true, paid: true });
+  if (order.paymentStatus === "paid") {
+    await dispatchOrderEmail(order.id, "payment-confirmed");
+    return NextResponse.json({ ok: true, paid: true });
+  }
   if (order.cancelledAt || order.paymentStatus === "refunded") return NextResponse.json({ ok: true, paid: false });
   if (order.stripeInvoiceId) {
     try {
@@ -101,19 +104,19 @@ export async function POST(req: Request) {
       return { paid: false, flipped: false, faltanCents };
     }
     tx.update(ref, { paymentStatus: "paid", paidAt, paidAtSource: paidAt ? "stripe" : null, balanceDueCents: 0 });
+    queueOrderEmail(tx, { ...current, id: ref.id } as Order, "payment-confirmed");
     return { paid: true, flipped: true, totalCents };
   });
   if (result.faltanCents) {
-    void notifyError(
+    await notifyError(
       "Cobro insuficiente",
       new Error(`El pedido ${order.orderNum} recibió ${(recibido / 100).toFixed(2)}. NO se marcó pagado; faltan ${(result.faltanCents / 100).toFixed(2)}.`)
     );
   }
+  if (result.paid) await dispatchOrderEmail(order.id, "payment-confirmed");
   if (result.flipped) {
     await notifyAdminPayment(order.id);
     await sendOrderSms(order.id, "payment-confirmed");
-    const mail = paymentConfirmedEmail(order.orderNum, result.totalCents!, order.locale);
-    if (order.customerEmail) await sendEmail({ orderId: order.id, to: order.customerEmail, ...mail });
   }
 
   return NextResponse.json({ ok: true, paid: result.paid, ...(result.faltanCents ? { faltanCents: result.faltanCents } : {}) });

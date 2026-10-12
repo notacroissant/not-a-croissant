@@ -160,7 +160,7 @@ export async function POST(req: Request) {
         return NextResponse.json(saved.data()!.response, { status: saved.data()!.status });
       }
     }
-    void notifyError("Crear pedido", error);
+    await notifyError("Crear pedido", error);
     return NextResponse.json({ error: "No pudimos confirmar el resultado. Reintenta este mismo pedido.", retryable: true }, { status: 503 });
   }
 }
@@ -654,7 +654,7 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
       clientSecret = intent.client_secret;
     } catch (e) {
       await releaseCoupon();
-      void notifyError("Crear pedido (Stripe PaymentIntent)", e);
+      await notifyError("Crear pedido (Stripe PaymentIntent)", e);
       const err = e as { code?: string; type?: string; message?: string };
       const detail = err.message || err.code || err.type || null;
       return NextResponse.json({ error: "No se pudo iniciar el pago", detail }, { status: 502 });

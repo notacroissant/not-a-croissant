@@ -74,7 +74,7 @@ export const en: Messages = {
   "ordering.badgeUnknown": "Check availability",
   "ordering.faqOrder": "Choose your products in the shop, select pickup or delivery and enter your details. You can check out as a guest or with an account. We will email you a private link to view your order.",
   "ordering.faqChangesLink": "View the cancellation and refund policy",
-  "ordering.faqChanges": "Contact us on Instagram at @notacroissantnyc and include your order number. We will review your request based on the date and preparation status. Cancellations and refunds are subject to our refund policy.",
+  "ordering.faqChanges": "Email orders@notacroissant.com and include your order number. We will review your request based on the date and preparation status. Cancellations and refunds are subject to our refund policy.",
   "ordering.faqChangesQuestion": "Can I change or cancel my order?",
   "ordering.faqSpecialLink": "Inquire about an event or café",
   "ordering.faqSpecialQuestion": "Do you work with cafés and events?",

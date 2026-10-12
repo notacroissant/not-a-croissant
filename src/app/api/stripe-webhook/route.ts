@@ -1,4 +1,5 @@
 import { notifyAdminPayment } from "@/lib/paymentPush";
+import { queueOrderEmail, dispatchOrderEmail } from "@/lib/orderEmailEvents";
 import { sendOrderSms } from "@/lib/orderSms";
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
@@ -10,7 +11,7 @@ import { cobroCubreElPedido, faltaPorCobrar, webhookMayApply } from "@/lib/payme
 import { stripeFeeOf } from "@/lib/stripeInvoice";
 import { syncStripeInvoice, syncInvoiceForPaymentIntent } from "@/lib/stripeInvoiceSync";
 import { prepareFirstPayment } from "@/lib/referralServer";
-import type { PaymentStatus } from "@/lib/types";
+import type { Order, PaymentStatus } from "@/lib/types";
 
 export const runtime = "nodejs";
 
@@ -70,7 +71,7 @@ export async function POST(req: Request) {
   } catch (e) {
     // A failed webhook can mean a customer paid without the order flipping to
     // paid — the owner should hear about it immediately.
-    void notifyError("Stripe webhook (registrar pago)", e);
+    await notifyError("Stripe webhook (registrar pago)", e);
     return NextResponse.json({ error: "Error procesando el evento" }, { status: 500 });
   }
 
@@ -113,7 +114,7 @@ async function updateOrderPayment(pi: Stripe.PaymentIntent, status: "paid" | "fa
 
   // Stripe retries and can deliver events out of order, so the decision has to
   // be made against the state stored right now, inside a transaction.
-  await db.runTransaction(async (tx) => {
+  const insufficient = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) return;
     const current = snap.data()?.paymentStatus as PaymentStatus | undefined;
@@ -155,17 +156,20 @@ async function updateOrderPayment(pi: Stripe.PaymentIntent, status: "paid" | "fa
       tx.update(ref, patch);
       const num = String(snap.data()?.orderNum ?? ref.id);
       console.warn(`[webhook] cobro insuficiente en ${num}: entraron ${recibido} de ${total}`);
-      void notifyError(
-        "Cobro insuficiente",
-        new Error(`El pedido ${num} recibió ${(recibido / 100).toFixed(2)} y cuesta ${(total / 100).toFixed(2)}. NO se marcó pagado; faltan ${(falta / 100).toFixed(2)}.`)
-      );
-      return;
+      return { num, recibido, total, falta };
     }
 
     patch.paymentStatus = status;
-    if (status === "paid") Object.assign(patch, { paidAt, paidAtSource: paidAt ? "stripe" : null });
+    if (status === "paid") {
+      Object.assign(patch, { paidAt, paidAtSource: paidAt ? "stripe" : null });
+      queueOrderEmail(tx, { ...snap.data(), id: ref.id } as Order, "payment-confirmed");
+    }
     tx.update(ref, patch);
   });
-  if (status === "paid") { await notifyAdminPayment(ref.id); await sendOrderSms(ref.id, "payment-confirmed"); }
+  if (insufficient) await notifyError(
+    "Cobro insuficiente",
+    new Error(`El pedido ${insufficient.num} recibió ${(insufficient.recibido / 100).toFixed(2)} y cuesta ${(insufficient.total / 100).toFixed(2)}. NO se marcó pagado; faltan ${(insufficient.falta / 100).toFixed(2)}.`)
+  );
+  if (status === "paid") { await dispatchOrderEmail(ref.id, "payment-confirmed"); await notifyAdminPayment(ref.id); await sendOrderSms(ref.id, "payment-confirmed"); }
 }
 

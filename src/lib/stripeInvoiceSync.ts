@@ -1,4 +1,5 @@
 import { notifyAdminPayment } from "@/lib/paymentPush";
+import { queueOrderEmail, dispatchOrderEmail } from "./orderEmailEvents";
 import "server-only";
 import type Stripe from "stripe";
 import { adminDb } from "./firebase/admin";
@@ -93,6 +94,7 @@ export async function syncStripeInvoice(invoiceId: string, options: SyncOptions 
         if (webhookMayApply(order.paymentStatus, "paid")) {
           patch.paymentStatus = "paid";
           patch.balanceDueCents = 0;
+          queueOrderEmail(tx, order, "payment-confirmed");
         }
       }
     } else if (options.paymentFailed && invoice.status === "open" && !order.cancelledAt && webhookMayApply(order.paymentStatus, "failed")) {
@@ -117,6 +119,7 @@ export async function syncStripeInvoice(invoiceId: string, options: SyncOptions 
       if (current.data()?.stripeInvoiceId === invoiceId && current.data()?.stripeInvoicePaymentSource === "stripe" && typeof current.data()?.stripeFeeCents !== "number") tx.update(ref, { stripeFeeCents: fee });
     });
   }
+  if ((result.patch.paymentStatus ?? result.order.paymentStatus) === "paid") await dispatchOrderEmail(ref.id, "payment-confirmed");
   if (result.patch.paymentStatus === "paid") await notifyAdminPayment(ref.id);
   return { matched: true, paid: (result.patch.paymentStatus ?? result.order.paymentStatus) === "paid", invoiceId, invoiceStatus: invoice.status, review: result.review };
 }

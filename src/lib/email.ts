@@ -281,6 +281,16 @@ export function zelleOrderConfirmedEmail(orderNum: string, date: string, fulfill
   };
 }
 
+export function orderExpiredEmail(orderNum: string, locale: Locale = "es") {
+  const en = locale === "en", number = escapeHtml(orderNum);
+  return {
+    correo: "pedido-cancelado" as const, locale,
+    subject: en ? `Order ${orderNum} expired without payment` : `Pedido ${orderNum} cancelado por falta de pago`,
+    preview: en ? "We did not receive payment confirmation within 48 hours." : "No recibimos confirmación del pago en 48 horas.",
+    body: `<p>${en ? `Your order <b>${number}</b> was cancelled automatically because no payment was confirmed within 48 hours.` : `Tu pedido <b>${number}</b> se canceló automáticamente porque no se confirmó el pago en 48 horas.`}</p><p>${en ? "Please do not pay this cancelled order. You can place a new order, subject to availability. If you already sent a payment, contact us with your order number so we can review it." : "No pagues este pedido cancelado. Puedes hacer uno nuevo, sujeto a disponibilidad. Si ya enviaste un pago, escríbenos con tu número de pedido para revisarlo."}</p>`,
+  };
+}
+
 export function paymentConfirmedEmail(orderNum: string, totalCents: number, locale: Locale = "es") {
   if (locale === "en") {
     return {

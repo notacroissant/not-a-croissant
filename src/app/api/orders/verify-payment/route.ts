@@ -1,8 +1,8 @@
 import { notifyAdminPayment } from "@/lib/paymentPush";
+import { queueOrderEmail, dispatchOrderEmail } from "@/lib/orderEmailEvents";
 import { sendOrderSms } from "@/lib/orderSms";
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
-import { sendEmail, paymentConfirmedEmail } from "@/lib/email";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { fmtCents } from "@/lib/format";
 import { prepareFirstPayment } from "@/lib/referralServer";
@@ -73,19 +73,17 @@ export async function POST(req: Request) {
       applyFirstPayment();
     }
     if (changed) tx.update(ref, { paymentStatus: target, paidAt, paidAtSource: paid ? "manual" : null, ...(paid ? { balanceDueCents: null } : {}) });
+    if (paid && changed) queueOrderEmail(tx, order, "payment-confirmed");
     return { order, changed } as const;
   });
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
   const { order, changed } = result;
+  if (paid) await dispatchOrderEmail(order.id, "payment-confirmed");
   if (!changed) return NextResponse.json({ ok: true, paymentStatus: order.paymentStatus, hadProof: !!order.zelleProofUrl });
 
   // Email the customer only on the pending → paid transition.
   if (paid) await notifyAdminPayment(order.id);
   if (paid) await sendOrderSms(order.id, "payment-confirmed");
-  if (paid && order.customerEmail) {
-    const mail = paymentConfirmedEmail(order.orderNum, order.totalCents, order.locale);
-    await sendEmail({ orderId: order.id, to: order.customerEmail, ...mail });
-  }
 
   // Marking an order paid without a Zelle receipt on file is the riskiest thing
   // the panel allows — flag it so the owner can double-check it later.
