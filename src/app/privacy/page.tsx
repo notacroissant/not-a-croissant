@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 export default async function PrivacyPage() {
   const locale = await getServerLocale();
   return (
-    <LegalPage locale={locale} title={t(locale, "privacy.title")} updated={locale === "en" ? "October 11, 2026" : "11 de octubre de 2026"}>
+    <LegalPage locale={locale} title={t(locale, "privacy.title")} updated={locale === "en" ? "October 12, 2026" : "12 de octubre de 2026"}>
       <LP>{t(locale, "privacy.intro")}</LP>
       <section id="communications">
         <LH>{locale === "en" ? "Order communications" : "Comunicaciones del pedido"}</LH>
@@ -23,6 +23,7 @@ export default async function PrivacyPage() {
           : "Conservamos tu teléfono de contacto para coordinar la recogida o entrega cuando sea necesario. No vendemos, alquilamos ni compartimos teléfonos o preferencias de comunicación con terceros para marketing o promociones. Las preferencias de comunicación registradas anteriormente forman parte del historial de tus pedidos; puedes solicitar su revisión, corrección o eliminación escribiendo a hola@notacroissant.com."}</LP>
         <section id="sms">
           <LH>{locale === "en" ? "Optional order SMS" : "SMS opcionales del pedido"}</LH>
+          <LP>{locale === "en" ? "Message frequency varies by order. Message and data rates may apply." : "La frecuencia varía según el pedido. Pueden aplicarse cargos por mensajes y datos."}</LP>
           <LP>{locale === "en" ? "If you affirmatively choose the separate, unchecked SMS checkbox at checkout, we store the mobile number, consent time, form source, language and exact version of the disclosure with your order. Entering a phone number or placing an order alone does not provide SMS consent. You can buy without SMS. We retain this record and delivery/opt-out records to honor your preferences, provide support and document consent." : "Si eliges expresamente la casilla SMS independiente y desmarcada en el checkout, guardamos con tu pedido el móvil, la fecha de consentimiento, el formulario de origen, el idioma y la versión exacta del texto aceptado. Introducir un teléfono o hacer un pedido no constituye consentimiento SMS. Puedes comprar sin SMS. Conservamos este registro y los registros de envío y baja para respetar tus preferencias, dar soporte y documentar el consentimiento."}</LP>
           <LP>{locale === "en" ? "Mobile information, SMS opt-in data and consent are not sold, rented or shared with third parties or affiliates for marketing or promotional purposes. We disclose only the information needed to service providers, including Twilio, to deliver and operate the order messaging service. These providers process it on our behalf. Reply STOP to unsubscribe or HELP for help. Contact hola@notacroissant.com to review, correct or request deletion of your data." : "La información móvil, los datos de suscripción SMS y el consentimiento no se venden, alquilan ni comparten con terceros o afiliados para marketing o promociones. Facilitamos únicamente la información necesaria a proveedores, incluido Twilio, para entregar y operar los mensajes del pedido. Estos proveedores la procesan por nuestra cuenta. Responde STOP para darte de baja o HELP para obtener ayuda. Escribe a hola@notacroissant.com para revisar, corregir o solicitar la eliminación de tus datos."}</LP>
           <LP><a href="/sms">{locale === "en" ? "SMS consent, service status and help" : "Consentimiento SMS, estado del servicio y ayuda"}</a>{" · "}<a href="/terms#sms">{locale === "en" ? "SMS terms" : "Condiciones SMS"}</a></LP>
@@ -84,3 +85,4 @@ export default async function PrivacyPage() {
     </LegalPage>
   );
 }
+
