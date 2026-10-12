@@ -7,6 +7,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   Object.defineProperty(navigator, "doNotTrack", { configurable: true, value: "0" });
+  setFunnelOptOut(false);
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 it("keeps one session across stage reloads and sends no URL or personal fields", async () => {
@@ -14,7 +15,7 @@ it("keeps one session across stage reloads and sends no URL or personal fields",
   await trackFunnel("cart", null); await trackFunnel("cart", null); await trackFunnel("visit", null);
   expect(fetch).toHaveBeenCalledTimes(2); expect(funnelHeaders()).toEqual(first);
   const body = JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body));
-  expect(Object.keys(body).sort()).toEqual(["device", "id", "source", "stage"]);
+  expect(Object.keys(body).sort()).toEqual(["consent", "device", "id", "source", "stage"]);
 });
 it("starts a new session after inactivity and retries failed measurement without throwing", async () => {
   vi.useFakeTimers(); await trackFunnel("visit", null); const first = funnelHeaders();
@@ -30,7 +31,7 @@ it("preserves guest attribution while the new auth profile loads, without creati
   setFunnelOptOut(true); expect(funnelHeaders()).toEqual({});
 });
 it("honors opt-out, browser privacy and staff exclusion even after logout", async () => {
-  setFunnelOptOut(true); await trackFunnel("visit", null); expect(fetch).not.toHaveBeenCalled(); expect(funnelHeaders()).toEqual({});
+  setFunnelOptOut(true); await Promise.resolve(); vi.mocked(fetch).mockClear(); await trackFunnel("visit", null); expect(fetch).not.toHaveBeenCalled(); expect(funnelHeaders()).toEqual({});
   setFunnelOptOut(false); Object.defineProperty(navigator, "doNotTrack", { configurable: true, value: "1" });
   await trackFunnel("visit", null); expect(fetch).not.toHaveBeenCalled();
   Object.defineProperty(navigator, "doNotTrack", { configurable: true, value: "0" });

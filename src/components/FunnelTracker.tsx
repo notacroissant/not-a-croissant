@@ -3,13 +3,18 @@ import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
-import { pauseFunnel, trackFunnel } from "@/lib/funnelClient";
+import { clearFunnelSession, pauseFunnel, trackFunnel } from "@/lib/funnelClient";
+
+import { usePrivacy } from "@/lib/privacyClient";
 
 export default function FunnelTracker() {
   const path = usePathname(), { loading, user, profile } = useAuth(), { hasItems } = useCart();
   const role = profile?.role;
+  const { allowed } = usePrivacy();
   useEffect(() => {
     const internal = !!role && role !== "customer";
+    if (internal) pauseFunnel(true);
+    if (!allowed) { clearFunnelSession(); return; }
     if (loading || (user && !role) || internal || !["/", "/app", "/app/checkout", "/app/order"].includes(path)) {
       pauseFunnel(internal); return;
     }
@@ -28,13 +33,12 @@ export default function FunnelTracker() {
       lastActivity = Date.now(); void track();
     }
     void track();
-    window.addEventListener("nac:funnel-preference", track);
     window.addEventListener("pointerdown", activity, { passive: true });
     window.addEventListener("keydown", activity);
     return () => {
-      cancelled = true; pauseFunnel(); window.removeEventListener("nac:funnel-preference", track);
+      cancelled = true; pauseFunnel();
       window.removeEventListener("pointerdown", activity); window.removeEventListener("keydown", activity);
     };
-  }, [path, loading, user, role, hasItems]);
+  }, [path, loading, user, role, hasItems, allowed]);
   return null;
 }

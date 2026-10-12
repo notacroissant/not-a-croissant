@@ -1,6 +1,7 @@
 import "server-only";
 import { FieldPath, FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "./firebase/admin";
+import { CONSENT_MAX_AGE, CONSENT_VERSION, validAnalyticsConsent, type AnalyticsConsent } from "./analyticsConsent";
 import { emptyFunnel, FUNNEL_SOURCES, FUNNEL_STAGES, validFunnelId, type FunnelCounts, type FunnelDevice, type FunnelReport, type FunnelSource, type FunnelStage } from "./funnel";
 
 const DAY = 86_400_000;
@@ -10,7 +11,7 @@ export function funnelDate(now = Date.now()): string {
 }
 
 /** A session contributes once to every reached stage, even under concurrent retries. */
-export async function recordFunnelStage(id: string, stage: FunnelStage, meta?: { source: FunnelSource; device: FunnelDevice }, now = Date.now()) {
+export async function recordFunnelStage(id: string, stage: FunnelStage, meta?: { source: FunnelSource; device: FunnelDevice; consent: AnalyticsConsent }, now = Date.now()) {
   if (!validFunnelId(id)) return;
   const index = FUNNEL_STAGES.indexOf(stage);
   if (index < 0) return;
@@ -21,20 +22,41 @@ export async function recordFunnelStage(id: string, stage: FunnelStage, meta?: {
     // reappear as paid conversions without a corresponding denominator.
     if (!old && (!meta || index > 2)) return;
     if (old && (now - old.createdAt > ATTRIBUTION_DAYS * DAY || now < old.createdAt)) return;
+    // Legacy sessions without an affirmative choice cannot gain new stages.
+    if (old && (!validFunnelId(old.consentId) || old.consentVersion !== CONSENT_VERSION)) return;
+    if (meta && !validAnalyticsConsent(meta.consent, now)) return;
+    const consentId = old?.consentId ?? meta?.consent.id;
+    if (!consentId || (meta && meta.consent.id !== consentId)) return;
+    const consentRef = db.doc(`websiteAnalyticsConsents/${consentId}`);
+    const consent = (await tx.get(consentRef)).data();
+    if (consent?.revokedAt || (old && !consent)
+      || (consent && (consent.version !== CONSENT_VERSION || now - consent.chosenAt >= CONSENT_MAX_AGE))) return;
     const previous = old?.stageIndex ?? -1;
     if (previous >= index) return;
+    if (!consent) tx.set(consentRef, {
+      version: CONSENT_VERSION, chosenAt: meta!.consent.chosenAt, receivedAt: now,
+      expiresAt: meta!.consent.chosenAt + CONSENT_MAX_AGE + 120 * DAY,
+    });
     const source: FunnelSource = old?.source ?? meta!.source;
     const device: FunnelDevice = old?.device ?? meta!.device;
     const date: string = old?.cohortDate ?? funnelDate(now);
     const increments = Object.fromEntries(FUNNEL_STAGES.slice(previous + 1, index + 1).map(key => [key, FieldValue.increment(1)]));
     tx.set(ref, {
-      ...(!old ? { createdAt: now, cohortDate: date, source, device, expiresAt: now + 120 * DAY } : {}),
+      ...(!old ? { createdAt: now, cohortDate: date, source, device, consentId, consentVersion: CONSENT_VERSION, expiresAt: now + 120 * DAY } : {}),
       stageIndex: index, updatedAt: now,
     }, { merge: true });
     tx.set(db.doc(`websiteFunnelDays/${date}`), {
       counts: increments, sources: { [source]: increments }, devices: { [device]: increments }, updatedAt: now,
     }, { merge: true });
   });
+}
+
+/** Withdrawal covers every tab/session and wins against visits already in flight. */
+export async function revokeAnalyticsConsent(consentId: string, now = Date.now()) {
+  if (!validFunnelId(consentId)) return;
+  await adminDb().doc(`websiteAnalyticsConsents/${consentId}`).set({
+    revokedAt: now, expiresAt: now + CONSENT_MAX_AGE + 120 * DAY,
+  }, { merge: true });
 }
 
 /** Analytics cannot block checkout or payment reconciliation. Payment state is authoritative. */
@@ -81,6 +103,12 @@ export async function expireFunnelSessions(now = Date.now()) {
     if (expired.empty) break;
     const batch = db.batch(); expired.docs.forEach(doc => batch.delete(doc.ref)); await batch.commit();
     removed += expired.size;
+    if (expired.size < 400) break;
+  }
+  for (let page = 0; page < 10; page++) {
+    const expired = await db.collection("websiteAnalyticsConsents").where("expiresAt", "<", now).limit(400).get();
+    if (expired.empty) break;
+    const batch = db.batch(); expired.docs.forEach(doc => batch.delete(doc.ref)); await batch.commit();
     if (expired.size < 400) break;
   }
   return removed;

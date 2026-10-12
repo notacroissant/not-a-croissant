@@ -2,7 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Archivo, Archivo_Black, Instrument_Serif } from "next/font/google";
 import "./globals.css";
 import "./brand.css";
-import { Analytics } from "@vercel/analytics/react";
+import CookieBanner from "@/components/CookieBanner";
+import OptionalAnalytics from "@/components/OptionalAnalytics";
 import { AuthProvider } from "@/context/AuthContext";
 import { I18nProvider } from "@/context/I18nContext";
 import { CartProvider } from "@/context/CartContext";
@@ -74,10 +75,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
         <AuthProvider>
           <I18nProvider>
-            <CartProvider>{children}<FunnelTracker /></CartProvider>
+            <CartProvider>{children}<FunnelTracker /><OptionalAnalytics /><CookieBanner /></CartProvider>
           </I18nProvider>
         </AuthProvider>
-        <Analytics />
       </body>
     </html>
   );
