@@ -15,6 +15,7 @@ import { useZelleUpload } from "@/components/portal/useZelleUpload";
 import { fmtCents } from "@/lib/format";
 import type { Order } from "@/lib/types";
 import Icon, { IconLabel } from "@/components/ui/Icon";
+import styles from "./payment.module.css";
 
 // Stripe SDK (~heavy) loads only when the card step is reached.
 const StripePayment = dynamic(() => import("@/components/portal/StripePayment"), {
@@ -150,10 +151,13 @@ function PayInner() {
     }
   }
 
-  const wrap = (children: React.ReactNode) => (
-    <div style={{ padding: "16px 20px", flex: 1, display: "flex", flexDirection: "column", gap: 14 }}>
-      <div className="display" style={{ fontSize: 22 }}>{t("pay.title")}</div>
-      {children}
+  const wrap = (children: React.ReactNode, actions?: React.ReactNode) => (
+    <div className={styles.page}>
+      <div className={styles.content}>
+        <div className="display" style={{ fontSize: 22 }}>{t("pay.title")}</div>
+        {children}
+      </div>
+      {actions && <div className={styles.actions}>{actions}</div>}
     </div>
   );
 
@@ -201,7 +205,7 @@ function PayInner() {
         )}
       </div>
 
-      {error && <div style={{ fontSize: 13, color: "var(--terracotta)", flex: "none" }}>{error}</div>}
+      {error && phase !== "zelle" && <div role="alert" style={{ fontSize: 13, color: "var(--terracotta)", flex: "none" }}>{error}</div>}
 
       {phase === "choose" && order.checkoutMode !== "zelle-link" && (
         <>
@@ -241,31 +245,45 @@ function PayInner() {
             <div><IconLabel name="bookmark" size={13}>{t("pay.reference")} <b>{order.orderNum}</b></IconLabel></div>
             <p style={{ fontSize: 14 }}>{locale === "en" ? "Upload the full confirmation showing the recipient, amount, date and confirmation number." : "Sube la confirmación completa: destinatario, importe, fecha y número de confirmación."}</p>
           </div>
-          <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0] ?? null; setFile(f); setPreview(f ? URL.createObjectURL(f) : null); }} />
+          <input ref={fileRef} type="file" accept="image/*" disabled={busy} style={{ display: "none" }} onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (!f || busy) return;
+            if (!f.type.startsWith("image/")) { setError(t("checkout.zelleImageOnly")); return; }
+            setError(""); setFile(f); setPreview(URL.createObjectURL(f));
+          }} />
           {preview ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={preview} alt={t("common.proofAlt")} style={{ width: "100%", borderRadius: 14, maxHeight: 260, objectFit: "cover", flex: "none" }} />
+            <div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={preview} alt={t("common.proofAlt")} className={styles.preview} />
+              <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className={`btn ${styles.changeImage}`}>
+                {t("checkout.changeImage")}
+              </button>
+            </div>
           ) : (
             <button onClick={() => fileRef.current?.click()} className="btn" style={{ flex: "none", border: "2px dashed rgb(var(--ink-rgb) / .3)", background: "#fff", borderRadius: 14, padding: 22, fontSize: 13.5, color: "rgb(var(--ink-rgb) / .7)" }}>
               <IconLabel name="paperclip" size={14}>{t("pay.uploadProof")}</IconLabel>
             </button>
           )}
-          <button onClick={sendProof} disabled={busy || !file} className="btn btn-terracotta" style={{ padding: 16, fontSize: 15 }}>
-            {busy ? t("orders.uploading") : t("common.sendProof")}
-          </button>
-          {order.checkoutMode !== "zelle-link" && <ChangeMethod onClick={() => { setPhase("choose"); setError(""); }} />}
         </>
       )}
-    </>
+    </>,
+    phase === "zelle" ? <>
+      {error && <p role="alert" className={styles.error}>{error}</p>}
+      <button type="button" onClick={sendProof} disabled={busy || !file} className="btn btn-terracotta" style={{ padding: 16, fontSize: 15 }}>
+        {busy ? t("orders.uploading") : t("common.sendProof")}
+      </button>
+      {order.checkoutMode !== "zelle-link" && <ChangeMethod disabled={busy} onClick={() => { setPhase("choose"); setError(""); }} />}
+    </> : undefined
   );
 }
 
 /** "Change payment method" link, so the customer is never trapped in card or Zelle. */
-function ChangeMethod({ onClick }: { onClick: () => void }) {
+function ChangeMethod({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
   const { t } = useI18n();
   return (
     <button
       onClick={onClick}
+      disabled={disabled}
       className="btn"
       style={{ background: "transparent", color: "var(--text-faint)", fontSize: 12.5, fontWeight: 700, padding: 8, flex: "none" }}
     >
@@ -281,3 +299,4 @@ export default function PayPage() {
     </Suspense>
   );
 }
+

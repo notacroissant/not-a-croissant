@@ -24,7 +24,7 @@ vi.mock("@/components/useStoreConfig", () => ({ useStoreConfig: () => ({ ...publ
 vi.mock("@/components/portal/useZelleUpload", () => ({ useZelleUpload: () => mocks.upload }));
 
 const order = { id: "pay-order", orderNum: "TEST-1", totalCents: 3000, cardFeeCents: 0, deliveryFeeCents: 0, fulfillment: "pickup", paymentStatus: "pending", paymentMethod: "zelle" };
-const snapshot = (value = order) => ({ id: value.id, exists: () => true, data: () => value });
+const snapshot = (value: typeof order & { checkoutMode?: string } = order) => ({ id: value.id, exists: () => true, data: () => value });
 let host: HTMLDivElement, root: Root;
 const createObjectURL = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
 const revokeObjectURL = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
@@ -186,4 +186,35 @@ it("ignores a Stripe success callback from an order that is no longer open", asy
   await act(async () => button("pay.payCard").click());
   await act(async () => mocks.payments.at(-1)!.onSuccess());
   expect(mocks.push).toHaveBeenCalledExactlyOnceWith("/app/confirm?order=other-order");
+});
+
+
+it("lets a guest replace a selected receipt without sending until they confirm", async () => {
+  mocks.read.mockResolvedValue(snapshot({ ...order, checkoutMode: "zelle-link" }));
+  await render();
+  await selectProof("first.jpg");
+  expect(mocks.upload).not.toHaveBeenCalled();
+  const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const openPicker = vi.spyOn(input, "click");
+  await act(async () => button("checkout.changeImage").click());
+  expect(openPicker).toHaveBeenCalledOnce();
+  const replacement = await selectProof("replacement.jpg");
+  await act(async () => button("common.sendProof").click());
+  expect(mocks.upload).toHaveBeenCalledExactlyOnceWith("pay-order", replacement);
+  expect(mocks.push).toHaveBeenCalledExactlyOnceWith("/app/orders");
+});
+
+it("preserves a valid receipt after cancelling the picker or selecting a non-image", async () => {
+  mocks.read.mockResolvedValue(snapshot({ ...order, checkoutMode: "zelle-link" }));
+  await render(); const selected = await selectProof("receipt.jpg");
+  const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+  for (const files of [[], [new File(["not a receipt"], "video.mp4", { type: "video/mp4" })]]) {
+    Object.defineProperty(input, "files", { configurable: true, value: files });
+    await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
+    expect(button("common.sendProof").disabled).toBe(false);
+    expect(host.querySelector("img")).not.toBeNull();
+  }
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("es", "checkout.zelleImageOnly"));
+  await act(async () => button("common.sendProof").click());
+  expect(mocks.upload).toHaveBeenCalledExactlyOnceWith("pay-order", selected);
 });
