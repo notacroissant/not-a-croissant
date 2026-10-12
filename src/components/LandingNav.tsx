@@ -29,7 +29,7 @@ export default function LandingNav({ text }: { text: SiteTextData }) {
       <div className="landing-desktop-links">{links.filter(l => l.href !== "#how").map(l => <a className="nav-link" key={l.href} href={l.href}>{l.label}</a>)}</div>
       <div className="landing-actions">
         <div className="landing-desktop-language"><LangToggle locale={text.locale} /></div>
-        <Link href={localeHref("/app", text.locale)} className="btn btn-cream">{t("ordering.cta")}</Link>
+        <Link href={localeHref("/app", text.locale)} className="btn btn-cream landing-nav-order">{es ? "PEDIR" : "ORDER"}</Link>
         <details ref={menu} className="landing-menu" onKeyDown={e => {
           if (e.key === "Escape" && menu.current?.open) { menu.current.open = false; menu.current.querySelector("summary")?.focus(); }
         }}>
