@@ -24,7 +24,7 @@ vi.mock("@/components/useStoreConfig", () => ({ useStoreConfig: () => ({ ...publ
 vi.mock("@/components/portal/useZelleUpload", () => ({ useZelleUpload: () => mocks.upload }));
 
 const order = { id: "pay-order", orderNum: "TEST-1", totalCents: 3000, cardFeeCents: 0, deliveryFeeCents: 0, fulfillment: "pickup", paymentStatus: "pending", paymentMethod: "zelle" };
-const snapshot = (value = order) => ({ id: value.id, exists: () => true, data: () => value });
+const snapshot = (value: typeof order & { checkoutMode?: string } = order) => ({ id: value.id, exists: () => true, data: () => value });
 let host: HTMLDivElement, root: Root;
 const createObjectURL = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
 const revokeObjectURL = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
