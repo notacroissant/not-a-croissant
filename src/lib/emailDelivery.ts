@@ -7,11 +7,12 @@ export interface EmailPayload { from: string; to: string; subject: string; html:
 export interface EmailRow { id: string; orderId: string | null; to: string; subject: string; status: EmailState; createdAt: number; updatedAt: number; attempts: number; error: string | null; providerId?: string | null; checkedAt?: number; retryAllowed?: boolean; }
 type Stored = Omit<EmailRow, "id"> & { payload: EmailPayload; firstAttemptAt?: number; leaseUntil?: number; mayHaveBeenSent?: boolean; };
 const ACCEPTED = new Set(["sent", "delivered"]);
+export const namedEmailId = (orderId: string | undefined, dedupeKey: string) => createHash("sha256").update(JSON.stringify([orderId ?? null, { event: dedupeKey }])).digest("hex");
 
 export async function sendTrackedEmail(payload: EmailPayload, meta: { orderId?: string; disabled?: boolean; dedupeKey?: string } = {}): Promise<boolean> {
   // A named order event keeps the original stored payload across deploys and
   // regenerated recovery tokens. Existing callers keep content-based deduping.
-  const id = meta.orderId ? createHash("sha256").update(JSON.stringify([meta.orderId, meta.dedupeKey ? { event: meta.dedupeKey } : payload])).digest("hex") : randomUUID();
+  const id = meta.dedupeKey ? namedEmailId(meta.orderId, meta.dedupeKey) : meta.orderId ? createHash("sha256").update(JSON.stringify([meta.orderId, payload])).digest("hex") : randomUUID();
   const ref = adminDb().doc(`emailDeliveries/${id}`);
   try {
     await adminDb().runTransaction(async tx => {
@@ -73,3 +74,4 @@ export async function emailRows(orderId?: string): Promise<EmailRow[]> {
   const snap = await (orderId ? col.where("orderId", "==", orderId) : col.orderBy("createdAt", "desc").limit(60)).get();
   return snap.docs.map(d => { const r = d.data() as Stored; return { id: d.id, orderId: r.orderId, to: r.to, subject: r.subject, status: r.status, createdAt: r.createdAt, updatedAt: r.updatedAt, attempts: r.attempts, error: r.error, providerId: r.providerId ?? null, retryAllowed: !r.providerId && !(r.mayHaveBeenSent && r.firstAttemptAt && Date.now() - r.firstAttemptAt >= 23 * 3_600_000) && (["queued", "failed"].includes(r.status) || (["unknown", "sending"].includes(r.status) && (!r.firstAttemptAt || Date.now() - r.firstAttemptAt < 23 * 3_600_000))) }; }).sort((a, b) => b.createdAt - a.createdAt);
 }
+

@@ -1,4 +1,5 @@
 import { expireFunnelSessions } from "@/lib/funnelServer";
+import { dispatchOrderEmail, retryOrderEmails } from "@/lib/orderEmailEvents";
 import { sendOrderSms } from "@/lib/orderSms";
 import { runBackup } from "@/lib/backupServer";
 import { expireLegacyUploads } from "@/lib/expiredUploads";
@@ -89,11 +90,15 @@ export async function GET(req: Request) {
     const result = await cancelOrderAndRestoreStock(d.id, {
       canCancel: order => canExpireUnpaidOrder(order, cutoff), now,
       internalNote: "Cancelado automáticamente por falta de pago",
+      notifyExpiry: true,
     });
-    if (result.state === "cancelled") cancelled++;
+    if (result.state === "cancelled") {
+      cancelled++;
+      await dispatchOrderEmail(d.id, "unpaid-expired");
+    }
   }
 
-
-  return NextResponse.json({ ok: backup.state !== "error", reminded, cancelled, expiredUploads, expiredFunnelSessions, backup: backup.state }, { status: backup.state === "error" ? 503 : 200 });
+  const emailRetries = await retryOrderEmails();
+  return NextResponse.json({ ok: backup.state !== "error", reminded, cancelled, expiredUploads, expiredFunnelSessions, emailRetries, backup: backup.state }, { status: backup.state === "error" ? 503 : 200 });
 }
 

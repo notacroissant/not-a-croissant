@@ -1,0 +1,71 @@
+name: Verify private account and file recovery
+on:
+  push:
+    branches: [main]
+    paths: [.github/recovery-verification-request.json]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: production-recovery-verification
+  cancel-in-progress: false
+jobs:
+  verify-recovery:
+    if: github.repository == 'notacroissant/not-a-croissant' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Prepare private temporary directory and emulator tooling
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -m 700 "$RUNNER_TEMP/nac-recovery-verification"
+          npm install --prefix "$RUNNER_TEMP/nac-recovery-tools" --no-audit --no-fund firebase-tools@13.35.1
+          cat > "$RUNNER_TEMP/nac-recovery-verification/firebase.json" <<'JSON'
+          {"emulators":{"auth":{"host":"127.0.0.1","port":9097},"ui":{"enabled":false},"singleProjectMode":true}}
+          JSON
+      - name: Create and read private account and file copies
+        id: export
+        timeout-minutes: 7
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: node scripts/recovery-verification.mjs export
+      - name: Restore identities only into an empty local Auth emulator
+        id: restore
+        if: steps.export.outputs.already_verified == 'false'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          node_binary=$(command -v node)
+          printf -v restore_command '%q ' env -i "PATH=$PATH" "RUNNER_TEMP=$RUNNER_TEMP" \
+            "FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9097" "$node_binary" "$GITHUB_WORKSPACE/scripts/recovery-verification.mjs" restore
+          cd "$RUNNER_TEMP/nac-recovery-verification"
+          if ! env -i "PATH=$PATH" "RUNNER_TEMP=$RUNNER_TEMP" "CI=true" \
+            "$RUNNER_TEMP/nac-recovery-tools/node_modules/.bin/firebase" emulators:exec \
+            --only auth --project demo-nac-recovery-check --config firebase.json \
+            --log-verbosity SILENT "$restore_command" > emulator-output.log 2>&1; then
+            echo "::error::Isolated identity restore failed. Private logs will be removed."
+            exit 1
+          fi
+      - name: Record the verified recovery result
+        if: always() && steps.export.outcome == 'success' && steps.export.outputs.already_verified == 'false'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          RESTORE_OUTCOME: ${{ steps.restore.outcome }}
+        run: node scripts/recovery-verification.mjs finalize
+      - name: Remove private temporary data and emulator logs
+        if: always()
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/nac-recovery-verification"

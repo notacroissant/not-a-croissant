@@ -77,7 +77,7 @@ export const es = {
   "ordering.badgeUnknown": "Consulta disponibilidad",
   "ordering.faqOrder": "Elige tus productos en la tienda, selecciona retiro o delivery y completa tus datos. Puedes comprar sin registrarte o con una cuenta. Recibirás por correo un enlace privado para consultar tu pedido.",
   "ordering.faqChangesLink": "Ver política de cancelaciones y reembolsos",
-  "ordering.faqChanges": "Contáctanos por Instagram en @notacroissantnyc e incluye tu número de pedido. Revisaremos la solicitud según la fecha y el estado de preparación. Las cancelaciones y devoluciones se rigen por nuestra política de reembolsos.",
+  "ordering.faqChanges": "Escríbenos a orders@notacroissant.com e incluye tu número de pedido. Revisaremos la solicitud según la fecha y el estado de preparación. Las cancelaciones y devoluciones se rigen por nuestra política de reembolsos.",
   "ordering.faqChangesQuestion": "¿Puedo modificar o cancelar mi pedido?",
   "ordering.faqSpecialLink": "Consultar para un evento o café",
   "ordering.faqSpecialQuestion": "¿Trabajan con cafés y eventos?",

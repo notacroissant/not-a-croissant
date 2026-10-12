@@ -1,6 +1,10 @@
 {
   "crons": [
     {
+      "path": "/api/cron/recovery-backup",
+      "schedule": "0 6 * * *"
+    },
+    {
       "path": "/api/cron/cleanup-orders",
       "schedule": "0 4 * * *"
     },
@@ -10,3 +14,4 @@
     }
   ]
 }
+

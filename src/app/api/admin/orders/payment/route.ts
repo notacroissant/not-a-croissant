@@ -1,4 +1,5 @@
 import { notifyAdminPayment } from "@/lib/paymentPush";
+import { queueOrderEmail, dispatchOrderEmail } from "@/lib/orderEmailEvents";
 import { validPaymentDate } from "@/lib/paymentDate";
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
@@ -70,10 +71,12 @@ export async function POST(req: Request) {
       applyFirstPayment();
     }
     if (Object.keys(change.patch).length) tx.update(ref, change.patch);
+    if (change.patch.paymentStatus === "paid") queueOrderEmail(tx, order, "payment-confirmed");
     return { order, ...change };
   });
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
   const { order, patch, resumen, flagged } = result;
+  if ((patch.paymentStatus ?? order.paymentStatus) === "paid") await dispatchOrderEmail(order.id, "payment-confirmed");
   if (!Object.keys(patch).length) return NextResponse.json({ ok: true, unchanged: true });
 
   await auditLog({
