@@ -19,6 +19,7 @@
   font-family: var(--font-sans), sans-serif;
 }
 .cookie-banner h2 { margin: 0; font-family: var(--font-display), sans-serif; font-size: clamp(18px, 2vw, 23px); line-height: 1.2; letter-spacing: -.5px; }
+.cookie-banner-art img { display: block; }
 .cookie-banner p { margin: 9px 0; font-size: 13px; line-height: 1.5; }
 .cookie-banner .cookie-banner-joke { margin-top: 5px; font-weight: 700; font-size: 14px; }
 .cookie-banner a { color: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
@@ -39,7 +40,9 @@
 .cookie-banner :focus-visible, .cookie-banner:focus-visible { outline: 3px solid #b74123; outline-offset: 4px; }
 @media (max-width: 640px) {
   .cookie-banner { inset-inline: 12px; bottom: max(16px, env(safe-area-inset-bottom)); padding: 20px; grid-template-columns: minmax(0, 1fr); gap: 16px; max-height: calc(100dvh - 32px); }
-  .cookie-banner-art { display: none; }
+  .cookie-banner-art { position: absolute; top: 20px; right: 20px; }
+  .cookie-banner-art img { width: 48px; height: 48px; }
+  .cookie-banner h2 { padding-right: 60px; min-height: 48px; }
   .cookie-banner-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cookie-banner-actions .cookie-banner-close { grid-column: 1 / -1; }
 }

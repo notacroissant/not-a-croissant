@@ -42,6 +42,36 @@ it("only necessary dismisses the banner and persists across reloads without touc
   expect(localStorage.getItem("nac_cart")).toBe("keep"); expect(localStorage.getItem("nac_locale")).toBe("es");
   await trackFunnel("checkout", null); expect(fetch).not.toHaveBeenCalled();
 });
+it("dismisses an unanswered banner on an outside click without consuming the shop action or granting consent", async () => {
+  await render();
+  const shop = document.createElement("button"), action = vi.fn();
+  shop.textContent = "Continue shopping"; shop.addEventListener("click", action); host.append(shop);
+  const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+  await act(async () => { shop.dispatchEvent(event); });
+  expect(action).toHaveBeenCalledOnce(); expect(event.defaultPrevented).toBe(false);
+  expect(host.querySelector(".cookie-banner")).toBeNull(); expect(privacyPreference()?.analytics).toBe(false);
+  expect(host.querySelector("[data-analytics]")).toBeNull(); await trackFunnel("visit", null); expect(fetch).not.toHaveBeenCalled();
+  await render(); expect(host.querySelector(".cookie-banner")).toBeNull();
+});
+it("does not dismiss for inside clicks or touch scrolling, and still accepts only through the button", async () => {
+  await render();
+  await act(async () => {
+    host.querySelector<HTMLElement>("#cookie-title")!.click();
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    document.body.dispatchEvent(new Event("touchmove", { bubbles: true }));
+  });
+  expect(host.querySelector(".cookie-banner")).not.toBeNull(); expect(privacyPreference()).toBeNull(); expect(fetch).not.toHaveBeenCalled();
+  await click("Aceptar analítica"); expect(analyticsConsent()).not.toBeNull();
+});
+it("keeps an existing explicit choice when reopened preferences are dismissed outside", async () => {
+  await render(); await click("Aceptar analítica");
+  const original = analyticsConsent();
+  await click("Preferencias de cookies"); expect(host.querySelector(".cookie-banner")).not.toBeNull();
+  await act(async () => document.body.click());
+  expect(host.querySelector(".cookie-banner")).toBeNull(); expect(analyticsConsent()).toEqual(original);
+  await click("Preferencias de cookies"); await click("Solo necesarias");
+  expect(analyticsConsent()).toBeNull();
+});
 it("accepts both analytics systems, then truly withdraws via the same preferences", async () => {
   await render(); await click("Aceptar analítica");
   const original = analyticsConsent()!;
