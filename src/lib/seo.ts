@@ -1,0 +1,79 @@
+import type { Metadata } from "next";
+import type { Product } from "@/lib/types";
+import type { Locale } from "@/lib/i18n";
+
+// SEO URLs must never inherit localhost, preview hosts or payment parameters.
+export const SEO_ORIGIN = "https://www.notacroissant.com";
+export const SEO_PATHS = ["/", "/app", "/medialunas", "/catering"] as const;
+export function isSeoPage(path: string): boolean {
+  return (SEO_PATHS as readonly string[]).includes(path) || /^\/products\/[^/]+$/.test(path);
+}
+export function localeHref(path: string, locale: Locale): string {
+  const url = new URL(path, SEO_ORIGIN);
+  if (url.origin !== SEO_ORIGIN) throw new Error("Expected an internal URL");
+  // Both canonical language versions are explicit and cookie-independent.
+  // Existing bare URLs continue working and canonicalize to their selected language.
+  url.searchParams.set("lang", locale);
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+export function canonicalUrl(path: string, locale: Locale): string {
+  return SEO_ORIGIN + localeHref(new URL(path, SEO_ORIGIN).pathname, locale);
+}
+export function languageAlternates(path: string) {
+  return { en: canonicalUrl(path, "en"), es: canonicalUrl(path, "es"), "x-default": canonicalUrl(path, "en") };
+}
+export function productPath(product: Pick<Product, "id">): string {
+  return `/products/${encodeURIComponent(product.id)}`;
+}
+export function safeImage(value: string | null | undefined): string | undefined {
+  if (!value) return undefined;
+  try { const url = new URL(value, SEO_ORIGIN); return ["https:", "http:"].includes(url.protocol) ? url.href : undefined; } catch { return undefined; }
+}
+export function seoMetadata(path: string, locale: Locale, title: string, description: string, image?: string | null): Metadata {
+  const url = canonicalUrl(path, locale);
+  const picture = safeImage(image) || `${SEO_ORIGIN}/icon-512.png`;
+  return {
+    title, description, metadataBase: new URL(SEO_ORIGIN),
+    alternates: { canonical: url, languages: languageAlternates(path) },
+    robots: { index: process.env.VERCEL_ENV !== "preview", follow: true, googleBot: { "max-image-preview": "large" } },
+    openGraph: { title, description, url, siteName: "Not a Croissant", type: "website", locale: locale === "es" ? "es_US" : "en_US", alternateLocale: [locale === "es" ? "en_US" : "es_US"], images: [{ url: picture, alt: title }] },
+    twitter: { card: "summary_large_image", title, description, images: [picture] },
+  };
+}
+export function productDescription(product: Product, locale: Locale): string {
+  return locale === "es"
+    ? `${product.nameEs} de Not a Croissant en Nueva York. Consulta los formatos, precios y opciones de recogida o entrega disponibles para tu pedido.`
+    : `${product.nameEn} from Not a Croissant in New York City. Explore pack sizes, current prices, and available pickup or delivery options.`;
+}
+export function packOffers(product: Product, locale: Locale) {
+  const es = locale === "es";
+  const packs: { name: string; quantity: number; cents: number }[] = [];
+  if (product.unit === "dozen") {
+    if (product.halfDozenPriceCents && product.halfDozenPriceCents > 0) packs.push({ name: es ? "Media docena (6)" : "Half dozen (6)", quantity: 6, cents: product.halfDozenPriceCents });
+    packs.push({ name: es ? "Docena (12)" : "Dozen (12)", quantity: 12, cents: product.priceCents });
+  } else {
+    const minimum = Math.max(1, Math.ceil(product.minQty || 1));
+    packs.push({ name: es ? `${minimum} unidad${minimum === 1 ? "" : "es"}` : `${minimum} piece${minimum === 1 ? "" : "s"}`, quantity: minimum, cents: minimum * product.priceCents });
+    if (minimum <= 12 && product.dozenPriceCents && product.dozenPriceCents > 0) packs.push({ name: es ? "Docena (12)" : "Dozen (12)", quantity: 12, cents: product.dozenPriceCents });
+  }
+  return packs.filter(pack => Number.isFinite(pack.cents) && pack.cents > 0);
+}
+export function productJsonLd(product: Product, locale: Locale) {
+  const url = canonicalUrl(productPath(product), locale);
+  const image = safeImage(product.imageUrl);
+  return {
+    "@context": "https://schema.org", "@type": "Product", "@id": `${url}#product`,
+    name: locale === "es" ? product.nameEs : product.nameEn,
+    description: productDescription(product, locale), url, sku: product.id,
+    ...(image ? { image: [image] } : {}), brand: { "@type": "Brand", name: "Not a Croissant" },
+    offers: packOffers(product, locale).map(pack => ({
+      "@type": "Offer", name: pack.name, price: (pack.cents / 100).toFixed(2), priceCurrency: "USD", url,
+      availability: product.stock === 0 ? "https://schema.org/OutOfStock" : "https://schema.org/PreOrder",
+      eligibleQuantity: { "@type": "QuantitativeValue", value: pack.quantity, unitCode: "C62" },
+      seller: { "@type": "Organization", name: "Not a Croissant", url: SEO_ORIGIN },
+    })),
+  };
+}
+export function jsonLd(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+}

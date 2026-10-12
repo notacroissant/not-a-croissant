@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import { Archivo, Archivo_Black, Instrument_Serif } from "next/font/google";
 import "./globals.css";
 import "./brand.css";
@@ -8,78 +9,58 @@ import { AuthProvider } from "@/context/AuthContext";
 import { I18nProvider } from "@/context/I18nContext";
 import { CartProvider } from "@/context/CartContext";
 import FunnelTracker from "@/components/FunnelTracker";
-import { siteBaseUrl } from "@/lib/site";
+import SeoJsonLd from "@/components/SeoJsonLd";
+import { getServerLocale } from "@/lib/i18n/server";
+import { getSiteMedia } from "@/lib/firebase/siteMediaServer";
+import { getPublicCatalog } from "@/lib/publicCatalogServer";
+import { isSeoPage, seoMetadata, SEO_ORIGIN } from "@/lib/seo";
 
-// Self-hosted via next/font: no render-blocking request to Google Fonts, no layout shift.
-const archivo = Archivo({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-sans",
-  display: "swap",
-});
-const archivoBlack = Archivo_Black({
-  subsets: ["latin"],
-  weight: "400",
-  variable: "--font-display",
-  display: "swap",
-});
-const instrumentSerif = Instrument_Serif({
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
-  variable: "--font-serif",
-  display: "swap",
-});
+const archivo = Archivo({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-sans", display: "swap" });
+const archivoBlack = Archivo_Black({ subsets: ["latin"], weight: "400", variable: "--font-display", display: "swap" });
+const instrumentSerif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--font-serif", display: "swap" });
 
-export const metadata: Metadata = {
-  title: "Not a Croissant™ — Medialunas, made in New York",
-  description:
-    "Our own medialuna, made in New York. 72 hours. By hand. No shortcuts. Pre-order fresh & frozen clásicas and rellenas.",
-  metadataBase: new URL(siteBaseUrl()),
-  manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, title: "Not a Croissant", statusBarStyle: "default" },
-  // No `icons` field on purpose. The tab icon and the iOS one come from
-  // src/app/icon.png and src/app/apple-icon.png (App Router file conventions),
-  // and declaring `icons` here OVERRIDES those — which is why this site shipped
-  // with no tab icon at all: it declared only `icons.apple`, and that one line
-  // suppressed the rest. Both files are built by `npm run icons`.
-  openGraph: {
-    title: "Not a Croissant™",
-    description: "Medialunas, made in New York. 72 hours. By hand. No shortcuts.",
-    type: "website",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const [locale, requestHeaders] = await Promise.all([getServerLocale(), headers()]);
+  const path = requestHeaders.get("x-nac-seo-path") || "";
+  const es = locale === "es";
+  const common: Metadata = {
+    metadataBase: new URL(SEO_ORIGIN), manifest: "/manifest.webmanifest",
+    appleWebApp: { capable: true, title: "Not a Croissant", statusBarStyle: "default" },
+    // Keep file-based icon.png/apple-icon.png; do not override with icons.apple.
+    title: "Not a Croissant", robots: { index: false, follow: false },
+  };
+  if (!isSeoPage(path)) return common;
+  const media = await getSiteMedia();
+  const title = path === "/app"
+    ? es ? "Pide medialunas en Nueva York | Not a Croissant" : "Order Medialunas in NYC | Not a Croissant"
+    : es ? "Medialunas argentinas en Nueva York | Not a Croissant" : "Argentine Medialunas in NYC | Not a Croissant";
+  const description = es
+    ? "Medialunas artesanales hechas en Nueva York. Consulta las clásicas y rellenas y haz tu pedido para recogida o entrega sujeta a disponibilidad."
+    : "Handmade Argentine medialunas in New York City. Explore classic and filled medialunas and pre-order for pickup or delivery, subject to availability.";
+  return { ...common, ...seoMetadata(path, locale, title, description, media.heroUrl) };
+}
+export const viewport: Viewport = { themeColor: "#490000" };
 
-export const viewport: Viewport = {
-  themeColor: "#490000",
-};
-
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const [locale, requestHeaders] = await Promise.all([getServerLocale(), headers()]);
+  const path = requestHeaders.get("x-nac-seo-path") || "";
+  const catalog = path === "/app" ? await getPublicCatalog() : null;
   return (
-    <html lang="es" className={`${archivo.variable} ${archivoBlack.variable} ${instrumentSerif.variable}`}>
+    <html lang={locale} className={`${archivo.variable} ${archivoBlack.variable} ${instrumentSerif.variable}`}>
       <body>
-        {/*
-          CHROME AVISA UNA SOLA VEZ, Y NO ESPERA A REACT.
-          El evento `beforeinstallprompt` puede dispararse antes de que la
-          página termine de hidratarse. Si en ese momento no hay nadie
-          escuchando, se pierde para siempre y el aviso de "ponla en tu
-          teléfono" no aparece nunca en Android — sin error y sin forma de
-          notarlo. Este script se ejecuta antes que todo lo demás, lo guarda, y
-          el componente lo recoge cuando arranca (ver InstalarApp.tsx).
-        */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html:
-              "window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__nacInstall=e;});",
-          }}
-        />
+        <script dangerouslySetInnerHTML={{ __html: "window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__nacInstall=e;});" }} />
+        {isSeoPage(path) && <SeoJsonLd value={{ "@context": "https://schema.org", "@graph": [
+          { "@type": "Organization", "@id": `${SEO_ORIGIN}/#organization`, name: "Not a Croissant", url: SEO_ORIGIN, logo: `${SEO_ORIGIN}/icon-512.png`, sameAs: ["https://www.instagram.com/notacroissantnyc/"] },
+          { "@type": "WebSite", "@id": `${SEO_ORIGIN}/#website`, name: "Not a Croissant", url: SEO_ORIGIN, inLanguage: ["en", "es"], publisher: { "@id": `${SEO_ORIGIN}/#organization` } },
+        ] }} />}
         <AuthProvider>
-          <I18nProvider>
-            <CartProvider>{children}<FunnelTracker /><OptionalAnalytics /><CookieBanner /></CartProvider>
+          <I18nProvider initialLocale={locale}>
+            <CartProvider initialCatalog={path === "/app" ? catalog?.products ?? [] : undefined} initialPreparations={catalog?.preparations}>
+              {children}<FunnelTracker /><OptionalAnalytics /><CookieBanner />
+            </CartProvider>
           </I18nProvider>
         </AuthProvider>
       </body>
     </html>
   );
 }
-
