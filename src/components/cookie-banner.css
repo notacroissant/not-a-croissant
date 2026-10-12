@@ -34,6 +34,7 @@
   font: 700 13px/1.3 var(--font-sans), sans-serif;
   cursor: pointer;
 }
+.cookie-banner-choice-purpose { display: block; margin-top: 4px; font-size: 12px; font-weight: 500; line-height: 1.35; }
 .cookie-banner-actions button:hover { background: #6b1b16; }
 .cookie-banner-actions button:disabled { opacity: .55; cursor: default; }
 .cookie-banner-actions .cookie-banner-close { border: 0; background: transparent; color: #490000; text-decoration: underline; font-weight: 500; }

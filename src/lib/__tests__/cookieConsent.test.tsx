@@ -27,16 +27,28 @@ async function click(text: string) {
   const button = [...host.querySelectorAll("button")].find(b => b.textContent === text)!;
   expect(button).toBeTruthy(); await act(async () => button.click());
 }
+function choiceButton(choice: "analytics" | "necessary") {
+  const buttons = host.querySelectorAll<HTMLButtonElement>(`.cookie-banner button[data-cookie-choice="${choice}"]`);
+  expect(buttons).toHaveLength(1);
+  return buttons[0];
+}
+// Exercise the real action independently of marketing copy. Copy and visible
+// explanations have their own assertions below; no consent checks are removed.
+async function clickChoice(choice: "analytics" | "necessary") {
+  const button = choiceButton(choice);
+  expect(button.disabled).toBe(false);
+  await act(async () => button.click());
+}
 it("defaults to essential only, including legacy opt-out=0, with no analytics request or script", async () => {
   localStorage.setItem("nac_funnel_opt_out", "0");
   await render(); await trackFunnel("visit", null);
-  expect(host.textContent).toContain("Tenemos cookies, pero no las vendemos.");
+  expect(host.querySelector("#cookie-title")?.textContent).toBe("ACEPTA LAS MALDITAS COOKIES.");
   expect(host.querySelector("[data-analytics]")).toBeNull(); expect(fetch).not.toHaveBeenCalled();
   expect(funnelHeaders()).toEqual({}); expect(sessionStorage.getItem("nac_funnel_v1")).toBeNull();
 });
 it("only necessary dismisses the banner and persists across reloads without touching essential storage", async () => {
   localStorage.setItem("nac_cart", "keep"); localStorage.setItem("nac_locale", "es");
-  await render(); await click("Solo necesarias");
+  await render(); await clickChoice("necessary");
   expect(host.querySelector(".cookie-banner")).toBeNull(); expect(privacyPreference()?.analytics).toBe(false);
   await render(); expect(host.querySelector(".cookie-banner")).toBeNull();
   expect(localStorage.getItem("nac_cart")).toBe("keep"); expect(localStorage.getItem("nac_locale")).toBe("es");
@@ -57,23 +69,24 @@ it("does not dismiss for inside clicks or touch scrolling, and still accepts onl
   await render();
   await act(async () => {
     host.querySelector<HTMLElement>("#cookie-title")!.click();
+    host.querySelector<HTMLElement>(".cookie-banner-joke")!.click();
     document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     document.body.dispatchEvent(new Event("touchmove", { bubbles: true }));
   });
   expect(host.querySelector(".cookie-banner")).not.toBeNull(); expect(privacyPreference()).toBeNull(); expect(fetch).not.toHaveBeenCalled();
-  await click("Aceptar analítica"); expect(analyticsConsent()).not.toBeNull();
+  await clickChoice("analytics"); expect(analyticsConsent()).not.toBeNull();
 });
 it("keeps an existing explicit choice when reopened preferences are dismissed outside", async () => {
-  await render(); await click("Aceptar analítica");
+  await render(); await clickChoice("analytics");
   const original = analyticsConsent();
   await click("Preferencias de cookies"); expect(host.querySelector(".cookie-banner")).not.toBeNull();
   await act(async () => document.body.click());
   expect(host.querySelector(".cookie-banner")).toBeNull(); expect(analyticsConsent()).toEqual(original);
-  await click("Preferencias de cookies"); await click("Solo necesarias");
+  await click("Preferencias de cookies"); await clickChoice("necessary");
   expect(analyticsConsent()).toBeNull();
 });
 it("accepts both analytics systems, then truly withdraws via the same preferences", async () => {
-  await render(); await click("Aceptar analítica");
+  await render(); await clickChoice("analytics");
   const original = analyticsConsent()!;
   expect(host.querySelector("[data-analytics]")).not.toBeNull();
   await trackFunnel("visit", null); expect(funnelHeaders()["X-NAC-Visit"]).toBeTruthy();
@@ -81,10 +94,10 @@ it("accepts both analytics systems, then truly withdraws via the same preference
   expect(consentedPageview(page)?.url).toBe("https://www.notacroissant.com/app");
   expect(consentedPageview({ ...page, url: "https://www.notacroissant.com/guest?token=private" })).toBeNull();
   await click("Preferencias de cookies"); expect(document.activeElement).toBe(host.querySelector(".cookie-banner"));
-  await click("Solo necesarias");
+  await clickChoice("necessary");
   expect(host.querySelector("[data-analytics]")).toBeNull(); expect(consentedPageview(page)).toBeNull(); expect(funnelHeaders()).toEqual({});
   expect(vi.mocked(fetch).mock.calls.some(call => JSON.parse(String(call[1]?.body)).consentId === original.id)).toBe(true);
-  await click("Preferencias de cookies"); await click("Aceptar analítica");
+  await click("Preferencias de cookies"); await clickChoice("analytics");
   expect(analyticsConsent()?.id).not.toBe(original.id);
 });
 it("reacts to a necessary-only choice made in another tab", async () => {
@@ -112,12 +125,39 @@ it("expires old choices instead of inferring new consent", async () => {
 it("fails closed and explains blocked preference storage", async () => {
   await render();
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
-  await click("Aceptar analítica");
+  await clickChoice("analytics");
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("No pudimos guardar");
   expect(host.querySelector("[data-analytics]")).toBeNull(); await trackFunnel("visit", null); expect(funnelHeaders()).toEqual({});
 });
 it("supports the same explicit choices in English", async () => {
   state.locale = "en"; await render();
-  expect(host.textContent).toContain("We have cookies. We just don’t sell them.");
-  await click("Necessary only"); expect(host.querySelector(".cookie-banner")).toBeNull();
+  expect(host.querySelector("#cookie-title")?.textContent).toBe("ACCEPT THE DAMN COOKIES.");
+  await clickChoice("necessary"); expect(host.querySelector(".cookie-banner")).toBeNull();
+});
+it.each(["es", "en"])("pairs the joke with visible, unambiguous consent choices (%s)", async locale => {
+  state.locale = locale; await render();
+  const accept = choiceButton("analytics"), reject = choiceButton("necessary");
+  expect(accept.textContent).toContain(locale === "en" ? "FINE, ACCEPT" : "VALE, ACEPTO");
+  expect(reject.textContent).toContain(locale === "en" ? "HELL NO" : "NI DE COÑA");
+  expect(accept.querySelector(".cookie-banner-choice-purpose")?.textContent).toBe(locale === "en" ? "Accept optional analytics" : "Aceptar analítica opcional");
+  expect(reject.querySelector(".cookie-banner-choice-purpose")?.textContent).toBe(locale === "en" ? "Reject optional analytics" : "Rechazar analítica opcional");
+  expect(accept.className).toBe(reject.className);
+  expect(accept.tabIndex).toBe(0); expect(reject.tabIndex).toBe(0);
+  expect(host.querySelector("#cookie-description")?.textContent).toContain(locale === "en" ? "You can shop either way" : "Puedes comprar con cualquiera de las dos opciones");
+  expect(host.querySelector('.cookie-banner a[href="/privacy#purchase-measurement"]')).not.toBeNull();
+  await clickChoice("analytics");
+  expect(analyticsConsent()).not.toBeNull(); expect(host.querySelector("[data-analytics]")).not.toBeNull();
+  await click(locale === "en" ? "Cookie preferences" : "Preferencias de cookies");
+  await clickChoice("necessary");
+  expect(analyticsConsent()).toBeNull(); expect(host.querySelector("[data-analytics]")).toBeNull();
+});
+it.each(["doNotTrack", "globalPrivacyControl"])("cannot override a browser privacy signal through the accept button (%s)", async signal => {
+  Object.defineProperty(navigator, signal, { configurable: true, value: signal === "doNotTrack" ? "1" : true });
+  await render();
+  const accept = choiceButton("analytics");
+  expect(accept.disabled).toBe(true); expect(choiceButton("necessary").disabled).toBe(false);
+  await act(async () => accept.click());
+  expect(analyticsConsent()).toBeNull(); expect(host.querySelector("[data-analytics]")).toBeNull();
+  await trackFunnel("visit", null); expect(fetch).not.toHaveBeenCalled();
+  await clickChoice("necessary"); expect(privacyPreference()?.analytics).toBe(false);
 });

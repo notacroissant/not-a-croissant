@@ -43,16 +43,24 @@ export default function CookieBanner() {
       <h2 id="cookie-title">{en ? "ACCEPT THE DAMN COOKIES." : "ACEPTA LAS MALDITAS COOKIES."}</h2>
       <p className="cookie-banner-joke">{en ? "They're not even edible. Unlike our fucking delicious medialunas." : "Ni siquiera se comen. A diferencia de nuestras medialunas, que están jodidamente buenas."}</p>
       <p id="cookie-description">{en
-        ? "We use essential cookies and storage to keep the shop working. With your permission, we also measure visits and purchases to improve it. You can shop either way."
-        : "Usamos cookies y almacenamiento necesarios para que la tienda funcione. Si nos das permiso, también medimos visitas y compras para mejorarla. Puedes comprar con cualquiera de las dos opciones."}
+        ? "Optional analytics is your choice. We use essential cookies and storage to keep the shop working. With your permission, we measure visits and purchases to improve it. You can shop either way and change your choice in Cookie preferences."
+        : "La analítica opcional la decides tú. Usamos cookies y almacenamiento necesarios para que la tienda funcione. Si nos das permiso, medimos visitas y compras para mejorarla. Puedes comprar con cualquiera de las dos opciones y cambiar tu elección en Preferencias de cookies."}
         {choice === null && (en ? " Click outside to continue with necessary only." : " Toca fuera para seguir solo con las necesarias.")}</p>
       <a href="/privacy#purchase-measurement">{en ? "Privacy & cookie details" : "Privacidad y cookies"}</a>
       {signal && <p role="status">{en ? "Your browser requests privacy. Optional analytics will stay off." : "Tu navegador pide privacidad. La analítica opcional seguirá desactivada."}</p>}
       {error && <p role="alert">{en ? "We couldn’t save your choice. Optional analytics is off in this tab. You can keep shopping." : "No pudimos guardar tu elección. La analítica opcional está desactivada en esta pestaña. Puedes seguir comprando."}</p>}
     </div>
     <div className="cookie-banner-actions">
-      <button type="button" disabled={signal} onClick={() => choose(true)}>{en ? "FINE, ACCEPT" : "VALE, ACEPTO"}</button>
-      <button type="button" onClick={() => choose(false)}>{en ? "HELL NO" : "NI DE COÑA"}</button>
+      {/* Keep the brand joke, but give both choices an equally visible purpose.
+          Data attributes identify the actions; changing copy must not bypass tests. */}
+      <button type="button" data-cookie-choice="analytics" disabled={signal} onClick={() => choose(true)}>
+        <span>{en ? "FINE, ACCEPT" : "VALE, ACEPTO"}</span>{" "}
+        <span className="cookie-banner-choice-purpose">{en ? "Accept optional analytics" : "Aceptar analítica opcional"}</span>
+      </button>
+      <button type="button" data-cookie-choice="necessary" onClick={() => choose(false)}>
+        <span>{en ? "HELL NO" : "NI DE COÑA"}</span>{" "}
+        <span className="cookie-banner-choice-purpose">{en ? "Reject optional analytics" : "Rechazar analítica opcional"}</span>
+      </button>
       {opened && choice !== null && <button className="cookie-banner-close" type="button" onClick={close}>{en ? "Keep my choice" : "Mantener mi elección"}</button>}
     </div>
   </section>;
