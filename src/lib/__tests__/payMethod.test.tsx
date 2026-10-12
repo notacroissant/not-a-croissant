@@ -61,7 +61,9 @@ it.each(["es", "en"] as const)("uses the server amount through card â†’ Zelle â†
   await act(async () => button("pay.changeMethod").click());
   respond({ method: "zelle", totalCents: 3000, cardFeeCents: 0 });
   await act(async () => button("pay.payZelle").click());
-  expect(host.textContent).toContain(t(locale, "pay.zelleTo", { total: "$30.00" }));
+  const instructions = host.querySelector('section[aria-label]')!;
+  expect(instructions.textContent).toContain("$30.00");
+  expect(Array.from(instructions.querySelectorAll("input")).map(input => input.value)).toContain("TEST-1");
   expect(host.textContent).not.toContain("$30.90");
   await act(async () => button("pay.changeMethod").click());
   respond({ method: "card", clientSecret: "test-new", totalCents: 3090, cardFeeCents: 90 });
@@ -75,6 +77,32 @@ it("opens the confirmation when the order was paid in another tab", async () => 
   await act(async () => button("pay.payCard").click());
   expect(mocks.push).toHaveBeenCalledWith("/app/confirm?order=pay-order");
   expect(host.querySelector("[data-card-total]")).toBeNull();
+});
+
+it("copies the exact Zelle recipient and reference, with selectable fields if clipboard access fails", async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  try {
+    await render(); respond({ method: "zelle", totalCents: 3000, cardFeeCents: 0 });
+    await act(async () => button("pay.payZelle").click());
+    const region = host.querySelector('section[aria-label="Datos para la transferencia Zelle"]')!;
+    const copyButtons = region.querySelectorAll<HTMLButtonElement>("button");
+    await act(async () => copyButtons[0].click());
+    expect(writeText).toHaveBeenLastCalledWith(publicStoreConfig().zelleRecipient);
+    await act(async () => copyButtons[1].click());
+    expect(writeText).toHaveBeenLastCalledWith("TEST-1");
+    writeText.mockRejectedValueOnce(new Error("Clipboard unavailable"));
+    await act(async () => copyButtons[1].click());
+    expect(region.querySelector('[role="status"]')?.textContent).toContain("Selecciona");
+    const reference = region.querySelectorAll("input")[1];
+    await act(async () => reference.focus());
+    expect(reference.readOnly).toBe(true);
+    expect(reference.value.slice(reference.selectionStart!, reference.selectionEnd!)).toBe("TEST-1");
+    expect(mocks.upload).not.toHaveBeenCalled();
+  } finally {
+    if (descriptor) Object.defineProperty(navigator, "clipboard", descriptor); else Reflect.deleteProperty(navigator, "clipboard");
+  }
 });
 
 it("keeps the method chooser after a failed or incomplete payment response", async () => {

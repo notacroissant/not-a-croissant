@@ -10,8 +10,7 @@ export default function QuickOrderProducts() {
   const { locale } = useI18n();
   const en = locale === "en";
   return <section className="quick-products">
-    <h2>{en ? "What would you like?" : "¿Qué te apetece?"}</h2>
-    <p>{en ? "Tap + to add. You can change quantities anytime before paying." : "Pulsa + para añadir. Puedes ajustar las cantidades antes de pagar."}</p>
+    <p>{en ? "Choose your quantities. Your total stays visible below." : "Elige las cantidades. El total aparece siempre abajo."}</p>
     <div className="quick-product-list">
       {catalog.filter(p => p.active !== false).map(p => {
         const value = qty[p.id] || 0;
@@ -25,7 +24,7 @@ export default function QuickOrderProducts() {
         const canAdd = next <= ceiling && (typeof p.stock !== "number" || next <= p.stock);
         const name = en ? p.nameEn || p.nameEs : p.nameEs;
         return <article key={p.id} className={`quick-product${value ? " is-selected" : ""}`}>
-          <div><h3>{name}</h3><p>{fmtCents(p.priceCents)} / {p.unit === "dozen" ? (en ? "dozen" : "docena") : (en ? "each" : "unidad")}{min > step && ` · ${en ? "Min." : "Mín."} ${min}`}</p></div>
+          <div className="quick-product-name">{p.imageUrl && <img src={p.imageUrl} alt="" loading="lazy" width={60} height={60} />}<div><h3>{name}</h3><p>{fmtCents(p.priceCents)} / {p.unit === "dozen" ? (en ? "dozen" : "docena") : (en ? "each" : "unidad")}{min > step && ` · ${en ? "Min." : "Mín."} ${min}`}</p></div></div>
           <div className="quick-quantity" role="group" aria-label={name}>
             <button type="button" aria-label={`${en ? "Remove" : "Quitar"} ${name}`} disabled={!value} onClick={() => setQty(p.id, stepDown(p, value, step))}>−</button>
             <output aria-live="polite" aria-label={`${en ? "Quantity" : "Cantidad"} ${name}`}>{value ? fmtQtyUnit(p.unit, value, locale) : "0"}</output>
@@ -37,3 +36,4 @@ export default function QuickOrderProducts() {
     </div>
   </section>;
 }
+

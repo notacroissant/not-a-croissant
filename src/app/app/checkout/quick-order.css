@@ -9,6 +9,8 @@
 .quick-products h2 { margin:0 0 8px; font-size:25px; letter-spacing:-.025em; }
 .quick-products > p { font-size:14px; line-height:1.5; margin:0 0 20px; color:var(--text-faint); }
 .quick-product-list { display:grid; gap:12px; }
+.quick-product-name { display:flex; align-items:center; gap:10px; min-width:0; }
+.quick-product-name img { width:60px; height:60px; object-fit:cover; border-radius:8px; flex:none; }
 .quick-product { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; padding:17px; border:1px solid var(--line-strong); border-radius:16px; background:var(--cream); }
 .quick-product.is-selected { border-color:var(--ink); background:var(--cream-alt); }
 .quick-product h3 { font-size:16px; line-height:1.3; margin:0 0 5px; }
@@ -28,3 +30,79 @@
 .quick-info[open] summary { margin-bottom:12px; }
 .quick-order button:focus-visible, .quick-order summary:focus-visible { outline:3px solid var(--terracotta); outline-offset:3px; }
 @media(max-width:380px) { .quick-product { padding:12px; gap:8px; } .quick-quantity button { width:35px; } .quick-quantity output { min-width:37px; } }
+@media(max-width:380px) { .quick-product-name img { width:42px; height:48px; } .quick-product-name { gap:7px; } .quick-product h3 { font-size:14px; } }
+
+/* One scrolling body and a separate action area: no hidden next button on phones. */
+.checkout-flow { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; overflow:hidden; }
+.checkout-heading.quick-heading { flex:none; padding:14px 20px 10px; gap:12px; }
+.quick-heading h1 { margin:2px 0 0; font-size:24px; line-height:1.2; letter-spacing:-.035em; }
+.quick-step-label { font-size:10px; font-weight:700; letter-spacing:.1em; color:var(--text-faint); }
+.quick-back { width:40px; height:44px; flex:none; display:grid; place-items:center; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); cursor:pointer; }
+.quick-progress { padding-bottom:12px; }
+.quick-progress span { font-size:11px; gap:6px; }
+.quick-progress b { width:23px; height:23px; font-size:11px; }
+.checkout-form.quick-order { min-height:0; padding-bottom:24px; overflow-y:auto; overscroll-behavior-y:contain; -webkit-overflow-scrolling:touch; gap:14px; }
+.quick-order > .pane-side, .quick-order > .pane-main { gap:14px; }
+.quick-summary { border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+.quick-summary > summary { display:flex; align-items:center; gap:8px; cursor:pointer; list-style:none; padding:14px 16px; font-size:14px; }
+.quick-summary > summary::-webkit-details-marker { display:none; }
+.quick-summary > summary strong { margin-left:auto; }
+.quick-summary[open] > summary svg { transform:rotate(90deg); }
+.quick-summary-body { display:grid; gap:10px; padding:0 16px 14px; }
+.quick-price-row { display:flex; justify-content:space-between; gap:12px; font-size:13px; }
+.quick-price-row strong { flex:none; }
+.quick-section { display:flex; flex-direction:column; gap:12px; padding:18px; border:1px solid var(--line); border-radius:16px; background:var(--surface); min-width:0; }
+.quick-section h2 { margin:0; font-size:18px; line-height:1.3; letter-spacing:-.02em; }
+.quick-section h3 { margin:0; font-size:14px; }
+.quick-section > p { margin:0; font-size:13px; line-height:1.5; color:var(--text-faint); }
+.quick-section label, .quick-extras label { display:grid; gap:6px; font-size:13px; font-weight:600; }
+.checkout-form .pane-main > .quick-section > label { margin:0; }
+.quick-section small { font-size:12px; line-height:1.45; color:var(--text-faint); }
+.quick-section .field { min-width:0; min-height:46px; font-size:16px; }
+.quick-section .field[aria-invalid="true"] { outline:2px solid var(--terracotta); outline-offset:1px; }
+.quick-login { align-self:flex-start; font-size:12px; color:var(--text-faint); padding:4px 0; text-underline-offset:3px; }
+.quick-location { display:flex; align-items:flex-start; gap:6px; }
+.quick-location svg { flex:none; margin-top:2px; }
+.quick-section .quick-save-address { display:flex; align-items:center; gap:8px; font-size:12px; }
+.quick-save-address input { width:18px; height:18px; accent-color:var(--ink); }
+.quick-date { display:grid; gap:8px; }
+.quick-date-choices { display:flex; flex-wrap:wrap; gap:7px; }
+.quick-date-choices button { flex:1 1 80px; min-height:44px; padding:9px 7px; font:inherit; font-size:12px; font-weight:600; border:1px solid var(--line-strong); border-radius:8px; background:var(--surface); color:var(--ink); cursor:pointer; }
+.quick-date-choices button[aria-pressed="true"] { color:var(--cream); background:var(--ink); }
+.quick-section .quick-info { padding:6px 0 0; }
+.quick-section .quick-info summary { font-size:12px; color:var(--text-faint); }
+.quick-payments { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.quick-payments .quick-payment-choice { flex-wrap:wrap; justify-content:flex-start; padding:14px 12px !important; gap:8px !important; text-align:left; min-width:0; min-height:84px; }
+.quick-payment-choice > span:last-child { flex-basis:100%; text-align:left; }
+.quick-payment-choice[aria-pressed="true"] { background:var(--cream-alt) !important; }
+.quick-extras { padding:0 2px; }
+.quick-email-note { font-size:12px; line-height:1.5; color:var(--text-faint); }
+.quick-alert { padding:14px; border:1px solid var(--terracotta); border-radius:12px; background:var(--cream-alt); font-size:13px; line-height:1.5; }
+.quick-alert p { margin:0 0 8px; }
+.quick-inline-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.quick-inline-actions .btn { min-height:44px; padding:10px 12px; border:1px solid var(--line-strong); }
+.quick-field-error { margin:0; font-size:13px; line-height:1.4; color:var(--terracotta); }
+.quick-dock { flex:none; border-top:1px solid var(--line-strong); background:var(--surface); padding:12px 20px calc(12px + env(safe-area-inset-bottom,0px)); }
+.quick-dock-inner { width:100%; max-width:660px; margin:0 auto; display:grid; gap:8px; }
+.quick-dock-action { display:flex; align-items:center; gap:14px; }
+.quick-dock-action > div { display:grid; gap:2px; flex:none; }
+.quick-dock-action > div span { font-size:11px; color:var(--text-faint); }
+.quick-dock-action > div strong { font-size:22px; font-variant-numeric:tabular-nums; }
+.quick-dock-action .btn, .quick-send { flex:1; min-height:52px; padding:12px 15px; font-size:14px; line-height:1.4; }
+.quick-dock-hint { margin:0; font-size:12px; line-height:1.4; }
+.quick-dock small { text-align:center; font-size:11px; line-height:1.4; color:var(--text-faint); }
+.quick-receipt { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; overflow:hidden; }
+.quick-receipt-scroll { flex:1; min-height:0; overflow-y:auto; overscroll-behavior-y:contain; -webkit-overflow-scrolling:touch; width:100%; max-width:700px; margin:0 auto; padding:0 20px 24px; display:flex; flex-direction:column; gap:14px; }
+.quick-receipt-scroll > * { flex-shrink:0; }
+.quick-order-number { margin:0; font-size:12px; color:var(--text-faint); }
+.quick-receipt-title { display:flex; align-items:center; gap:10px; }
+.quick-receipt-title > span { display:grid; place-items:center; width:30px; height:30px; border-radius:50%; background:var(--ink); color:var(--cream); font-size:14px; flex:none; }
+.quick-upload { display:flex; flex-direction:column; align-items:center; gap:10px; width:100%; padding:22px 16px; min-height:110px; border:2px dashed var(--line-strong); border-radius:12px; background:var(--cream-alt); color:var(--ink); font:inherit; font-size:14px; cursor:pointer; }
+.quick-receipt-image { display:block; width:100%; max-height:260px; max-height:min(38dvh,260px); object-fit:contain; border-radius:12px; background:var(--cream-alt); }
+.quick-receipt-ready { font-size:13px; line-height:1.5; font-weight:600; }
+.quick-secondary { background:transparent; color:var(--text-faint); border:1px solid var(--line); border-radius:8px; min-height:44px; padding:10px 12px; font:inherit; font-size:13px; cursor:pointer; }
+.checkout-flow :focus-visible { outline:3px solid var(--terracotta); outline-offset:3px; }
+.quick-heading h1:focus { outline:none; }
+@media(max-width:380px) { .quick-heading h1 { font-size:21px; } .quick-section { padding:14px; } .quick-dock { padding-inline:14px; } .quick-dock-action { gap:10px; } .quick-dock-action > div strong { font-size:20px; } .quick-dock-action .btn { font-size:13px; padding-inline:10px; } }
+@media(min-width:768px) { .quick-dock { position:sticky; bottom:0; z-index:2; } .quick-receipt { overflow:visible; } .quick-receipt-scroll { overflow:visible; } }
+

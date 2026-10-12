@@ -401,14 +401,14 @@ export const es = {
 
   // Checkout
   "checkout.reserveGuestRest": "Confirmamos la entrega y te enviamos un enlace privado por correo para seguir el pedido y pagar con tarjeta o Zelle.",
-  "checkout.title": "Checkout",
-  "checkout.titlePay": "Pago",
+  "checkout.title": "Completa tu pedido",
+  "checkout.titlePay": "Último paso: pagar",
   "checkout.titleZelle": "Pago con Zelle",
   "checkout.subtotal": "Subtotal",
   "checkout.cardFee": "Procesamiento tarjeta ({pct}%)",
   "checkout.shipping": "Envío",
   "checkout.noChargeNow": "No se cobra ahora · pagas después de confirmar la fecha",
-  "checkout.pickupTitle": "Pickup NYC",
+  "checkout.pickupTitle": "Retiro",
   "checkout.pickupSub": "Retiro en el obrador",
   "checkout.deliveryTitle": "Delivery",
   "checkout.deliverySub": "A coordinar",
@@ -441,9 +441,9 @@ export const es = {
   "checkout.couponResume": "Retomar pedido",
   "checkout.couponPendingHelp": "Cómo solicitar un cambio o una cancelación al obrador",
   "checkout.storeClosed": "Tienda cerrada",
-  "checkout.reserveOrder": "Reservar pedido →",
+  "checkout.reserveOrder": "Solicitar delivery →",
   "checkout.continueZelle": "Continuar con Zelle →",
-  "checkout.payTotal": "Pagar {total}",
+  "checkout.payTotal": "Continuar al pago · {total}",
   "checkout.tentativeNote": "Fecha tentativa · te confirmamos por correo",
   "checkout.createError": "No se pudo crear el pedido",
   "checkout.emptyCart": "Tu carrito está vacío.",
@@ -457,7 +457,7 @@ export const es = {
   "checkout.uploadProofLabel": "Sube la foto del comprobante",
   "checkout.changeImage": "Cambiar imagen",
   "checkout.pickPhoto": "Toca para elegir una foto o captura",
-  "checkout.uploadLater": "Subir después",
+  "checkout.uploadLater": "Guardar y continuar más tarde",
 
   // Push (PushToggle)
   "push.registerError": "No se pudo registrar el dispositivo.",

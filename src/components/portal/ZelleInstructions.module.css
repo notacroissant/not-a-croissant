@@ -1,0 +1,12 @@
+.card { padding:18px; border:1px solid var(--line-strong); border-radius:16px; background:var(--cream-alt); min-width:0; }
+.heading { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.heading > span { display:grid; place-items:center; width:30px; height:30px; border-radius:50%; background:var(--ink); color:var(--cream); font-size:14px; font-weight:700; }
+.heading h2 { margin:0; font-size:17px; }
+.heading strong { margin-left:auto; font-size:24px; font-variant-numeric:tabular-nums; }
+.hint { margin:10px 0 0; font-size:13px; line-height:1.5; }
+.row { display:block; margin-top:16px; font-size:12px; font-weight:600; }
+.row > div { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
+.row input { flex:1 1 200px; min-width:0; width:100%; border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:8px; font:inherit; font-size:16px; padding:11px 10px; }
+.row button { min-height:44px; padding:10px 12px; background:var(--surface); color:var(--ink); border:1px solid var(--line-strong); border-radius:8px; font:inherit; cursor:pointer; }
+.row button:focus-visible { outline:3px solid var(--terracotta); outline-offset:3px; }
+.holder { margin:6px 0 0; font-size:12px; }
