@@ -88,7 +88,7 @@ export default async function HomePage() {
             <h1 className="display">{t("landing.hero.title")}<br />{t("landing.hero.better")}</h1>
             <p>{t("landing.hero.subtitle")}</p>
             <div className="landing-hero-actions">
-              <Link href="/app" className="btn btn-cream">{t("ordering.cta")}<Icon name="arrowRight" size={19} /></Link>
+              <Link href="/app" className="btn btn-cream landing-order-cta">{locale === "es" ? "PEDIR" : "ORDER"}<Icon name="arrowRight" size={23} /></Link>
               <a href="#how">{t("landing.hero.howItWorks")}<Icon name="chevronDown" size={16} /></a>
             </div>
             <PreorderBadge text={text} />

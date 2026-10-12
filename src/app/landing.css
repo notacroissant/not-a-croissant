@@ -107,3 +107,8 @@
   .landing-faq-title { font-size: clamp(34px, 9vw, 50px); }
   .landing-faq-list .nac-faq-q { min-height: 64px; font-size: 16px; gap: 16px; }
 }
+
+/* Primary conversion action: short, bold and unmistakable. */
+.landing-hero-actions .landing-order-cta { font-size: clamp(22px, 3.3vw, 34px); font-weight: 900; letter-spacing: -.035em; padding: 17px 32px; min-height: 66px; }
+.landing-actions .landing-nav-order { font-size: clamp(15px, 1.45vw, 20px); font-weight: 900; letter-spacing: -.02em; }
+@media (max-width: 600px) { .landing-hero-actions .landing-order-cta { font-size: 27px; padding: 16px 27px; min-height: 62px; } }
