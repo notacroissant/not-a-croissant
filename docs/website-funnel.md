@@ -56,3 +56,38 @@ Verification: Vitest client/privacy regressions; Firestore emulator concurrent
 deduplication, source/device reconciliation, NYC/DST attribution, expiry, real
 payment checks, forged public events, staff/privacy exclusions and admin-only reads.
 Use previews/emulators for testing; do not create production orders for analytics QA.
+
+## Analytics workspace
+
+Today / 7 / 30 / 90 days use New York calendar dates, including the current
+incomplete day. The adjacent equally sized previous window is fetched in the same
+bounded query (at most 180 days). Comparisons activate only when measurement started
+at or before that previous window. Dates before the first measurement are missing,
+not zero traffic. Later empty dates represent zero measured sessions, not proof
+that no one visited. Delayed conversions can update past visit cohorts.
+
+The admin panel adds daily session/checkout/payment series, a daily data table,
+KPI changes, percentage-point conversion changes, funnel progression, channel
+shares, device results and aggregate CSV export. Rule-based suggestions flag
+small samples (<30 measured sessions) and the largest absolute stage gap; they
+are prompts to investigate, not causal diagnoses or statistically significant
+findings. Banner acceptance/rejection rates are not collected. CSV labels escape
+spreadsheet formula prefixes. Revenue and refunds stay in the sales report below.
+
+Admins create up to 100 campaign links, with a transaction-protected registry in
+`systemHealth/websiteCampaigns` and a 10/hour/admin rate limit. Only fixed source
+categories and canonical home/store destinations are supported. Human labels live
+in private `websiteCampaigns` documents; the URL contains only fixed `utm_source`
+and a random UUID `utm_campaign`. No additional client Firestore permissions.
+
+Campaign IDs are read only after consent and remain attached to the first session
+attribution. The server accepts only registered IDs and takes their source from
+its own metadata. Unknown/free-text IDs do not create campaigns. The same atomic
+stage increments update a bounded per-campaign map inside daily aggregates;
+withdrawal blocks later campaign attribution too. Campaigns count measured
+sessions with reached stages, not raw link clicks, unique customers, ad spend,
+revenue or return on investment. There is no historical campaign backfill.
+
+Additional verification covers DST windows, incomplete history, zero baselines,
+campaign registration/source spoofing, concurrent deduplication, consent withdrawal,
+admin permissions, concurrent link limits, CSV escaping and unavailable-report UI.

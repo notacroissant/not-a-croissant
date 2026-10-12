@@ -1,11 +1,11 @@
 "use client";
-import { funnelSource, validFunnelId, type FunnelDevice, type FunnelSource } from "./funnel";
+import { campaignIdFromUrl, funnelSource, validFunnelId, type FunnelDevice, type FunnelSource } from "./funnel";
 
 import { analyticsConsent, choosePrivacy } from "./privacyClient";
 
 const KEY = "nac_funnel_v1", INTERNAL = "nac_funnel_internal";
 const IDLE = 30 * 60_000, MAX_AGE = 24 * 60 * 60_000;
-type Session = { id: string; consentId: string; createdAt: number; activeAt: number; source: FunnelSource; device: FunnelDevice; delivered: number };
+type Session = { id: string; consentId: string; createdAt: number; activeAt: number; source: FunnelSource; device: FunnelDevice; delivered: number; campaignId?: string };
 let active: Session | null = null;
 const pending = new Set<string>();
 export function funnelOptedOut() { return !analyticsConsent(); }
@@ -27,6 +27,8 @@ function session(): Session | null {
     let saved: Session | null = raw ? JSON.parse(raw) : null;
     if (!saved || saved.consentId !== consent.id || !validFunnelId(saved.id) || now - saved.activeAt >= IDLE || now - saved.createdAt >= MAX_AGE || now < saved.createdAt) {
       saved = { id: crypto.randomUUID(), consentId: consent.id, createdAt: now, activeAt: now, source: funnelSource(location.href, document.referrer), device: matchMedia("(pointer: coarse)").matches ? "mobile" : "desktop", delivered: -1 };
+      const campaignId = campaignIdFromUrl(location.href);
+      if (campaignId) saved.campaignId = campaignId;
     }
     saved.activeAt = now;
     sessionStorage.setItem(KEY, JSON.stringify(saved)); return saved;
@@ -42,7 +44,8 @@ export async function trackFunnel(stage: "visit" | "cart" | "checkout", token: s
   try {
     const response = await fetch("/api/analytics/funnel", {
       method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify({ id: current.id, stage, source: current.source, device: current.device, consent }), keepalive: true,
+      body: JSON.stringify({ id: current.id, stage, source: current.source, device: current.device, consent,
+        ...(validFunnelId(current.campaignId) ? { campaignId: current.campaignId } : {}) }), keepalive: true,
     });
     if (response.ok && !funnelOptedOut()) {
       const saved = JSON.parse(sessionStorage.getItem(KEY) || "null") as Session | null;

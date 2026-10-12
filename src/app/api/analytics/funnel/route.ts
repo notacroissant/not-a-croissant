@@ -36,7 +36,8 @@ export async function POST(req: Request) {
     const hash = createHash("sha256").update(`${funnelDate()}:${clientIp(req)}`).digest("hex");
     const limit = await rateLimit(`funnel:${hash}`, 90, 60_000);
     if (!limit.ok) return new Response(null, { status: 429 });
-    await recordFunnelStage(body.id, body.stage, { source: body.source as FunnelSource, device: body.device, consent: body.consent });
+    await recordFunnelStage(body.id, body.stage, { source: body.source as FunnelSource, device: body.device, consent: body.consent,
+      ...(validFunnelId(body.campaignId) ? { campaignId: body.campaignId } : {}) });
     return empty();
   } catch { return new Response(null, { status: 503 }); }
 }

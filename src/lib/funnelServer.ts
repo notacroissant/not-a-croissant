@@ -2,16 +2,15 @@ import "server-only";
 import { FieldPath, FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "./firebase/admin";
 import { CONSENT_MAX_AGE, CONSENT_VERSION, validAnalyticsConsent, type AnalyticsConsent } from "./analyticsConsent";
-import { emptyFunnel, FUNNEL_SOURCES, FUNNEL_STAGES, validFunnelId, type FunnelCounts, type FunnelDevice, type FunnelReport, type FunnelSource, type FunnelStage } from "./funnel";
+import { FUNNEL_STAGES, validFunnelId, MAX_CAMPAIGNS, type FunnelCampaign, type FunnelDevice, type FunnelReport, type FunnelSource, type FunnelStage, type FunnelWindow } from "./funnel";
+import { buildFunnelReport, funnelDate, funnelRange, type FunnelDay } from "./funnelReport";
+export { funnelDate } from "./funnelReport";
 
 const DAY = 86_400_000;
 const ATTRIBUTION_DAYS = 90;
-export function funnelDate(now = Date.now()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-}
 
 /** A session contributes once to every reached stage, even under concurrent retries. */
-export async function recordFunnelStage(id: string, stage: FunnelStage, meta?: { source: FunnelSource; device: FunnelDevice; consent: AnalyticsConsent }, now = Date.now()) {
+export async function recordFunnelStage(id: string, stage: FunnelStage, meta?: { source: FunnelSource; device: FunnelDevice; consent: AnalyticsConsent; campaignId?: string }, now = Date.now()) {
   if (!validFunnelId(id)) return;
   const index = FUNNEL_STAGES.indexOf(stage);
   if (index < 0) return;
@@ -33,20 +32,29 @@ export async function recordFunnelStage(id: string, stage: FunnelStage, meta?: {
       || (consent && (consent.version !== CONSENT_VERSION || now - consent.chosenAt >= CONSENT_MAX_AGE))) return;
     const previous = old?.stageIndex ?? -1;
     if (previous >= index) return;
+    // Only administrator-created opaque campaign IDs are accepted. Attribution
+    // stays fixed for this visit; later events cannot replace the first source.
+    let campaignId: string | undefined = old?.campaignId, campaignSource: FunnelSource | undefined;
+    if (!old && validFunnelId(meta?.campaignId)) {
+      const campaign = (await tx.get(db.doc(`websiteCampaigns/${meta!.campaignId}`))).data() as FunnelCampaign | undefined;
+      if (campaign) { campaignId = meta!.campaignId; campaignSource = campaign.source; }
+    }
     if (!consent) tx.set(consentRef, {
       version: CONSENT_VERSION, chosenAt: meta!.consent.chosenAt, receivedAt: now,
       expiresAt: meta!.consent.chosenAt + CONSENT_MAX_AGE + 120 * DAY,
     });
-    const source: FunnelSource = old?.source ?? meta!.source;
+    const source: FunnelSource = old?.source ?? campaignSource ?? meta!.source;
     const device: FunnelDevice = old?.device ?? meta!.device;
     const date: string = old?.cohortDate ?? funnelDate(now);
     const increments = Object.fromEntries(FUNNEL_STAGES.slice(previous + 1, index + 1).map(key => [key, FieldValue.increment(1)]));
     tx.set(ref, {
       ...(!old ? { createdAt: now, cohortDate: date, source, device, consentId, consentVersion: CONSENT_VERSION, expiresAt: now + 120 * DAY } : {}),
+      ...(!old && campaignId ? { campaignId } : {}),
       stageIndex: index, updatedAt: now,
     }, { merge: true });
     tx.set(db.doc(`websiteFunnelDays/${date}`), {
       counts: increments, sources: { [source]: increments }, devices: { [device]: increments }, updatedAt: now,
+      ...(campaignId ? { campaigns: { [campaignId]: increments } } : {}),
     }, { merge: true });
   });
 }
@@ -73,26 +81,16 @@ export async function recordOrderFunnel(orderId: string, stage: "order" | "paid"
   } catch { console.error("[analytics] order conversion unavailable"); }
 }
 
-export async function readFunnelReport(days: 7 | 30 | 90, now = Date.now()): Promise<FunnelReport> {
-  const to = funnelDate(now);
-  // Subtract calendar dates, not NY local hours, so DST does not shift a day.
-  const from = new Date(Date.parse(`${to}T12:00:00Z`) - (days - 1) * DAY).toISOString().slice(0, 10);
+export async function readFunnelReport(days: FunnelWindow, now = Date.now()): Promise<FunnelReport> {
+  const range = funnelRange(days, now);
   const col = adminDb().collection("websiteFunnelDays");
-  const [range, first] = await Promise.all([
-    col.where(FieldPath.documentId(), ">=", from).where(FieldPath.documentId(), "<=", to).get(),
+  const [snapshot, first, campaigns] = await Promise.all([
+    col.where(FieldPath.documentId(), ">=", range.previousFrom).where(FieldPath.documentId(), "<=", range.to).get(),
     col.orderBy(FieldPath.documentId()).limit(1).get(),
+    adminDb().collection("websiteCampaigns").orderBy("createdAt", "desc").limit(MAX_CAMPAIGNS).get(),
   ]);
-  const totals = emptyFunnel(), sources = FUNNEL_SOURCES.map(source => ({ source, counts: emptyFunnel() }));
-  const devices = (["mobile", "desktop"] as const).map(device => ({ device, counts: emptyFunnel() }));
-  function add(target: FunnelCounts, data: Partial<FunnelCounts> | undefined) {
-    for (const key of FUNNEL_STAGES) target[key] += Number(data?.[key]) || 0;
-  }
-  for (const doc of range.docs) {
-    const row = doc.data(); add(totals, row.counts);
-    for (const item of sources) add(item.counts, row.sources?.[item.source]);
-    for (const item of devices) add(item.counts, row.devices?.[item.device]);
-  }
-  return { days, from, to, trackingSince: first.docs[0]?.id ?? null, totals, sources: sources.filter(s => s.counts.visit > 0), devices };
+  return buildFunnelReport(days, now, snapshot.docs.map(doc => ({ ...doc.data(), date: doc.id }) as FunnelDay), first.docs[0]?.id ?? null,
+    campaigns.docs.map(doc => { const c = doc.data() as FunnelCampaign; return { id: doc.id, name: c.name, source: c.source, landing: c.landing, createdAt: c.createdAt }; }));
 }
 
 /** Daily bounded maintenance; no expiry index or external analytics service needed. */

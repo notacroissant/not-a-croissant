@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { funnelSource } from "../funnel";
 import { funnelHeaders, pauseFunnel, setFunnelOptOut, trackFunnel } from "../funnelClient";
 beforeEach(() => {
+  history.replaceState({}, "", "/");
   sessionStorage.clear(); localStorage.clear(); pauseFunnel();
   vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
@@ -42,4 +43,24 @@ it("reduces referrers and campaign values to a safe vocabulary", () => {
   expect(funnelSource("https://www.notacroissant.com?utm_source=someone@example.com", "")).toBe("other");
   expect(funnelSource("https://www.notacroissant.com", "https://l.instagram.com/private?token=secret")).toBe("instagram");
   expect(funnelSource("https://www.notacroissant.com", "https://notacroissant.com/app")).toBe("direct");
+});
+
+it("retains the first opaque campaign across navigation but never sends campaign names", async () => {
+  const first = "12345678-1234-4567-89ab-123456789abc", second = "12345678-1234-4567-89ab-123456789abd";
+  history.replaceState({}, "", `/?utm_campaign=${first}&utm_source=instagram&email=private`);
+  await trackFunnel("visit", null);
+  history.replaceState({}, "", `/app?utm_campaign=${second}&utm_source=qr`);
+  await trackFunnel("cart", null);
+  for (const call of vi.mocked(fetch).mock.calls) {
+    const body = JSON.parse(String(call[1]?.body));
+    expect(body.campaignId).toBe(first); expect(body.source).toBe("instagram"); expect(JSON.stringify(body)).not.toContain("private");
+  }
+});
+it("does not capture campaign data without consent and ignores free text campaign ids", async () => {
+  setFunnelOptOut(true); await Promise.resolve(); vi.mocked(fetch).mockClear();
+  history.replaceState({}, "", "/?utm_campaign=12345678-1234-4567-89ab-123456789abc");
+  await trackFunnel("visit", null); expect(fetch).not.toHaveBeenCalled(); expect(sessionStorage.getItem("nac_funnel_v1")).toBeNull();
+  setFunnelOptOut(false); history.replaceState({}, "", "/?utm_campaign=private@email.com");
+  await trackFunnel("visit", null);
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.body))).not.toHaveProperty("campaignId");
 });
