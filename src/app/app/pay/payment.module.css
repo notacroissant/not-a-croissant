@@ -1,0 +1,11 @@
+/* Mobile portal ancestors clip to the viewport. Let the receipt body shrink
+   and scroll, while submission stays outside that scrolling area. Desktop's
+   auto-height portal keeps its normal document flow. */
+.page { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.content { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 14px; padding: 16px 20px calc(20px + env(safe-area-inset-bottom, 0px)); }
+.content > * { flex-shrink: 0; }
+.actions { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px 20px calc(16px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: var(--surface); }
+.actions > * { flex-shrink: 0; }
+.preview { display: block; width: 100%; height: auto; max-height: 260px; max-height: min(38dvh, 260px); object-fit: contain; border-radius: 14px; background: var(--cream-alt); }
+.changeImage { margin-top: 10px; min-height: 44px; padding: 8px 14px; font-size: 13px; background: transparent; border: 1px solid var(--line-strong); }
+.error { margin: 0; font-size: 13px; color: var(--terracotta); line-height: 1.5; }
