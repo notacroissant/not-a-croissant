@@ -11,8 +11,9 @@ export function isSeoPage(path: string): boolean {
 export function localeHref(path: string, locale: Locale): string {
   const url = new URL(path, SEO_ORIGIN);
   if (url.origin !== SEO_ORIGIN) throw new Error("Expected an internal URL");
-  if (locale === "es") url.searchParams.set("lang", "es");
-  else url.searchParams.delete("lang");
+  // Both canonical language versions are explicit and cookie-independent.
+  // Existing bare URLs continue working and canonicalize to their selected language.
+  url.searchParams.set("lang", locale);
   return `${url.pathname}${url.search}${url.hash}`;
 }
 export function canonicalUrl(path: string, locale: Locale): string {

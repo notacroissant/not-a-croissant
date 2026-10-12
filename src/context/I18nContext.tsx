@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "./AuthContext";
 import { normalizeLocale, resolveLocale, type Locale, type MessageKey } from "@/lib/i18n";
 import { makeSiteText } from "@/lib/i18n/siteText";
@@ -13,13 +13,7 @@ function persistLocale(locale: Locale) {
   try { localStorage.setItem(STORAGE_KEY, locale); } catch { /* unavailable */ }
   try { document.cookie = `${STORAGE_KEY}=${locale}; path=/; max-age=31536000; samesite=lax`; } catch { /* unavailable */ }
 }
-function readLocale(): Locale | null {
-  try {
-    if (isSeoPage(window.location.pathname)) {
-      const explicit = normalizeLocale(new URL(window.location.href).searchParams.get("lang"));
-      if (explicit) return explicit;
-    }
-  } catch { /* unavailable */ }
+function readPreference(): Locale | null {
   let cookie: Locale | null = null;
   let stored: Locale | null = null;
   try { cookie = normalizeLocale(document.cookie.match(/(?:^|;\s*)nac_locale=([^;]*)/)?.[1]); } catch { /* unavailable */ }
@@ -32,35 +26,45 @@ const I18nContext = createContext<I18nValue | null>(null);
 export function I18nProvider({ children, initialLocale }: { children: ReactNode; initialLocale?: Locale }) {
   const { profile } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const publicPage = isSeoPage(pathname);
+  // Reactive query state is essential: shared layouts do not remount on navigation.
+  // An explicitly linked language must never be changed by a cookie or late login.
+  const explicitLocale = publicPage ? normalizeLocale(search.get("lang")) : null;
   const overrides = useSiteTextOverrides();
-  const [stored, setStored] = useState<string | null>(initialLocale ?? null);
+  const [stored, setStored] = useState<Locale | null>(null);
   const [nav, setNav] = useState<string | null>(null);
+  const [hydrated, setHydrated] = useState(false);
   useEffect(() => {
-    const choice = readLocale();
+    const choice = readPreference();
     if (choice) { setStored(choice); persistLocale(choice); }
     setNav(typeof navigator !== "undefined" ? navigator.language : null);
+    setHydrated(true);
     function syncChoice(event: StorageEvent) {
       if (event.key !== STORAGE_KEY) return;
-      const choice = readLocale();
-      setStored(choice);
+      setStored(readPreference());
       router.refresh();
     }
     window.addEventListener("storage", syncChoice);
     return () => window.removeEventListener("storage", syncChoice);
   }, [router]);
   useEffect(() => {
-    if (initialLocale) setStored(initialLocale);
-  }, [initialLocale]);
-  const locale = resolveLocale({ profileLocale: profile?.locale, stored, navigator: nav });
+    if (explicitLocale) { setStored(explicitLocale); persistLocale(explicitLocale); }
+  }, [explicitLocale]);
+  const preferredLocale = resolveLocale({ profileLocale: profile?.locale, stored, navigator: nav });
+  const locale = explicitLocale ?? (
+    publicPage && initialLocale ? stored ?? initialLocale
+      : !hydrated && initialLocale ? initialLocale : preferredLocale
+  );
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
   const setLocale = useCallback((l: Locale) => {
     persistLocale(l);
     setStored(l);
     if (isSeoPage(window.location.pathname)) {
       router.push(localeHref(`${window.location.pathname}${window.location.search}${window.location.hash}`, l), { scroll: false });
-      // English without a lang parameter still needs the changed cookie on the server.
-      router.refresh();
-    } else router.refresh();
+    }
+    router.refresh();
   }, [router]);
   const value = useMemo<I18nValue>(() => {
     const text = makeSiteText(locale, overrides);
