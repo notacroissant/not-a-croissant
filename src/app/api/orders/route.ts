@@ -714,10 +714,10 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
   for (const to of await destinatariosDeAvisos()) await sendEmail({ orderId: orderRef.id, to, ...adminMail });
 
   // Push to the obrador's phone(s).
-  void sendAdminPush(
-    `🥐 Nuevo pedido ${orderNum}`,
+  await sendAdminPush(
+    `Nuevo pedido ${orderNum}`,
     `${orderData.customerName} · $${(totalCents / 100).toFixed(2)}${isReservation ? " · confirmar fecha" : paymentMethod === "zelle" ? " · verificar Zelle" : ""}`,
-    { url: "/app/admin", type: "order" }
+    { url: `/app/admin?s=pedidos&q=${encodeURIComponent(orderNum)}`, type: "order", tag: orderRef.id }
   );
 
   return NextResponse.json({
@@ -728,3 +728,4 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     requiresPayment: isOnline,
   });
 }
+

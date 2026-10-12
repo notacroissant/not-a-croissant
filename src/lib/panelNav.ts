@@ -17,6 +17,7 @@ export type Section =
   | "costos"
   | "pedidos"
   | "solicitudes"
+  | "whatsapp"
   | "clientes"
   | "pagos"
   | "ventas"
@@ -38,7 +39,7 @@ export const NAV: { key: string; label: string; icon: IconName; sections: { key:
   ] },
   { key: "clientes", label: "Clientes", icon: "megaphone", sections: [
     { key: "clientes", label: "Clientes" }, { key: "solicitudes", label: "Consultas web" },
-    { key: "promos", label: "Promociones" },
+    { key: "promos", label: "Promociones" }, { key: "whatsapp", label: "WhatsApp" },
   ] },
   { key: "tienda", label: "Tienda", icon: "store", sections: [
     { key: "productos", label: "Productos" }, { key: "costos", label: "Recetas y costos" }, { key: "pagina", label: "Contenido web" },
@@ -106,6 +107,11 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     desc: "Tus tareas pendientes y la producción de hoy, en un vistazo.",
     help: "Empieza por las tareas pendientes: cobros, fechas y solicitudes. Producción muestra los mismos datos que el obrador, en unidades, con horno y congeladas separados. Abre el obrador para preparar y entregar. El calendario y la apertura de la tienda están en Operaciones › Calendario y reparto.",
   },
+  whatsapp: {
+    title: "WhatsApp",
+    desc: "Conversaciones de NOT, atención compartida y avisos al móvil.",
+    help: "Un solo número para todo el equipo. Pulsa Atender antes de responder; los demás verán quién está atendiendo. Vincula la conversación a un pedido y márcala resuelta al terminar. Activa las notificaciones en cada dispositivo. En iPhone abre NOT desde la pantalla de inicio. WhatsApp debe registrarse primero en Twilio y Meta.",
+  },
   solicitudes: {
     title: "Solicitudes web",
     desc: "Consultas que necesitan contacto antes de convertirse en un pedido.",
@@ -172,3 +178,4 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     help: "Cada acción importante del panel (marcar un pago, cancelar o reembolsar un pedido, cambiar un precio, borrar un cupón, cambiar un rol) deja una línea aquí con el nombre de quien la hizo. Las marcadas con un triángulo de aviso son las que conviene mirar dos veces, como marcar pagado un pedido sin comprobante. El registro no se puede editar ni borrar: ni tú ni nadie, es a prueba de arrepentimientos.",
   },
 };
+

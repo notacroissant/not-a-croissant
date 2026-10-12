@@ -11,6 +11,8 @@ import { adminDb } from "./firebase/admin";
  */
 
 export type AuditAction =
+  | "whatsapp.manage"
+  | "whatsapp.reply"
   | "accounting.sync"
   | "accounting.change"
   | "kitchen.change"
@@ -142,3 +144,4 @@ export async function auditLog(entry: AuditEntry): Promise<void> {
 export function actorFrom(decoded: { uid: string; email?: string | null; name?: string | null }): AuditActor {
   return { uid: decoded.uid, email: decoded.email || decoded.name || decoded.uid };
 }
+

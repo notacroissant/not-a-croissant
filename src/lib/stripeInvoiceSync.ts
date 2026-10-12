@@ -1,3 +1,4 @@
+import { notifyAdminPayment } from "@/lib/paymentPush";
 import "server-only";
 import type Stripe from "stripe";
 import { adminDb } from "./firebase/admin";
@@ -116,6 +117,7 @@ export async function syncStripeInvoice(invoiceId: string, options: SyncOptions 
       if (current.data()?.stripeInvoiceId === invoiceId && current.data()?.stripeInvoicePaymentSource === "stripe" && typeof current.data()?.stripeFeeCents !== "number") tx.update(ref, { stripeFeeCents: fee });
     });
   }
+  if (result.patch.paymentStatus === "paid") await notifyAdminPayment(ref.id);
   return { matched: true, paid: (result.patch.paymentStatus ?? result.order.paymentStatus) === "paid", invoiceId, invoiceStatus: invoice.status, review: result.review };
 }
 
@@ -126,3 +128,4 @@ export async function syncInvoiceForPaymentIntent(paymentIntentId: string) {
   for (const id of ids) await syncStripeInvoice(id);
   return ids.length > 0;
 }
+
