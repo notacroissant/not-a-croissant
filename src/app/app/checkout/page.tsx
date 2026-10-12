@@ -26,7 +26,7 @@ import { halfDozenRuleOk, MIN_LEAD_HOURS, soloHalfOk } from "@/lib/catalog";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import { usePickupDateLimit } from "@/components/usePickupDateLimit";
 import type { CouponType, DeliveryAddress, Order } from "@/lib/types";
-import { discountFor } from "@/lib/coupon";
+import { discountFor, normalizeCode } from "@/lib/coupon";
 import DeliveryFields, { EMPTY_ADDR, type AddrState } from "@/components/portal/DeliveryFields";
 import { useZelleUpload } from "@/components/portal/useZelleUpload";
 import Icon, { IconLabel } from "@/components/ui/Icon";
@@ -283,11 +283,13 @@ export default function CheckoutPage() {
   const couponCartKey = JSON.stringify([totalCents, deliveryFee, fulfillment, lines.map(l => [l.productId, l.qty]).sort(([a], [b]) => String(a).localeCompare(String(b)))]);
   const latestCouponCart = useRef(couponCartKey);
   latestCouponCart.current = couponCartKey;
-  const applicableCoupon = coupon?.cartKey === couponCartKey && coupon.ownerKey === couponOwnerKey && coupon.code === couponInput.trim() ? coupon : null;
+  const applicableCoupon = coupon?.cartKey === couponCartKey && coupon.ownerKey === couponOwnerKey && coupon.code === normalizeCode(couponInput) ? coupon : null;
   useEffect(() => {
     if (coupon && (coupon.cartKey !== couponCartKey || coupon.ownerKey !== couponOwnerKey)) {
       setCoupon(null);
-      setCouponError(locale === "en" ? "Your order or account changed. Check your promotion again." : "Tu pedido o tu cuenta cambiaron. Comprueba de nuevo la promoción.");
+      setCouponError(coupon.cartKey !== couponCartKey
+        ? (locale === "en" ? "Your order changed. Apply the code again to check your discount." : "Tu pedido cambió. Aplica el código otra vez para comprobar el descuento.")
+        : (locale === "en" ? "Your account changed. Check your promotion again." : "Tu cuenta cambió. Comprueba de nuevo la promoción."));
     }
   }, [coupon, couponCartKey, couponOwnerKey, locale]);
   const linkedPromotionPending = !promotion.ready || !!promotion.code && applicableCoupon?.code !== promotion.code;
