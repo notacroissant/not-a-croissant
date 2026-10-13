@@ -11,6 +11,7 @@ import { fmtCents, isPickupDateValid } from "@/lib/format";
 import { MIN_DELIVERY_MEDIALUNAS, deliveryMinimumMissing, deliveryMinimumMessage } from "@/lib/deliveryMinimum";
 import { MIN_LEAD_HOURS } from "@/lib/catalog";
 import { t as translate, type Locale } from "@/lib/i18n";
+import { localeHref } from "@/lib/seo";
 
 /** Location and payment conditions are shared by the shop and checkout. */
 export function FulfillmentInfo({ store, locale, zelleOnly = false }: { store: StoreConfig; locale: Locale; zelleOnly?: boolean }) {
@@ -92,7 +93,7 @@ export function OrderEntry({ locale }: { locale: Locale }) {
   const store = useStoreConfig();
   return <div className="order-entry">
     <OrderInformation store={store} locale={locale} />
-    <Link className="btn btn-primary" href="/app">{translate(locale, store.loading || store.error || !store.preordersOpen ? "ordering.catalog" : "ordering.cta")}</Link>
+    <Link className="btn btn-primary" href={localeHref("/app", locale)}>{translate(locale, store.loading || store.error || !store.preordersOpen ? "ordering.catalog" : "ordering.cta")}</Link>
     <p className="order-info-note">{translate(locale, "ordering.browseFirst")}</p>
   </div>;
 }
