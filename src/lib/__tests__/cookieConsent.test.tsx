@@ -42,7 +42,7 @@ async function clickChoice(choice: "analytics" | "necessary") {
 it("defaults to essential only, including legacy opt-out=0, with no analytics request or script", async () => {
   localStorage.setItem("nac_funnel_opt_out", "0");
   await render(); await trackFunnel("visit", null);
-  expect(host.querySelector("#cookie-title")?.textContent).toBe("ACEPTA LAS MALDITAS COOKIES.");
+  expect(host.querySelector("#cookie-title")?.textContent).toBe("TENEMOS COOKIES. ¿Y A QUIÉN COÑO LE IMPORTA?");
   expect(host.querySelector("[data-analytics]")).toBeNull(); expect(fetch).not.toHaveBeenCalled();
   expect(funnelHeaders()).toEqual({}); expect(sessionStorage.getItem("nac_funnel_v1")).toBeNull();
 });
@@ -131,7 +131,7 @@ it("fails closed and explains blocked preference storage", async () => {
 });
 it("supports the same explicit choices in English", async () => {
   state.locale = "en"; await render();
-  expect(host.querySelector("#cookie-title")?.textContent).toBe("ACCEPT THE DAMN COOKIES.");
+  expect(host.querySelector("#cookie-title")?.textContent).toBe("WE HAVE COOKIES. WHO GIVES A SHIT?");
   await clickChoice("necessary"); expect(host.querySelector(".cookie-banner")).toBeNull();
 });
 it.each(["es", "en"])("pairs the joke with visible, unambiguous consent choices (%s)", async locale => {
