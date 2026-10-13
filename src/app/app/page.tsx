@@ -1,10 +1,11 @@
 import Shop from "./Shop";
+import FocusedProduct from "@/components/FocusedProduct";
+import { selectedProductId } from "@/lib/productSelection";
 import { getSiteMedia } from "@/lib/firebase/siteMediaServer";
+import "./store-refinements.css";
 
-// Reuse the owner's real brand photography, editable from the existing panel.
 export const revalidate = 600;
-
-export default async function ShopPage() {
-  const media = await getSiteMedia();
-  return <Shop heroUrl={media.heroUrl} />;
+export default async function ShopPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const [media, query] = await Promise.all([getSiteMedia(), searchParams]);
+  return <><FocusedProduct productId={selectedProductId(query.product)} /><Shop heroUrl={media.heroUrl} /></>;
 }

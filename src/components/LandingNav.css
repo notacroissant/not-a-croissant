@@ -24,9 +24,10 @@
   .landing-desktop-language { display: none; }
   .landing-nav .landing-actions { gap: 8px !important; }
   .landing-nav .nav-logo { height: 26px; }
-  .landing-nav .btn-cream { padding: 10px 12px !important; font-size: 12px !important; min-height: 44px; }
+  .landing-nav .btn-cream { padding: 10px 12px !important; font-size: 12px; min-height: 44px; }
+  /* Scope the prominent CTA explicitly; generic mobile buttons must not shrink it. */
+  .landing-nav .landing-actions .landing-nav-order { font-size: clamp(18px, 5vw, 20px); line-height: 1.1; font-weight: 900; white-space: nowrap; }
 }
-
 .landing-desktop-links .nav-link { color: var(--brand-champagne); min-height: 44px; display: inline-flex; align-items: center; }
 .landing-desktop-links .nav-link::after { background: var(--brand-champagne); }
 .landing-nav :focus-visible { outline-color: var(--brand-champagne); }

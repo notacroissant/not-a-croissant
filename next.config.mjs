@@ -1,34 +1,34 @@
 import { withBotId } from "botid/next/config";
 
-// Firebase project used for the auth handler proxy (below).
 const FIREBASE_PROJECT_ID = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "not-acroissant";
-// El bucket de la tienda: acota qué imágenes puede optimizar next/image.
 const STORAGE_BUCKET = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || `${FIREBASE_PROJECT_ID}.appspot.com`;
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  poweredByHeader: false,
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "www.notacroissant.com" },
-      // Where every uploaded photo lands: uploadImage() returns a
-      // getDownloadURL(), which is always on this host. Without it, no product
-      // photo can go through next/image — and the shop serves a 1600px file
-      // into a 180px tile on a phone.
-      // Con `pathname` y no sólo el host: `firebasestorage.googleapis.com`
-      // sirve los buckets de TODOS los proyectos de Firebase, así que sin la
-      // ruta /_next/image se convertía en un proxy de imágenes abierto sobre
-      // cualquiera de ellos — ancho de banda nuestro, contenido de otro.
-      {
-        protocol: "https",
-        hostname: "firebasestorage.googleapis.com",
-        pathname: `/v0/b/${STORAGE_BUCKET}/**`,
-      },
+      { protocol: "https", hostname: "firebasestorage.googleapis.com", pathname: `/v0/b/${STORAGE_BUCKET}/**` },
     ],
   },
-  // Serve Firebase Auth's OAuth handler from THIS domain (first-party) so
-  // Google/Apple sign-in completes on Safari/iOS, which blocks the cross-site
-  // storage the default *.firebaseapp.com authDomain relies on.
-  // Pair with NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN = <your app domain>.
+  async headers() {
+    return [
+      { source: "/:path*", headers: [
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      ] },
+      // Do not impose our document framing policy on Firebase's proxied OAuth helpers.
+      // This baseline leaves script/connect/frame sources unrestricted so Stripe,
+      // Firebase, BotID, receipt camera uploads and payment methods keep working.
+      // A nonce-based script policy needs a separate full integration review.
+      { source: "/((?!__/).*)", headers: [
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        { key: "Content-Security-Policy", value: "frame-ancestors 'self'; object-src 'none'; base-uri 'self'" },
+        { key: "Permissions-Policy", value: "browsing-topics=(), accelerometer=(), gyroscope=(), magnetometer=()" },
+      ] },
+    ];
+  },
   async rewrites() {
     const authHost = `${FIREBASE_PROJECT_ID}.firebaseapp.com`;
     return [
@@ -37,5 +37,4 @@ const nextConfig = {
     ];
   },
 };
-
 export default withBotId(nextConfig);
