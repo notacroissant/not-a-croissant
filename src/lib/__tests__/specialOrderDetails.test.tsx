@@ -30,8 +30,8 @@ async function toggle(open: boolean) {
     details.dispatchEvent(new Event("toggle"));
   });
 }
-async function fill(selector: string, value: string) {
-  const input = host.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(selector)!;
+async function fill(selector: string, value: string, index = 0) {
+  const input = host.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(selector)[index];
   expect(input).not.toBeNull();
   await act(async () => {
     const prototype = input instanceof HTMLSelectElement ? HTMLSelectElement.prototype
@@ -66,7 +66,7 @@ it.each<Locale>(["es", "en"])("keeps the real %s form and its complete draft acr
   const addProduct = [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === t(locale, "preorder.addProduct"))!;
   expect(addProduct).toBeTruthy();
   await act(async () => addProduct.click());
-  await fill("select:nth-of-type(1)", "Dulce de leche");
+  await fill("select", "Classic", 1);
   const values = () => [...host.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input,select,textarea")].map(el => el.value);
   const draft = values();
   for (let cycle = 0; cycle < 2; cycle++) {
