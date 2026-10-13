@@ -11,7 +11,7 @@ vi.mock("@/context/I18nContext", () => ({ useI18n: () => state }));
 vi.mock("@/components/useStoreConfig", () => ({ useStoreConfig: () => state }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: state.replace }) }));
 import FocusedProduct from "@/components/FocusedProduct";
-const cream: Product = { id: "cp", slug: "rellenas-crema-pastelera", emoji: "", nameEn: "Pastry cream filled", nameEs: "Rellenas crema pastelera", sub: "", unit: "unit", priceCents: 475, dozenPriceCents: 5000, dozenFactor: 1 / 12, minQty: 3, active: true };
+const cream: Product = { id: "cp", slug: "rellenas-crema-pastelera", emoji: "", nameEn: "Pastry cream filled", nameEs: "Rellenas crema pastelera", sub: "", unit: "unit", priceCents: 475, dozenPriceCents: 5000, dozenFactor: 1 / 12, minQty: 3, active: true, sortOrder: 4 };
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   state.catalog = [{ ...cream }]; state.qty = {}; state.locale = "en"; state.loading = false; state.error = false; state.preordersOpen = true;
@@ -51,6 +51,13 @@ it.each(["loading", "error", "closed"])("does not allow adding while store is %s
 it("uses the selected language and retains the cart rules", async () => {
   state.locale = "es"; await render(); expect(host.textContent).toContain("LA QUE TE GUSTÓ"); expect(host.textContent).toContain("Rellenas crema pastelera");
   await add(); expect(state.setQty).toHaveBeenCalledWith("cp", 3);
+});
+it("removes only product context, not language, promotion or campaign parameters", async () => {
+  window.history.replaceState({}, "", "/app?product=cp&lang=es&promo=TEAM5&utm_source=test#shop-products");
+  await render(); await act(async () => host.querySelector<HTMLButtonElement>(".focused-product-dismiss")!.click());
+  expect(state.replace).toHaveBeenCalledWith("/app?lang=es&promo=TEAM5&utm_source=test#shop-products", { scroll: false });
+  expect(state.setQty).not.toHaveBeenCalled();
+  window.history.replaceState({}, "", "/");
 });
 it("supplies specific bilingual copy without inventing allergy or preservation claims", () => {
   expect(productDescription(cream, "en")).toContain("pastry cream filling");
