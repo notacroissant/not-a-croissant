@@ -40,8 +40,8 @@ export default function CookieBanner() {
     aria-labelledby="cookie-title" aria-describedby="cookie-description" onKeyDown={event => { if (event.key === "Escape" && choice !== null) close(); }}>
     <div className="cookie-banner-art" aria-hidden="true"><Image src="/cookie.svg" width={72} height={72} alt="" unoptimized /></div>
     <div className="cookie-banner-copy">
-      <h2 id="cookie-title">{en ? "ACCEPT THE DAMN COOKIES." : "ACEPTA LAS MALDITAS COOKIES."}</h2>
-      <p className="cookie-banner-joke">{en ? "They're not even edible. Unlike our fucking delicious medialunas." : "Ni siquiera se comen. A diferencia de nuestras medialunas, que están jodidamente buenas."}</p>
+      <h2 id="cookie-title">{en ? "WE HAVE COOKIES. WHO GIVES A SHIT?" : "TENEMOS COOKIES. ¿Y A QUIÉN COÑO LE IMPORTA?"}</h2>
+      <p className="cookie-banner-joke">{en ? "You're here for medialunas, not a damn chocolate chip cookie." : "Has venido por medialunas, no por unas malditas galletas con chocolate."}</p>
       <p id="cookie-description">{en
         ? "Optional analytics is your choice. We use essential cookies and storage to keep the shop working. With your permission, we measure visits and purchases to improve it. You can shop either way and change your choice in Cookie preferences."
         : "La analítica opcional la decides tú. Usamos cookies y almacenamiento necesarios para que la tienda funcione. Si nos das permiso, medimos visitas y compras para mejorarla. Puedes comprar con cualquiera de las dos opciones y cambiar tu elección en Preferencias de cookies."}
