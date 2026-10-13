@@ -38,8 +38,8 @@ export default function CookieBanner() {
     aria-labelledby="cookie-title" aria-describedby="cookie-description" onKeyDown={event => { if (event.key === "Escape" && choice !== null) close(); }}>
     <div className="cookie-banner-art" aria-hidden="true"><Image src="/cookie.svg" width={60} height={60} alt="" unoptimized /></div>
     <div className="cookie-banner-copy">
-      <h2 id="cookie-title">{en ? "WE HAVE COOKIES. WHO GIVES A SHIT?" : "TENEMOS COOKIES. ¿Y A QUIÉN COÑO LE IMPORTA?"}</h2>
-      <p className="cookie-banner-joke">{en ? "You're here for medialunas, not a damn chocolate chip cookie." : "Has venido por medialunas, no por unas malditas galletas con chocolate."}</p>
+      <h2 id="cookie-title">{en ? "WE HAVE COOKIES. BUT YOU CAN'T EAT THEM." : "TENEMOS COOKIES. PERO NO SE COMEN."}</h2>
+      <p className="cookie-banner-joke">{en ? "The good stuff comes out of the oven. These just live in your browser." : "Lo bueno sale del horno. Estas se quedan en tu navegador."}</p>
       <p id="cookie-description">{en
         ? "Essential cookies keep the shop working. Optional analytics measures visits and purchases only with your permission. You can shop either way and change your choice in Cookie preferences."
         : "Las cookies necesarias mantienen la tienda funcionando. La analítica opcional mide visitas y compras solo con tu permiso. Puedes comprar con cualquiera de las dos opciones y cambiar tu elección en Preferencias de cookies."}
@@ -50,11 +50,11 @@ export default function CookieBanner() {
     </div>
     <div className="cookie-banner-actions">
       <button type="button" data-cookie-choice="analytics" disabled={signal} onClick={() => choose(true)}>
-        <span>{en ? "FINE, ACCEPT" : "VALE, ACEPTO"}</span>{" "}
+        <span>{en ? "SURE, WHY NOT?" : "VALE, ¿POR QUÉ NO?"}</span>{" "}
         <span className="cookie-banner-choice-purpose">{en ? "Accept optional analytics" : "Aceptar analítica opcional"}</span>
       </button>
       <button type="button" data-cookie-choice="necessary" onClick={() => choose(false)}>
-        <span>{en ? "HELL NO" : "NI DE COÑA"}</span>{" "}
+        <span>{en ? "NO, THANKS" : "NO, GRACIAS"}</span>{" "}
         <span className="cookie-banner-choice-purpose">{en ? "Reject optional analytics" : "Rechazar analítica opcional"}</span>
       </button>
       {opened && choice !== null && <button className="cookie-banner-close" type="button" onClick={close}>{en ? "Keep my choice" : "Mantener mi elección"}</button>}
