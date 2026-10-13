@@ -3,7 +3,7 @@ import Image from "next/image";
 import { PrivacyButton } from "@/components/FunnelPrivacy";
 import Faq from "@/components/Faq";
 import NewsletterForm from "@/components/NewsletterForm";
-import PreorderForm from "@/components/PreorderForm";
+import SpecialOrderDetails from "@/components/SpecialOrderDetails";
 import { OrderEntry } from "@/components/OrderInformation";
 import PreorderBadge from "@/components/PreorderBadge";
 import LandingNav from "@/components/LandingNav";
@@ -17,6 +17,7 @@ import { MIN_LEAD_HOURS, menuLine, priceLabel, productName } from "@/lib/catalog
 import { MIN_DELIVERY_MEDIALUNAS } from "@/lib/deliveryMinimum";
 import { canOptimize } from "@/lib/imageHost";
 import Icon from "@/components/ui/Icon";
+import { localeHref } from "@/lib/seo";
 import "./landing.css";
 
 /**
@@ -39,7 +40,7 @@ function Photo({
   className?: string;
 }) {
   if (canOptimize(src)) {
-    return <Image src={src} alt={alt} fill sizes={sizes} priority={priority} className={className} style={{ objectFit: "cover" }} />;
+    return <Image src={src} alt={alt} fill sizes={sizes} priority={priority} fetchPriority={priority ? "high" : undefined} className={className} style={{ objectFit: "cover" }} />;
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element
@@ -47,6 +48,7 @@ function Photo({
       src={src}
       alt={alt}
       loading={priority ? "eager" : "lazy"}
+      fetchPriority={priority ? "high" : undefined}
       className={className}
       style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
     />
@@ -88,7 +90,7 @@ export default async function HomePage() {
             <h1 className="display">{t("landing.hero.title")}<br />{t("landing.hero.better")}</h1>
             <p>{t("landing.hero.subtitle")}</p>
             <div className="landing-hero-actions">
-              <Link href="/app" className="btn btn-cream landing-order-cta">{locale === "es" ? "PEDIR" : "ORDER"}<Icon name="arrowRight" size={23} /></Link>
+              <Link href={localeHref("/app", locale)} className="btn btn-cream landing-order-cta">{locale === "es" ? "PEDIR" : "ORDER"}<Icon name="arrowRight" size={23} /></Link>
               <a href="#how">{t("landing.hero.howItWorks")}<Icon name="chevronDown" size={16} /></a>
             </div>
             <PreorderBadge text={text} />
@@ -141,10 +143,7 @@ export default async function HomePage() {
           </Stagger>
           <div>
             <OrderEntry locale={locale} />
-            <details className="special-order" id="special-orders">
-              <summary>{t("ordering.specialTitle")}</summary>
-              <PreorderForm text={text} menu={products.map((p) => menuLine(p, locale))} specialInquiry />
-            </details>
+            <SpecialOrderDetails label={t("ordering.specialTitle")} text={text} menu={products.map((p) => menuLine(p, locale))} />
           </div>
         </div>
 
@@ -387,7 +386,7 @@ export default async function HomePage() {
               {t("landing.footer.follow")}
             </div>
             <a href="https://instagram.com/notacroissantnyc" style={{ color: "var(--cream)" }}>@notacroissantnyc</a>
-            <Link href="/app" style={{ color: "var(--gold)" }}>{t("ordering.cta")}</Link>
+            <Link href={localeHref("/app", locale)} style={{ color: "var(--gold)" }}>{t("ordering.cta")}</Link>
           </div>
         </div>
         <div
