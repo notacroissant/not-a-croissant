@@ -42,7 +42,7 @@ async function clickChoice(choice: "analytics" | "necessary") {
 it("defaults to essential only, including legacy opt-out=0, with no analytics request or script", async () => {
   localStorage.setItem("nac_funnel_opt_out", "0");
   await render(); await trackFunnel("visit", null);
-  expect(host.querySelector("#cookie-title")?.textContent).toBe("TENEMOS COOKIES. ¿Y A QUIÉN COÑO LE IMPORTA?");
+  expect(host.querySelector("#cookie-title")?.textContent).toBe("TENEMOS COOKIES. PERO NO SE COMEN.");
   expect(host.querySelector("[data-analytics]")).toBeNull(); expect(fetch).not.toHaveBeenCalled();
   expect(funnelHeaders()).toEqual({}); expect(sessionStorage.getItem("nac_funnel_v1")).toBeNull();
 });
@@ -131,14 +131,14 @@ it("fails closed and explains blocked preference storage", async () => {
 });
 it("supports the same explicit choices in English", async () => {
   state.locale = "en"; await render();
-  expect(host.querySelector("#cookie-title")?.textContent).toBe("WE HAVE COOKIES. WHO GIVES A SHIT?");
+  expect(host.querySelector("#cookie-title")?.textContent).toBe("WE HAVE COOKIES. BUT YOU CAN'T EAT THEM.");
   await clickChoice("necessary"); expect(host.querySelector(".cookie-banner")).toBeNull();
 });
 it.each(["es", "en"])("pairs the joke with visible, unambiguous consent choices (%s)", async locale => {
   state.locale = locale; await render();
   const accept = choiceButton("analytics"), reject = choiceButton("necessary");
-  expect(accept.textContent).toContain(locale === "en" ? "FINE, ACCEPT" : "VALE, ACEPTO");
-  expect(reject.textContent).toContain(locale === "en" ? "HELL NO" : "NI DE COÑA");
+  expect(accept.textContent).toContain(locale === "en" ? "SURE, WHY NOT?" : "VALE, ¿POR QUÉ NO?");
+  expect(reject.textContent).toContain(locale === "en" ? "NO, THANKS" : "NO, GRACIAS");
   expect(accept.querySelector(".cookie-banner-choice-purpose")?.textContent).toBe(locale === "en" ? "Accept optional analytics" : "Aceptar analítica opcional");
   expect(reject.querySelector(".cookie-banner-choice-purpose")?.textContent).toBe(locale === "en" ? "Reject optional analytics" : "Rechazar analítica opcional");
   expect(accept.className).toBe(reject.className);
