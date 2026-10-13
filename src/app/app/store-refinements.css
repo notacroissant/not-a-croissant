@@ -1,0 +1,16 @@
+/* Missing product photos get an honest brand tile, never another product's photo. */
+.shop-group .shop-product.without-photo::before {
+  content: "Photo coming soon"; display: flex; justify-content: center; align-items: flex-end;
+  box-sizing: border-box; flex: none; width: 100%; aspect-ratio: 1.6; padding: 12px 8px;
+  color: #f6ddbe; background: #490000 url('/logo-wordmark-cream.svg') no-repeat center 42%; background-size: 65% auto;
+  font: 500 11px/1.4 var(--font-sans), sans-serif; text-align: center;
+  border-bottom: 1px solid rgb(73 0 0 / .2);
+}
+html[lang=es] .shop-group .shop-product.without-photo::before { content: "Foto próximamente"; }
+@media (max-width: 767px) {
+  .shop-group .shop-product.without-photo { display: grid !important; grid-template-columns: 34% minmax(0, 1fr); }
+  .shop-group .shop-product.without-photo::before { aspect-ratio: auto; min-height: 200px; background-size: 80% auto; font-size: 10px; padding: 12px 5px; border-bottom: 0; }
+  .shop-group .shop-product.without-photo .shop-product-body { padding: 13px; }
+  .shop-group .shop-product.without-photo h3 { font-size: 17px; }
+}
+@media (max-width: 359px) { .shop-group .shop-product.without-photo { grid-template-columns: 30% minmax(0, 1fr); } .shop-group .shop-product.without-photo .shop-product-body { padding: 11px; } }

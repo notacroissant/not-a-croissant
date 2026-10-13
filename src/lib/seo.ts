@@ -11,8 +11,6 @@ export function isSeoPage(path: string): boolean {
 export function localeHref(path: string, locale: Locale): string {
   const url = new URL(path, SEO_ORIGIN);
   if (url.origin !== SEO_ORIGIN) throw new Error("Expected an internal URL");
-  // Both canonical language versions are explicit and cookie-independent.
-  // Existing bare URLs continue working and canonicalize to their selected language.
   url.searchParams.set("lang", locale);
   return `${url.pathname}${url.search}${url.hash}`;
 }
@@ -40,10 +38,35 @@ export function seoMetadata(path: string, locale: Locale, title: string, descrip
     twitter: { card: "summary_large_image", title, description, images: [picture] },
   };
 }
+// Only the confirmed variety, filling and frozen/baked format are described.
+// No invented allergens, ingredients, storage times or baking instructions.
+const PRODUCT_COPY: Record<string, { en: string; es: string }> = {
+  "clasicas-fresh": {
+    en: "The original NOT. Our classic medialuna, handmade in New York. No filling, no distractions. Start with the one that started it all.",
+    es: "La original de NOT. Nuestra medialuna clásica, hecha a mano en Nueva York. Sin relleno y sin distracciones. Empieza por la que lo empezó todo.",
+  },
+  "clasicas-frozen": {
+    en: "Your oven. Our medialunas. Our classics, frozen for you to bake at home. Choose your pack and plan your next freshly baked batch.",
+    es: "Tu horno. Nuestras medialunas. Las clásicas de NOT, congeladas para hornear en casa. Elige tu formato y prepara tu próxima tanda recién horneada.",
+  },
+  "rellenas-dulce-de-leche": {
+    en: "For the dulce de leche crowd. A handmade NOT medialuna with dulce de leche filling. Sweet, unapologetic, and definitely not a croissant.",
+    es: "Para los del dulce de leche. Una medialuna de NOT hecha a mano y rellena de dulce de leche. Dulce, sin disculpas y nada de croissant.",
+  },
+  "rellenas-jamon-queso": {
+    en: "Team savory? This one's yours. Our handmade medialuna filled with ham and cheese. Made in New York, for a different kind of pastry craving.",
+    es: "¿Eres de salado? Esta es la tuya. Nuestra medialuna hecha a mano, rellena de jamón y queso. Hecha en Nueva York para un antojo diferente.",
+  },
+  "rellenas-crema-pastelera": {
+    en: "Pastry cream, meet medialuna. Our handmade NOT medialuna with pastry cream filling. Choose your pack; we'll handle the baking.",
+    es: "Crema pastelera, te presentamos a la medialuna. Nuestra medialuna de NOT hecha a mano y rellena de crema pastelera. Tú eliges el formato; nosotros horneamos.",
+  },
+};
 export function productDescription(product: Product, locale: Locale): string {
-  return locale === "es"
+  const copy = PRODUCT_COPY[product.slug];
+  return copy?.[locale] ?? (locale === "es"
     ? `${product.nameEs} de Not a Croissant en Nueva York. Consulta los formatos, precios y opciones de recogida o entrega disponibles para tu pedido.`
-    : `${product.nameEn} from Not a Croissant in New York City. Explore pack sizes, current prices, and available pickup or delivery options.`;
+    : `${product.nameEn} from Not a Croissant in New York City. Explore pack sizes, current prices, and available pickup or delivery options.`);
 }
 export function packOffers(product: Product, locale: Locale) {
   const es = locale === "es";

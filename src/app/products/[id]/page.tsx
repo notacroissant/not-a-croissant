@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getServerLocale } from "@/lib/i18n/server";
 import { getPublicCatalog } from "@/lib/publicCatalogServer";
 import { canonicalUrl, localeHref, packOffers, productDescription, productJsonLd, productPath, seoMetadata } from "@/lib/seo";
+import { productOrderHref } from "@/lib/productSelection";
 import { MIN_LEAD_HOURS, productName } from "@/lib/catalog";
 import PublicSeoPage from "@/components/PublicSeoPage";
 import SeoProductPhoto from "@/components/SeoProductPhoto";
@@ -33,7 +34,7 @@ export default async function ProductPage({ params }: Props) {
         <h2>{es ? "Formatos y precios" : "Pack sizes and prices"}</h2>
         <ul className="seo-public-packs">{packOffers(product, locale).map(pack => <li key={`${pack.quantity}-${pack.cents}`}><span>{pack.name}</span><strong>{money.format(pack.cents / 100)}</strong></li>)}</ul>
         <p className="seo-public-note">{es ? "Los mínimos del pedido, las combinaciones permitidas, impuestos y gastos de entrega se muestran en la tienda antes de confirmar." : "Order minimums, permitted combinations, taxes and delivery charges are shown in the store before confirmation."}</p>
-        {product.stock === 0 ? <p><strong>{es ? "Temporalmente agotado." : "Currently sold out."}</strong></p> : <Link href={localeHref("/app", locale)} className="btn btn-primary">{es ? "Elegir mi pedido" : "Choose my order"}</Link>}
+        {product.stock === 0 ? <p><strong>{es ? "Temporalmente agotado." : "Currently sold out."}</strong></p> : <Link href={productOrderHref(product.id, locale)} className="btn btn-primary" aria-label={es ? `Pedir ${name}` : `Order ${name}`}>{es ? "PEDIR" : "ORDER"}</Link>}
         <h2>{es ? "Cómo pedir" : "How to order"}</h2>
         <p>{es ? `Haz tu pedido con al menos ${MIN_LEAD_HOURS} horas de anticipación. La entrega depende de la zona, fecha y disponibilidad; confirmamos los pedidos de entrega antes de solicitar el pago.` : `Pre-order at least ${MIN_LEAD_HOURS} hours ahead. Delivery depends on your area, date and availability; delivery requests are confirmed before payment is requested.`}</p>
       </section>

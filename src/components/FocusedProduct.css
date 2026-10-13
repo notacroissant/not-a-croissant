@@ -1,0 +1,10 @@
+.focused-product { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 18px max(24px, calc((100% - 1200px) / 2)); background: var(--brand-champagne, #f6ddbe); color: var(--brand-mahogany, #490000); border-bottom: 1px solid var(--line); }
+.focused-product-copy { min-width: 0; }
+.focused-product h2 { font: 700 21px/1.2 var(--font-display), sans-serif; margin: 4px 0; overflow-wrap: anywhere; }
+.focused-product p { margin: 4px 0 0; font-size: 13px; line-height: 1.4; }
+.focused-product .focused-product-eyebrow { font-size: 10px; font-weight: 700; letter-spacing: .08em; }
+.focused-product-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; flex: none; }
+.focused-product-actions .btn { min-height: 44px; font-size: 14px; }
+.focused-product-dismiss { min-height: 44px; background: none; color: inherit; border: 0; font: 500 12px/1.4 var(--font-sans), sans-serif; text-decoration: underline; cursor: pointer; }
+.focused-product button:disabled { opacity: .55; cursor: not-allowed; }
+@media(max-width: 640px) { .focused-product { display: block; padding: 12px 18px; } .focused-product h2 { font-size: 18px; } .focused-product-actions { margin-top: 8px; } }
