@@ -20,11 +20,11 @@ export function inboxOrderHref(order: Pick<Order, "id" | "customerPhone">) {
   if (phone) params.set("phone", phone);
   return `/app/admin?${params}`;
 }
-export function matchingWhatsappOrders(orders: Order[], phone: string): Order[] {
+export function matchingWhatsappOrders<T extends Pick<Order, "customerPhone">>(orders: T[], phone: string): T[] {
   const normalized = normalizeWhatsappPhone(phone);
   return normalized ? orders.filter(o => normalizeWhatsappPhone(o.customerPhone) === normalized) : [];
 }
-export function whatsappOrderSummary(order: Order, locale: "es" | "en") {
+export function whatsappOrderSummary(order: Pick<Order, "orderNum" | "confirmedDate" | "paymentStatus" | "balanceDueCents" | "cancelledAt" | "items" | "totalCents">, locale: "es" | "en") {
   const en = locale === "en";
   const date = order.confirmedDate;
   const formatted = date ? new Intl.DateTimeFormat(en ? "en-US" : "es-US", { dateStyle: "long", timeZone: "America/New_York" }).format(new Date(`${date}T12:00:00-04:00`)) : null;
