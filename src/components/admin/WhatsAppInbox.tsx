@@ -5,7 +5,7 @@ import PushToggle from "@/components/portal/PushToggle";
 import type { Order } from "@/lib/types";
 import type { WhatsappMessage, WhatsappThread } from "@/lib/whatsappInbox";
 import { replyWindowOpen } from "@/lib/communicationPolicy";
-import { agentDisplayName, matchingWhatsappOrders, signedWhatsappBody, whatsappOrderSummary } from "@/lib/whatsappWorkspace";
+import { agentDisplayName, normalizeWhatsappPhone, matchingWhatsappOrders, signedWhatsappBody, whatsappOrderSummary } from "@/lib/whatsappWorkspace";
 import styles from "./whatsappInbox.module.css";
 
 type Config = { ready: boolean; phone: string; credentials: boolean; sender: boolean; enabled: boolean; incomingUrl: string; statusUrl: string };
@@ -64,7 +64,7 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
   useEffect(() => {
     if (!selected) return;
     let cancelled = false;
-    void api(`?thread=${selected}`).then(data => { if (!cancelled) { setThread(data.thread); setMessages(data.messages); setMoreMessages(data.hasMore); setOrderId(data.thread.orderId || new URL(window.location.href).searchParams.get("order") || ""); } }).catch(e => { if (!cancelled) setError(e.message); });
+    void api(`?thread=${selected}`).then(data => { if (!cancelled) { setThread(data.thread); setMessages(data.messages); setMoreMessages(data.hasMore); setOrderId(data.thread.orderId || (normalizeWhatsappPhone(new URL(window.location.href).searchParams.get("phone")) === data.thread.phone ? new URL(window.location.href).searchParams.get("order") || "" : "")); } }).catch(e => { if (!cancelled) setError(e.message); });
     return () => { cancelled = true; };
   }, [selected, api]);
   useEffect(() => { endRef.current?.scrollIntoView({ block: "nearest" }); }, [selected, messages.at(-1)?.id]);
@@ -142,7 +142,7 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
           </div></header>
           <details className={styles.context} open={!!thread.orderId || matches.length > 0} key={thread.id}>
             <summary>{thread.orderNum ? `Pedido ${thread.orderNum}` : matches.length ? `${matches.length} pedido(s) con este teléfono` : "Vincular un pedido"}</summary>
-            {linkedOrder && <div className={styles.orderCard}><div><strong>{linkedOrder.orderNum} · {linkedOrder.customerName}</strong><span>${(linkedOrder.totalCents / 100).toFixed(2)} · {linkedOrder.paymentStatus === "paid" ? "Pagado" : linkedOrder.paymentStatus === "refunded" ? "Reembolsado" : "Pago pendiente"} · {linkedOrder.fulfillment === "delivery" ? "Delivery" : "Recogida"}</span><span>{linkedOrder.confirmedDate ? `Fecha confirmada: ${linkedOrder.confirmedDate}` : "Fecha pendiente de confirmar"}</span><span>{linkedOrder.items.map(i => `${i.qty} × ${i.name}`).join(" · ")}</span></div><button type="button" onClick={() => onOpenOrder(linkedOrder.id)}>Gestionar pedido</button></div>}
+            {linkedOrder && <div className={styles.orderCard}><div><strong>{linkedOrder.orderNum} · {linkedOrder.customerName}</strong><span>${(linkedOrder.totalCents / 100).toFixed(2)} · {linkedOrder.balanceDueCents && linkedOrder.balanceDueCents > 0 ? `Saldo pendiente: $${(linkedOrder.balanceDueCents / 100).toFixed(2)}` : linkedOrder.paymentStatus === "paid" ? "Pagado" : linkedOrder.paymentStatus === "refunded" ? "Reembolsado" : "Pago pendiente"} · {linkedOrder.fulfillment === "delivery" ? "Delivery" : "Recogida"}</span><span>{linkedOrder.cancelledAt ? "Cancelado" : ["Recibido", "En preparación", "Listo", "En reparto", "Entregado"][linkedOrder.status]}</span><span>{linkedOrder.confirmedDate ? `Fecha confirmada: ${linkedOrder.confirmedDate}` : "Fecha pendiente de confirmar"}</span><span>{linkedOrder.items.map(i => `${i.qty} × ${i.name}`).join(" · ")}</span></div><button type="button" onClick={() => onOpenOrder(linkedOrder.id)}>Gestionar pedido</button></div>}
             {thread.orderId && !linkedOrder && <button type="button" onClick={() => onOpenOrder(thread.orderId!)}>Abrir {thread.orderNum}</button>}
             <div className={styles.order}>
               <label>Buscar pedido<input aria-label="Buscar pedido para vincular" placeholder="Número, nombre o teléfono" value={orderSearch} onChange={e => setOrderSearch(e.target.value)} /></label>
