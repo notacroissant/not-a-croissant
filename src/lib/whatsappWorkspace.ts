@@ -14,9 +14,6 @@ export function agentDisplayName(value: unknown): string {
   const name = String(value ?? "").replace(/[\r\n*_~`]/g, " ").trim();
   return !name || name.includes("@") ? "Equipo NOT" : name.slice(0, 60);
 }
-export function signedWhatsappBody(body: string, name: unknown, sign: boolean) {
-  return sign ? `${body.trim()}\n\n— ${agentDisplayName(name)} · NOT` : body.trim();
-}
 export function inboxOrderHref(order: Pick<Order, "id" | "customerPhone">) {
   const params = new URLSearchParams({ s: "whatsapp", order: order.id });
   const phone = normalizeWhatsappPhone(order.customerPhone);

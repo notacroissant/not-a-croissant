@@ -6,3 +6,14 @@ export function waLink(phone: string | null | undefined, text?: string): string 
   const q = text ? `?text=${encodeURIComponent(text)}` : "";
   return `https://wa.me/${digits}${q}`;
 }
+
+
+/** Public business contact, never the customer's phone or a private order URL. */
+export const NOT_WHATSAPP_PHONE = "+19144547959";
+export function orderWhatsappLink(orderNum: string, locale: "es" | "en") {
+  const reference = String(orderNum).trim().slice(0, 80);
+  const text = locale === "en"
+    ? `Hi NOT! I have a question about my order ${reference}.`
+    : `¡Hola, NOT! Tengo una consulta sobre mi pedido ${reference}.`;
+  return waLink(NOT_WHATSAPP_PHONE, text)!;
+}

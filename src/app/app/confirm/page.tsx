@@ -1,4 +1,5 @@
 "use client";
+import OrderWhatsAppButton from "@/components/portal/OrderWhatsAppButton";
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -108,7 +109,7 @@ function ConfirmInner() {
   const zellePending = !!order && order.paymentMethod === "zelle" && order.paymentStatus !== "paid" && !reserved;
 
   return (
-    <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", padding: "0 32px", gap: 14, textAlign: "center" }}>
+    <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", padding: "24px 20px", gap: 14, overflowY: "auto", minHeight: 0, justifyContent: "flex-start", textAlign: "center" }}>
       {order && <GuestOrderNotice orderId={order.id} />}
       <div
         style={{
@@ -181,6 +182,7 @@ function ConfirmInner() {
       <Link href="/app/orders" className="btn btn-primary" style={{ padding: "15px 34px", fontSize: 14, marginTop: 8 }}>
         {t("confirm.viewStatus")}
       </Link>
+      <OrderWhatsAppButton orderNum={order.orderNum} />
       <Link href="/app" style={{ fontSize: 13, fontWeight: 700, color: "var(--terracotta)" }}>
         {t("confirm.keepShopping")}
       </Link>
@@ -196,4 +198,5 @@ export default function ConfirmPage() {
     </Suspense>
   );
 }
+
 

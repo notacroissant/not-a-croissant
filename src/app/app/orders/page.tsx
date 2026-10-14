@@ -1,4 +1,5 @@
 "use client";
+import OrderWhatsAppButton from "@/components/portal/OrderWhatsAppButton";
 
 import ZelleOrderStatus from "@/components/portal/ZelleOrderStatus";
 import { zelleOrderConfirmed } from "@/lib/zelleConfirmation";
@@ -149,7 +150,7 @@ export default function OrdersPage() {
               </div>
             )}
             {past.map((o) => (
-              <div key={o.id} id={`order-${o.id}`} tabIndex={-1} className="card" style={{ padding: "15px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flex: "none", scrollMarginTop: 16 }}>
+              <div key={o.id} id={`order-${o.id}`} tabIndex={-1} className="card" style={{ padding: "15px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, flex: "none", scrollMarginTop: 16 }}>
                 <div>
                   <div style={{ fontWeight: 700, fontSize: 13.5 }}>
                     {o.orderNum} · {formatOrderDate(o.createdAt, locale)}
@@ -165,6 +166,7 @@ export default function OrdersPage() {
                 >
                   {t("orders.repeat")}
                 </button>
+                <OrderWhatsAppButton orderNum={o.orderNum} compact />
               </div>
             ))}
           </>
@@ -260,6 +262,7 @@ function ActiveOrderCard({ order: o }: { order: Order }) {
         // Pickup with an unfinished online payment — let them complete it.
         <PayNowLink id={o.id} totalCents={o.totalCents} />
       )}
+      <OrderWhatsAppButton orderNum={o.orderNum} dark />
     </div>
   );
 }
@@ -340,4 +343,5 @@ function ZellePending({ order: o }: { order: Order }) {
     </div>
   );
 }
+
 

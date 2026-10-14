@@ -39,7 +39,7 @@ describe.skipIf(!enabled)("shared WhatsApp inbox", () => {
     await Promise.all([inbox.actOnWhatsapp(id, "reply", payload, { uid: "one" }), inbox.actOnWhatsapp(id, "reply", payload, { uid: "one" })]);
     expect(external.create).toHaveBeenCalledTimes(1);
   });
-  it("persists and sends the same signed reply once, and rejects changed retries", async () => {
+  it("keeps staff identity internal even when stale clients request a signature", async () => {
     const actor = { uid: "one", name: "Will" };
     const { id } = await inbox.saveIncomingWhatsapp(form());
     await inbox.actOnWhatsapp(id, "claim", {}, actor);
@@ -47,11 +47,13 @@ describe.skipIf(!enabled)("shared WhatsApp inbox", () => {
     await inbox.actOnWhatsapp(id, "reply", payload, actor);
     await inbox.actOnWhatsapp(id, "reply", payload, actor);
     expect(external.create).toHaveBeenCalledTimes(1);
-    expect(external.create.mock.calls[0][0].body).toBe("Hi!\n\n— Will · NOT");
+    expect(external.create.mock.calls[0][0].body).toBe("Hi!");
     const message = (await db.doc(`whatsappThreads/${id}/messages/${payload.requestId}`).get()).data();
     expect(message?.body).toBe(external.create.mock.calls[0][0].body);
     expect(message?.senderName).toBe("Will");
-    await expect(inbox.actOnWhatsapp(id, "reply", { ...payload, signature: false }, actor)).rejects.toThrow("Identificador");
+    await inbox.actOnWhatsapp(id, "reply", { ...payload, signature: false }, actor);
+    expect(external.create).toHaveBeenCalledTimes(1);
+    await expect(inbox.actOnWhatsapp(id, "reply", { ...payload, body: "Changed" }, actor)).rejects.toThrow("Identificador");
   });
   it("links only existing orders and can unlink without changing the order", async () => {
     const { id } = await inbox.saveIncomingWhatsapp(form());

@@ -4,7 +4,7 @@ import twilio from "twilio";
 import { adminDb } from "./firebase/admin";
 import { siteBaseUrl } from "./site";
 import { canAdvanceWhatsappStatus, replyWindowOpen, whatsappAddress } from "./communicationPolicy";
-import { agentDisplayName, signedWhatsappBody } from "./whatsappWorkspace";
+import { agentDisplayName } from "./whatsappWorkspace";
 import { sendAdminPush } from "./push";
 import { auditLog, actorFrom } from "./audit";
 
@@ -84,7 +84,8 @@ async function replyWhatsapp(id: string, payload: Record<string, unknown>, actor
   if (!whatsappConfig().ready) throw new InboxError("Completa la activación de WhatsApp antes de enviar.", 503);
   const text = String(payload.body || "").trim(), requestId = String(payload.requestId || "");
   if (!text || text.length > 1600 || !/^[a-f0-9-]{36}$/i.test(requestId)) throw new InboxError("Revisa el mensaje (máximo 1600 caracteres).", 400);
-  const body = signedWhatsappBody(text, actor.name, payload.signature === true);
+  // Staff identity stays in internal metadata; never append it to customer messages.
+  const body = text;
   const db = adminDb(), ref = db.doc(`whatsappThreads/${id}`), msgRef = ref.collection("messages").doc(requestId), now = Date.now();
   const reserved = await db.runTransaction(async tx => {
     const [snap, message] = await Promise.all([tx.get(ref), tx.get(msgRef)]), row = snap.data();
