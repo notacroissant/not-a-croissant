@@ -1,4 +1,4 @@
-import { sendOrderSms } from "@/lib/orderSms";
+import { sendOrderNotification } from "@/lib/orderNotifications";
 import "server-only";
 import { adminDb } from "@/lib/firebase/admin";
 import { sendEmail, orderConfirmationEmail } from "@/lib/email";
@@ -9,7 +9,7 @@ export async function ensureOrderRecoveryEmail(orderId: string, userId: string) 
   try {
     const order = (await adminDb().doc(`orders/${orderId}`).get()).data();
     if (!order || order.userId !== userId) return;
-    await sendOrderSms(orderId, "order-created");
+    await sendOrderNotification(orderId, "order-created");
     if (order.customerConfirmationEmailAllowed !== true || !order.customerEmail) return;
     const mail = orderConfirmationEmail(order.orderNum, order.totalCents, order.paymentMethod === "zelle", normalizeLocale(order.locale) ?? "es", order.fulfillment);
     await sendEmail({ orderId, dedupeKey: "order-created-customer", to: order.customerEmail, ...mail });
@@ -19,3 +19,4 @@ export async function ensureOrderRecoveryEmail(orderId: string, userId: string) 
     console.error("[orders] recovery email could not be prepared", error);
   }
 }
+

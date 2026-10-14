@@ -639,6 +639,25 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
     expect((await db.collection("orders").get()).empty).toBe(true);
   });
 
+  it("stores separate WhatsApp consent and order language without enrolling orders created while disabled", async () => {
+    vi.stubEnv("TWILIO_WHATSAPP_ORDERS_ENABLED", "false");
+    try {
+      const response = await request("wa-current", { customerPhone: "2125551234", whatsappConsent: true, whatsappConsentLocale: "en", whatsappConsentVersion: "order-whatsapp-2026-10-14", notificationChannel: "whatsapp", locale: "en", capturedAt: 1 });
+      expect(response.status).toBe(200);
+      const result = await response.json(), saved = (await db.doc(`orders/${result.orderId}`).get()).data()!;
+      expect(saved).toMatchObject({ notificationChannel: "whatsapp", locale: "en", smsConsent: null, whatsappAutomationEpoch: null,
+        whatsappConsent: { optedIn: true, phone: "+12125551234", locale: "en", source: "/app/checkout", version: "order-whatsapp-2026-10-14", purpose: "order-updates" } });
+      expect(saved.whatsappConsent.capturedAt).toBeGreaterThan(1);
+      expect((await db.collection("whatsappOrderEvents").get()).empty).toBe(true);
+    } finally { vi.unstubAllEnvs(); }
+  });
+  it("rejects forged WhatsApp consent and simultaneous SMS and WhatsApp choices before reservation", async () => {
+    const common = { customerPhone: "2125551234", whatsappConsentLocale: "en", whatsappConsentVersion: "order-whatsapp-2026-10-14", notificationChannel: "whatsapp", locale: "en" };
+    expect((await request("wa-forged", { ...common, whatsappConsent: { optedIn: true } })).status).toBe(400);
+    expect((await request("wa-both", { ...common, whatsappConsent: true, smsConsent: true, smsConsentLocale: "en", smsConsentVersion: "order-sms-2026-10-11" })).status).toBe(400);
+    expect((await db.collection("orders").get()).empty).toBe(true);
+  });
+
   it("keeps consent absent when the checkbox is omitted", async () => {
     const result = await (await request("no-sms", { customerPhone: "2125551234" })).json();
     expect((await db.doc(`orders/${result.orderId}`).get()).data()?.smsConsent).toBeNull();
@@ -732,3 +751,4 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
   });
 
 });
+

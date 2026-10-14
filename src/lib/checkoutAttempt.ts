@@ -42,6 +42,7 @@ async function fingerprintsFor(payload: string): Promise<string[]> {
     const order = parsed?.order;
     if (order && typeof order === "object" && !Array.isArray(order)
       && Object.prototype.hasOwnProperty.call(order, "customerPhone") && Object.prototype.hasOwnProperty.call(order, "paymentMethod")) {
+      if (Object.prototype.hasOwnProperty.call(order, "whatsappConsentVersion")) return [await fingerprintFor(payload)];
       const versioned = Object.prototype.hasOwnProperty.call(order, "smsConsentVersion");
       if (versioned && order.smsConsent !== false) return [await fingerprintFor(payload)];
       const entries = Object.entries(order).filter(([name]) => !["smsConsent", "smsConsentLocale", "smsConsentVersion"].includes(name));
@@ -103,3 +104,4 @@ export function rememberedSentPickupDate(): string | null {
 export function clearCheckoutAttempt(): void {
   try { sessionStorage.removeItem(STORAGE_KEY); } catch { /* optional */ }
 }
+

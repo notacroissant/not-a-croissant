@@ -1,3 +1,4 @@
+import { queueOrderWhatsapp } from "./orderWhatsapp";
 import "server-only";
 import { adminDb } from "./firebase/admin";
 import { buildCatalog, nextStatus } from "./catalog";
@@ -71,6 +72,7 @@ export async function markKitchenOrdersReady(input: KitchenReadyBatch, uid: stri
     });
     for (const change of changes) {
       tx.update(db.doc(`orders/${change.order.id}`), { status: change.to, statusEditedAt: now });
+      queueOrderWhatsapp(tx, change.order, { ...change.order, status: change.to });
       tx.set(db.doc(`kitchenOrders/${change.order.id}`), { lastAction: { from: change.from, to: change.to, at: now, by: uid, signature: productionSignature(change.order) } }, { merge: true });
     }
     return changes;
@@ -136,7 +138,9 @@ export async function changeKitchenOrder(input: KitchenChange, uid: string, role
       tx.set(metaRef, { lastAction: { from: order.status, to, at: now, by: uid, signature: productionSignature(order) } }, { merge: true });
     }
     tx.update(ref, { status: to, statusEditedAt: now });
+    queueOrderWhatsapp(tx, order, { ...order, status: to });
     if (input.action === "undo" && order.status === 3) tx.set(db.doc(`driverLocations/${order.id}`), { active: false }, { merge: true });
     return { order, from: order.status, to, action: input.action, changed: true };
   });
 }
+

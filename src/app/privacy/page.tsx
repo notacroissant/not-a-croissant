@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default async function PrivacyPage() {
   const locale = await getServerLocale();
   return (
-    <LegalPage locale={locale} title={t(locale, "privacy.title")} updated={locale === "en" ? "October 12, 2026" : "12 de octubre de 2026"}>
+    <LegalPage locale={locale} title={t(locale, "privacy.title")} updated={locale === "en" ? "October 14, 2026" : "14 de octubre de 2026"}>
       <LP>{t(locale, "privacy.intro")}</LP>
       <section id="communications">
         <LH>{locale === "en" ? "Order communications" : "Comunicaciones del pedido"}</LH>
@@ -22,6 +22,10 @@ export default async function PrivacyPage() {
         <LP>{locale === "en"
           ? "We keep your contact phone number to coordinate pickup or delivery when needed. We do not sell, rent, or share phone numbers or communication preferences with third parties for marketing or promotional purposes. Previously recorded communication preferences remain part of your order history; you can contact hola@notacroissant.com to request a review, correction or deletion."
           : "Conservamos tu teléfono de contacto para coordinar la recogida o entrega cuando sea necesario. No vendemos, alquilamos ni compartimos teléfonos o preferencias de comunicación con terceros para marketing o promociones. Las preferencias de comunicación registradas anteriormente forman parte del historial de tus pedidos; puedes solicitar su revisión, corrección o eliminación escribiendo a hola@notacroissant.com."}</LP>
+        <section id="whatsapp">
+          <LH>{locale === "en" ? "Optional order WhatsApp" : "WhatsApp opcional del pedido"}</LH>
+          <LP>{locale === "en" ? "WhatsApp order updates require separate, optional consent. We keep the phone number, consent time, form source, disclosure version and language. Choose WhatsApp or SMS; email remains available. We share the necessary number and order details with Twilio and Meta to deliver these updates, never for advertising. We retain delivery and error history to operate the service and honor your preferences. Reply STOP or BAJA in WhatsApp to stop automated updates; contact hola@notacroissant.com to review your preferences or data. Consent is not required to buy. The service begins after approval and activation, for new orders only." : "Los avisos por WhatsApp requieren un consentimiento independiente y opcional. Guardamos el teléfono, fecha, origen, versión del texto aceptado e idioma. Elige WhatsApp o SMS; el correo sigue disponible. Compartimos con Twilio y Meta el número y los detalles necesarios del pedido para entregar estos avisos, nunca para publicidad. Conservamos el historial de entrega y errores para operar el servicio y respetar tus preferencias. Responde STOP o BAJA en WhatsApp para detener los avisos automáticos; escribe a hola@notacroissant.com para revisar tus preferencias o datos. El consentimiento no es requisito para comprar. El servicio comenzará tras la aprobación y activación, solo para pedidos nuevos."}</LP>
+        </section>
         <section id="sms">
           <LH>{locale === "en" ? "Optional order SMS" : "SMS opcionales del pedido"}</LH>
           <LP>{locale === "en" ? "Message frequency varies by order. Message and data rates may apply." : "La frecuencia varía según el pedido. Pueden aplicarse cargos por mensajes y datos."}</LP>
@@ -103,4 +107,5 @@ export default async function PrivacyPage() {
     </LegalPage>
   );
 }
+
 

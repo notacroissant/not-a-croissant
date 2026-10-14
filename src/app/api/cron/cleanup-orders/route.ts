@@ -1,6 +1,7 @@
+import { dispatchPendingWhatsapp } from "@/lib/orderWhatsapp";
 import { expireFunnelSessions } from "@/lib/funnelServer";
 import { dispatchOrderEmail, retryOrderEmails } from "@/lib/orderEmailEvents";
-import { sendOrderSms } from "@/lib/orderSms";
+import { sendOrderNotification } from "@/lib/orderNotifications";
 import { runBackup } from "@/lib/backupServer";
 import { expireLegacyUploads } from "@/lib/expiredUploads";
 import { NextResponse } from "next/server";
@@ -71,7 +72,7 @@ export async function GET(req: Request) {
     const mail = paymentReminderEmail(o.orderNum, o.totalCents, d.id, kind, (o.locale as Locale) ?? "es");
     const [sent] = await Promise.all([
       sendEmail({ orderId: d.id, to: o.customerEmail, ...mail }),
-      sendOrderSms(d.id, "payment-reminder"),
+      sendOrderNotification(d.id, "payment-reminder"),
     ]);
     if (sent) {
       await d.ref.update({ paymentReminderAt: now });
@@ -99,6 +100,8 @@ export async function GET(req: Request) {
   }
 
   const emailRetries = await retryOrderEmails();
+  await dispatchPendingWhatsapp();
   return NextResponse.json({ ok: backup.state !== "error", reminded, cancelled, expiredUploads, expiredFunnelSessions, emailRetries, backup: backup.state }, { status: backup.state === "error" ? 503 : 200 });
 }
+
 

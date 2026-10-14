@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /**
  * The app speaks NEUTRAL Spanish (tú), not Rioplatense.
@@ -14,7 +15,7 @@ import { join } from "node:path";
  * value, a hardcoded label in the admin panel, an API error, an aria-label.
  */
 
-const SRC = new URL("../../", import.meta.url).pathname; // src/
+const SRC = fileURLToPath(new URL("../../", import.meta.url)); // src/ on Windows and POSIX
 
 /**
  * Word boundaries, Spanish-aware.
@@ -120,3 +121,4 @@ describe("tono: español neutro en toda la app", () => {
     expect(hits.join("\n\n") || "sin regionalismos").toBe("sin regionalismos");
   });
 });
+

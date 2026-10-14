@@ -53,6 +53,20 @@ it("does not blank an already selected conversation when it is clicked again", a
   expect(host.querySelector("textarea")).not.toBeNull();
 });
 
+it("identifies automatic order messages, displays delivery history and keeps uncertain sends blocked", async () => {
+  const original = mocks.fetch.getMockImplementation()!;
+  mocks.fetch.mockImplementation(async (url: string, init: RequestInit) => {
+    const response = await original(url, init), data = await response.json();
+    if (data.messages) { data.thread.sendingId = "auto_test"; data.messages = [{ id: "auto_test", direction: "out", automatic: true, senderName: "NOT · Automático", orderNum: "NAC-1", body: "Order update", createdAt: Date.now(), status: "unknown", errorCode: 63016, statusHistory: [{ status: "sending", at: Date.now(), source: "application" }, { status: "unknown", at: Date.now(), errorCode: 63016, source: "provider-response" }] }]; }
+    return { ok: true, json: async () => data };
+  });
+  await act(async () => root.render(createElement(WhatsAppInbox, { orders: [order], onOpenOrder: vi.fn() })));
+  expect(host.textContent).toContain("Avisos automáticos de pedidos desactivados");
+  expect(host.textContent).toContain("NOT · Automático"); expect(host.textContent).toContain("Historial de entrega");
+  expect(host.textContent).toContain("Error de Twilio: 63016"); expect(host.textContent).toContain("Envío por revisar");
+  expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+});
+
 it("tracks the visible mobile viewport as the keyboard opens and cleans up listeners", async () => {
   const visual = new EventTarget() as EventTarget & { height: number; offsetTop: number };
   visual.height = 740; visual.offsetTop = 0;
@@ -81,3 +95,4 @@ it("portals the mobile conversation outside the scrolling panel and keeps send b
   await act(async () => { query.matches = false; query.dispatchEvent(new Event("change")); });
   expect(host.querySelector("textarea")).not.toBeNull();
 });
+

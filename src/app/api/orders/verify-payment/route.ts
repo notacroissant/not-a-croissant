@@ -1,6 +1,7 @@
+import { queueOrderWhatsapp, dispatchOrderWhatsapp } from "@/lib/orderWhatsapp";
 import { notifyAdminPayment } from "@/lib/paymentPush";
 import { queueOrderEmail, dispatchOrderEmail } from "@/lib/orderEmailEvents";
-import { sendOrderSms } from "@/lib/orderSms";
+import { sendOrderNotification } from "@/lib/orderNotifications";
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
@@ -62,7 +63,8 @@ export async function POST(req: Request) {
     }
     const target = paid ? "paid" : "pending";
     const changed = order.paymentStatus !== target;
-    const paidAt = paid ? Date.now() : null;
+    const verifiedNow = paid && !order.whatsappBankVerifiedAt;
+    const paidAt = paid ? order.paidAt || Date.now() : null;
     if (order.paymentStatus === "paid" || (paid && changed)) {
       // Preserve payment history from older orders before an admin can remove
       // their paid status/date. A reversal never restores first-payment status.
@@ -72,18 +74,23 @@ export async function POST(req: Request) {
       const applyFirstPayment = await prepareFirstPayment(tx, order, evidence);
       applyFirstPayment();
     }
-    if (changed) tx.update(ref, { paymentStatus: target, paidAt, paidAtSource: paid ? "manual" : null, ...(paid ? { balanceDueCents: null } : {}) });
+    if (changed || verifiedNow) {
+      const patch = { paymentStatus: target, paidAt, paidAtSource: paid ? "manual" : null, whatsappBankVerifiedAt: paid ? paidAt : null, ...(paid ? { balanceDueCents: null } : {}) };
+      tx.update(ref, patch);
+      queueOrderWhatsapp(tx, order, { ...order, ...patch } as Order);
+    }
     if (paid && changed) queueOrderEmail(tx, order, "payment-confirmed");
-    return { order, changed } as const;
+    return { order, changed, verifiedNow } as const;
   });
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
-  const { order, changed } = result;
+  const { order, changed, verifiedNow } = result;
   if (paid) await dispatchOrderEmail(order.id, "payment-confirmed");
-  if (!changed) return NextResponse.json({ ok: true, paymentStatus: order.paymentStatus, hadProof: !!order.zelleProofUrl });
+  if (paid) await dispatchOrderWhatsapp(order.id);
+  if (!changed && !verifiedNow) return NextResponse.json({ ok: true, paymentStatus: order.paymentStatus, hadProof: !!order.zelleProofUrl });
 
   // Email the customer only on the pending → paid transition.
-  if (paid) await notifyAdminPayment(order.id);
-  if (paid) await sendOrderSms(order.id, "payment-confirmed");
+  if (paid && changed) await notifyAdminPayment(order.id);
+  if (paid && changed) await sendOrderNotification(order.id, "payment-confirmed");
 
   // Marking an order paid without a Zelle receipt on file is the riskiest thing
   // the panel allows — flag it so the owner can double-check it later.
@@ -107,5 +114,6 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ ok: true, paymentStatus: paid ? "paid" : "pending", hadProof });
 }
+
 
 

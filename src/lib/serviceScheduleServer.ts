@@ -1,3 +1,4 @@
+import { queueOrderWhatsapp } from "./orderWhatsapp";
 import "server-only";
 import { bloqueoDeFecha, normalizarBloqueadas, type PedidoDelDia } from "./agenda";
 import { deliverySchedule, effectiveTimeSlot, isDeliveryDate, isTimeSlot, validServiceDate, type TimeSlot } from "./serviceSchedule";
@@ -29,6 +30,8 @@ export async function scheduleOrder(tx: FirebaseFirestore.Transaction, db: Fireb
     deliveryException: order.fulfillment === "delivery" && !isDeliveryDate(date, deliverySchedule(cfg)) };
   tx.set(dayLock, { updatedAt: now });
   tx.update(db.doc(`orders/${order.id}`), update);
+  queueOrderWhatsapp(tx, order, { ...order, ...update });
   tx.set(db.doc(`kitchenOrders/${order.id}`), { approvedSignature: null, lastAction: null }, { merge: true });
   return { order: { ...order, ...update }, changed: true };
 }
+
