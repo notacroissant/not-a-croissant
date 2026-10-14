@@ -1,7 +1,9 @@
 "use client";
 import { createPortal } from "react-dom";
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, Fragment, type CSSProperties } from "react";
 import { useAuth } from "@/context/AuthContext";
+import Icon, { IconLabel } from "@/components/ui/Icon";
+import WhatsAppPanel from "./WhatsAppPanel";
 import PushToggle from "@/components/portal/PushToggle";
 import type { Order } from "@/lib/types";
 import type { WhatsappMessage, WhatsappThread } from "@/lib/whatsappInbox";
@@ -11,6 +13,8 @@ import styles from "./whatsappInbox.module.css";
 
 type Config = { orderAutomationEnabled?: boolean; ready: boolean; phone: string; credentials: boolean; sender: boolean; enabled: boolean; incomingUrl: string; statusUrl: string };
 const statusLabel: Record<string, string> = { sending: "Enviando", accepted: "Aceptado", queued: "En cola", sent: "Enviado", delivered: "Entregado", read: "Leído", received: "Recibido", unknown: "Envío por revisar", failed: "No enviado", undelivered: "No entregado" };
+const time = (date: number) => new Date(date).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
+const day = (date: number) => new Date(date).toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" });
 const clock = (date: number) => new Date(date).toLocaleString("es", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]; onOpenOrder: (id: string) => void }) {
   const { user, profile, getToken } = useAuth();
@@ -21,6 +25,11 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
   const [orderId, setOrderId] = useState(""), [orderSearch, setOrderSearch] = useState("");
   const [locale, setLocale] = useState<"es" | "en">("en");
   const [entryMessage, setEntryMessage] = useState("");
+  const [choosingOrder, setChoosingOrder] = useState(false);
+  const [panel, setPanel] = useState<"order" | "replies" | "details" | null>(null);
+  const [editorFocused, setEditorFocused] = useState(false), [awayFromLatest, setAwayFromLatest] = useState(false);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { setPanel(null); setEditorFocused(false); setAwayFromLatest(false); }, [selected]);
   const agent = agentDisplayName(profile?.name || user?.displayName);
   const [mobile, setMobile] = useState(false);
   useEffect(() => {
@@ -87,10 +96,10 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
   }, [selected, api]);
   useEffect(() => { if (followLatest.current) endRef.current?.scrollIntoView({ block: "nearest" }); }, [selected, messages.at(-1)?.id, viewport?.height]);
   async function action(value: string, extra: Record<string, unknown> = {}) {
-    if (!thread || busy) return;
+    if (!thread || busy) return false;
     setBusy(true); setError("");
-    try { await api("", { threadId: thread.id, action: value, lastInboundSid: thread.lastInboundSid, ...extra }); await refresh(); window.dispatchEvent(new Event("not-whatsapp-updated")); }
-    catch (e) { setError((e as Error).message); }
+    try { await api("", { threadId: thread.id, action: value, lastInboundSid: thread.lastInboundSid, ...extra }); await refresh(); window.dispatchEvent(new Event("not-whatsapp-updated")); return true; }
+    catch (e) { setError((e as Error).message); return false; }
     finally { setBusy(false); }
   }
   async function send() {
@@ -124,64 +133,132 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
   const mine = thread?.assignedUid === user?.uid, openWindow = thread ? replyWindowOpen(thread.lastInboundAt) : false;
   const filtered = threads.filter(t => (filter === "all" || (filter === "mine" ? t.status === "open" && t.assignedUid === user?.uid : filter === "unassigned" ? t.status === "open" && !t.assignedUid : filter === "unread" ? t.unread > 0 : t.status === filter)) && `${t.name} ${t.phone} ${t.preview} ${t.orderNum || ""} ${t.assignedName || ""}`.toLowerCase().includes(search.toLowerCase()));
   const draft = drafts[selected] || "";
+  useEffect(() => {
+    if (!editor.current) return;
+    editor.current.style.height = "44px";
+    editor.current.style.height = `${Math.max(44, Math.min(editor.current.scrollHeight + 2, mobile ? 88 : 120))}px`;
+  }, [draft, selected, mobile]);
+  const canCompose = !!thread && mine && !!config?.ready && openWindow && !thread.sendingId && thread.status === "open";
+  const composeReason = !config?.ready ? "WhatsApp pendiente de conexión" : thread?.status === "resolved" ? "Reabre la conversación para responder" : !mine ? (thread?.assignedName ? `Está atendiendo ${thread.assignedName}` : "Pulsa Atender para responder") : !openWindow ? "La ventana de respuesta ha terminado" : thread?.sendingId ? "Envío pendiente de confirmar" : "";
+  function closeConversation() { selectedRef.current = ""; setSelected(""); setThread(null); setMessages([]); setPanel(null); }
+  function jumpToLatest() { followLatest.current = true; setAwayFromLatest(false); messageList.current?.scrollTo({ top: messageList.current.scrollHeight, behavior: "auto" }); }
+  function openPanel(value: "order" | "replies" | "details") { editor.current?.blur(); if (value === "order") { setChoosingOrder(!thread?.orderId); setOrderSearch(""); } setPanel(value); }
+
   const matches = thread ? matchingWhatsappOrders(orders, thread.phone) : [];
   const linkedOrder = orders.find(o => o.id === thread?.orderId);
   const choices = orderSearch.trim() ? orders.filter(o => `${o.orderNum} ${o.customerName} ${o.customerPhone || ""}`.toLowerCase().includes(orderSearch.toLowerCase())).slice(0, 30) : matches;
   const responseMinutes = thread ? Math.max(0, Math.ceil((thread.lastInboundAt + 86400000 - Date.now()) / 60000)) : 0;
-  function insertReply(kind: "hello" | "order" | "shop" | "thanks") {
-    if (!thread) return;
+  function replyText(kind: "hello" | "order" | "shop" | "thanks") {
+    if (!thread) return "";
     const en = locale === "en";
-    const body = kind === "order" && linkedOrder ? whatsappOrderSummary(linkedOrder, locale)
+    return kind === "order" && linkedOrder ? whatsappOrderSummary(linkedOrder, locale)
       : kind === "shop" ? (en ? "Your next box of medialunas is one click away. Order here: https://www.notacroissant.com/app" : "Tu próxima caja de medialunas está a un clic. Haz tu pedido aquí: https://www.notacroissant.com/app")
       : kind === "thanks" ? (en ? "Thanks for choosing NOT! Anything else we can help you with?" : "¡Gracias por elegir NOT! ¿Te ayudamos con algo más?")
       : en ? `Hi ${thread.name}! Welcome to Not a Croissant. How can we help with your medialunas?` : `¡Hola, ${thread.name}! Bienvenido a Not a Croissant. ¿En qué te ayudamos con tus medialunas?`;
-    setDrafts(previous => ({ ...previous, [selected]: previous[selected] ? `${previous[selected]}\n\n${body}` : body }));
+  }
+  function insertReply(kind: "hello" | "order" | "shop" | "thanks") {
+    if (!canCompose || busy) return;
+    const next = [draft.trim(), replyText(kind)].filter(Boolean).join("\n\n");
+    if (next.length > 1600) { setError("La respuesta supera los 1600 caracteres. Acorta el borrador antes de añadirla."); return; }
+    setDrafts(previous => ({ ...previous, [selected]: next })); setPanel(null);
+    requestAnimationFrame(() => editor.current?.focus({ preventScroll: true }));
+  }
+  async function panelAction(value: string, extra: Record<string, unknown> = {}) {
+    if (await action(value, extra)) setPanel(null);
   }
   const workspace = (
-    <div className={`${styles.workspace} ${selected ? styles.selected : ""}`} style={viewport ? { "--wa-viewport-height": `${viewport.height}px`, "--wa-viewport-top": `${viewport.top}px` } as CSSProperties : undefined}>
+    <div className={`${styles.workspace} ${selected ? styles.selected : ""} ${mobile && editorFocused ? styles.composing : ""}`} style={viewport ? { "--wa-viewport-height": `${viewport.height}px`, "--wa-viewport-top": `${viewport.top}px` } as CSSProperties : undefined}>
       <aside className={styles.list} aria-label="Conversaciones de WhatsApp">
-        <div className={styles.listHead}><strong>WhatsApp de NOT</strong><span>{config?.phone || "Número pendiente"}</span><input aria-label="Buscar conversaciones" placeholder="Cliente, teléfono, pedido o mensaje" value={search} onChange={e => setSearch(e.target.value)} /><div className={styles.filters}>{[["open", "Pendientes"], ["unread", "Sin responder"], ["mine", "Mías"], ["unassigned", "Sin asignar"], ["resolved", "Resueltas"], ["all", "Todas"]].map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</div></div>
+        <div className={styles.listHead}><strong>WhatsApp de NOT</strong><span>{config?.phone || "Número pendiente"}</span><input aria-label="Buscar conversaciones" placeholder="Cliente, teléfono, pedido o mensaje" value={search} onChange={e => setSearch(e.target.value)} /><div className={styles.filters}>{[["open", "Pendientes"], ["unread", "No leídas"], ["mine", "Mías"], ["unassigned", "Sin asignar"], ["resolved", "Resueltas"], ["all", "Todas"]].map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</div></div>
         {!loaded ? <p className={styles.empty}>Cargando conversaciones…</p> : filtered.length === 0 ? <div className={styles.empty}><img src="/mascot.svg" alt="" width="72" height="72" /><p>{config?.ready ? "No hay conversaciones en esta vista." : "El primer mensaje aparecerá aquí cuando conectemos WhatsApp."}</p></div> : filtered.map(t => <button className={`${styles.row} ${selected === t.id ? styles.current : ""}`} key={t.id} disabled={busy} onClick={() => { if (selectedRef.current === t.id) return; followLatest.current = true; setThread(null); setMessages([]); setSelected(t.id); selectedRef.current = t.id; setError(""); setEntryMessage(""); setOrderSearch(""); }}><strong>{t.name}{t.unread > 0 && <span className={styles.badge}>{t.unread}</span>}</strong><span>{t.preview}</span>{t.orderNum && <span className={styles.orderTag}>{t.orderNum}</span>}<small>{clock(t.updatedAt)} · {t.assignedName ? `Atiende ${t.assignedName}` : "Sin asignar"}</small></button>)}
         {moreThreads && <button className="btn" disabled={busy} onClick={() => void older("threads")}>Cargar más conversaciones</button>}
       </aside>
       <section className={styles.chat} aria-label="Conversación seleccionada">
     {selected && error && <div className={styles.error} role="alert">{error}<button onClick={() => { setError(""); void refresh(); }}>Actualizar</button></div>}
-        {!selected ? <div className={styles.empty}><img src="/mascot.svg" alt="" width="100" height="100" /><h3>Un número. Todo el equipo.</h3><p>Elige una conversación y pulsa «Atender». Los demás verán quién está respondiendo.</p></div> : !thread ? <p className={styles.empty}>Cargando conversación…</p> : <>
-          <header className={styles.chatHead}><button className={styles.back} disabled={busy} onClick={() => { selectedRef.current = ""; setSelected(""); setThread(null); setMessages([]); }}>← Conversaciones</button><strong>{thread.name}</strong><span>{thread.phone}</span><div className={styles.agent}><span className={styles.avatar}>{agentDisplayName(thread.assignedName).slice(0, 1)}</span><div><strong>{thread.assignedName ? `${thread.assignedName}${mine ? " (tú)" : ""}` : "Sin asignar"}</strong><span>{thread.assignedName ? "Responsable de esta conversación" : "Pulsa Atender para hacerte cargo"}</span></div><span className={styles.window}>{openWindow ? `Respuesta libre · ${Math.floor(responseMinutes / 60)} h ${responseMinutes % 60} min` : "Ventana cerrada"}</span></div><div className={styles.actions} aria-label="Acciones de atención"><div>
-            {thread.status === "resolved" ? <button disabled={busy} onClick={() => void action("reopen")}><span aria-hidden="true">↻</span> Reabrir</button> : mine ? <><button disabled={busy || !!thread.sendingId} onClick={() => void action("resolve")} aria-label="Marcar resuelta"><span aria-hidden="true">✓</span> Resolver</button><button disabled={busy || !!thread.sendingId} onClick={() => void action("release")} title="Dejar disponible para otro miembro del equipo"><span aria-hidden="true">↗</span> Liberar</button></> : <button disabled={busy || !!thread.sendingId} onClick={() => void action(thread.assignedUid ? "takeover" : "claim")}><span aria-hidden="true">＋</span> {thread.assignedUid ? "Tomar conversación" : "Atender"}</button>}
-          </div></div></header>
-          <details className={styles.context} key={thread.id}>
-            <summary>{thread.orderNum ? `Pedido ${thread.orderNum}` : matches.length ? `${matches.length} pedido(s) con este teléfono` : "Vincular un pedido"}</summary>
-            {linkedOrder && <div className={styles.orderCard}><div><strong>{linkedOrder.orderNum} · {linkedOrder.customerName}</strong><span>${(linkedOrder.totalCents / 100).toFixed(2)} · {linkedOrder.balanceDueCents && linkedOrder.balanceDueCents > 0 ? `Saldo pendiente: $${(linkedOrder.balanceDueCents / 100).toFixed(2)}` : linkedOrder.paymentStatus === "paid" ? "Pagado" : linkedOrder.paymentStatus === "refunded" ? "Reembolsado" : "Pago pendiente"} · {linkedOrder.fulfillment === "delivery" ? "Delivery" : "Recogida"}</span><span>{linkedOrder.cancelledAt ? "Cancelado" : ["Recibido", "En preparación", "Listo", "En reparto", "Entregado"][linkedOrder.status]}</span><span>{linkedOrder.confirmedDate ? `Fecha confirmada: ${linkedOrder.confirmedDate}` : "Fecha pendiente de confirmar"}</span><span>{linkedOrder.items.map(i => `${i.qty} × ${i.name}`).join(" · ")}</span></div><button type="button" onClick={() => onOpenOrder(linkedOrder.id)}>Gestionar pedido</button></div>}
-            {thread.orderId && !linkedOrder && <button type="button" onClick={() => onOpenOrder(thread.orderId!)}>Abrir {thread.orderNum}</button>}
-            <div className={styles.order}>
-              <label>Buscar pedido<input aria-label="Buscar pedido para vincular" placeholder="Número, nombre o teléfono" value={orderSearch} onChange={e => setOrderSearch(e.target.value)} /></label>
-              <label>{orderSearch ? "Resultados" : "Coincidencias por teléfono"}<select aria-label="Vincular pedido" value={orderId} onChange={e => setOrderId(e.target.value)}><option value="">Selecciona un pedido</option>{orderId && !choices.some(o => o.id === orderId) && <option value={orderId}>{orders.find(o => o.id === orderId)?.orderNum || thread.orderNum || "Pedido seleccionado"}</option>}{choices.map(o => <option key={o.id} value={o.id}>{o.orderNum} · {o.customerName}</option>)}</select></label>
-              <button disabled={busy || !orderId || orderId === thread.orderId} onClick={() => void action("link", { orderId })}>Vincular</button>
-              {thread.orderId && <button disabled={busy} onClick={() => void action("unlink")}>Desvincular</button>}
-            </div><p className={styles.hint}>Las coincidencias son sugerencias. Comprueba el cliente antes de vincular. Se muestran los pedidos cargados en el panel.</p>
-          </details>
-          <div ref={messageList} onScroll={e => { const el = e.currentTarget; followLatest.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }} className={styles.messages} aria-live="polite" aria-relevant="additions">
-            {moreMessages && <button disabled={busy} onClick={() => void older("messages")}>Cargar mensajes anteriores</button>}
-            {messages.map(m => <div key={m.id} className={`${styles.message} ${m.direction === "out" ? styles.out : styles.in}`}><strong className={styles.messageAuthor}>{m.direction === "out" ? (m.automatic ? "NOT · Automático" : `${agentDisplayName(m.senderName)} · NOT`) : thread.name}</strong><p>{m.body || "Adjunto recibido"}</p>{m.automatic && <small>Pedido {m.orderNum} · NOT · Automático</small>}{m.errorCode && <small>Error de Twilio: {m.errorCode}</small>}{m.statusHistory?.length ? <details><summary>Historial de entrega</summary>{m.statusHistory.map((h, i) => <p key={i}>{clock(h.at)} · {statusLabel[h.status] || h.status}{h.errorCode ? ` · Error ${h.errorCode}` : ""}</p>)}</details> : null}{!!m.mediaCount && <small>{m.mediaCount} adjunto(s). Consulta los archivos en Twilio.</small>}<small>{clock(m.createdAt)}{m.direction === "out" ? ` · ${m.senderName || "NOT"} · ${statusLabel[m.status] || m.status}` : ""}</small></div>)}<div ref={endRef} />
-          </div>
-          <form className={styles.composer} onSubmit={e => { e.preventDefault(); void send(); }}>
-            {!openWindow && <p>La ventana de respuesta de 24 horas terminó. Espera un mensaje nuevo del cliente; los avisos fuera de esa ventana requieren una plantilla aprobada.</p>}
-            {!!thread.sendingId && <p role="status">Hay un envío en curso o pendiente de revisar. Evitamos reenviarlo para no duplicar el mensaje.</p>}
-            <details className={styles.quickReplies}><summary>Respuestas rápidas</summary><div><label>Idioma<select aria-label="Idioma de respuestas rápidas" value={locale} onChange={e => setLocale(e.target.value as "es" | "en")}><option value="en">English</option><option value="es">Español</option></select></label>{[["hello", "Saludo"], ["order", "Resumen del pedido"], ["shop", "Enlace para pedir"], ["thanks", "Despedida"]].map(([key, label]) => <button type="button" key={key} disabled={busy || !mine || (key === "order" && !linkedOrder)} onClick={() => insertReply(key as "hello" | "order" | "shop" | "thanks")}>{label}</button>)}</div></details>
-            <div className={styles.composeRow}>
-            <textarea aria-label="Respuesta por WhatsApp" placeholder={mine ? "Escribe tu respuesta…" : "Pulsa Atender para responder"} maxLength={1600} value={draft} onChange={e => setDrafts(previous => ({ ...previous, [selected]: e.target.value }))} disabled={busy || !mine || !config?.ready || !openWindow || !!thread.sendingId || thread.status !== "open"} /><button className={styles.send} aria-label="Enviar respuesta" title="Enviar respuesta" type="submit" disabled={busy || !draft.trim() || draft.length > 1600 || !mine || !config?.ready || !openWindow || !!thread.sendingId || thread.status !== "open"}><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2"><path d="m5 12 7-7 7 7M12 5v15" /></svg><span>{busy ? "…" : "Enviar"}</span></button>
+        {!selected ? <div className={styles.empty}><img src="/mascot.svg" alt="" width="100" height="100" /><h3>Un número. Todo el equipo.</h3><p>Elige una conversación y pulsa «Atender». Los demás verán quién está respondiendo.</p></div> : !thread ? <><header className={styles.chatHead}><button className={styles.iconButton} aria-label="Volver a conversaciones" onClick={closeConversation}><Icon name="arrowLeft" /></button><strong>Cargando conversación…</strong></header><p className={styles.empty}>Preparando el historial</p></> : <>
+          <header className={styles.chatHead}>
+            <button className={`${styles.iconButton} ${styles.back}`} aria-label="Volver a conversaciones" title="Conversaciones" disabled={busy} onClick={closeConversation}><Icon name="arrowLeft" /></button>
+            <div className={styles.identity}><strong title={thread.name}>{thread.name}</strong><span>{thread.assignedName ? `${thread.assignedName}${mine ? " (tú)" : ""} · ${thread.status === "resolved" ? "Resuelta" : "Atendiendo"}` : "Sin asignar"}</span></div>
+            <div className={styles.actions} aria-label="Acciones de atención">
+              {thread.status === "resolved" ? <button className={styles.primaryAction} disabled={busy || !!thread.sendingId} onClick={() => void action("reopen")} aria-label="Reabrir conversación"><IconLabel name="undo">Reabrir</IconLabel></button>
+                : mine ? <button className={styles.resolveAction} disabled={busy || !!thread.sendingId} onClick={() => void action("resolve")} aria-label="Marcar resuelta" title="Marcar resuelta"><IconLabel name="check">Resolver</IconLabel></button>
+                : <button className={styles.primaryAction} disabled={busy || !!thread.sendingId} onClick={() => thread.assignedUid ? openPanel("details") : void action("claim")} aria-label={thread.assignedUid ? "Reasignar conversación" : "Atender conversación"}><IconLabel name="user">{thread.assignedUid ? "Reasignar" : "Atender"}</IconLabel></button>}
             </div>
-            <small className={styles.composeHint}>{draft.length}/1600 · {mine ? `Respondes como ${agent}` : "Pulsa Atender para responder"}</small>
-
+            <button className={styles.iconButton} aria-label="Detalles y acciones" title="Detalles y acciones" onClick={() => openPanel("details")}><Icon name="dots" /></button>
+          </header>
+          <div className={styles.contextBar}>
+            <button type="button" onClick={() => openPanel("order")} aria-label={thread.orderNum ? `Ver pedido ${thread.orderNum}` : "Vincular un pedido"}><IconLabel name="box">{thread.orderNum || (matches.length ? `Pedidos (${matches.length})` : "Vincular pedido")}</IconLabel><Icon name="chevronRight" size={16} /></button>
+            <button type="button" className={styles.window} onClick={() => openPanel("details")} title="Tiempo disponible para responder"><Icon name="clock" size={14} /><span>{openWindow ? `${Math.floor(responseMinutes / 60)} h ${responseMinutes % 60} min` : "Ventana cerrada"}</span></button>
+          </div>
+          <div className={styles.timeline}>
+          <div ref={messageList} onScroll={e => { const el = e.currentTarget; followLatest.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; setAwayFromLatest(!followLatest.current); }} className={styles.messages} role="log" aria-label="Mensajes de la conversación" aria-live="polite" aria-relevant="additions">
+            {moreMessages && <button disabled={busy} onClick={() => void older("messages")}>Cargar mensajes anteriores</button>}
+            {messages.map((m, index) => <Fragment key={m.id}>
+              {(index === 0 || day(messages[index - 1].createdAt) !== day(m.createdAt)) && <div className={styles.dayDivider}><span>{day(m.createdAt)}</span></div>}
+              <div className={`${styles.message} ${m.direction === "out" ? styles.out : styles.in}`}>
+                <p>{m.body || "Adjunto recibido"}</p>{!!m.mediaCount && <small>{m.mediaCount} adjunto(s). Consulta los archivos en Twilio.</small>}
+                {m.automatic && <small>Pedido {m.orderNum}</small>}
+                {m.errorCode && <small>Error de Twilio: {m.errorCode}</small>}
+                {m.statusHistory?.length ? <details className={styles.deliveryHistory}><summary>Historial de entrega</summary>{m.statusHistory.map((h, i) => <p key={i}>{clock(h.at)} · {statusLabel[h.status] || h.status}{h.errorCode ? ` · Error ${h.errorCode}` : ""}</p>)}</details> : null}
+                <small>{m.direction === "out" && <span>{m.automatic ? "NOT · Automático" : `${agentDisplayName(m.senderName)} · NOT`} · </span>}{time(m.createdAt)}{m.direction === "out" && <span className={styles.delivery} data-error={["unknown", "failed", "undelivered"].includes(m.status)}>{["delivered", "read"].includes(m.status) && <Icon name="check" size={12} />}{statusLabel[m.status] || m.status}</span>}</small>
+              </div>
+            </Fragment>)}<div ref={endRef} />
+          </div>
+          {awayFromLatest && <button className={styles.latest} onClick={jumpToLatest}><IconLabel name="chevronDown">Ir al último mensaje</IconLabel></button>}
+          </div>
+          <form className={styles.composer} onSubmit={e => { e.preventDefault(); if (canCompose && !busy) void send(); }}>
+            {composeReason && <button type="button" className={styles.composeNotice} onClick={() => openPanel("details")}><IconLabel name="alert">{composeReason}</IconLabel><Icon name="chevronRight" size={14} /></button>}
+            <div className={styles.composeRow}>
+              <button type="button" className={styles.iconButton} aria-label="Respuestas rápidas" title="Respuestas rápidas" disabled={!canCompose || busy} onClick={() => openPanel("replies")}><Icon name="chat" size={21} /></button>
+              <textarea ref={editor} aria-label="Respuesta por WhatsApp" placeholder={canCompose ? "Escribe un mensaje…" : "Respuesta no disponible"} rows={1} maxLength={1600} value={draft}
+                onFocus={() => setEditorFocused(true)} onBlur={() => setEditorFocused(false)}
+                onChange={e => setDrafts(previous => ({ ...previous, [selected]: e.target.value }))}
+                onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !e.nativeEvent.isComposing && canCompose && !busy) { e.preventDefault(); void send(); } }}
+                disabled={!canCompose} readOnly={busy} />
+              <button className={styles.send} aria-label={busy ? "Enviando respuesta" : "Enviar respuesta"} title="Enviar respuesta" type="submit" disabled={busy || !draft.trim() || draft.length > 1600 || !canCompose}
+                onPointerDown={e => { if (document.activeElement === editor.current) e.preventDefault(); }}>
+                {busy ? <span className={styles.sending} aria-hidden="true" /> : <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m4 4 17 8-17 8 3-8-3-8Z M7 12h14" /></svg>}
+              </button>
+            </div>
+            {draft.length >= 1400 && <small className={styles.composeHint}>{draft.length}/1600 caracteres</small>}
           </form>
+          <WhatsAppPanel open={panel !== null} title={panel === "order" ? "Pedido de esta conversación" : panel === "replies" ? "Respuestas rápidas" : "Detalles de la conversación"} onClose={() => setPanel(null)} footer={panel === "order" && (choosingOrder || !thread.orderId) && orderId && orderId !== thread.orderId ? <button className={styles.primaryButton} disabled={busy} onClick={() => void panelAction("link", { orderId })}>Vincular {orders.find(o => o.id === orderId)?.orderNum || "pedido seleccionado"}</button> : undefined}>
+            {error && <p className={styles.panelError} role="alert">{error}</p>}
+            {panel === "order" && <>
+              {linkedOrder && !choosingOrder && <div className={styles.orderCard}><strong>{linkedOrder.orderNum}</strong><span>{linkedOrder.customerName}</span><div className={styles.orderFacts}><span>${(linkedOrder.totalCents / 100).toFixed(2)}</span><span>{linkedOrder.paymentStatus === "paid" ? "Pagado" : linkedOrder.paymentStatus === "refunded" ? "Reembolsado" : "Pago pendiente"}</span><span>{linkedOrder.fulfillment === "delivery" ? "Delivery" : "Recogida"}</span><span>{linkedOrder.cancelledAt ? "Cancelado" : ["Recibido", "En preparación", "Listo", "En reparto", "Entregado"][linkedOrder.status] || "Pendiente"}</span>{!!linkedOrder.balanceDueCents && linkedOrder.balanceDueCents > 0 && <span>Saldo: ${(linkedOrder.balanceDueCents / 100).toFixed(2)}</span>}</div><p>{linkedOrder.confirmedDate ? `Fecha confirmada: ${new Date(`${linkedOrder.confirmedDate}T12:00:00`).toLocaleDateString("es", { day: "numeric", month: "long" })}` : "Fecha pendiente de confirmar"}</p><p>{linkedOrder.items.map(i => `${i.qty} × ${i.name}`).join(" · ")}</p><button className={styles.primaryButton} onClick={() => { setPanel(null); onOpenOrder(linkedOrder.id); }}>Gestionar pedido</button></div>}
+              {thread.orderId && !linkedOrder && !choosingOrder && <button className={styles.primaryButton} onClick={() => { setPanel(null); onOpenOrder(thread.orderId!); }}>Abrir {thread.orderNum}</button>}
+              {thread.orderId && !choosingOrder && <button className={styles.textButton} onClick={() => setChoosingOrder(true)}>Cambiar pedido vinculado</button>}
+              {(choosingOrder || !thread.orderId) && <>
+              <label className={styles.searchOrder}>Buscar pedido<input aria-label="Buscar pedido para vincular" placeholder="Número, cliente o teléfono" value={orderSearch} onChange={e => setOrderSearch(e.target.value)} /></label>
+              <p className={styles.hint}>{orderSearch ? "Resultados de búsqueda" : "Coincidencias con el teléfono del cliente"}. Comprueba el nombre antes de vincular.</p>
+              <div className={styles.orderChoices}>{choices.map(o => <button type="button" key={o.id} aria-pressed={orderId === o.id} onClick={() => setOrderId(o.id)}><div><strong>{o.orderNum}</strong><span>{o.customerName} · ${(o.totalCents / 100).toFixed(2)}</span></div>{orderId === o.id ? <Icon name="check" /> : <Icon name="plus" size={17} />}</button>)}{choices.length === 0 && <p className={styles.hint}>No hay coincidencias entre los pedidos cargados. Prueba con la referencia o el nombre.</p>}</div>
+              {thread.orderId && <button className={styles.textButton} onClick={() => { setChoosingOrder(false); setOrderId(thread.orderId!); }}>Volver al pedido vinculado</button>}
+              </>}
+              {thread.orderId && !choosingOrder && <button className={styles.textButton} disabled={busy} onClick={() => void panelAction("unlink")}>Desvincular pedido</button>}
+            </>}
+            {panel === "replies" && <>
+              <div className={styles.languages} aria-label="Idioma de respuestas rápidas"><button type="button" aria-pressed={locale === "en"} onClick={() => setLocale("en")}>English</button><button type="button" aria-pressed={locale === "es"} onClick={() => setLocale("es")}>Español</button></div>
+              <p className={styles.hint}>Toca una respuesta para añadirla al borrador. Puedes editarla antes de enviarla.</p>
+              <div className={styles.replyChoices}>{([["hello", "Saludo"], ["order", "Resumen del pedido"], ["shop", "Enlace para pedir"], ["thanks", "Despedida"]] as const).map(([kind, label]) => <button type="button" key={kind} aria-label={label} disabled={!canCompose || busy || (kind === "order" && !linkedOrder)} onClick={() => insertReply(kind)}><strong>{label}</strong><span>{kind === "order" && !linkedOrder ? "Vincula primero un pedido" : replyText(kind)}</span></button>)}</div>
+            </>}
+            {panel === "details" && <>
+              <dl className={styles.contactDetails}><div><dt>Cliente</dt><dd>{thread.name}</dd></div><div><dt>WhatsApp</dt><dd>{thread.phone}</dd></div><div><dt>Atiende</dt><dd>{thread.assignedName ? `${thread.assignedName}${mine ? " (tú)" : ""}` : "Sin asignar"}</dd></div><div><dt>Estado</dt><dd>{thread.status === "resolved" ? "Resuelta" : "Abierta"}</dd></div><div><dt>Tiempo para responder</dt><dd>{openWindow ? `${Math.floor(responseMinutes / 60)} h ${responseMinutes % 60} min` : "Ventana cerrada"}</dd></div></dl>
+              {!openWindow && <p className={styles.hint}>Han pasado 24 horas desde el último mensaje del cliente. Para responder libremente, espera a que vuelva a escribir. Los mensajes fuera de esa ventana requieren una plantilla aprobada.</p>}
+              {!!thread.sendingId && <p className={styles.panelError}>Hay un envío pendiente de confirmar. Revisa su estado antes de intentar reenviarlo.</p>}
+              <div className={styles.detailActions}><button onClick={() => openPanel("order")}><IconLabel name="box">{thread.orderNum || "Vincular un pedido"}</IconLabel><Icon name="chevronRight" size={16} /></button>
+                {mine && thread.status === "open" && <button disabled={busy || !!thread.sendingId} onClick={() => void panelAction("release")}><IconLabel name="user">Liberar conversación</IconLabel><small>Dejarla disponible para el equipo</small></button>}
+                {!mine && thread.status === "open" && <button disabled={busy || !!thread.sendingId} onClick={() => void panelAction(thread.assignedUid ? "takeover" : "claim")}><IconLabel name="user">{thread.assignedUid ? "Tomar conversación" : "Atender"}</IconLabel><small>{thread.assignedName ? `Pasará de ${thread.assignedName} a ${agent}` : "Asignármela para responder"}</small></button>}
+                {thread.status === "resolved" && <button disabled={busy || !!thread.sendingId} onClick={() => void panelAction("reopen")}><IconLabel name="undo">Reabrir conversación</IconLabel></button>}
+              </div>
+            </>}
+          </WhatsAppPanel>
         </>}
       </section>
     </div>
   );
   return <div className={styles.root}>
     <div className={styles.overview}><div><span>ATENCIÓN AL CLIENTE</span><h2>Una conversación. Todo el contexto.</h2><p>Pedidos, equipo y respuestas en el mismo lugar.</p></div><PushToggle /></div>
-    {config && <p className={styles.notice}>{config.orderAutomationEnabled ? "Avisos de pedidos habilitados; cada envío requiere consentimiento y aprobación vigente de todas las plantillas." : "Avisos automáticos de pedidos desactivados. La atención manual sigue disponible."}</p>}
+    {config && <p className={styles.automationNotice}>{config.orderAutomationEnabled ? "Avisos de pedidos habilitados; cada envío requiere consentimiento y aprobación vigente de todas las plantillas." : "Avisos automáticos de pedidos desactivados. La atención manual sigue disponible."}</p>}
     {entryMessage && <div className={styles.notice} role="status">{entryMessage}{config?.phone && <p>Número de NOT: <strong>{config.phone}</strong></p>}</div>}
     {config && !config.ready && <div className={styles.setup}>
       <img src="/mascot.svg" alt="" width="52" height="52" />
@@ -195,5 +272,4 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
     {mobile && selected ? createPortal(workspace, document.body) : workspace}
   </div>;
 }
-
 
