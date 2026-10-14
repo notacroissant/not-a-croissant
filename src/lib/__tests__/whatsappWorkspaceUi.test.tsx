@@ -14,6 +14,9 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", mocks.fetch);
   Element.prototype.scrollIntoView = vi.fn();
+  Element.prototype.scrollTo = vi.fn();
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
   window.history.replaceState(null, "", "/app/admin?s=whatsapp&phone=%2B19144547959&order=order-1");
   mocks.fetch.mockReset();
   const thread = { id, name: "Customer", phone: "+19144547959", assignedUid: "staff", assignedName: "Will", lastInboundAt: Date.now(), lastInboundSid: "incoming", status: "open", unread: 1, updatedAt: Date.now(), preview: "Hello", orderId: "order-1", orderNum: "NAC-1" };
@@ -35,8 +38,10 @@ it("opens the existing order conversation, identifies the agent and preserves th
   expect(host.textContent).not.toContain("Incluir firma");
   expect(host.textContent).toContain("Will (tú)");
   expect(host.textContent).toContain("Sofia · NOT");
+  await click("Ver pedido NAC-1");
   await click("Gestionar pedido");
   expect(openOrder).toHaveBeenCalledWith("order-1");
+  await click("Respuestas rápidas");
   await click("Resumen del pedido");
   expect(host.querySelector("textarea")?.value).toContain("Date pending confirmation");
   expect(mocks.fetch.mock.calls.some(([, init]) => init.method === "POST")).toBe(false);
@@ -63,7 +68,7 @@ it("tracks the visible mobile viewport as the keyboard opens and cleans up liste
   await act(async () => { visual.height = 360; visual.offsetTop = 20; visual.dispatchEvent(new Event("resize")); });
   expect(workspace?.style.getPropertyValue("--wa-viewport-height")).toBe("360px");
   expect(workspace?.style.getPropertyValue("--wa-viewport-top")).toBe("20px");
-  expect(host.querySelector('details summary')?.textContent).toBeTruthy();
+  expect(host.querySelector("dialog[open]")).toBeNull();
   expect([...host.querySelectorAll("details")].filter(d => d.open)).toHaveLength(0);
 });
 
@@ -80,4 +85,29 @@ it("portals the mobile conversation outside the scrolling panel and keeps send b
   expect(actions.querySelector('[aria-label="Marcar resuelta"]')).not.toBeNull();
   await act(async () => { query.matches = false; query.dispatchEvent(new Event("change")); });
   expect(host.querySelector("textarea")).not.toBeNull();
+});
+
+it("opens order tools separately, preserves the draft and returns to composing after a quick reply", async () => {
+  await act(async () => root.render(createElement(WhatsAppInbox, { orders: [order], onOpenOrder: vi.fn() })));
+  expect(host.querySelector('[aria-label="Buscar pedido para vincular"]')).toBeNull();
+  await click("Respuestas rápidas");
+  expect(host.querySelector("dialog[open]")).not.toBeNull();
+  await click("Saludo");
+  const draft = host.querySelector("textarea")?.value;
+  expect(draft).toContain("Welcome to Not a Croissant");
+  expect(host.querySelector("dialog[open]")).toBeNull();
+  await click("Ver pedido NAC-1");
+  await click("Cambiar pedido vinculado");
+  expect(host.querySelector('[aria-label="Buscar pedido para vincular"]')?.closest("dialog")).not.toBeNull();
+  await click("Cerrar panel");
+  expect(host.querySelector("textarea")?.value).toBe(draft);
+  expect(mocks.fetch.mock.calls.some(([, init]) => init.method === "POST")).toBe(false);
+});
+it("keeps release in details and exposes the current owner", async () => {
+  await act(async () => root.render(createElement(WhatsAppInbox, { orders: [order], onOpenOrder: vi.fn() })));
+  await click("Detalles y acciones");
+  expect(host.querySelector("dialog[open]")?.textContent).toContain("Will (tú)");
+  expect(host.querySelector("dialog[open]")?.textContent).toContain("Liberar conversación");
+  await act(async () => host.querySelector("dialog")!.dispatchEvent(new Event("cancel", { bubbles: true, cancelable: true })));
+  expect(host.querySelector("dialog[open]")).toBeNull();
 });
