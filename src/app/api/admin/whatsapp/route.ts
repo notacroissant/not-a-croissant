@@ -1,7 +1,8 @@
 import { FieldPath } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
-import { actOnWhatsapp, InboxError, whatsappConfig } from "@/lib/whatsappInbox";
+import { actOnWhatsapp, InboxError, whatsappConfig, whatsappThreadKey } from "@/lib/whatsappInbox";
+import { normalizeWhatsappPhone } from "@/lib/whatsappWorkspace";
 import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
 export const runtime = "nodejs";
 const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -13,6 +14,17 @@ export async function GET(req: Request) {
   if (before > 0 && (!Number.isFinite(before) || !/^[a-zA-Z0-9_-]{1,128}$/.test(cursor))) return json({ error: "Cursor inválido." }, 400);
   const db = adminDb();
   try {
+    if (params.get("summary") === "1") {
+      const unread = await db.collection("whatsappThreads").where("unread", ">", 0).count().get();
+      return json({ unread: unread.data().count });
+    }
+    if (params.has("phone")) {
+      const phone = normalizeWhatsappPhone(params.get("phone")), from = whatsappConfig().phone;
+      if (!phone || !from) return json({ threadId: null });
+      const threadId = whatsappThreadKey(`whatsapp:${phone}`, `whatsapp:${from}`);
+      const match = await db.doc(`whatsappThreads/${threadId}`).get();
+      return json({ threadId: match.exists ? threadId : null });
+    }
     if (id) {
       if (!/^[a-f0-9]{64}$/.test(id)) return json({ error: "Conversación inválida." }, 400);
       const ref = db.doc(`whatsappThreads/${id}`), snap = await ref.get();
@@ -35,6 +47,10 @@ export async function POST(req: Request) {
   if (!/^[a-f0-9]{64}$/.test(id)) return json({ error: "Conversación inválida." }, 400);
   const limited = await rateLimit(`whatsapp-admin-${user.uid}`, 60, 60000);
   if (!limited.ok) return tooManyRequests(limited.retryAfterSec);
-  try { return json(await actOnWhatsapp(id, String(payload.action || ""), payload, user)); }
+  try {
+    const profile = (await adminDb().doc(`users/${user.uid}`).get()).data();
+    return json(await actOnWhatsapp(id, String(payload.action || ""), payload, { uid: user.uid, email: user.email, name: String(profile?.name || user.name || "Equipo NOT") }));
+  }
   catch (e) { return json({ error: e instanceof InboxError ? e.message : "No se pudo completar la acción. Actualiza la conversación antes de reintentar." }, e instanceof InboxError ? e.status : 503); }
 }
+

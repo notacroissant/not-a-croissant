@@ -23,6 +23,7 @@ import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, hasWholesalePrice, lineTota
 import { priceWarnings } from "@/lib/priceWarnings";
 import { describeItems, fmtCents, fmtQty, fmtQtyUnit, formatAddress, formatOrderDate, mapsUrl, parseQty, toDateInput } from "@/lib/format";
 import { uploadImage, uploadReceipt } from "@/lib/uploadImage";
+import { useWhatsappUnread } from "@/components/admin/useWhatsappUnread";
 import { waLink } from "@/lib/whatsapp";
 import { formatPhoneDisplay, formatPhoneInput, telHref } from "@/lib/phone";
 import { useInvoiceSync } from "@/components/portal/useInvoiceSync";
@@ -187,6 +188,7 @@ export default function AdminPage() {
   const router = useRouter();
   const orderFeed = useAdminOrders(user?.uid, isAdmin);
   const ordersRaw = orderFeed.orders;
+  const whatsappUnread = useWhatsappUnread(isAdmin);
   const [notas, setNotas] = useState<Record<string, string>>({});
   const ready = orderFeed.ready;
   const [preorderCount, setPreorderCount] = useState(0);
@@ -664,7 +666,7 @@ export default function AdminPage() {
   const toCoordinateCount = operationalOrders.filter((o) => o.status < 4 && !o.cancelledAt && !o.confirmedDate).length;
 
   const invoicePendingCount = operationalOrders.filter(o => o.stripeInvoiceId && o.stripeInvoiceStatus !== "void" && (o.paymentStatus !== "paid" || o.stripeInvoiceSyncReview)).length;
-  const sectionBadge = (s: Section) => s === "pedidos" ? toCoordinateCount : s === "solicitudes" ? preorderCount : s === "pagos" ? zellePendingCount + invoicePendingCount : 0;
+  const sectionBadge = (s: Section) => s === "whatsapp" ? whatsappUnread : s === "pedidos" ? toCoordinateCount : s === "solicitudes" ? preorderCount : s === "pagos" ? zellePendingCount + invoicePendingCount : 0;
   // The bar an editor sees is a different shape, so every lookup goes through it.
   const nav = navFor(isEditor);
   const groupBadge = (key: string) =>
@@ -799,7 +801,7 @@ export default function AdminPage() {
             ) : section === "equipo" ? (
               <EquipoTab actions={teamActions} meUid={user?.uid ?? ""} />
             ) : section === "whatsapp" ? (
-              <WhatsAppInbox orders={orders} />
+              <WhatsAppInbox orders={orders} onOpenOrder={openOrderId} />
             ) : section === "correos" ? (
               <CorreosTab actions={correosActions} />
             ) : section === "registro" ? (
@@ -2213,5 +2215,6 @@ function Stat({ value, label, dark }: { value: string; label: string; dark?: boo
     </div>
   );
 }
+
 
 

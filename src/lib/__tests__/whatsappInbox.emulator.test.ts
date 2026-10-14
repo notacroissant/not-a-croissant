@@ -39,6 +39,30 @@ describe.skipIf(!enabled)("shared WhatsApp inbox", () => {
     await Promise.all([inbox.actOnWhatsapp(id, "reply", payload, { uid: "one" }), inbox.actOnWhatsapp(id, "reply", payload, { uid: "one" })]);
     expect(external.create).toHaveBeenCalledTimes(1);
   });
+  it("persists and sends the same signed reply once, and rejects changed retries", async () => {
+    const actor = { uid: "one", name: "Will" };
+    const { id } = await inbox.saveIncomingWhatsapp(form());
+    await inbox.actOnWhatsapp(id, "claim", {}, actor);
+    const payload = { body: "Hi!", signature: true, requestId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", lastInboundSid: sid };
+    await inbox.actOnWhatsapp(id, "reply", payload, actor);
+    await inbox.actOnWhatsapp(id, "reply", payload, actor);
+    expect(external.create).toHaveBeenCalledTimes(1);
+    expect(external.create.mock.calls[0][0].body).toBe("Hi!\n\n— Will · NOT");
+    const message = (await db.doc(`whatsappThreads/${id}/messages/${payload.requestId}`).get()).data();
+    expect(message?.body).toBe(external.create.mock.calls[0][0].body);
+    expect(message?.senderName).toBe("Will");
+    await expect(inbox.actOnWhatsapp(id, "reply", { ...payload, signature: false }, actor)).rejects.toThrow("Identificador");
+  });
+  it("links only existing orders and can unlink without changing the order", async () => {
+    const { id } = await inbox.saveIncomingWhatsapp(form());
+    await expect(inbox.actOnWhatsapp(id, "link", { orderId: "missing-wa-test" }, { uid: "one" })).rejects.toThrow("Pedido no encontrado");
+    await db.doc("orders/wa-context-test").set({ orderNum: "NAC-TEST", paymentStatus: "pending" });
+    await inbox.actOnWhatsapp(id, "link", { orderId: "wa-context-test" }, { uid: "one" });
+    expect((await db.doc(`whatsappThreads/${id}`).get()).data()?.orderNum).toBe("NAC-TEST");
+    await inbox.actOnWhatsapp(id, "unlink", {}, { uid: "one" });
+    expect((await db.doc(`whatsappThreads/${id}`).get()).data()?.orderId).toBeNull();
+    expect((await db.doc("orders/wa-context-test").get()).data()?.paymentStatus).toBe("pending");
+  });
   it("requires assignment, fresh messages and an open 24-hour window", async () => {
     const { id } = await inbox.saveIncomingWhatsapp(form()), payload = { body: "Hi", requestId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", lastInboundSid: sid };
     await expect(inbox.actOnWhatsapp(id, "reply", payload, { uid: "one" })).rejects.toThrow("Atender");
@@ -60,3 +84,4 @@ describe.skipIf(!enabled)("shared WhatsApp inbox", () => {
     expect((await db.doc(`whatsappThreads/${id}`).get()).data()?.sendingId).toBeNull();
   });
 });
+

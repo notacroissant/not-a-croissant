@@ -30,16 +30,17 @@ export type Section =
   | "correos"
   | "registro";
 
-/** Six task-oriented work areas, without general business bookkeeping. */
+/** Primary daily work first: today, WhatsApp and orders. */
 export const NAV: { key: string; label: string; icon: IconName; sections: { key: Section; label: string }[] }[] = [
   { key: "hoy", label: "Hoy", icon: "clock", sections: [{ key: "hoy", label: "Hoy" }] },
+  { key: "whatsapp", label: "WhatsApp", icon: "whatsapp", sections: [{ key: "whatsapp", label: "WhatsApp" }] },
   { key: "pedidos", label: "Operaciones", icon: "box", sections: [
     { key: "pedidos", label: "Pedidos" }, { key: "pagos", label: "Cobros pendientes" },
     { key: "produccion", label: "Producción" }, { key: "disponibilidad", label: "Calendario y reparto" },
   ] },
   { key: "clientes", label: "Clientes", icon: "megaphone", sections: [
     { key: "clientes", label: "Clientes" }, { key: "solicitudes", label: "Consultas web" },
-    { key: "promos", label: "Promociones" }, { key: "whatsapp", label: "WhatsApp" },
+    { key: "promos", label: "Promociones" },
   ] },
   { key: "tienda", label: "Tienda", icon: "store", sections: [
     { key: "productos", label: "Productos" }, { key: "costos", label: "Recetas y costos" }, { key: "pagina", label: "Contenido web" },
@@ -178,4 +179,5 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     help: "Cada acción importante del panel (marcar un pago, cancelar o reembolsar un pedido, cambiar un precio, borrar un cupón, cambiar un rol) deja una línea aquí con el nombre de quien la hizo. Las marcadas con un triángulo de aviso son las que conviene mirar dos veces, como marcar pagado un pedido sin comprobante. El registro no se puede editar ni borrar: ni tú ni nadie, es a prueba de arrepentimientos.",
   },
 };
+
 
