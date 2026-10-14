@@ -23,7 +23,7 @@ it("identifies automatic order messages, displays delivery history and keeps unc
 });
 
 
-const order = { id: "order-1", orderNum: "NAC-1", customerName: "Customer", customerPhone: "9144547959", totalCents: 3000, paymentStatus: "pending", confirmedDate: null, items: [], fulfillment: "pickup" } as unknown as Order;
+const order = { id: "order-1", orderNum: "NAC-1", customerName: "Customer", customerPhone: "9144547959", totalCents: 3000, balanceDueCents: 500, status: 0, paymentStatus: "pending", confirmedDate: null, items: [], fulfillment: "pickup" } as unknown as Order;
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -54,6 +54,8 @@ it("opens the existing order conversation, identifies the agent and preserves th
   expect(host.textContent).toContain("Will (tú)");
   expect(host.textContent).toContain("Sofia · NOT");
   await click("Ver pedido NAC-1");
+  expect(host.querySelector("dialog[open]")?.textContent).toContain("Saldo: $5.00");
+  expect(host.querySelector("dialog[open]")?.textContent).toContain("Recibido");
   await click("Gestionar pedido");
   expect(openOrder).toHaveBeenCalledWith("order-1");
   await click("Respuestas rápidas");
