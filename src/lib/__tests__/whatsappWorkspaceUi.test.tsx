@@ -25,7 +25,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 const click = async (label: string) => {
-  const button = [...host.querySelectorAll("button")].find(b => b.textContent === label);
+  const button = [...host.querySelectorAll("button")].find(b => (b.getAttribute("aria-label") || b.textContent) === label);
   expect(button).toBeTruthy();
   await act(async () => button!.click());
 };
@@ -65,4 +65,19 @@ it("tracks the visible mobile viewport as the keyboard opens and cleans up liste
   expect(workspace?.style.getPropertyValue("--wa-viewport-top")).toBe("20px");
   expect(host.querySelector('details summary')?.textContent).toBeTruthy();
   expect([...host.querySelectorAll("details")].filter(d => d.open)).toHaveLength(0);
+});
+
+it("portals the mobile conversation outside the scrolling panel and keeps send beside the input", async () => {
+  const query = new EventTarget() as EventTarget & { matches: boolean };
+  query.matches = true;
+  vi.stubGlobal("matchMedia", () => query);
+  await act(async () => root.render(createElement(WhatsAppInbox, { orders: [order], onOpenOrder: vi.fn() })));
+  const textarea = document.body.querySelector("textarea")!;
+  expect(host.contains(textarea)).toBe(false);
+  expect(textarea.parentElement?.querySelector('button[aria-label="Enviar respuesta"]')).not.toBeNull();
+  const actions = document.body.querySelector('[aria-label="Acciones de atención"]')!;
+  expect(actions.closest("details")).toBeNull();
+  expect(actions.querySelector('[aria-label="Marcar resuelta"]')).not.toBeNull();
+  await act(async () => { query.matches = false; query.dispatchEvent(new Event("change")); });
+  expect(host.querySelector("textarea")).not.toBeNull();
 });
