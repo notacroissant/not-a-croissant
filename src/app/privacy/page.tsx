@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default async function PrivacyPage() {
   const locale = await getServerLocale();
   return (
-    <LegalPage locale={locale} title={t(locale, "privacy.title")} updated={locale === "en" ? "October 12, 2026" : "12 de octubre de 2026"}>
+    <LegalPage locale={locale} title={t(locale, "privacy.title")} updated={locale === "en" ? "October 14, 2026" : "14 de octubre de 2026"}>
       <LP>{t(locale, "privacy.intro")}</LP>
       <section id="communications">
         <LH>{locale === "en" ? "Order communications" : "Comunicaciones del pedido"}</LH>
