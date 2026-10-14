@@ -38,9 +38,11 @@ describe("la barra", () => {
     }
   });
 
-  it("expone las seis áreas de trabajo con acceso directo a producción y costos", () => {
+  it("expone las áreas de trabajo con acceso directo a producción y costos", () => {
     expect(NAV.map(group => group.label)).toEqual(expect.arrayContaining(["Hoy", "Operaciones", "Clientes", "Tienda", "Ventas", "Configuración"]));
-    expect(NAV.length).toBe(6);
+    expect(NAV.length).toBe(7);
+    expect(NAV.slice(0, 3).map(g => g.key)).toEqual(["hoy", "whatsapp", "pedidos"]);
+    expect(GROUP_OF.whatsapp).toBe("whatsapp");
     expect(GROUP_OF.costos).toBe(GROUP_OF.productos);
     expect(GROUP_OF.produccion).toBe("pedidos");
     expect(GROUP_OF).not.toHaveProperty("socios");
@@ -129,3 +131,4 @@ describe("website-only administration", () => {
     expect(panelSearch("proveedores", false)).toEqual([]);
   });
 });
+

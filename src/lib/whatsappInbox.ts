@@ -4,6 +4,7 @@ import twilio from "twilio";
 import { adminDb } from "./firebase/admin";
 import { siteBaseUrl } from "./site";
 import { canAdvanceWhatsappStatus, replyWindowOpen, whatsappAddress } from "./communicationPolicy";
+import { agentDisplayName, signedWhatsappBody } from "./whatsappWorkspace";
 import { sendAdminPush } from "./push";
 import { auditLog, actorFrom } from "./audit";
 
@@ -49,7 +50,7 @@ export async function saveIncomingWhatsapp(form: URLSearchParams) {
 }
 
 export async function actOnWhatsapp(id: string, action: string, payload: Record<string, unknown>, actor: { uid: string; email?: string; name?: string }) {
-  const db = adminDb(), ref = db.doc(`whatsappThreads/${id}`), name = (actor.name || actor.email || "Equipo NOT").slice(0, 100);
+  const db = adminDb(), ref = db.doc(`whatsappThreads/${id}`), name = agentDisplayName(actor.name);
   if (action === "reply") return replyWhatsapp(id, payload, actor);
   await db.runTransaction(async tx => {
     const snap = await tx.get(ref), row = snap.data();
@@ -66,6 +67,7 @@ export async function actOnWhatsapp(id: string, action: string, payload: Record<
       if (payload.lastInboundSid !== row.lastInboundSid) throw new InboxError("Ha llegado otro mensaje. Revísalo antes de resolver.");
       tx.update(ref, { status: "resolved", unread: 0, assignedUid: null, assignedName: null });
     } else if (action === "reopen") tx.update(ref, { status: "open" });
+    else if (action === "unlink") tx.update(ref, { orderId: null, orderNum: null });
     else if (action === "link") {
       const orderId = String(payload.orderId || "");
       if (!/^[\w-]{1,128}$/.test(orderId)) throw new InboxError("Pedido inválido.", 400);
@@ -82,13 +84,14 @@ async function replyWhatsapp(id: string, payload: Record<string, unknown>, actor
   if (!whatsappConfig().ready) throw new InboxError("Completa la activación de WhatsApp antes de enviar.", 503);
   const text = String(payload.body || "").trim(), requestId = String(payload.requestId || "");
   if (!text || text.length > 1600 || !/^[a-f0-9-]{36}$/i.test(requestId)) throw new InboxError("Revisa el mensaje (máximo 1600 caracteres).", 400);
+  const body = signedWhatsappBody(text, actor.name, payload.signature === true);
   const db = adminDb(), ref = db.doc(`whatsappThreads/${id}`), msgRef = ref.collection("messages").doc(requestId), now = Date.now();
   const reserved = await db.runTransaction(async tx => {
     const [snap, message] = await Promise.all([tx.get(ref), tx.get(msgRef)]), row = snap.data();
     if (!row) throw new InboxError("Conversación no encontrada.", 404);
     if (message.exists) {
       const existing = message.data()!;
-      if (existing.body !== text || existing.senderUid !== actor.uid) throw new InboxError("Identificador de envío ya utilizado.");
+      if (existing.body !== body || existing.senderUid !== actor.uid) throw new InboxError("Identificador de envío ya utilizado.");
       return { send: false, row, status: String(existing.status) };
     }
     if (row.assignedUid !== actor.uid) throw new InboxError("Pulsa Atender antes de responder.");
@@ -96,7 +99,7 @@ async function replyWhatsapp(id: string, payload: Record<string, unknown>, actor
     if (row.status !== "open") throw new InboxError("Reabre la conversación para responder.");
     if (payload.lastInboundSid !== row.lastInboundSid) throw new InboxError("Ha llegado otro mensaje. Léelo antes de responder.");
     if (!replyWindowOpen(row.lastInboundAt, now)) throw new InboxError("Han pasado 24 horas. Espera un mensaje nuevo del cliente o usa una plantilla aprobada en Twilio.");
-    tx.create(msgRef, { direction: "out", body: text, createdAt: now, status: "sending", providerSid: null, senderUid: actor.uid, senderName: actor.name || actor.email || "Equipo NOT" });
+    tx.create(msgRef, { direction: "out", body, createdAt: now, status: "sending", providerSid: null, senderUid: actor.uid, senderName: agentDisplayName(actor.name) });
     tx.update(ref, { sendingId: requestId });
     return { send: true, row, status: "sending" };
   });
@@ -104,7 +107,7 @@ async function replyWhatsapp(id: string, payload: Record<string, unknown>, actor
   const client = twilio(process.env.TWILIO_ACCOUNT_SID!, process.env.TWILIO_AUTH_TOKEN!, { autoRetry: false, timeout: 15000 });
   let sent: { sid: string; status: string };
   try {
-    sent = await client.messages.create({ from: reserved.row.from, to: reserved.row.address, body: text, statusCallback: `${siteBaseUrl()}/api/whatsapp/status?thread=${id}&message=${requestId}` });
+    sent = await client.messages.create({ from: reserved.row.from, to: reserved.row.address, body, statusCallback: `${siteBaseUrl()}/api/whatsapp/status?thread=${id}&message=${requestId}` });
   } catch (error) {
     const code = Number((error as { status?: number }).status), definite = code >= 400 && code < 500;
     await db.runTransaction(async tx => { const row = (await tx.get(ref)).data(); tx.set(msgRef, { status: definite ? "failed" : "unknown", updatedAt: Date.now() }, { merge: true }); if (definite && row?.sendingId === requestId) tx.update(ref, { sendingId: null }); });
@@ -114,8 +117,9 @@ async function replyWhatsapp(id: string, payload: Record<string, unknown>, actor
   await db.runTransaction(async tx => {
     const [thread, message] = await Promise.all([tx.get(ref), tx.get(msgRef)]), row = thread.data(), previous = message.data();
     tx.set(msgRef, { providerSid: sent.sid, status: canAdvanceWhatsappStatus(previous?.status || "", sent.status) ? sent.status : previous?.status || sent.status, updatedAt: Date.now() }, { merge: true });
-    if (row?.sendingId === requestId) tx.update(ref, { sendingId: null, preview: text.slice(0, 160), updatedAt: Date.now(), ...(row.lastInboundSid === reserved.row.lastInboundSid ? { unread: 0 } : {}) });
+    if (row?.sendingId === requestId) tx.update(ref, { sendingId: null, preview: body.slice(0, 160), updatedAt: Date.now(), ...(row.lastInboundSid === reserved.row.lastInboundSid ? { unread: 0 } : {}) });
   });
   await auditLog({ action: "whatsapp.reply", actor: actorFrom(actor), summary: "Respondió por WhatsApp", meta: { threadId: id, providerSid: sent.sid } });
   return { ok: true, status: sent.status };
 }
+

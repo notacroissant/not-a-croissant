@@ -4,6 +4,7 @@ import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import type { Order } from "@/lib/types";
+import { inboxOrderHref } from "@/lib/whatsappWorkspace";
 import Sheet from "@/components/ui/Sheet";
 import { useInvoiceSync } from "@/components/portal/useInvoiceSync";
 import { OrderWorkflowProvider } from "./OrderWorkflow";
@@ -53,6 +54,7 @@ export default function OrderWorkspace({ orderId, onClose, actions, onVerify, on
     {invoiceSync.failed && <p role="status">No se pudo actualizar la factura desde Stripe. Su estado podría estar pendiente de sincronizar.</p>}
     {!current && !error && <p role="status">Cargando pedido…</p>}
     {current && <>
+      <a className="btn" href={inboxOrderHref(current)} style={{ marginBottom: 14 }}>Abrir conversación de WhatsApp · {current.customerName}</a>
       {!editable && <p role="status">Esperando una lectura actualizada. Las acciones están pausadas.</p>}
       <fieldset disabled={!editable} style={{ padding: 0, margin: 0, border: 0, minWidth: 0 }}>
         <OrderWorkflowProvider orderId={orderId}><OrderWorkspaceBody key={orderId} order={current} initialTab={initialTab} actions={actions} onVerify={onVerify} /></OrderWorkflowProvider>
@@ -60,3 +62,4 @@ export default function OrderWorkspace({ orderId, onClose, actions, onVerify, on
     </>}
   </Sheet>;
 }
+
