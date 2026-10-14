@@ -1,3 +1,4 @@
+import { normalizeWhatsappPhone } from "@/lib/whatsappWorkspace";
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
@@ -62,7 +63,7 @@ export async function POST(req: Request) {
     patch.badges = (body.badges as unknown[]).map((b) => String(b)).filter(Boolean).slice(0, 20);
   }
   if (body.name !== undefined) patch.nameOverride = String(body.name ?? "").trim().slice(0, 120) || null;
-  if (body.phone !== undefined) patch.phoneOverride = String(body.phone ?? "").trim().slice(0, 40) || null;
+  if (body.phone !== undefined) { patch.phoneOverride = String(body.phone ?? "").trim().slice(0, 40) || null; patch.phoneE164 = normalizeWhatsappPhone(patch.phoneOverride); }
   if (body.email !== undefined) patch.emailOverride = String(body.email ?? "").trim().toLowerCase().slice(0, 200) || null;
 
   await adminDb().doc(`customerMeta/${docId(key)}`).set(patch, { merge: true });

@@ -1,3 +1,4 @@
+import { normalizeWhatsappPhone } from "./whatsappWorkspace";
 import { queueOrderWhatsapp } from "./orderWhatsapp";
 import type { Order } from "./types";
 import "server-only";
@@ -109,7 +110,7 @@ export async function saveReservedOrder(
     tx.set(userLock, { updatedAt: now });
     if (dayLock) tx.set(dayLock, { updatedAt: now });
     for (const stock of stockWrites) tx.update(stock.ref, { stock: stock.stock });
-    tx.create(ref, data);
+    tx.create(ref, { ...data, customerPhoneE164: normalizeWhatsappPhone(data.customerPhone) });
     queueOrderWhatsapp(tx, null, { ...data, id: ref.id } as Order);
     if (attempt) completeOrderRequest(tx, attempt.request, attempt.response);
   }, { maxAttempts: 10 });

@@ -1,3 +1,4 @@
+import { normalizeWhatsappPhone } from "@/lib/whatsappWorkspace";
 import { deliverySchedule, isDeliveryDate, isTimeSlot, type TimeSlot } from '@/lib/serviceSchedule';
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
@@ -186,6 +187,7 @@ export async function POST(req: Request) {
     customerName,
     customerEmail: cleanStr(body.customerEmail).toLowerCase().slice(0, 200),
     customerPhone: cleanStr(body.customerPhone) || null,
+    customerPhoneE164: normalizeWhatsappPhone(body.customerPhone),
     items: orderItems,
     status: 0,
     fulfillment,
