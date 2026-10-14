@@ -1,5 +1,7 @@
 # NOT shared WhatsApp inbox and mobile notifications
 
+For the October 14, 2026 order-template integration and its disabled rollout, see [WhatsApp order notifications](whatsapp-order-notifications.md). The setup notes below describe the original inbox rollout.
+
 The admin panel includes Clients → WhatsApp (`/app/admin?s=whatsapp`). Access is limited to administrators. The new collections are accessed only through authenticated server routes; existing Firestore rules deny unmatched collections.
 
 ## Mobile notifications
@@ -41,3 +43,4 @@ The inbox refreshes every ten seconds while visible and keeps conversation draft
 ## Verification
 
 Unit checks cover reply-window limits, signature/status boundaries, safe push provider endpoints, revoked roles, expired subscriptions, and navigation. Firestore emulator tests cover forged webhooks, duplicate inbound callbacks, concurrent claiming, idempotent outbound replies, and uncertain provider results. Real device notifications and real-number WhatsApp delivery require activation and have not yet been verified.
+

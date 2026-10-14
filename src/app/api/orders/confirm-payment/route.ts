@@ -1,6 +1,7 @@
+import { queueOrderWhatsapp } from "@/lib/orderWhatsapp";
 import { notifyAdminPayment } from "@/lib/paymentPush";
 import { queueOrderEmail, dispatchOrderEmail } from "@/lib/orderEmailEvents";
-import { sendOrderSms } from "@/lib/orderSms";
+import { sendOrderNotification } from "@/lib/orderNotifications";
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
@@ -104,6 +105,7 @@ export async function POST(req: Request) {
       return { paid: false, flipped: false, faltanCents };
     }
     tx.update(ref, { paymentStatus: "paid", paidAt, paidAtSource: paidAt ? "stripe" : null, balanceDueCents: 0 });
+    queueOrderWhatsapp(tx, { ...current, id: ref.id } as Order, { ...current, id: ref.id, paymentStatus: "paid", paidAt, paidAtSource: paidAt ? "stripe" : null, balanceDueCents: 0 } as Order);
     queueOrderEmail(tx, { ...current, id: ref.id } as Order, "payment-confirmed");
     return { paid: true, flipped: true, totalCents };
   });
@@ -116,9 +118,10 @@ export async function POST(req: Request) {
   if (result.paid) await dispatchOrderEmail(order.id, "payment-confirmed");
   if (result.flipped) {
     await notifyAdminPayment(order.id);
-    await sendOrderSms(order.id, "payment-confirmed");
+    await sendOrderNotification(order.id, "payment-confirmed");
   }
 
   return NextResponse.json({ ok: true, paid: result.paid, ...(result.faltanCents ? { faltanCents: result.faltanCents } : {}) });
 }
+
 

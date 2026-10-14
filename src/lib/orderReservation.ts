@@ -1,3 +1,5 @@
+import { queueOrderWhatsapp } from "./orderWhatsapp";
+import type { Order } from "./types";
 import "server-only";
 import { adminDb } from "@/lib/firebase/admin";
 import { bloqueoDeFecha, docenasSinPagar, MAX_DOCENAS_SIN_PAGAR, normalizarBloqueadas, type PedidoDelDia } from "@/lib/agenda";
@@ -108,6 +110,8 @@ export async function saveReservedOrder(
     if (dayLock) tx.set(dayLock, { updatedAt: now });
     for (const stock of stockWrites) tx.update(stock.ref, { stock: stock.stock });
     tx.create(ref, data);
+    queueOrderWhatsapp(tx, null, { ...data, id: ref.id } as Order);
     if (attempt) completeOrderRequest(tx, attempt.request, attempt.response);
   }, { maxAttempts: 10 });
 }
+

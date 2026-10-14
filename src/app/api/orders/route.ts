@@ -1,3 +1,5 @@
+import { orderWhatsappConsent, orderNotificationChannel } from "@/lib/whatsappConsent";
+import { whatsappAutomationEpoch } from "@/lib/orderWhatsapp";
 import { validFunnelId } from "@/lib/funnel";
 import { recordOrderFunnel } from "@/lib/funnelServer";
 import { checkReferral, prepareReferralRelease } from "@/lib/referralServer";
@@ -78,6 +80,11 @@ interface PostBody {
   smsConsent?: boolean;
   smsConsentLocale?: "es" | "en";
   smsConsentVersion?: string;
+  whatsappConsent?: boolean;
+  whatsappConsentLocale?: "es" | "en";
+  whatsappConsentVersion?: string;
+  notificationChannel?: "none" | "sms" | "whatsapp";
+  locale?: "en" | "es";
   paymentMethod: PaymentMethod;
   checkoutMode?: "zelle-link";
   notes?: string | null;
@@ -199,9 +206,11 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
   // Validate delivery details: a full address + phone are required to deliver.
   let address: DeliveryAddress | null = null;
   let customerPhone: string | null = cleanStr(body.customerPhone) || null;
-  let smsConsent;
+  let smsConsent, whatsappConsent, notificationChannel;
   try {
     smsConsent = orderSmsConsent(body.smsConsent, customerPhone, body.smsConsentLocale, body.checkoutMode === "zelle-link" ? "/app/order" : "/app/checkout", Date.now(), body.smsConsentVersion);
+    whatsappConsent = orderWhatsappConsent(body.whatsappConsent, customerPhone, body.whatsappConsentLocale, body.checkoutMode === "zelle-link" ? "/app/order" : "/app/checkout", Date.now(), body.whatsappConsentVersion);
+    notificationChannel = orderNotificationChannel(body.notificationChannel, !!smsConsent, !!whatsappConsent);
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Consentimiento SMS inválido." }, { status: 400 });
   }
@@ -572,7 +581,7 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
   try {
     orderNum = await requestOrderNumber(request, nextOrderNum);
     const profile = (await adminDb().doc(`users/${decoded.uid}`).get()).data();
-    customerLocale = normalizeLocale(profile?.locale) ?? "es";
+    customerLocale = normalizeLocale(body.locale) ?? normalizeLocale(profile?.locale) ?? "es";
     if (process.env.VERCEL_ENV === "production" && profile?.role === "customer" && validFunnelId(visitId)) funnelSessionId = visitId;
     if (typeof profile?.name === "string" && profile.name.trim()) customerName = profile.name.trim();
     if (decoded.guest === true) {
@@ -616,6 +625,9 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     address,
     customerPhone,
     smsConsent,
+    whatsappConsent,
+    notificationChannel,
+    whatsappAutomationEpoch: notificationChannel === "whatsapp" ? whatsappAutomationEpoch() : null,
     deliveryFeeCents,
     cardFeeCents,
     couponCode,
@@ -738,4 +750,5 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     requiresPayment: isOnline,
   });
 }
+
 

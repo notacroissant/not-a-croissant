@@ -1,3 +1,4 @@
+import { queueOrderWhatsapp, dispatchOrderWhatsapp } from "@/lib/orderWhatsapp";
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
@@ -65,7 +66,16 @@ export async function POST(req: Request) {
   if (status === order.status) return NextResponse.json({ ok: true, unchanged: true });
 
   const atras = status < order.status;
-  await ref.update({ status, statusEditedAt: Date.now() });
+  const changed = await db.runTransaction(async tx => {
+    const current = await tx.get(ref);
+    if (!current.exists || !current.updateTime?.isEqual(snap.updateTime!)) return false;
+    const before = { ...current.data(), id: ref.id } as Order;
+    tx.update(ref, { status: status, statusEditedAt: Date.now() });
+    queueOrderWhatsapp(tx, before, { ...before, status: status as OrderStatus });
+    return true;
+  });
+  if (!changed) return NextResponse.json({ error: "El pedido cambió. Actualiza antes de continuar." }, { status: 409 });
+  await dispatchOrderWhatsapp(orderId);
 
   // Volver atrás desde "en camino": el repartidor ya no va, y el mapa del
   // cliente tiene que dejar de moverse.
@@ -92,4 +102,5 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ ok: true, status, atras });
 }
+
 

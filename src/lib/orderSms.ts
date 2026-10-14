@@ -34,6 +34,7 @@ async function approvedClient() {
 export async function orderSmsActive() { return !!await approvedClient(); }
 
 export function hasCurrentSmsConsent(order: Order): boolean {
+  if (order.notificationChannel !== undefined && order.notificationChannel !== "sms") return false;
   const c = order.smsConsent;
   return !!c && c.optedIn === true && c.purpose === "order-updates" && c.version === SMS_CONSENT_VERSION
     && (c.locale === "es" || c.locale === "en") && c.disclosure === smsDisclosure[c.locale]
@@ -93,3 +94,4 @@ export async function sendOrderSms(orderId: string, event: OrderSmsEvent): Promi
     return status === "accepted";
   } catch { console.error("[sms] order notification could not be completed"); return false; }
 }
+

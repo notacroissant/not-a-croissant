@@ -1,3 +1,4 @@
+import { queueOrderWhatsapp, dispatchOrderWhatsapp } from "./orderWhatsapp";
 import { notifyAdminPayment } from "@/lib/paymentPush";
 import { queueOrderEmail, dispatchOrderEmail } from "./orderEmailEvents";
 import "server-only";
@@ -102,9 +103,11 @@ export async function syncStripeInvoice(invoiceId: string, options: SyncOptions 
     }
     patch.stripeInvoiceSyncReview = review;
     tx.update(ref, patch);
+    queueOrderWhatsapp(tx, order, { ...order, ...patch } as Order);
     return { order, patch, review, changed: patch.paymentStatus === "paid" || order.stripeInvoiceStatus !== invoice.status || order.stripeInvoicePaymentSource !== patch.stripeInvoicePaymentSource || (order.stripeInvoiceSyncReview ?? null) !== review };
   });
   if (!result) return { matched: true, paid: false, invoiceId, superseded: true };
+  await dispatchOrderWhatsapp(ref.id);
   if (result.changed) await auditLog({
     action: "order.invoice.sync", actor: options.actor ?? SYSTEM,
     summary: `Actualizó desde Stripe la factura del pedido ${result.order.orderNum}: ${invoice.status === "paid" ? "pagada" : invoice.status}${result.review ? " · requiere revisión" : ""}`,
@@ -131,4 +134,5 @@ export async function syncInvoiceForPaymentIntent(paymentIntentId: string) {
   for (const id of ids) await syncStripeInvoice(id);
   return ids.length > 0;
 }
+
 
