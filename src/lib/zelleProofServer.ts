@@ -1,4 +1,4 @@
-import { sendOrderSms } from "@/lib/orderSms";
+import { sendOrderNotification } from "@/lib/orderNotifications";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { adminDb } from "./firebase/admin";
@@ -199,7 +199,7 @@ export async function processReceipt(read: ReceiptRead, actor: AuditActor) {
         summary: `Confirmó automáticamente el pedido ${result.order.orderNum} para preparar; ingreso bancario pendiente de verificar`,
         meta: { orderId: read.orderId, revision: read.revision, bankConfirmed: false }, flagged: false });
       const o = result.current;
-      await sendOrderSms(o.id, "date-confirmed");
+      await sendOrderNotification(o.id, "date-confirmed");
       if (o.customerEmail) await sendEmail({ orderId: o.id, to: o.customerEmail, ...zelleOrderConfirmedEmail(o.orderNum, o.confirmedDate!, o.fulfillment, o.locale) });
       await sendAdminPush(`Pedido confirmado ${o.orderNum}`, `${o.customerName} · comprobante aceptado · banco por verificar`, { url: "/app/admin", type: "zelle" });
     }
@@ -209,3 +209,4 @@ export async function processReceipt(read: ReceiptRead, actor: AuditActor) {
     return { estado: "sin-revisar", confirmed: false, error: "El comprobante está guardado, pero no se pudo completar su lectura. Puedes reintentar." };
   }
 }
+

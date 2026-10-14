@@ -1,6 +1,7 @@
+import { queueOrderWhatsapp } from "@/lib/orderWhatsapp";
 import { notifyAdminPayment } from "@/lib/paymentPush";
 import { queueOrderEmail, dispatchOrderEmail } from "@/lib/orderEmailEvents";
-import { sendOrderSms } from "@/lib/orderSms";
+import { sendOrderNotification } from "@/lib/orderNotifications";
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { stripePaymentDate } from "@/lib/stripePaymentDate";
@@ -161,7 +162,8 @@ async function updateOrderPayment(pi: Stripe.PaymentIntent, status: "paid" | "fa
 
     patch.paymentStatus = status;
     if (status === "paid") {
-      Object.assign(patch, { paidAt, paidAtSource: paidAt ? "stripe" : null });
+      Object.assign(patch, { paidAt, paidAtSource: paidAt ? "stripe" : null, balanceDueCents: 0 });
+      queueOrderWhatsapp(tx, { ...snap.data(), id: ref.id } as Order, { ...snap.data(), ...patch, id: ref.id } as Order);
       queueOrderEmail(tx, { ...snap.data(), id: ref.id } as Order, "payment-confirmed");
     }
     tx.update(ref, patch);
@@ -170,6 +172,7 @@ async function updateOrderPayment(pi: Stripe.PaymentIntent, status: "paid" | "fa
     "Cobro insuficiente",
     new Error(`El pedido ${insufficient.num} recibió ${(insufficient.recibido / 100).toFixed(2)} y cuesta ${(insufficient.total / 100).toFixed(2)}. NO se marcó pagado; faltan ${(insufficient.falta / 100).toFixed(2)}.`)
   );
-  if (status === "paid") { await dispatchOrderEmail(ref.id, "payment-confirmed"); await notifyAdminPayment(ref.id); await sendOrderSms(ref.id, "payment-confirmed"); }
+  if (status === "paid") { await dispatchOrderEmail(ref.id, "payment-confirmed"); await notifyAdminPayment(ref.id); await sendOrderNotification(ref.id, "payment-confirmed"); }
 }
+
 

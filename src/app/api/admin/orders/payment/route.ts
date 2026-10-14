@@ -1,3 +1,4 @@
+import { queueOrderWhatsapp, dispatchOrderWhatsapp } from "@/lib/orderWhatsapp";
 import { notifyAdminPayment } from "@/lib/paymentPush";
 import { queueOrderEmail, dispatchOrderEmail } from "@/lib/orderEmailEvents";
 import { validPaymentDate } from "@/lib/paymentDate";
@@ -70,12 +71,13 @@ export async function POST(req: Request) {
       const applyFirstPayment = await prepareFirstPayment(tx, order, evidence);
       applyFirstPayment();
     }
-    if (Object.keys(change.patch).length) tx.update(ref, change.patch);
+    if (Object.keys(change.patch).length) { tx.update(ref, change.patch); queueOrderWhatsapp(tx, order, { ...order, ...change.patch } as Order); }
     if (change.patch.paymentStatus === "paid") queueOrderEmail(tx, order, "payment-confirmed");
     return { order, ...change };
   });
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
   const { order, patch, resumen, flagged } = result;
+  await dispatchOrderWhatsapp(order.id);
   if ((patch.paymentStatus ?? order.paymentStatus) === "paid") await dispatchOrderEmail(order.id, "payment-confirmed");
   if (!Object.keys(patch).length) return NextResponse.json({ ok: true, unchanged: true });
 
@@ -101,5 +103,6 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ ok: true, facturaAbierta, url: order.stripeInvoiceUrl ?? null });
 }
+
 
 

@@ -134,6 +134,11 @@ export interface Order {
   address: DeliveryAddress | null; // set when fulfillment = delivery
   customerPhone: string | null; // for the driver to call
   smsConsent?: import("./smsConsent").OrderSmsConsent | null;
+  whatsappConsent?: import("./whatsappConsent").OrderWhatsappConsent | null;
+  notificationChannel?: "none" | "sms" | "whatsapp";
+  whatsappAutomationEpoch?: number | null;
+  whatsappQueuedEvents?: Record<string, boolean>;
+  whatsappBankVerifiedAt?: number | null;
   /** "manual" = created by the obrador (IG / word of mouth); "app" = customer order. */
   source?: "app" | "manual";
   /** Public order form restricted to Zelle, including payment after delivery approval. */
@@ -357,3 +362,4 @@ export interface UserProfile {
   role: UserRole;
   createdAt: number;
 }
+

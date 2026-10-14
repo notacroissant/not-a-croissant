@@ -11,7 +11,7 @@ import { replyWindowOpen } from "@/lib/communicationPolicy";
 import { agentDisplayName, normalizeWhatsappPhone, matchingWhatsappOrders, whatsappOrderSummary } from "@/lib/whatsappWorkspace";
 import styles from "./whatsappInbox.module.css";
 
-type Config = { ready: boolean; phone: string; credentials: boolean; sender: boolean; enabled: boolean; incomingUrl: string; statusUrl: string };
+type Config = { orderAutomationEnabled?: boolean; ready: boolean; phone: string; credentials: boolean; sender: boolean; enabled: boolean; incomingUrl: string; statusUrl: string };
 const statusLabel: Record<string, string> = { sending: "Enviando", accepted: "Aceptado", queued: "En cola", sent: "Enviado", delivered: "Entregado", read: "Leído", received: "Recibido", unknown: "Envío por revisar", failed: "No enviado", undelivered: "No entregado" };
 const time = (date: number) => new Date(date).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
 const day = (date: number) => new Date(date).toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" });
@@ -197,7 +197,10 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
               {(index === 0 || day(messages[index - 1].createdAt) !== day(m.createdAt)) && <div className={styles.dayDivider}><span>{day(m.createdAt)}</span></div>}
               <div className={`${styles.message} ${m.direction === "out" ? styles.out : styles.in}`}>
                 <p>{m.body || "Adjunto recibido"}</p>{!!m.mediaCount && <small>{m.mediaCount} adjunto(s). Consulta los archivos en Twilio.</small>}
-                <small>{m.direction === "out" && <span>{agentDisplayName(m.senderName)} · NOT · </span>}{time(m.createdAt)}{m.direction === "out" && <span className={styles.delivery} data-error={["unknown", "failed", "undelivered"].includes(m.status)}>{["delivered", "read"].includes(m.status) && <Icon name="check" size={12} />}{statusLabel[m.status] || m.status}</span>}</small>
+                {m.automatic && <small>Pedido {m.orderNum}</small>}
+                {m.errorCode && <small>Error de Twilio: {m.errorCode}</small>}
+                {m.statusHistory?.length ? <details className={styles.deliveryHistory}><summary>Historial de entrega</summary>{m.statusHistory.map((h, i) => <p key={i}>{clock(h.at)} · {statusLabel[h.status] || h.status}{h.errorCode ? ` · Error ${h.errorCode}` : ""}</p>)}</details> : null}
+                <small>{m.direction === "out" && <span>{m.automatic ? "NOT · Automático" : `${agentDisplayName(m.senderName)} · NOT`} · </span>}{time(m.createdAt)}{m.direction === "out" && <span className={styles.delivery} data-error={["unknown", "failed", "undelivered"].includes(m.status)}>{["delivered", "read"].includes(m.status) && <Icon name="check" size={12} />}{statusLabel[m.status] || m.status}</span>}</small>
               </div>
             </Fragment>)}<div ref={endRef} />
           </div>
@@ -255,6 +258,7 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
   );
   return <div className={styles.root}>
     <div className={styles.overview}><div><span>ATENCIÓN AL CLIENTE</span><h2>Una conversación. Todo el contexto.</h2><p>Pedidos, equipo y respuestas en el mismo lugar.</p></div><PushToggle /></div>
+    {config && <p className={styles.automationNotice}>{config.orderAutomationEnabled ? "Avisos de pedidos habilitados; cada envío requiere consentimiento y aprobación vigente de todas las plantillas." : "Avisos automáticos de pedidos desactivados. La atención manual sigue disponible."}</p>}
     {entryMessage && <div className={styles.notice} role="status">{entryMessage}{config?.phone && <p>Número de NOT: <strong>{config.phone}</strong></p>}</div>}
     {config && !config.ready && <div className={styles.setup}>
       <img src="/mascot.svg" alt="" width="52" height="52" />

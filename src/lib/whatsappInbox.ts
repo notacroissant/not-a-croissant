@@ -17,12 +17,15 @@ export interface WhatsappThread {
 export interface WhatsappMessage {
   id: string; direction: "in" | "out"; body: string; createdAt: number; status: string;
   senderName?: string; mediaCount?: number; providerSid?: string | null;
+  automatic?: boolean; orderNum?: string; errorCode?: number | null;
+  statusHistory?: { status: string; at: number; errorCode?: number | null; source: string }[];
 }
 export function whatsappConfig() {
   const from = whatsappAddress(process.env.TWILIO_WHATSAPP_FROM);
   const credentials = !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN);
   const enabled = process.env.TWILIO_WHATSAPP_ENABLED === "true";
   return { ready: !!from && credentials && enabled, phone: from?.slice(9) || "", credentials, enabled, sender: !!from,
+    orderAutomationEnabled: process.env.TWILIO_WHATSAPP_ORDERS_ENABLED === "true",
     incomingUrl: `${siteBaseUrl()}/api/whatsapp/incoming`, statusUrl: `${siteBaseUrl()}/api/whatsapp/status` };
 }
 export const whatsappThreadKey = (from: string, to: string) => createHash("sha256").update(`${to}:${from}`).digest("hex");
@@ -40,6 +43,10 @@ export async function saveIncomingWhatsapp(form: URLSearchParams) {
     if (existing.exists) return false;
     const row = thread.data();
     tx.create(msg, { direction: "in", body, mediaCount, createdAt: now, status: "received", providerSid: sid });
+    if (["STOP", "STOPALL", "BAJA", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"].includes(body.trim().toUpperCase())) {
+      const key = createHash("sha256").update(from.slice(9)).digest("hex");
+      tx.set(db.doc(`whatsappPreferences/${key}`), { optedOut: true, updatedAt: now, source: "inbound", providerSid: sid }, { merge: true });
+    }
     tx.set(ref, { name, phone: from.slice(9), address: from, from: to, preview: body.slice(0, 160) || `${mediaCount} adjunto(s)`, updatedAt: now, lastInboundAt: now, lastInboundSid: sid,
       unread: Number(row?.unread || 0) + 1, status: "open", ...(row ? {} : { assignedUid: null, assignedName: null, sendingId: null, orderId: null, orderNum: null }) }, { merge: true });
     return true;
@@ -123,4 +130,5 @@ async function replyWhatsapp(id: string, payload: Record<string, unknown>, actor
   await auditLog({ action: "whatsapp.reply", actor: actorFrom(actor), summary: "Respondió por WhatsApp", meta: { threadId: id, providerSid: sent.sid } });
   return { ok: true, status: sent.status };
 }
+
 

@@ -1,4 +1,4 @@
-import { sendOrderSms } from "@/lib/orderSms";
+import { sendOrderNotification } from "@/lib/orderNotifications";
 import { checkShopper } from "@/lib/botProtection";
 import { NextResponse } from "next/server";
 import { verifyBearer } from "@/lib/firebase/admin";
@@ -39,7 +39,7 @@ export async function POST(req: Request) {
     });
     const result = read ? await processReceipt(read, actor) : { confirmed: false };
     if (!result.confirmed) {
-      await sendOrderSms(order.id, "receipt-received");
+      await sendOrderNotification(order.id, "receipt-received");
       if (order.customerEmail) {
         const mail = zelleProofReceivedEmail(order.orderNum, order.locale);
         await sendEmail({ orderId: order.id, to: order.customerEmail, ...mail });
@@ -53,3 +53,4 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "No se pudo guardar el comprobante. Intenta de nuevo." }, { status: 500 });
   }
 }
+

@@ -1,4 +1,5 @@
-import { sendOrderSms } from "@/lib/orderSms";
+import { queueOrderWhatsapp } from "@/lib/orderWhatsapp";
+import { sendOrderNotification } from "@/lib/orderNotifications";
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
@@ -53,7 +54,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "El pedido ya está entregado" }, { status: 409 });
   }
 
-  await ref.update({ status: next });
+  const changed = await db.runTransaction(async tx => {
+    const current = await tx.get(ref);
+    if (!current.exists || !current.updateTime?.isEqual(snap.updateTime!)) return false;
+    const before = { ...current.data(), id: ref.id } as Order;
+    tx.update(ref, { status: next, statusEditedAt: Date.now() });
+    queueOrderWhatsapp(tx, before, { ...before, status: next as OrderStatus });
+    return true;
+  });
+  if (!changed) return NextResponse.json({ error: "El pedido cambió. Actualiza antes de continuar." }, { status: 409 });
   await notifyCustomer(order, next);
 
   await auditLog({
@@ -72,8 +81,9 @@ async function notifyCustomer(order: Order, status: OrderStatus) {
   if (status !== 2 && status !== 3 && status !== 4) return;
   const mail = statusChangeEmail(order.orderNum, status, order.fulfillment as Fulfillment, order.locale);
   await Promise.all([
-    sendOrderSms(order.id, `status-${status}`),
+    sendOrderNotification(order.id, `status-${status}`),
     order.customerEmail ? sendEmail({ orderId: order.id, to: order.customerEmail, ...mail }) : Promise.resolve(false),
   ]);
 }
+
 

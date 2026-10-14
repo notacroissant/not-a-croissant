@@ -20,3 +20,5 @@
 }
 @media(max-width:359px){.actions button{font-size:10px;padding:6px}.actions button svg{display:none}.chatHead{gap:3px}.iconButton{width:40px}.identity strong{font-size:14px}.composeRow{grid-template-columns:40px minmax(0,1fr) 44px;gap:4px}}
 @media(prefers-reduced-motion:reduce){.sending{animation-duration:2s}}
+
+.automationNotice{font-size:12px;line-height:1.5;color:#765346;margin:0}.deliveryHistory{font-size:11px;margin:6px 0}.deliveryHistory summary{cursor:pointer;padding:8px 0;min-height:32px}.deliveryHistory p{font-size:11px;margin:5px 0;line-height:1.4}

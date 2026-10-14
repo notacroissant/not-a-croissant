@@ -28,7 +28,7 @@ export async function claimOrderRequest(uid: string, body: Record<string, unknow
   // New consent choices are immutable within an attempt. An unchecked new
   // form may recover an old committed order, but can never add consent to it.
   const compatibleFingerprints = new Set([fingerprint]);
-  if (!versioned || body.smsConsent === false) {
+  if (body.whatsappConsentVersion === undefined && (!versioned || body.smsConsent === false)) {
     compatibleFingerprints.add(createHash("sha256").update(canonical(legacyPayload)).digest("hex"));
     for (const consent of [false, true]) for (const locale of ["es", "en"]) {
       compatibleFingerprints.add(createHash("sha256").update(canonical({ ...legacyPayload, smsConsent: consent, smsConsentLocale: locale })).digest("hex"));
@@ -94,3 +94,4 @@ export async function finishOrderRequest(request: OrderRequest, response: Respon
     return true;
   });
 }
+

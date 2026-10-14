@@ -4,6 +4,9 @@ import "./quick-order.css";
 
 import GuestOrderNotice from "@/components/portal/GuestOrderNotice";
 import SmsConsent from "@/components/portal/SmsConsent";
+import WhatsappConsent from "@/components/portal/WhatsappConsent";
+import { WHATSAPP_CONSENT_VERSION } from "@/lib/whatsappConsent";
+import { normalizeWhatsappPhone } from "@/lib/whatsappWorkspace";
 import { normalizeSmsPhone, SMS_CONSENT_VERSION } from "@/lib/smsConsent";
 import QuickOrderProducts from "@/components/portal/QuickOrderProducts";
 import { FulfillmentInfo } from "@/components/OrderInformation";
@@ -127,7 +130,8 @@ export default function CheckoutPage() {
   const [addr, setAddr] = useState<AddrState>(EMPTY_ADDR);
   const [phone, setPhone] = useState("");
   const [smsConsent, setSmsConsent] = useState(false);
-  useEffect(() => { setSmsConsent(false); }, [locale]);
+  const [whatsappConsent, setWhatsappConsent] = useState(false);
+  useEffect(() => { setSmsConsent(false); setWhatsappConsent(false); }, [locale]);
   const [saveAddr, setSaveAddr] = useState(true);
   const editedDelivery = useRef({ address: false, phone: false });
   const markAddressEdited = () => {
@@ -136,6 +140,7 @@ export default function CheckoutPage() {
   const changePhone = (value: string) => {
     editedDelivery.current.phone = true;
     if (normalizeSmsPhone(value) !== normalizeSmsPhone(phone)) setSmsConsent(false);
+    if (normalizeWhatsappPhone(value) !== normalizeWhatsappPhone(phone)) setWhatsappConsent(false);
     setPhone(value);
   };
 
@@ -317,6 +322,11 @@ export default function CheckoutPage() {
     smsConsent,
     smsConsentLocale: locale,
     smsConsentVersion: SMS_CONSENT_VERSION,
+    whatsappConsent,
+    whatsappConsentLocale: locale,
+    whatsappConsentVersion: WHATSAPP_CONSENT_VERSION,
+    notificationChannel: whatsappConsent ? "whatsapp" : smsConsent ? "sms" : "none",
+    locale,
     paymentMethod: zelleOnly ? "zelle" : fulfillment === "delivery" ? "card" : payment,
     ...(zelleOnly ? { checkoutMode: "zelle-link" } : {}),
     notes: notes || null,
@@ -685,7 +695,8 @@ export default function CheckoutPage() {
             </div>}
 
             <details className="quick-info"><summary>{locale === "en" ? "Add a note (optional)" : "Añadir una nota (opcional)"}</summary><label>{locale === "en" ? "Order notes (optional)" : "Notas del pedido (opcional)"}<textarea className="field" maxLength={1000} value={notes} onChange={e => setNotes(e.target.value)} rows={2} /></label></details>
-            <details className="quick-info" open={smsExpanded} onToggle={e => setSmsExpanded(e.currentTarget.open)}><summary>{locale === "en" ? "SMS updates (optional)" : "Avisos por SMS (opcional)"}</summary>{/* Keep the full opt-in disclosure and its review link; never infer consent. */}<SmsConsent checked={smsConsent} onChange={setSmsConsent} locale={locale} /></details>
+            <details className="quick-info"><summary>{locale === "en" ? "WhatsApp updates (optional)" : "Avisos por WhatsApp (opcional)"}</summary><WhatsappConsent checked={whatsappConsent} onChange={checked => { setWhatsappConsent(checked); if (checked) setSmsConsent(false); }} locale={locale} /></details>
+            <details className="quick-info" open={smsExpanded} onToggle={e => setSmsExpanded(e.currentTarget.open)}><summary>{locale === "en" ? "SMS updates (optional)" : "Avisos por SMS (opcional)"}</summary>{/* Keep the full opt-in disclosure and its review link; never infer consent. */}<SmsConsent checked={smsConsent} onChange={checked => { setSmsConsent(checked); if (checked) setWhatsappConsent(false); }} locale={locale} /></details>
             <p className="quick-email-note">{t("checkout.emailUpdates")}</p>
           </div>
         </> : order?.clientSecret && <section className="quick-section"><h2>{locale === "en" ? "Pay to finish your order" : "Paga para terminar el pedido"}</h2><StripePayment clientSecret={order.clientSecret} totalCents={order.totalCents} returnUrl={returnUrl} onSuccess={() => {
@@ -814,3 +825,4 @@ function PaymentRow({ active, onClick, icon, label, hint }: { active: boolean; o
     </button>
   );
 }
+

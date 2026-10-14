@@ -8,6 +8,21 @@ const mocks = vi.hoisted(() => ({ getToken: vi.fn(async () => "test-token"), fet
 vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({ user: { uid: "staff", displayName: "Will" }, profile: { name: "Will" }, getToken: mocks.getToken }) }));
 vi.mock("@/components/portal/PushToggle", () => ({ default: () => null }));
 const id = "a".repeat(64);
+it("identifies automatic order messages, displays delivery history and keeps uncertain sends blocked", async () => {
+  const original = mocks.fetch.getMockImplementation()!;
+  mocks.fetch.mockImplementation(async (url: string, init: RequestInit) => {
+    const response = await original(url, init), data = await response.json();
+    if (data.messages) { data.thread.sendingId = "auto_test"; data.messages = [{ id: "auto_test", direction: "out", automatic: true, senderName: "NOT · Automático", orderNum: "NAC-1", body: "Order update", createdAt: Date.now(), status: "unknown", errorCode: 63016, statusHistory: [{ status: "sending", at: Date.now(), source: "application" }, { status: "unknown", at: Date.now(), errorCode: 63016, source: "provider-response" }] }]; }
+    return { ok: true, json: async () => data };
+  });
+  await act(async () => root.render(createElement(WhatsAppInbox, { orders: [order], onOpenOrder: vi.fn() })));
+  expect(host.textContent).toContain("Avisos automáticos de pedidos desactivados");
+  expect(host.textContent).toContain("NOT · Automático"); expect(host.textContent).toContain("Historial de entrega");
+  expect(host.textContent).toContain("Error de Twilio: 63016"); expect(host.textContent).toContain("Envío por revisar");
+  expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+});
+
+
 const order = { id: "order-1", orderNum: "NAC-1", customerName: "Customer", customerPhone: "9144547959", totalCents: 3000, paymentStatus: "pending", confirmedDate: null, items: [], fulfillment: "pickup" } as unknown as Order;
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
