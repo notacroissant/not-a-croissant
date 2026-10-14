@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentDisplayName, inboxOrderHref, matchingWhatsappOrders, normalizeWhatsappPhone, signedWhatsappBody, whatsappOrderSummary } from "../whatsappWorkspace";
+import { agentDisplayName, inboxOrderHref, matchingWhatsappOrders, normalizeWhatsappPhone, whatsappOrderSummary } from "../whatsappWorkspace";
 import type { Order } from "../types";
 const order = { id: "order-1", orderNum: "NAC-1", customerPhone: "(914) 454-7959", customerName: "Test", items: [{ qty: 1, name: "Docena" }], totalCents: 3000, confirmedDate: null, pickupDate: "2026-10-16", paymentStatus: "pending" } as Order;
 describe("WhatsApp order context", () => {
@@ -26,7 +26,5 @@ describe("WhatsApp order context", () => {
   });
   it("shows the agent without exposing an email in customer signatures", () => {
     expect(agentDisplayName("staff@example.com")).toBe("Equipo NOT");
-    expect(signedWhatsappBody("Hola", "Will", true)).toBe("Hola\n\n— Will · NOT");
-    expect(signedWhatsappBody("Hola", "Will", false)).toBe("Hola");
   });
 });

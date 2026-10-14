@@ -32,6 +32,7 @@ const click = async (label: string) => {
 it("opens the existing order conversation, identifies the agent and preserves the chat while managing an order", async () => {
   const openOrder = vi.fn();
   await act(async () => root.render(createElement(WhatsAppInbox, { orders: [order], onOpenOrder: openOrder })));
+  expect(host.textContent).not.toContain("Incluir firma");
   expect(host.textContent).toContain("Will (tú)");
   expect(host.textContent).toContain("Sofia · NOT");
   await click("Gestionar pedido");
@@ -41,12 +42,27 @@ it("opens the existing order conversation, identifies the agent and preserves th
   expect(mocks.fetch.mock.calls.some(([, init]) => init.method === "POST")).toBe(false);
   await click("Enviar respuesta");
   const post = mocks.fetch.mock.calls.find(([, init]) => init.method === "POST");
-  expect(JSON.parse(post![1].body as string)).toMatchObject({ action: "reply", threadId: id, signature: true });
+  expect(JSON.parse(post![1].body as string)).toMatchObject({ action: "reply", threadId: id });
 });
 it("does not blank an already selected conversation when it is clicked again", async () => {
   await act(async () => root.render(createElement(WhatsAppInbox, { orders: [order], onOpenOrder: vi.fn() })));
   const row = [...host.querySelectorAll("aside button")].find(b => b.textContent?.includes("Customer"));
   await act(async () => (row as HTMLButtonElement).click());
+  expect(host.textContent).not.toContain("Incluir firma");
   expect(host.textContent).toContain("Will (tú)");
   expect(host.querySelector("textarea")).not.toBeNull();
+});
+
+it("tracks the visible mobile viewport as the keyboard opens and cleans up listeners", async () => {
+  const visual = new EventTarget() as EventTarget & { height: number; offsetTop: number };
+  visual.height = 740; visual.offsetTop = 0;
+  vi.stubGlobal("visualViewport", visual);
+  await act(async () => root.render(createElement(WhatsAppInbox, { orders: [order], onOpenOrder: vi.fn() })));
+  const workspace = host.querySelector<HTMLElement>('[style*="--wa-viewport-height"]');
+  expect(workspace?.style.getPropertyValue("--wa-viewport-height")).toBe("740px");
+  await act(async () => { visual.height = 360; visual.offsetTop = 20; visual.dispatchEvent(new Event("resize")); });
+  expect(workspace?.style.getPropertyValue("--wa-viewport-height")).toBe("360px");
+  expect(workspace?.style.getPropertyValue("--wa-viewport-top")).toBe("20px");
+  expect(host.querySelector('details summary')?.textContent).toBeTruthy();
+  expect([...host.querySelectorAll("details")].filter(d => d.open)).toHaveLength(0);
 });
