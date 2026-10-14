@@ -13,3 +13,27 @@
 .overview{align-items:flex-start;flex-direction:column;gap:10px}.overview h2{font-size:20px}.overview>div>span,.overview p{display:none}.workspace{grid-template-columns:1fr;height:auto;min-height:320px;border-radius:14px}.chat{display:none}.list{border-right:0}.selected{position:fixed;z-index:100;left:0;right:0;top:var(--wa-viewport-top,0px);height:var(--wa-viewport-height,100dvh);min-height:0;border:0;border-radius:0;padding-top:env(safe-area-inset-top);box-sizing:border-box;background:#fffaf4}.selected .list{display:none}.selected .chat{display:flex;height:100%;min-height:0;max-height:100%;overflow:hidden}.back{display:block;grid-column:1/-1;justify-self:start;padding:5px 0;min-height:36px;border:0;margin:0}.chatHead{padding:4px 12px 6px;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px}.chatHead>strong{font-size:15px}.chatHead>span{font-size:11px;align-self:center}.agent{grid-column:1/-1;margin-top:2px}.avatar{width:24px;height:24px;font-size:11px}.agent>div>span{display:none}.window{font-size:10px;padding:4px 6px}.actions{grid-column:1/-1}.actions summary{padding:5px 0;min-height:28px}.context{padding:6px 12px;max-height:150px}.orderCard{align-items:flex-start;flex-direction:column}.messages{padding:12px;gap:9px}.message{max-width:90%;padding:10px 12px}.composer{padding:6px 12px max(8px,env(safe-area-inset-bottom))}.composer textarea{height:50px;max-height:90px;resize:none}.composer>div{margin-top:5px}.composer small{font-size:10px;max-width:50%}.quickReplies{margin-bottom:5px}.quickReplies summary{min-height:28px;line-height:28px}.quickReplies>div{max-height:80px}.preview{display:none}.setup{padding:16px;gap:10px}.setup img{width:36px;height:36px}
 }
 @media(max-width:700px) and (max-height:450px){.chatHead{padding-top:0}.agent,.chatHead>span{display:none}.back{grid-column:auto;grid-row:1;padding:4px 0}.chatHead>strong{grid-column:2;grid-row:1;max-width:180px}.actions summary{padding:2px 0;min-height:24px}.context{max-height:100px}.composer textarea{height:44px}.messages{padding:8px}}
+
+/* Keep the editor and send action on one row, independent of content height. */
+.workspace{grid-template-rows:minmax(0,1fr);color:var(--ink)}
+.workspace button:disabled{opacity:.5;cursor:default}
+.workspace button:focus-visible,.workspace summary:focus-visible{outline:2px solid #490000;outline-offset:2px}
+.actions>div{flex-wrap:nowrap;max-height:none;gap:8px;overflow-x:auto}
+.actions button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:44px;white-space:nowrap;font-weight:700}
+.actions button:first-child{background:#490000;color:#F6DDBE}
+.composer .composeRow{display:grid;grid-template-columns:minmax(0,1fr) 54px;gap:8px;align-items:end;margin:0}
+.composeRow textarea{min-width:0;height:54px;max-height:90px}
+.composer .send{display:flex;flex-direction:column;align-items:center;justify-content:center;width:54px;height:54px;min-height:54px;padding:4px;gap:1px;border:0;border-radius:14px;background:#490000;color:#F6DDBE;font:inherit;font-size:10px;font-weight:700;cursor:pointer;touch-action:manipulation}
+.composeHint{display:block;margin-top:4px;max-width:none!important}
+@media(max-width:700px){
+.selected{display:flex;flex-direction:column;z-index:900;isolation:isolate}
+.selected .chat{flex:1;height:auto;width:100%;min-height:0}
+.chatHead{max-height:35%;overflow-y:auto;overscroll-behavior:contain}
+.actions{padding-top:4px}.actions>div{gap:6px}
+.composer{position:relative;z-index:1;padding:6px 10px max(6px,env(safe-area-inset-bottom));max-height:45%;overflow-y:auto;overscroll-behavior:contain}
+.composer .composeRow{position:sticky;bottom:0;background:white;padding-top:3px}
+.composer .composeHint{font-size:10px;line-height:14px}
+.quickReplies summary{min-height:32px;line-height:32px}
+.context{max-height:20%}
+}
+

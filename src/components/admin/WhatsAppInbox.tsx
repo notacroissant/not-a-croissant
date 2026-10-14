@@ -1,4 +1,5 @@
 "use client";
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useAuth } from "@/context/AuthContext";
 import PushToggle from "@/components/portal/PushToggle";
@@ -21,6 +22,14 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
   const [locale, setLocale] = useState<"es" | "en">("en");
   const [entryMessage, setEntryMessage] = useState("");
   const agent = agentDisplayName(profile?.name || user?.displayName);
+  const [mobile, setMobile] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia?.("(max-width: 700px)");
+    if (!query) return;
+    const update = () => setMobile(query.matches);
+    update(); query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
   const [viewport, setViewport] = useState<{ height: number; top: number } | null>(null);
   const messageList = useRef<HTMLDivElement>(null), followLatest = useRef(true);
   useEffect(() => {
@@ -128,19 +137,7 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
       : en ? `Hi ${thread.name}! Welcome to Not a Croissant. How can we help with your medialunas?` : `¡Hola, ${thread.name}! Bienvenido a Not a Croissant. ¿En qué te ayudamos con tus medialunas?`;
     setDrafts(previous => ({ ...previous, [selected]: previous[selected] ? `${previous[selected]}\n\n${body}` : body }));
   }
-  return <div className={styles.root}>
-    <div className={styles.overview}><div><span>ATENCIÓN AL CLIENTE</span><h2>Una conversación. Todo el contexto.</h2><p>Pedidos, equipo y respuestas en el mismo lugar.</p></div><PushToggle /></div>
-    {config && <p className={styles.notice}>{config.orderAutomationEnabled ? "Avisos de pedidos habilitados; cada envío requiere consentimiento y aprobación vigente de todas las plantillas." : "Avisos automáticos de pedidos desactivados. La atención manual sigue disponible."}</p>}
-    {entryMessage && <div className={styles.notice} role="status">{entryMessage}{config?.phone && <p>Número de NOT: <strong>{config.phone}</strong></p>}</div>}
-    {config && !config.ready && <div className={styles.setup}>
-      <img src="/mascot.svg" alt="" width="52" height="52" />
-      <div><strong>La bandeja está preparada. Falta conectar el número.</strong><p>Registra el número de NOT en WhatsApp desde Twilio y vincula la cuenta de Meta. Cuando se complete, aquí llegarán las conversaciones de los tres dispositivos.</p>
-      <ol><li>{config.credentials ? "Conexión con Twilio configurada." : "Conectar la cuenta de Twilio."}</li><li>{config.sender ? `Número seleccionado: ${config.phone}.` : "Registrar el número como remitente de WhatsApp."}</li><li>{config.enabled ? "WhatsApp habilitado." : "Completar la activación y comprobar un mensaje real."}</li></ol>
-      <a href="https://www.twilio.com/docs/whatsapp/self-sign-up" target="_blank" rel="noreferrer">Abrir guía de activación</a>
-      <details><summary>Datos para conectar la bandeja</summary><p>En el remitente de WhatsApp de Twilio, configura estas direcciones con método POST:</p><label>Mensajes entrantes<input readOnly value={config.incomingUrl} onFocus={e => e.currentTarget.select()} /></label><label>Estado de los mensajes<input readOnly value={config.statusUrl} onFocus={e => e.currentTarget.select()} /></label></details></div>
-    </div>}
-
-    {!selected && error && <div className={styles.error} role="alert">{error}<button onClick={() => { setError(""); void refresh(); }}>Actualizar</button></div>}
+  const workspace = (
     <div className={`${styles.workspace} ${selected ? styles.selected : ""}`} style={viewport ? { "--wa-viewport-height": `${viewport.height}px`, "--wa-viewport-top": `${viewport.top}px` } as CSSProperties : undefined}>
       <aside className={styles.list} aria-label="Conversaciones de WhatsApp">
         <div className={styles.listHead}><strong>WhatsApp de NOT</strong><span>{config?.phone || "Número pendiente"}</span><input aria-label="Buscar conversaciones" placeholder="Cliente, teléfono, pedido o mensaje" value={search} onChange={e => setSearch(e.target.value)} /><div className={styles.filters}>{[["open", "Pendientes"], ["unread", "Sin responder"], ["mine", "Mías"], ["unassigned", "Sin asignar"], ["resolved", "Resueltas"], ["all", "Todas"]].map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</div></div>
@@ -150,9 +147,9 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
       <section className={styles.chat} aria-label="Conversación seleccionada">
     {selected && error && <div className={styles.error} role="alert">{error}<button onClick={() => { setError(""); void refresh(); }}>Actualizar</button></div>}
         {!selected ? <div className={styles.empty}><img src="/mascot.svg" alt="" width="100" height="100" /><h3>Un número. Todo el equipo.</h3><p>Elige una conversación y pulsa «Atender». Los demás verán quién está respondiendo.</p></div> : !thread ? <p className={styles.empty}>Cargando conversación…</p> : <>
-          <header className={styles.chatHead}><button className={styles.back} disabled={busy} onClick={() => { selectedRef.current = ""; setSelected(""); setThread(null); setMessages([]); }}>← Conversaciones</button><strong>{thread.name}</strong><span>{thread.phone}</span><div className={styles.agent}><span className={styles.avatar}>{agentDisplayName(thread.assignedName).slice(0, 1)}</span><div><strong>{thread.assignedName ? `${thread.assignedName}${mine ? " (tú)" : ""}` : "Sin asignar"}</strong><span>{thread.assignedName ? "Responsable de esta conversación" : "Pulsa Atender para hacerte cargo"}</span></div><span className={styles.window}>{openWindow ? `Respuesta libre · ${Math.floor(responseMinutes / 60)} h ${responseMinutes % 60} min` : "Ventana cerrada"}</span></div><details className={styles.actions}><summary>Gestionar atención</summary><div>
-            {thread.status === "resolved" ? <button disabled={busy} onClick={() => void action("reopen")}>Reabrir</button> : mine ? <><button disabled={busy || !!thread.sendingId} onClick={() => void action("resolve")}>Marcar resuelta</button><button disabled={busy || !!thread.sendingId} onClick={() => void action("release")}>Liberar</button></> : <button disabled={busy || !!thread.sendingId} onClick={() => void action(thread.assignedUid ? "takeover" : "claim")}>{thread.assignedUid ? "Tomar conversación" : "Atender"}</button>}
-          </div></details></header>
+          <header className={styles.chatHead}><button className={styles.back} disabled={busy} onClick={() => { selectedRef.current = ""; setSelected(""); setThread(null); setMessages([]); }}>← Conversaciones</button><strong>{thread.name}</strong><span>{thread.phone}</span><div className={styles.agent}><span className={styles.avatar}>{agentDisplayName(thread.assignedName).slice(0, 1)}</span><div><strong>{thread.assignedName ? `${thread.assignedName}${mine ? " (tú)" : ""}` : "Sin asignar"}</strong><span>{thread.assignedName ? "Responsable de esta conversación" : "Pulsa Atender para hacerte cargo"}</span></div><span className={styles.window}>{openWindow ? `Respuesta libre · ${Math.floor(responseMinutes / 60)} h ${responseMinutes % 60} min` : "Ventana cerrada"}</span></div><div className={styles.actions} aria-label="Acciones de atención"><div>
+            {thread.status === "resolved" ? <button disabled={busy} onClick={() => void action("reopen")}><span aria-hidden="true">↻</span> Reabrir</button> : mine ? <><button disabled={busy || !!thread.sendingId} onClick={() => void action("resolve")} aria-label="Marcar resuelta"><span aria-hidden="true">✓</span> Resolver</button><button disabled={busy || !!thread.sendingId} onClick={() => void action("release")} title="Dejar disponible para otro miembro del equipo"><span aria-hidden="true">↗</span> Liberar</button></> : <button disabled={busy || !!thread.sendingId} onClick={() => void action(thread.assignedUid ? "takeover" : "claim")}><span aria-hidden="true">＋</span> {thread.assignedUid ? "Tomar conversación" : "Atender"}</button>}
+          </div></div></header>
           <details className={styles.context} key={thread.id}>
             <summary>{thread.orderNum ? `Pedido ${thread.orderNum}` : matches.length ? `${matches.length} pedido(s) con este teléfono` : "Vincular un pedido"}</summary>
             {linkedOrder && <div className={styles.orderCard}><div><strong>{linkedOrder.orderNum} · {linkedOrder.customerName}</strong><span>${(linkedOrder.totalCents / 100).toFixed(2)} · {linkedOrder.balanceDueCents && linkedOrder.balanceDueCents > 0 ? `Saldo pendiente: $${(linkedOrder.balanceDueCents / 100).toFixed(2)}` : linkedOrder.paymentStatus === "paid" ? "Pagado" : linkedOrder.paymentStatus === "refunded" ? "Reembolsado" : "Pago pendiente"} · {linkedOrder.fulfillment === "delivery" ? "Delivery" : "Recogida"}</span><span>{linkedOrder.cancelledAt ? "Cancelado" : ["Recibido", "En preparación", "Listo", "En reparto", "Entregado"][linkedOrder.status]}</span><span>{linkedOrder.confirmedDate ? `Fecha confirmada: ${linkedOrder.confirmedDate}` : "Fecha pendiente de confirmar"}</span><span>{linkedOrder.items.map(i => `${i.qty} × ${i.name}`).join(" · ")}</span></div><button type="button" onClick={() => onOpenOrder(linkedOrder.id)}>Gestionar pedido</button></div>}
@@ -172,14 +169,30 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
             {!openWindow && <p>La ventana de respuesta de 24 horas terminó. Espera un mensaje nuevo del cliente; los avisos fuera de esa ventana requieren una plantilla aprobada.</p>}
             {!!thread.sendingId && <p role="status">Hay un envío en curso o pendiente de revisar. Evitamos reenviarlo para no duplicar el mensaje.</p>}
             <details className={styles.quickReplies}><summary>Respuestas rápidas</summary><div><label>Idioma<select aria-label="Idioma de respuestas rápidas" value={locale} onChange={e => setLocale(e.target.value as "es" | "en")}><option value="en">English</option><option value="es">Español</option></select></label>{[["hello", "Saludo"], ["order", "Resumen del pedido"], ["shop", "Enlace para pedir"], ["thanks", "Despedida"]].map(([key, label]) => <button type="button" key={key} disabled={busy || !mine || (key === "order" && !linkedOrder)} onClick={() => insertReply(key as "hello" | "order" | "shop" | "thanks")}>{label}</button>)}</div></details>
-            <textarea aria-label="Respuesta por WhatsApp" placeholder={mine ? "Escribe tu respuesta…" : "Pulsa Atender para responder"} maxLength={1600} value={draft} onChange={e => setDrafts(previous => ({ ...previous, [selected]: e.target.value }))} disabled={busy || !mine || !config?.ready || !openWindow || !!thread.sendingId || thread.status !== "open"} />
-            
-            {draft.trim() && <details className={styles.preview}><summary>Vista previa de lo que recibe el cliente</summary><p>{draft.trim()}</p></details>}
-            <div><small>{draft.length}/1600 · {mine ? `Respondes como ${agent}` : "Asigna la conversación para responder"}</small><button className="btn" type="submit" disabled={busy || !draft.trim() || draft.length > 1600 || !mine || !config?.ready || !openWindow || !!thread.sendingId || thread.status !== "open"}>{busy ? "Procesando…" : "Enviar respuesta"}</button></div>
+            <div className={styles.composeRow}>
+            <textarea aria-label="Respuesta por WhatsApp" placeholder={mine ? "Escribe tu respuesta…" : "Pulsa Atender para responder"} maxLength={1600} value={draft} onChange={e => setDrafts(previous => ({ ...previous, [selected]: e.target.value }))} disabled={busy || !mine || !config?.ready || !openWindow || !!thread.sendingId || thread.status !== "open"} /><button className={styles.send} aria-label="Enviar respuesta" title="Enviar respuesta" type="submit" disabled={busy || !draft.trim() || draft.length > 1600 || !mine || !config?.ready || !openWindow || !!thread.sendingId || thread.status !== "open"}><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2"><path d="m5 12 7-7 7 7M12 5v15" /></svg><span>{busy ? "…" : "Enviar"}</span></button>
+            </div>
+            <small className={styles.composeHint}>{draft.length}/1600 · {mine ? `Respondes como ${agent}` : "Pulsa Atender para responder"}</small>
+
           </form>
         </>}
       </section>
     </div>
+  );
+  return <div className={styles.root}>
+    <div className={styles.overview}><div><span>ATENCIÓN AL CLIENTE</span><h2>Una conversación. Todo el contexto.</h2><p>Pedidos, equipo y respuestas en el mismo lugar.</p></div><PushToggle /></div>
+    {config && <p className={styles.notice}>{config.orderAutomationEnabled ? "Avisos de pedidos habilitados; cada envío requiere consentimiento y aprobación vigente de todas las plantillas." : "Avisos automáticos de pedidos desactivados. La atención manual sigue disponible."}</p>}
+    {entryMessage && <div className={styles.notice} role="status">{entryMessage}{config?.phone && <p>Número de NOT: <strong>{config.phone}</strong></p>}</div>}
+    {config && !config.ready && <div className={styles.setup}>
+      <img src="/mascot.svg" alt="" width="52" height="52" />
+      <div><strong>La bandeja está preparada. Falta conectar el número.</strong><p>Registra el número de NOT en WhatsApp desde Twilio y vincula la cuenta de Meta. Cuando se complete, aquí llegarán las conversaciones de los tres dispositivos.</p>
+      <ol><li>{config.credentials ? "Conexión con Twilio configurada." : "Conectar la cuenta de Twilio."}</li><li>{config.sender ? `Número seleccionado: ${config.phone}.` : "Registrar el número como remitente de WhatsApp."}</li><li>{config.enabled ? "WhatsApp habilitado." : "Completar la activación y comprobar un mensaje real."}</li></ol>
+      <a href="https://www.twilio.com/docs/whatsapp/self-sign-up" target="_blank" rel="noreferrer">Abrir guía de activación</a>
+      <details><summary>Datos para conectar la bandeja</summary><p>En el remitente de WhatsApp de Twilio, configura estas direcciones con método POST:</p><label>Mensajes entrantes<input readOnly value={config.incomingUrl} onFocus={e => e.currentTarget.select()} /></label><label>Estado de los mensajes<input readOnly value={config.statusUrl} onFocus={e => e.currentTarget.select()} /></label></details></div>
+    </div>}
+
+    {!selected && error && <div className={styles.error} role="alert">{error}<button onClick={() => { setError(""); void refresh(); }}>Actualizar</button></div>}
+    {mobile && selected ? createPortal(workspace, document.body) : workspace}
   </div>;
 }
 
