@@ -136,7 +136,7 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
   useEffect(() => {
     if (!editor.current) return;
     editor.current.style.height = "44px";
-    editor.current.style.height = `${Math.max(44, Math.min(editor.current.scrollHeight, mobile ? 88 : 120))}px`;
+    editor.current.style.height = `${Math.max(44, Math.min(editor.current.scrollHeight + 2, mobile ? 88 : 120))}px`;
   }, [draft, selected, mobile]);
   const canCompose = !!thread && mine && !!config?.ready && openWindow && !thread.sendingId && thread.status === "open";
   const composeReason = !config?.ready ? "WhatsApp pendiente de conexión" : thread?.status === "resolved" ? "Reabre la conversación para responder" : !mine ? (thread?.assignedName ? `Está atendiendo ${thread.assignedName}` : "Pulsa Atender para responder") : !openWindow ? "La ventana de respuesta ha terminado" : thread?.sendingId ? "Envío pendiente de confirmar" : "";
