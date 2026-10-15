@@ -5,6 +5,7 @@ import type { Order } from "@/lib/types";
 import type { WhatsappThread } from "@/lib/whatsappInbox";
 import type { WhatsappCustomerContext } from "@/lib/whatsappCustomer";
 import { normalizeWhatsappPhone } from "@/lib/whatsappWorkspace";
+import type { CustomerEditValues } from "./WhatsAppCustomerEditor";
 
 export default function useWhatsappCustomer(thread: WhatsappThread | null, orders: Order[]) {
   const { getToken } = useAuth();
@@ -52,5 +53,21 @@ export default function useWhatsappCustomer(thread: WhatsappThread | null, order
     } catch (e) { if (current.current === scope) setError((e as Error).message); }
     finally { if (current.current === scope) setSaving(false); }
   }
-  return { data: data?.scope === scope ? data.value : null, loading, error, saving, refresh, select };
+  const saveInFlight = useRef(false);
+  async function saveProfile(key: string, patch: Partial<CustomerEditValues>): Promise<boolean> {
+    const profile = data?.scope === scope ? data.value.profile : null;
+    if (!id || saving || saveInFlight.current || !profile || profile.key !== key || profile.kind === "order" || profile.deleted) return false;
+    saveInFlight.current = true; setSaving(true); setError("");
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Vuelve a iniciar sesión.");
+      const response = await fetch("/api/admin/customer-meta", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ key, ...patch }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "No se pudo guardar la ficha.");
+      if (current.current === scope) await refresh();
+      return true;
+    } catch (e) { if (current.current === scope) setError((e as Error).message); return false; }
+    finally { saveInFlight.current = false; if (current.current === scope) setSaving(false); }
+  }
+  return { data: data?.scope === scope ? data.value : null, loading, error, saving, refresh, select, saveProfile };
 }

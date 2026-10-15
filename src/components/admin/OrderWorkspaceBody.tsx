@@ -1,13 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { Order, Fulfillment } from "@/lib/types";
-import type { OrderActions } from "./orderWorkspaceTypes";
+import type { OrderActions, OrderWorkspaceTab } from "./orderWorkspaceTypes";
 import { effectiveTimeSlot, timeSlotLabel, type TimeSlot } from "@/lib/serviceSchedule";
 import OrderStatusBadge from "./OrderStatusBadge";
 import { describeItems, fmtCents, formatOrderDate, formatAddress, mapsUrl } from "@/lib/format";
 import { invoiceBlocker } from "@/lib/invoice";
 import { zelleOrderConfirmed } from "@/lib/zelleConfirmation";
-import { waLink } from "@/lib/whatsapp";
+import { inboxOrderHref } from "@/lib/whatsappWorkspace";
 import { telHref } from "@/lib/phone";
 import Icon, { IconLabel } from "@/components/ui/Icon";
 import HelpTip from "@/components/ui/HelpTip";
@@ -21,16 +21,11 @@ import WorkTabs from "./WorkTabs";
 const PAY_LABEL: Record<string, string> = { apple: "Apple Pay", google: "Google Pay", card: "Tarjeta", zelle: "Zelle", cash: "Efectivo", other: "Otro" };
 
 /** WhatsApp + call buttons for an order's customer phone (nothing if no phone). */
-function ContactButtons({ order: o }: { order: Order }) {
+function ContactButtons({ order: o, onReturnToConversation }: { order: Order; onReturnToConversation?: () => void }) {
   if (!o.customerPhone) return null;
-  const wa = waLink(o.customerPhone, `Hola ${o.customerName}, sobre tu pedido ${o.orderNum} 🥐`);
   return (
     <>
-      {wa && (
-        <a href={wa} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "#25D366", color: "#fff", padding: "8px 10px", fontSize: 12, fontWeight: 700 }}>
-          <IconLabel name="chat" size={14}>WhatsApp</IconLabel>
-        </a>
-      )}
+      {onReturnToConversation ? <button className="btn" onClick={onReturnToConversation} style={{ flex: 1 }}><IconLabel name="chat" size={14}>Volver al chat</IconLabel></button> : <a href={inboxOrderHref(o)} className="btn" style={{ flex: 1 }}><IconLabel name="chat" size={14}>WhatsApp en NOT</IconLabel></a>}
       <a href={telHref(o.customerPhone) ?? "#"} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "var(--ink)", padding: "8px 10px", fontSize: 12 }}>
         <IconLabel name="phone" size={14}>Llamar</IconLabel>
       </a>
@@ -46,7 +41,7 @@ function DateLine({ order: o, mt }: { order: Order; mt: number }) {
   </div>;
 }
 
-export default function OrderWorkspaceBody({ order: o, actions, onVerify, initialTab = "pedido" }: { initialTab?: "pedido" | "pago"; order: Order; actions: OrderActions; onVerify: (order: Order) => Promise<void> }) {
+export default function OrderWorkspaceBody({ order: o, actions, onVerify, initialTab = "pedido", onReturnToConversation }: { onReturnToConversation?: () => void; initialTab?: OrderWorkspaceTab; order: Order; actions: OrderActions; onVerify: (order: Order) => Promise<void> }) {
   const fulfillment = o.fulfillment as Fulfillment;
   const cancelled = !!o.cancelledAt;
   const [active, setActive] = useState<string>(initialTab);
@@ -212,7 +207,7 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
             <a href={mapsUrl(o.address)} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "var(--ink)", color: "var(--cream)", padding: "8px 10px", fontSize: 12 }}>
               <IconLabel name="map" size={13}>Mapa</IconLabel>
             </a>
-            <ContactButtons order={o} />
+            <ContactButtons order={o} onReturnToConversation={onReturnToConversation} />
           </div>
         </div>
       ) : (
@@ -220,7 +215,7 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
           <div style={{ fontWeight: 700 }}><IconLabel name="pin" size={14}>Pickup</IconLabel></div>
           <DateLine order={o} mt={2} />
           <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-            <ContactButtons order={o} />
+            <ContactButtons order={o} onReturnToConversation={onReturnToConversation} />
           </div>
         </div>
       )}

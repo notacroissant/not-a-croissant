@@ -112,3 +112,23 @@ it('does not subscribe or expose the workspace to non-admin users', async () => 
   mocks.admin = false; await open();
   expect(mocks.subscribe).not.toHaveBeenCalled(); expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
+
+it('returns to the mounted conversation without navigating to WhatsApp or reloading the admin', async () => {
+  const back = vi.fn();
+  await act(async () => root.render(<OrderWorkspace orderId="old" onClose={back} onReturnToConversation={back} actions={actions} onVerify={verify} />));
+  await data({ ...sample, customerPhone: '+15555550101' });
+  expect(document.querySelector('a[href*="wa.me"]')).toBeNull();
+  expect(document.querySelector('a[href*="s=whatsapp"]')).toBeNull();
+  await act(async () => btn('Volver a la conversación').click());
+  expect(back).toHaveBeenCalledOnce();
+  await act(async () => btn('Volver al chat').click());
+  expect(back).toHaveBeenCalledTimes(2);
+});
+
+it('opens the editor task directly when launched from WhatsApp', async () => {
+  await act(async () => root.render(<OrderWorkspace orderId="old" initialTab="editar" onClose={vi.fn()} actions={actions} onVerify={verify} />));
+  await data();
+  expect(tab('Editar pedido').getAttribute('aria-selected')).toBe('true');
+  expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+  expect(document.body.textContent).toContain('Productos');
+});

@@ -1,10 +1,12 @@
 "use client";
 import { createPortal } from "react-dom";
-import { useCallback, useEffect, useRef, useState, Fragment, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, Fragment, type CSSProperties } from "react";
 import { useAuth } from "@/context/AuthContext";
 import Icon, { IconLabel } from "@/components/ui/Icon";
 import WhatsAppPanel from "./WhatsAppPanel";
 import WhatsAppCustomerCard from "./WhatsAppCustomerCard";
+import type { OrderWorkspaceTab } from "./orderWorkspaceTypes";
+import type { CustomerEditDraft } from "./WhatsAppCustomerEditor";
 import WhatsAppQuickReplies from "./WhatsAppQuickReplies";
 import useWhatsappCustomer from "./useWhatsappCustomer";
 import PushToggle from "@/components/portal/PushToggle";
@@ -13,6 +15,7 @@ import type { WhatsappMessage, WhatsappThread } from "@/lib/whatsappInbox";
 import { replyWindowOpen } from "@/lib/communicationPolicy";
 import { agentDisplayName, normalizeWhatsappPhone, matchingWhatsappOrders } from "@/lib/whatsappWorkspace";
 import { quickReplyDraft, type ReplyLocale } from "@/lib/whatsappQuickReplies";
+import { lockDocumentScroll } from "@/lib/browserScrollLock";
 import styles from "./whatsappInbox.module.css";
 
 type Config = { orderAutomationEnabled?: boolean; ready: boolean; phone: string; credentials: boolean; sender: boolean; enabled: boolean; incomingUrl: string; statusUrl: string };
@@ -20,13 +23,14 @@ const statusLabel: Record<string, string> = { sending: "Enviando", accepted: "Ac
 const time = (date: number) => new Date(date).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
 const day = (date: number) => new Date(date).toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" });
 const clock = (date: number) => new Date(date).toLocaleString("es", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]; onOpenOrder: (id: string) => void }) {
+export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen = false }: { orders: Order[]; onOpenOrder: (id: string, tab?: OrderWorkspaceTab) => void; orderWorkspaceOpen?: boolean }) {
   const { user, profile, getToken } = useAuth();
   const [config, setConfig] = useState<Config | null>(null), [threads, setThreads] = useState<WhatsappThread[]>([]), [selected, setSelected] = useState("");
   const [thread, setThread] = useState<WhatsappThread | null>(null), [messages, setMessages] = useState<WhatsappMessage[]>([]);
   const [filter, setFilter] = useState("open"), [search, setSearch] = useState(""), [drafts, setDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [loaded, setLoaded] = useState(false), [moreThreads, setMoreThreads] = useState(false), [moreMessages, setMoreMessages] = useState(false);
   const [orderId, setOrderId] = useState(""), [orderSearch, setOrderSearch] = useState("");
+  const [customerEdits, setCustomerEdits] = useState<Record<string, CustomerEditDraft>>({});
   const [replyLocales, setReplyLocales] = useState<Record<string, ReplyLocale>>({});
   const [entryMessage, setEntryMessage] = useState("");
   const [choosingOrder, setChoosingOrder] = useState(false);
@@ -44,6 +48,7 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
     update(); query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
   }, []);
+  useEffect(() => { if (mobile && selected) return lockDocumentScroll(); }, [mobile, selected]);
   const [viewport, setViewport] = useState<{ height: number; top: number } | null>(null);
   const messageList = useRef<HTMLDivElement>(null), followLatest = useRef(true);
   useEffect(() => {
@@ -55,7 +60,7 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
   }, [selected]);
   const selectedRef = useRef(selected); selectedRef.current = selected;
   const requestRef = useRef<{ thread: string; body: string; id: string } | null>(null);
-  const refreshRef = useRef(false), alive = useRef(true), endRef = useRef<HTMLDivElement>(null);
+  const refreshRef = useRef(false), alive = useRef(true);
   const api = useCallback(async (suffix = "", body?: unknown) => {
     const token = await getToken();
     if (!token) throw new Error("Vuelve a iniciar sesión.");
@@ -99,7 +104,16 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
     void api(`?thread=${selected}`).then(data => { if (!cancelled) { setThread(data.thread); setMessages(data.messages); setMoreMessages(data.hasMore); setOrderId(data.thread.orderId || (normalizeWhatsappPhone(new URL(window.location.href).searchParams.get("phone")) === data.thread.phone ? new URL(window.location.href).searchParams.get("order") || "" : "")); } }).catch(e => { if (!cancelled) setError(e.message); });
     return () => { cancelled = true; };
   }, [selected, api]);
-  useEffect(() => { if (followLatest.current) endRef.current?.scrollIntoView({ block: "nearest" }); }, [selected, messages.at(-1)?.id, viewport?.height]);
+  useLayoutEffect(() => {
+    // Scroll only the message log: scrollIntoView also moved the admin page.
+    const list = messageList.current;
+    if (list && followLatest.current && !panel && !orderWorkspaceOpen) list.scrollTop = list.scrollHeight;
+  }, [selected, messages.at(-1)?.id, viewport?.height, editorFocused, mobile, panel, orderWorkspaceOpen]);
+  const wasManagingOrder = useRef(false);
+  useEffect(() => {
+    if (wasManagingOrder.current && !orderWorkspaceOpen) { void customer.refresh(); void refresh(); }
+    wasManagingOrder.current = orderWorkspaceOpen;
+  }, [orderWorkspaceOpen, customer.refresh, refresh]);
   async function action(value: string, extra: Record<string, unknown> = {}) {
     if (!thread || busy) return false;
     setBusy(true); setError("");
@@ -166,14 +180,13 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
   async function panelAction(value: string, extra: Record<string, unknown> = {}) {
     if (await action(value, extra)) setPanel(null);
   }
-  const workspace = (
-    <div className={`${styles.workspace} ${selected ? styles.selected : ""} ${mobile && editorFocused ? styles.composing : ""}`} style={viewport ? { "--wa-viewport-height": `${viewport.height}px`, "--wa-viewport-top": `${viewport.top}px` } as CSSProperties : undefined}>
-      <aside className={styles.list} aria-label="Conversaciones de WhatsApp">
+  const viewportStyle = viewport ? { "--wa-viewport-height": `${viewport.height}px`, "--wa-viewport-top": `${viewport.top}px` } as CSSProperties : undefined;
+  const conversations = <aside className={styles.list} aria-label="Conversaciones de WhatsApp">
         <div className={styles.listHead}><strong>WhatsApp de NOT</strong><span>{config?.phone || "Número pendiente"}</span><input aria-label="Buscar conversaciones" placeholder="Cliente, teléfono, pedido o mensaje" value={search} onChange={e => setSearch(e.target.value)} /><div className={styles.filters}>{[["open", "Pendientes"], ["unread", "No leídas"], ["mine", "Mías"], ["unassigned", "Sin asignar"], ["resolved", "Resueltas"], ["all", "Todas"]].map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</div></div>
         {!loaded ? <p className={styles.empty}>Cargando conversaciones…</p> : filtered.length === 0 ? <div className={styles.empty}><img src="/mascot.svg" alt="" width="72" height="72" /><p>{config?.ready ? "No hay conversaciones en esta vista." : "El primer mensaje aparecerá aquí cuando conectemos WhatsApp."}</p></div> : filtered.map(t => <button className={`${styles.row} ${selected === t.id ? styles.current : ""}`} key={t.id} disabled={busy} onClick={() => { if (selectedRef.current === t.id) return; followLatest.current = true; setThread(null); setMessages([]); setSelected(t.id); selectedRef.current = t.id; setError(""); setEntryMessage(""); setOrderSearch(""); }}><strong>{t.name}{t.unread > 0 && <span className={styles.badge}>{t.unread}</span>}</strong><span>{t.preview}</span>{t.orderNum && <span className={styles.orderTag}>{t.orderNum}</span>}<small>{clock(t.updatedAt)} · {t.assignedName ? `Atiende ${t.assignedName}` : "Sin asignar"}</small></button>)}
         {moreThreads && <button className="btn" disabled={busy} onClick={() => void older("threads")}>Cargar más conversaciones</button>}
-      </aside>
-      <section className={styles.chat} aria-label="Conversación seleccionada">
+      </aside>;
+  const conversation = <section className={styles.chat} aria-label="Conversación seleccionada">
     {selected && error && <div className={styles.error} role="alert">{error}<button onClick={() => { setError(""); void refresh(); }}>Actualizar</button></div>}
         {!selected ? <div className={styles.empty}><img src="/mascot.svg" alt="" width="100" height="100" /><h3>Un número. Todo el equipo.</h3><p>Elige una conversación y pulsa «Atender». Los demás verán quién está respondiendo.</p></div> : !thread ? <><header className={styles.chatHead}><button className={styles.iconButton} aria-label="Volver a conversaciones" onClick={closeConversation}><Icon name="arrowLeft" /></button><strong>Cargando conversación…</strong></header><p className={styles.empty}>Preparando el historial</p></> : <>
           <header className={styles.chatHead}>
@@ -203,7 +216,7 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
                 {m.statusHistory?.length ? <details className={styles.deliveryHistory}><summary>Historial de entrega</summary>{m.statusHistory.map((h, i) => <p key={i}>{clock(h.at)} · {statusLabel[h.status] || h.status}{h.errorCode ? ` · Error ${h.errorCode}` : ""}</p>)}</details> : null}
                 <small>{m.direction === "out" && <span>{m.automatic ? "NOT · Automático" : `${agentDisplayName(m.senderName)} · NOT`} · </span>}{time(m.createdAt)}{m.direction === "out" && <span className={styles.delivery} data-error={["unknown", "failed", "undelivered"].includes(m.status)}>{["delivered", "read"].includes(m.status) && <Icon name="check" size={12} />}{statusLabel[m.status] || m.status}</span>}</small>
               </div>
-            </Fragment>)}<div ref={endRef} />
+            </Fragment>)}
           </div>
           {awayFromLatest && <button className={styles.latest} onClick={jumpToLatest}><IconLabel name="chevronDown">Ir al último mensaje</IconLabel></button>}
           </div>
@@ -223,11 +236,17 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
             </div>
             {draft.length >= 1400 && <small className={styles.composeHint}>{draft.length}/1600 caracteres</small>}
           </form>
-          <WhatsAppPanel open={panel !== null} title={panel === "customer" ? "Ficha del cliente" : panel === "order" ? "Pedido de esta conversación" : panel === "replies" ? "Respuestas rápidas" : "Detalles de la conversación"} onClose={() => setPanel(null)} footer={panel === "order" && (choosingOrder || !thread.orderId) && orderId && orderId !== thread.orderId ? <button className={styles.primaryButton} disabled={busy} onClick={() => void panelAction("link", { orderId })}>Vincular {allContextOrders.find(o => o.id === orderId)?.orderNum || "pedido seleccionado"}</button> : undefined}>
+          <WhatsAppPanel viewKey={`${panel}:${choosingOrder}`} open={panel !== null} title={panel === "customer" ? "Ficha del cliente" : panel === "order" ? "Pedido de esta conversación" : panel === "replies" ? "Respuestas rápidas" : "Detalles de la conversación"} onClose={() => setPanel(null)} footer={panel === "order" && (choosingOrder || !thread.orderId) && orderId && orderId !== thread.orderId ? <button className={styles.primaryButton} disabled={busy} onClick={() => void panelAction("link", { orderId })}>Vincular {allContextOrders.find(o => o.id === orderId)?.orderNum || "pedido seleccionado"}</button> : undefined}>
             {error && <p className={styles.panelError} role="alert">{error}</p>}
-            {panel === "customer" && <WhatsAppCustomerCard key={thread.id + (customer.data?.selectedKey || "")} data={customer.data} loading={customer.loading} error={customer.error} saving={customer.saving} busy={busy} linkedOrderId={thread.orderId} onRefresh={() => void customer.refresh()} onSelect={key => void customer.select(key)} onOpenOrder={id => { setPanel(null); onOpenOrder(id); }} onLinkOrder={id => void panelAction("link", { orderId: id })} onFindOrder={() => openPanel("order")} />}
+            {panel === "customer" && <WhatsAppCustomerCard key={thread.id + (customer.data?.selectedKey || "")} data={customer.data} loading={customer.loading} error={customer.error} saving={customer.saving} busy={busy} linkedOrderId={thread.orderId} onRefresh={() => void customer.refresh()} onSelect={key => void customer.select(key)} onOpenOrder={id => { setPanel(null); onOpenOrder(id); }} onLinkOrder={id => void panelAction("link", { orderId: id })} onFindOrder={() => openPanel("order")} editDraft={customerEdits[customer.data?.profile?.key || ""]} onEditDraft={edit => {
+              const key = customer.data?.profile?.key; if (!key) return;
+              setCustomerEdits(previous => { const next = { ...previous }; if (edit) next[key] = edit; else delete next[key]; return next; });
+            }} onSave={async patch => {
+              const key = customer.data?.profile?.key; if (!key) return;
+              if (await customer.saveProfile(key, patch)) setCustomerEdits(previous => { const next = { ...previous }; delete next[key]; return next; });
+            }} />}
             {panel === "order" && <>
-              {linkedOrder && !choosingOrder && <div className={styles.orderCard}><strong>{linkedOrder.orderNum}</strong><span>{linkedOrder.customerName}</span><div className={styles.orderFacts}><span>${(linkedOrder.totalCents / 100).toFixed(2)}</span><span>{linkedOrder.paymentStatus === "paid" ? "Pagado" : linkedOrder.paymentStatus === "refunded" ? "Reembolsado" : "Pago pendiente"}</span><span>{linkedOrder.fulfillment === "delivery" ? "Delivery" : "Recogida"}</span><span>{linkedOrder.cancelledAt ? "Cancelado" : ["Recibido", "En preparación", "Listo", "En reparto", "Entregado"][linkedOrder.status] || "Pendiente"}</span>{!!linkedOrder.balanceDueCents && linkedOrder.balanceDueCents > 0 && <span>Saldo: ${(linkedOrder.balanceDueCents / 100).toFixed(2)}</span>}</div><p>{linkedOrder.confirmedDate ? `Fecha confirmada: ${new Date(`${linkedOrder.confirmedDate}T12:00:00`).toLocaleDateString("es", { day: "numeric", month: "long" })}` : "Fecha pendiente de confirmar"}</p><p>{linkedOrder.items.map(i => `${i.qty} × ${i.name}`).join(" · ")}</p><button className={styles.primaryButton} onClick={() => { setPanel(null); onOpenOrder(linkedOrder.id); }}>Gestionar pedido</button></div>}
+              {linkedOrder && !choosingOrder && <div className={styles.orderCard}><strong>{linkedOrder.orderNum}</strong><span>{linkedOrder.customerName}</span><div className={styles.orderFacts}><span>${(linkedOrder.totalCents / 100).toFixed(2)}</span><span>{linkedOrder.paymentStatus === "paid" ? "Pagado" : linkedOrder.paymentStatus === "refunded" ? "Reembolsado" : "Pago pendiente"}</span><span>{linkedOrder.fulfillment === "delivery" ? "Delivery" : "Recogida"}</span><span>{linkedOrder.cancelledAt ? "Cancelado" : ["Recibido", "En preparación", "Listo", "En reparto", "Entregado"][linkedOrder.status] || "Pendiente"}</span>{!!linkedOrder.balanceDueCents && linkedOrder.balanceDueCents > 0 && <span>Saldo: ${(linkedOrder.balanceDueCents / 100).toFixed(2)}</span>}</div><p>{linkedOrder.confirmedDate ? `Fecha confirmada: ${new Date(`${linkedOrder.confirmedDate}T12:00:00`).toLocaleDateString("es", { day: "numeric", month: "long" })}` : "Fecha pendiente de confirmar"}</p><p>{linkedOrder.items.map(i => `${i.qty} × ${i.name}`).join(" · ")}</p><button className={styles.primaryButton} onClick={() => { setPanel(null); onOpenOrder(linkedOrder.id); }}>Gestionar pedido</button><div className={styles.orderTools}><button onClick={() => { setPanel(null); onOpenOrder(linkedOrder.id, "editar"); }} disabled={!!linkedOrder.cancelledAt}><IconLabel name="edit">Editar pedido</IconLabel></button><button onClick={() => { setPanel(null); onOpenOrder(linkedOrder.id, "pago"); }}><IconLabel name="card">Pago y saldo</IconLabel></button></div></div>}
               {thread.orderId && !linkedOrder && !choosingOrder && <button className={styles.primaryButton} onClick={() => { setPanel(null); onOpenOrder(thread.orderId!); }}>Abrir {thread.orderNum}</button>}
               {thread.orderId && !choosingOrder && <button className={styles.textButton} onClick={() => setChoosingOrder(true)}>Cambiar pedido vinculado</button>}
               {(choosingOrder || !thread.orderId) && <>
@@ -251,10 +270,10 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
             </>}
           </WhatsAppPanel>
         </>}
-      </section>
-    </div>
-  );
-  return <div className={styles.root}>
+      </section>;
+  const mobileConversation = mobile && selected ? createPortal(<div className={`${styles.workspace} ${styles.selected} ${editorFocused ? styles.composing : ""}`} style={viewportStyle} inert={orderWorkspaceOpen || undefined}>{conversation}</div>, document.body) : null;
+  return <>
+  <div className={styles.root} inert={mobile && !!selected || undefined}>
     <div className={styles.overview}><div><span>ATENCIÓN AL CLIENTE</span><h2>Una conversación. Todo el contexto.</h2><p>Pedidos, equipo y respuestas en el mismo lugar.</p></div><PushToggle /></div>
     {config && <p className={styles.automationNotice}>{config.orderAutomationEnabled ? "Avisos de pedidos habilitados; cada envío requiere consentimiento y aprobación vigente de todas las plantillas." : "Avisos automáticos de pedidos desactivados. La atención manual sigue disponible."}</p>}
     {entryMessage && <div className={styles.notice} role="status">{entryMessage}{config?.phone && <p>Número de NOT: <strong>{config.phone}</strong></p>}</div>}
@@ -267,7 +286,9 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
     </div>}
 
     {!selected && error && <div className={styles.error} role="alert">{error}<button onClick={() => { setError(""); void refresh(); }}>Actualizar</button></div>}
-    {mobile && selected ? createPortal(workspace, document.body) : workspace}
-  </div>;
+    <div className={styles.workspace} style={viewportStyle}>{conversations}{!mobile && conversation}</div>
+  </div>
+  {mobileConversation}
+  </>;
 }
 

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Icon from "@/components/ui/Icon";
 import type { WhatsappCustomerOrder } from "@/lib/whatsappCustomer";
 import { filterQuickReplies, quickReplyDraft, REPLY_CATEGORIES, whatsappQuickReplies, type ReplyCategory, type ReplyLocale, type ReplyProduct } from "@/lib/whatsappQuickReplies";
@@ -10,6 +10,11 @@ export default function WhatsAppQuickReplies({ name, order, locale, onLocale, dr
   draft: string; disabledReason: string; onInsert: (body: string) => void;
 }) {
   const [search, setSearch] = useState(""), [category, setCategory] = useState<ReplyCategory>("suggested");
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const scroller = root.current?.closest<HTMLElement>("[data-whatsapp-panel-scroll]");
+    if (scroller) scroller.scrollTop = 0;
+  }, [search, category, locale]);
   const [products, setProducts] = useState<ReplyProduct[] | null>(null), [catalogError, setCatalogError] = useState(false), [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController(); let active = true;
@@ -31,7 +36,7 @@ export default function WhatsAppQuickReplies({ name, order, locale, onLocale, dr
   const replies = whatsappQuickReplies({ name, order, locale, products });
   const shown = filterQuickReplies(replies, category, search, order);
   const showsPrices = shown.some(r => r.id === "prices");
-  return <div className={styles.quickReplies}>
+  return <div ref={root} className={styles.quickReplies}>
     <div className={styles.quickControls}>
       <div className={styles.quickLanguageRow}>
         <span>Idioma del mensaje</span>
