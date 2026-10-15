@@ -34,10 +34,11 @@ export async function POST(req: Request) {
     const ref = adminDb().doc(`whatsappThreads/${id}`), thread = (await ref.get()).data();
     if (!thread) return json({ error: "Conversación no encontrada." }, 404);
     const context = await whatsappCustomerContext(thread, hints(body.known));
+    if (context.selection === "linked_order") return json({ error: "La ficha corresponde al pedido vinculado. Cambia o desvincula ese pedido para elegir otro cliente." }, 409);
     if (!context.candidates.some(c => c.key === key)) return json({ error: "Ese perfil ya no coincide con el teléfono. Actualiza la ficha." }, 409);
     const saved = await adminDb().runTransaction(async tx => {
       const latest = (await tx.get(ref)).data();
-      if (!latest || latest.phone !== thread.phone || (latest.customerKey || null) !== (thread.customerKey || null)) return false;
+      if (!latest || latest.phone !== thread.phone || (latest.orderId || null) !== (thread.orderId || null) || (latest.customerKey || null) !== (thread.customerKey || null)) return false;
       tx.update(ref, { customerKey: key, customerSelectedBy: admin.uid, customerSelectedAt: Date.now() });
       return true;
     });

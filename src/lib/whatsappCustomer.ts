@@ -7,13 +7,14 @@ export interface WhatsappCustomerCandidate {
   name: string;
   email: string;
   phone: string;
-  kind: "account" | "guest" | "manual";
+  kind: "account" | "guest" | "manual" | "order";
 }
 export interface WhatsappCustomerContext {
   phone: string;
   candidates: WhatsappCustomerCandidate[];
   selectedKey: string | null;
-  selection: "automatic" | "confirmed" | "none";
+  selection: "automatic" | "confirmed" | "linked_order" | "none";
+  linkedOrder?: { id: string; orderNum: string };
   profile: (WhatsappCustomerCandidate & { note: string; badges: string[]; locale: "es" | "en" | null; since: number | null; deleted: boolean }) | null;
   orders: WhatsappCustomerOrder[];
   summary: { count: number; active: number; dueCents: number };

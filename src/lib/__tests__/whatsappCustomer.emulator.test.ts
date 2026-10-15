@@ -61,4 +61,49 @@ describe.skipIf(!enabled)("WhatsApp customer lookup with real Firestore queries"
     expect((await route.GET(request("GET", undefined, "Bearer customer"))).status).toBe(403);
     expect((await route.POST(request("POST", { threadId: id, key: "one" }, "Bearer customer"))).status).toBe(403);
   });
+  it("uses the persisted linked order before phone matches or a stale selected profile", async () => {
+    await Promise.all([
+      db.doc("orders/linked").set(order("linked-customer", "+12125550000")),
+      db.doc("orders/linked-old").set(order("linked-customer", "", { createdAt: 1 })),
+      db.doc("orders/phone-match").set(order("phone-customer")),
+      db.doc("users/linked-customer").set({ name: "Linked customer", email: "linked@example.test", role: "customer" }),
+      db.doc("customerMeta/linked-customer").set({ note: "Nota del cliente vinculado" }),
+      db.doc(`whatsappThreads/${id}`).update({ orderId: "linked", customerKey: "phone-customer" }),
+    ]);
+    const result = await (await route.GET(request())).json();
+    expect(result.selection).toBe("linked_order"); expect(result.linkedOrder).toEqual({ id: "linked", orderNum: "NAC-linked-customer" });
+    expect(result.candidates).toHaveLength(1); expect(result.profile).toMatchObject({ key: "linked-customer", email: "linked@example.test", phone: "+12125550000", note: "Nota del cliente vinculado" });
+    expect(result.phone).toBe(phone); expect(result.orders.map((o: { id: string }) => o.id)).toEqual(["linked", "linked-old"]);
+    expect(JSON.stringify(result)).not.toContain("must-not-leave-server");
+    expect((await route.POST(request("POST", { threadId: id, key: "phone-customer" }))).status).toBe(409);
+    // Relinking uses the new association, rather than retaining the old profile.
+    await db.doc(`whatsappThreads/${id}`).update({ orderId: "phone-match" });
+    expect((await (await route.GET(request())).json()).profile.key).toBe("phone-customer");
+  });
+  it.each(["guest_missing", "manual"])("falls back to the linked %s order contact when there is no user account", async uid => {
+    await Promise.all([
+      db.doc("orders/linked").set(order(uid, "", { customerName: "Valen", customerEmail: "valen@example.test" })),
+      db.doc("orders/linked-old").set(order(uid, "+12125550000", { customerEmail: "valen@example.test", createdAt: 1 })),
+      db.doc(`whatsappThreads/${id}`).update({ orderId: "linked" }),
+    ]);
+    const result = await (await route.GET(request())).json();
+    expect(result.selection).toBe("linked_order"); expect(result.profile).toMatchObject({ name: "Valen", email: "valen@example.test", phone: "", kind: uid === "manual" ? "manual" : "guest" });
+    expect(result.orders).toHaveLength(2); expect((await db.collection("users").get()).empty).toBe(true);
+    expect((await db.doc("orders/linked").get()).data()?.customerPhone).toBe("");
+  });
+  it("shows incomplete legacy order data without inventing email or combining name-only customers", async () => {
+    const data = order("manual", "", { customerName: "Valen", customerEmail: "" });
+    await Promise.all([db.doc("orders/linked").set(data), db.doc("orders/same-name").set(data)]);
+    const result = await context({ phone: "", orderId: "linked" });
+    expect(result.profile).toMatchObject({ name: "Valen", email: "", kind: "order" });
+    expect(result.orders.map(o => o.id)).toEqual(["linked"]);
+  });
+  it("does not use an order ID from query hints as a trusted link or retain a missing order", async () => {
+    await db.doc("orders/other").set(order("other", "+12125550000"));
+    const forged = new Request(`${request().url}&orderId=other&known=other`, { headers: { Authorization: "Bearer admin" } });
+    expect((await (await route.GET(forged)).json()).profile).toBeNull();
+    await db.doc(`whatsappThreads/${id}`).update({ orderId: "missing", customerKey: "other" });
+    const missing = await (await route.GET(request())).json();
+    expect(missing.profile).toBeNull(); expect(missing.orders).toEqual([]); expect(missing.linkedOrder).toBeUndefined();
+  });
 });

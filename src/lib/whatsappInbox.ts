@@ -74,13 +74,13 @@ export async function actOnWhatsapp(id: string, action: string, payload: Record<
       if (payload.lastInboundSid !== row.lastInboundSid) throw new InboxError("Ha llegado otro mensaje. Revísalo antes de resolver.");
       tx.update(ref, { status: "resolved", unread: 0, assignedUid: null, assignedName: null });
     } else if (action === "reopen") tx.update(ref, { status: "open" });
-    else if (action === "unlink") tx.update(ref, { orderId: null, orderNum: null });
+    else if (action === "unlink") tx.update(ref, { orderId: null, orderNum: null, customerKey: null, customerSelectedBy: null, customerSelectedAt: null });
     else if (action === "link") {
       const orderId = String(payload.orderId || "");
       if (!/^[\w-]{1,128}$/.test(orderId)) throw new InboxError("Pedido inválido.", 400);
       const order = (await tx.get(db.doc(`orders/${orderId}`))).data();
       if (!order) throw new InboxError("Pedido no encontrado.", 404);
-      tx.update(ref, { orderId, orderNum: String(order.orderNum || orderId) });
+      tx.update(ref, { orderId, orderNum: String(order.orderNum || orderId), customerKey: null, customerSelectedBy: null, customerSelectedAt: null });
     } else throw new InboxError("Acción inválida.", 400);
   });
   await auditLog({ action: "whatsapp.manage", actor: actorFrom(actor), summary: `WhatsApp: ${action}`, meta: { threadId: id } });
