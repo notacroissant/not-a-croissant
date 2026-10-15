@@ -5,12 +5,14 @@ import { useAuth } from "@/context/AuthContext";
 import Icon, { IconLabel } from "@/components/ui/Icon";
 import WhatsAppPanel from "./WhatsAppPanel";
 import WhatsAppCustomerCard from "./WhatsAppCustomerCard";
+import WhatsAppQuickReplies from "./WhatsAppQuickReplies";
 import useWhatsappCustomer from "./useWhatsappCustomer";
 import PushToggle from "@/components/portal/PushToggle";
 import type { Order } from "@/lib/types";
 import type { WhatsappMessage, WhatsappThread } from "@/lib/whatsappInbox";
 import { replyWindowOpen } from "@/lib/communicationPolicy";
-import { agentDisplayName, normalizeWhatsappPhone, matchingWhatsappOrders, whatsappOrderSummary } from "@/lib/whatsappWorkspace";
+import { agentDisplayName, normalizeWhatsappPhone, matchingWhatsappOrders } from "@/lib/whatsappWorkspace";
+import { quickReplyDraft, type ReplyLocale } from "@/lib/whatsappQuickReplies";
 import styles from "./whatsappInbox.module.css";
 
 type Config = { orderAutomationEnabled?: boolean; ready: boolean; phone: string; credentials: boolean; sender: boolean; enabled: boolean; incomingUrl: string; statusUrl: string };
@@ -25,7 +27,7 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
   const [filter, setFilter] = useState("open"), [search, setSearch] = useState(""), [drafts, setDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [loaded, setLoaded] = useState(false), [moreThreads, setMoreThreads] = useState(false), [moreMessages, setMoreMessages] = useState(false);
   const [orderId, setOrderId] = useState(""), [orderSearch, setOrderSearch] = useState("");
-  const [locale, setLocale] = useState<"es" | "en">("en");
+  const [replyLocales, setReplyLocales] = useState<Record<string, ReplyLocale>>({});
   const [entryMessage, setEntryMessage] = useState("");
   const [choosingOrder, setChoosingOrder] = useState(false);
   const [panel, setPanel] = useState<"order" | "replies" | "details" | "customer" | null>(null);
@@ -151,21 +153,14 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
   const allContextOrders = [...orders, ...customerOrders.filter(o => !orders.some(existing => existing.id === o.id))];
   const matches = thread ? matchingWhatsappOrders(allContextOrders, thread.phone) : [];
   const linkedOrder = allContextOrders.find(o => o.id === thread?.orderId);
+  const locale = replyLocales[selected] || customer.data?.profile?.locale || linkedOrder?.locale || "en";
   const choices = orderSearch.trim() ? allContextOrders.filter(o => `${o.orderNum} ${o.customerName} ${o.customerPhone || ""}`.toLowerCase().includes(orderSearch.toLowerCase())).slice(0, 30) : matches;
   const responseMinutes = thread ? Math.max(0, Math.ceil((thread.lastInboundAt + 86400000 - Date.now()) / 60000)) : 0;
-  function replyText(kind: "hello" | "order" | "shop" | "thanks") {
-    if (!thread) return "";
-    const en = locale === "en";
-    return kind === "order" && linkedOrder ? whatsappOrderSummary(linkedOrder, locale)
-      : kind === "shop" ? (en ? "Your next box of medialunas is one click away. Order here: https://www.notacroissant.com/app" : "Tu próxima caja de medialunas está a un clic. Haz tu pedido aquí: https://www.notacroissant.com/app")
-      : kind === "thanks" ? (en ? "Thanks for choosing NOT! Anything else we can help you with?" : "¡Gracias por elegir NOT! ¿Te ayudamos con algo más?")
-      : en ? `Hi ${thread.name}! Welcome to Not a Croissant. How can we help with your medialunas?` : `¡Hola, ${thread.name}! Bienvenido a Not a Croissant. ¿En qué te ayudamos con tus medialunas?`;
-  }
-  function insertReply(kind: "hello" | "order" | "shop" | "thanks") {
+  function insertReply(body: string) {
     if (!canCompose || busy) return;
-    const next = [draft.trim(), replyText(kind)].filter(Boolean).join("\n\n");
-    if (next.length > 1600) { setError("La respuesta supera los 1600 caracteres. Acorta el borrador antes de añadirla."); return; }
-    setDrafts(previous => ({ ...previous, [selected]: next })); setPanel(null);
+    const next = quickReplyDraft(draft, body);
+    if (!next.fits) { setError("La respuesta supera los 1600 caracteres. Acorta el borrador antes de añadirla."); return; }
+    setDrafts(previous => ({ ...previous, [selected]: next.text })); setError(""); setPanel(null);
     requestAnimationFrame(() => editor.current?.focus({ preventScroll: true }));
   }
   async function panelAction(value: string, extra: Record<string, unknown> = {}) {
@@ -243,11 +238,7 @@ export default function WhatsAppInbox({ orders, onOpenOrder }: { orders: Order[]
               </>}
               {thread.orderId && !choosingOrder && <button className={styles.textButton} disabled={busy} onClick={() => void panelAction("unlink")}>Desvincular pedido</button>}
             </>}
-            {panel === "replies" && <>
-              <div className={styles.languages} aria-label="Idioma de respuestas rápidas"><button type="button" aria-pressed={locale === "en"} onClick={() => setLocale("en")}>English</button><button type="button" aria-pressed={locale === "es"} onClick={() => setLocale("es")}>Español</button></div>
-              <p className={styles.hint}>Toca una respuesta para añadirla al borrador. Puedes editarla antes de enviarla.</p>
-              <div className={styles.replyChoices}>{([["hello", "Saludo"], ["order", "Resumen del pedido"], ["shop", "Enlace para pedir"], ["thanks", "Despedida"]] as const).map(([kind, label]) => <button type="button" key={kind} aria-label={label} disabled={!canCompose || busy || (kind === "order" && !linkedOrder)} onClick={() => insertReply(kind)}><strong>{label}</strong><span>{kind === "order" && !linkedOrder ? "Vincula primero un pedido" : replyText(kind)}</span></button>)}</div>
-            </>}
+            {panel === "replies" && <WhatsAppQuickReplies key={thread.id} name={thread.name} order={linkedOrder} locale={locale} onLocale={value => setReplyLocales(previous => ({ ...previous, [selected]: value }))} draft={draft} disabledReason={busy ? "Espera a que termine la acción en curso." : canCompose ? "" : composeReason} onInsert={insertReply} />}
             {panel === "details" && <>
               <dl className={styles.contactDetails}><div><dt>Cliente</dt><dd>{thread.name}</dd></div><div><dt>WhatsApp</dt><dd>{thread.phone}</dd></div><div><dt>Atiende</dt><dd>{thread.assignedName ? `${thread.assignedName}${mine ? " (tú)" : ""}` : "Sin asignar"}</dd></div><div><dt>Estado</dt><dd>{thread.status === "resolved" ? "Resuelta" : "Abierta"}</dd></div><div><dt>Tiempo para responder</dt><dd>{openWindow ? `${Math.floor(responseMinutes / 60)} h ${responseMinutes % 60} min` : "Ventana cerrada"}</dd></div></dl>
               {!openWindow && <p className={styles.hint}>Han pasado 24 horas desde el último mensaje del cliente. Para responder libremente, espera a que vuelva a escribir. Los mensajes fuera de esa ventana requieren una plantilla aprobada.</p>}
