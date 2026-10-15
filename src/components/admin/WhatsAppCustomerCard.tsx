@@ -3,11 +3,12 @@ import { useState } from "react";
 import Icon, { IconLabel } from "@/components/ui/Icon";
 import { BUILTIN_BADGES } from "@/lib/badges";
 import { whatsappOrderActive, whatsappOrderDue, type WhatsappCustomerContext } from "@/lib/whatsappCustomer";
+import { normalizeWhatsappPhone } from "@/lib/whatsappWorkspace";
 import styles from "./whatsappInbox.module.css";
 
 const money = (cents: number) => new Intl.NumberFormat("es-US", { style: "currency", currency: "USD" }).format(cents / 100);
 const date = (value: string | null) => value ? new Date(`${value}T12:00:00`).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" }) : "Por confirmar";
-const kind = { account: "Cuenta de cliente", guest: "Compra como invitado", manual: "Cliente sin cuenta" };
+const kind = { account: "Cuenta de cliente", guest: "Compra como invitado", manual: "Cliente sin cuenta", order: "Datos del pedido" };
 export default function WhatsAppCustomerCard({ data, loading, error, saving, busy, linkedOrderId, onRefresh, onSelect, onOpenOrder, onLinkOrder, onFindOrder }: {
   data: WhatsappCustomerContext | null; loading: boolean; error: string; saving: boolean; busy: boolean; linkedOrderId?: string | null;
   onRefresh: () => void; onSelect: (key: string) => void; onOpenOrder: (id: string) => void; onLinkOrder: (id: string) => void; onFindOrder: () => void;
@@ -20,17 +21,17 @@ export default function WhatsAppCustomerCard({ data, loading, error, saving, bus
   return <div className={styles.customerCard}>
     {error && <div className={styles.panelError} role="alert">{error}<button className={styles.textButton} onClick={onRefresh} disabled={loading}>Volver a cargar la ficha</button></div>}
     {loading && !data && <p className={styles.hint} role="status">Buscando su ficha y sus pedidos…</p>}
-    {data && !data.candidates.length && <div className={styles.customerEmpty}><Icon name="user" size={28} /><strong>Todavía no encontramos una ficha</strong><p>El teléfono de WhatsApp debe coincidir con el del pedido o la ficha del cliente. Si compró con otro número, busca su pedido y confirma sus datos.</p><button className={styles.primaryButton} onClick={onFindOrder}>Buscar y vincular un pedido</button></div>}
+    {data && !data.candidates.length && <div className={styles.customerEmpty}><Icon name="user" size={28} /><strong>Todavía no encontramos una ficha</strong><p>{linkedOrderId ? "El pedido vinculado ya no está disponible y no encontramos una ficha con este teléfono. Revisa el pedido de esta conversación." : "No encontramos una ficha con este teléfono de WhatsApp. Si compró con otro número, vincula su pedido para ver sus datos."}</p><button className={styles.primaryButton} onClick={onFindOrder}>{linkedOrderId ? "Revisar pedido vinculado" : "Buscar y vincular un pedido"}</button></div>}
     {data && ((!profile && data.candidates.length > 0) || choosing) && <>
       <p className={styles.hint}>{data.candidates.length > 1 ? "Este número aparece en varias fichas. Confirma a quién estás atendiendo para ver sus pedidos por separado." : "Confirma qué ficha corresponde a esta conversación."}</p>
       <div className={styles.customerChoices}>{data.candidates.map(c => <button key={c.key} disabled={saving} onClick={() => choose(c.key)} aria-label={`Elegir perfil de ${c.name}`}><span><strong>{c.name}</strong><small>{c.email || c.phone}</small><small>{kind[c.kind]}</small></span><Icon name="chevronRight" /></button>)}</div>
       {profile && <button className={styles.textButton} onClick={() => setChoosing(false)}>Volver a la ficha actual</button>}
     </>}
     {profile && !choosing && <>
-      <div className={styles.customerIdentity}><span className={styles.customerAvatar} aria-hidden="true">{profile.name.slice(0, 1).toUpperCase()}</span><div><strong>{profile.name}</strong><span>{kind[profile.kind]}{profile.deleted ? " · Cuenta eliminada" : ""}</span><small>{data?.selection === "confirmed" ? "Perfil seleccionado por el equipo" : "Coincidencia por teléfono"}</small></div></div>
+      <div className={styles.customerIdentity}><span className={styles.customerAvatar} aria-hidden="true">{profile.name.slice(0, 1).toUpperCase()}</span><div><strong>{profile.name}</strong><span>{kind[profile.kind]}{profile.deleted ? " · Cuenta eliminada" : ""}</span><small>{data?.selection === "linked_order" ? `Cliente del pedido ${data.linkedOrder?.orderNum || "vinculado"}` : data?.selection === "confirmed" ? "Perfil seleccionado por el equipo" : "Coincidencia por teléfono"}</small></div></div>
       <div className={styles.customerStats}><div><strong>{data!.summary.count}</strong><span>Pedidos</span></div><div><strong>{data!.summary.active}</strong><span>Activos</span></div><div><strong>{money(data!.summary.dueCents)}</strong><span>Por cobrar</span></div></div>
       {data!.limited && <p className={styles.hint}>El historial es amplio. Los importes corresponden a los pedidos encontrados en esta consulta.</p>}
-      <dl className={styles.customerContact}><div><dt>WhatsApp</dt><dd>{data!.phone}</dd></div>{profile.email && <div><dt>Email</dt><dd>{profile.email}</dd></div>}{profile.locale && <div><dt>Idioma</dt><dd>{profile.locale === "es" ? "Español" : "English"}</dd></div>}{profile.since && <div><dt>Cliente desde</dt><dd>{new Date(profile.since).toLocaleDateString("es", { month: "short", year: "numeric" })}</dd></div>}</dl>
+      <dl className={styles.customerContact}><div><dt>WhatsApp</dt><dd>{data!.phone || "Sin teléfono registrado"}</dd></div>{profile.phone && normalizeWhatsappPhone(profile.phone) !== normalizeWhatsappPhone(data!.phone) && <div><dt>Teléfono guardado</dt><dd>{profile.phone}</dd></div>}<div><dt>Email</dt><dd>{profile.email || "Sin email registrado"}</dd></div>{profile.locale && <div><dt>Idioma</dt><dd>{profile.locale === "es" ? "Español" : "English"}</dd></div>}{profile.since && <div><dt>Cliente desde</dt><dd>{new Date(profile.since).toLocaleDateString("es", { month: "short", year: "numeric" })}</dd></div>}</dl>
       {profile.badges.length > 0 && <div className={styles.customerTags}>{profile.badges.map(b => <span key={b}>{BUILTIN_BADGES.find(v => v.id === b)?.label || b.replace(/-/g, " ")}</span>)}</div>}
       {profile.note && <div className={styles.customerNote}><strong>Nota interna del equipo</strong><p>{profile.note}</p></div>}
       {data!.candidates.length > 1 && <button className={styles.textButton} disabled={saving} onClick={() => setChoosing(true)}>Cambiar perfil de esta conversación</button>}

@@ -170,3 +170,55 @@ it("keeps messaging usable when the customer lookup fails and offers a retry", a
   await click("Cerrar panel"); await click("Respuestas rápidas"); await click("Saludo");
   expect(host.querySelector<HTMLButtonElement>('button[aria-label="Enviar respuesta"]')?.disabled).toBe(false);
 });
+it("refreshes linked-order customer context immediately on link, relink and unlink without losing the draft", async () => {
+  const original = mocks.fetch.getMockImplementation()!, second = { ...order, id: "order-2", orderNum: "NAC-2", customerName: "Second customer" };
+  let linked: string | null = null, finishSecond: (() => void) | undefined;
+  mocks.fetch.mockImplementation(async (url: string, init: RequestInit) => {
+    if (url.includes("/whatsapp/customer")) {
+      if (!linked) return original(url, init);
+      const current = linked, fixture = customerContext();
+      if (current === second.id) await new Promise<void>(resolve => { finishSecond = resolve; });
+      const selected = current === second.id ? second : order;
+      return { ok: true, json: async () => ({ ...fixture, selectedKey: current, selection: "linked_order", linkedOrder: { id: current, orderNum: selected.orderNum }, profile: { ...fixture.profile, key: current, name: selected.customerName, email: `${current}@example.test` }, orders: [selected] }) };
+    }
+    if (init.method === "POST") {
+      const body = JSON.parse(init.body as string);
+      expect(["link", "unlink"]).toContain(body.action);
+      linked = body.action === "link" ? body.orderId : null;
+      return { ok: true, json: async () => ({ ok: true }) };
+    }
+    const response = await original(url, init), data = await response.json();
+    const patch = (thread: object) => ({ ...thread, orderId: linked, orderNum: linked === second.id ? second.orderNum : linked ? order.orderNum : null });
+    return { ok: true, json: async () => ({ ...data, ...(data.thread ? { thread: patch(data.thread) } : {}), ...(data.threads ? { threads: data.threads.map(patch) } : {}) }) };
+  });
+  await act(async () => root.render(createElement(WhatsAppInbox, { orders: [order, second], onOpenOrder: vi.fn() })));
+  await click("Respuestas rápidas"); await click("Saludo"); const draft = host.querySelector("textarea")?.value;
+  await click("Ver perfil y pedidos del cliente"); expect(host.querySelector("dialog[open]")?.textContent).toContain("Todavía no encontramos una ficha");
+  await click("Buscar y vincular un pedido"); await click("Vincular NAC-1");
+  await click("Ver perfil y pedidos del cliente");
+  expect(host.querySelector("dialog[open]")?.textContent).toContain("order-1@example.test");
+  expect(host.querySelector("dialog[open]")?.textContent).toContain("Cliente del pedido NAC-1");
+  await click("Cerrar panel"); await click("Ver pedido NAC-1"); await click("Cambiar pedido vinculado");
+  const choice = [...host.querySelectorAll<HTMLButtonElement>('dialog[open] button[aria-pressed]')].find(b => b.textContent?.includes("NAC-2"))!;
+  await act(async () => choice.click()); await click("Vincular NAC-2");
+  await click("Ver perfil y pedidos del cliente");
+  expect(host.querySelector("dialog[open]")?.textContent).not.toContain("order-1@example.test");
+  expect(host.querySelector("dialog[open]")?.textContent).toContain("Buscando su ficha");
+  await act(async () => finishSecond!());
+  expect(host.querySelector("dialog[open]")?.textContent).toContain("order-2@example.test");
+  expect(host.querySelector("dialog[open]")?.textContent).toContain("Cliente del pedido NAC-2");
+  await click("Cerrar panel"); await click("Ver pedido NAC-2"); await click("Desvincular pedido");
+  await click("Ver perfil y pedidos del cliente");
+  expect(host.querySelector("dialog[open]")?.textContent).toContain("Todavía no encontramos una ficha");
+  expect(host.querySelector("dialog[open]")?.textContent).not.toContain("order-2@example.test");
+  await click("Cerrar panel"); expect(host.querySelector("textarea")?.value).toBe(draft);
+});
+it("labels a linked customer's different stored phone and explicitly shows a missing email", async () => {
+  const original = mocks.fetch.getMockImplementation()!, fixture = customerContext();
+  mocks.fetch.mockImplementation(async (url: string, init: RequestInit) => url.includes("/whatsapp/customer") ? { ok: true, json: async () => ({ ...fixture, selection: "linked_order", linkedOrder: { id: order.id, orderNum: order.orderNum }, profile: { ...fixture.profile, phone: "+12125550000", email: "" } }) } : original(url, init));
+  await act(async () => root.render(createElement(WhatsAppInbox, { orders: [order], onOpenOrder: vi.fn() })));
+  await click("Ver perfil y pedidos del cliente"); const text = host.querySelector("dialog[open]")?.textContent;
+  expect(text).toContain("Cliente del pedido NAC-1"); expect(text).not.toContain("Coincidencia por teléfono");
+  expect(text).toContain("Teléfono guardado"); expect(text).toContain("+12125550000"); expect(text).toContain("+19144547959");
+  expect(text).toContain("EmailSin email registrado");
+});

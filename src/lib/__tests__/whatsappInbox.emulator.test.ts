@@ -59,10 +59,14 @@ describe.skipIf(!enabled)("shared WhatsApp inbox", () => {
     const { id } = await inbox.saveIncomingWhatsapp(form());
     await expect(inbox.actOnWhatsapp(id, "link", { orderId: "missing-wa-test" }, { uid: "one" })).rejects.toThrow("Pedido no encontrado");
     await db.doc("orders/wa-context-test").set({ orderNum: "NAC-TEST", paymentStatus: "pending" });
+    await db.doc(`whatsappThreads/${id}`).update({ customerKey: "previous", customerSelectedBy: "one", customerSelectedAt: 1 });
     await inbox.actOnWhatsapp(id, "link", { orderId: "wa-context-test" }, { uid: "one" });
     expect((await db.doc(`whatsappThreads/${id}`).get()).data()?.orderNum).toBe("NAC-TEST");
+    expect((await db.doc(`whatsappThreads/${id}`).get()).data()).toMatchObject({ customerKey: null, customerSelectedBy: null, customerSelectedAt: null });
+    await db.doc(`whatsappThreads/${id}`).update({ customerKey: "previous", customerSelectedBy: "one", customerSelectedAt: 2 });
     await inbox.actOnWhatsapp(id, "unlink", {}, { uid: "one" });
     expect((await db.doc(`whatsappThreads/${id}`).get()).data()?.orderId).toBeNull();
+    expect((await db.doc(`whatsappThreads/${id}`).get()).data()).toMatchObject({ customerKey: null, customerSelectedBy: null, customerSelectedAt: null });
     expect((await db.doc("orders/wa-context-test").get()).data()?.paymentStatus).toBe("pending");
   });
   it("requires assignment, fresh messages and an open 24-hour window", async () => {
