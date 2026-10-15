@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { filterQuickReplies, quickReplyDraft, whatsappQuickReplies, type QuickReplyContext, type ReplyProduct } from "../whatsappQuickReplies";
 import type { WhatsappCustomerOrder } from "../whatsappCustomer";
 
-const order = { id: "one", orderNum: "NAC-ONE", customerName: "Valen", items: [], totalCents: 3000, status: 0, fulfillment: "pickup", paymentStatus: "pending", confirmedDate: null, pickupDate: "2026-10-16", timeSlot: "morning", createdAt: 1 } as WhatsappCustomerOrder;
+const order: WhatsappCustomerOrder = { id: "one", orderNum: "NAC-ONE", userId: "customer-one", customerName: "Valen", customerEmail: "valen@example.test", customerPhone: "+15555550101", items: [], totalCents: 3000, status: 0, fulfillment: "pickup", paymentMethod: "zelle", paymentStatus: "pending", cancelledAt: null, confirmedDate: null, pickupDate: "2026-10-16", timeSlot: "morning", createdAt: 1 };
 const reply = (id: string, patch: Partial<QuickReplyContext> = {}) => whatsappQuickReplies({ locale: "es", name: "Valen", order, ...patch }).find(r => r.id === id)!;
 const product = { id: "classic", nameEs: "Clásicas", nameEn: "Classics", unit: "dozen", priceCents: 3200, active: true, sortOrder: 0 } as ReplyProduct;
 describe("WhatsApp quick replies", () => {
