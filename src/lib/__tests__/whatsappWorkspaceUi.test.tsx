@@ -222,3 +222,40 @@ it("labels a linked customer's different stored phone and explicitly shows a mis
   expect(text).toContain("Teléfono guardado"); expect(text).toContain("+12125550000"); expect(text).toContain("+19144547959");
   expect(text).toContain("EmailSin email registrado");
 });
+it("searches live-catalog replies across categories, uses the customer's language and only inserts an editable draft", async () => {
+  const original = mocks.fetch.getMockImplementation()!, fixture = customerContext();
+  mocks.fetch.mockImplementation(async (url: string, init: RequestInit) => {
+    if (url === "/api/catalog") return { ok: true, json: async () => ({ productos: [{ id: "cf", nameEs: "Clásicas", nameEn: "Classics", priceCents: 3200, unit: "dozen", active: true, sortOrder: 0 }] }) };
+    if (url.includes("/whatsapp/customer")) return { ok: true, json: async () => fixture };
+    return original(url, init);
+  });
+  await act(async () => root.render(createElement(WhatsAppInbox, { orders: [order], onOpenOrder: vi.fn() })));
+  await click("Respuestas rápidas");
+  expect([...host.querySelectorAll("button")].find(b => b.textContent === "Español")?.getAttribute("aria-pressed")).toBe("true");
+  await click("Saludo"); const before = host.querySelector("textarea")!.value;
+  expect(before).toContain("¡Hola!");
+  await click("Respuestas rápidas");
+  const search = host.querySelector<HTMLInputElement>('[aria-label="Buscar respuestas rápidas"]')!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "precio"); search.dispatchEvent(new Event("input", { bubbles: true })); });
+  expect(host.querySelector("dialog[open]")?.textContent).toContain("Clásicas: $32/docena");
+  await click("Menú y precios");
+  expect(host.querySelector("textarea")!.value).toBe(`${before}\n\nEstas son nuestras medialunas:\n\n• Clásicas: $32/docena\n\nLas opciones, la disponibilidad y el total final aparecen aquí:\nhttps://www.notacroissant.com/app`);
+  expect(host.querySelector("dialog[open]")).toBeNull();
+  expect(mocks.fetch.mock.calls.filter(([, init]) => init.method === "POST")).toHaveLength(0);
+  await click("Respuestas rápidas"); await click("English"); await click("Cerrar panel"); await click("Respuestas rápidas");
+  expect([...host.querySelectorAll("button")].find(b => b.textContent === "English")?.getAttribute("aria-pressed")).toBe("true");
+  expect(host.querySelector('[aria-label="Saludo"]')?.textContent).toContain("Hi! Welcome");
+});
+it("keeps other replies usable if catalog lookup fails and can retry prices", async () => {
+  const original = mocks.fetch.getMockImplementation()!; let available = false;
+  mocks.fetch.mockImplementation(async (url: string, init: RequestInit) => url === "/api/catalog" ? { ok: available, json: async () => available ? { productos: [] } : { error: "unavailable" } } : original(url, init));
+  await act(async () => root.render(createElement(WhatsAppInbox, { orders: [order], onOpenOrder: vi.fn() })));
+  await click("Respuestas rápidas"); await click("Consultas");
+  expect(host.querySelector<HTMLButtonElement>('[aria-label="Menú y precios"]')?.disabled).toBe(true);
+  expect(host.querySelector<HTMLButtonElement>('[aria-label="Enlace para pedir"]')?.disabled).toBe(false);
+  expect(host.querySelector("dialog[open]")?.textContent).toContain("No pudimos cargar los precios");
+  available = true; await click("Reintentar catálogo");
+  expect(host.querySelector<HTMLButtonElement>('[aria-label="Menú y precios"]')?.disabled).toBe(false);
+  expect(host.querySelector("dialog[open]")?.textContent).not.toContain("No pudimos cargar los precios");
+  expect(mocks.fetch.mock.calls.filter(([, init]) => init.method === "POST")).toHaveLength(0);
+});
