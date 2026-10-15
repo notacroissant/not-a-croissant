@@ -1,5 +1,6 @@
 import type { Order } from "@/lib/types";
 import type { TimeSlot } from "@/lib/serviceSchedule";
+export type OrderWorkspaceTab = "pedido" | "pago" | "editar" | "notas";
 export interface OrderActions {
   saveNote: (o: Order, note: string) => Promise<boolean>;
   cancel: (o: Order) => Promise<boolean>;

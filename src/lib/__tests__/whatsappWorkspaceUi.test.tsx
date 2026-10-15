@@ -259,3 +259,85 @@ it("keeps other replies usable if catalog lookup fails and can retry prices", as
   expect(host.querySelector("dialog[open]")?.textContent).not.toContain("No pudimos cargar los precios");
   expect(mocks.fetch.mock.calls.filter(([, init]) => init.method === "POST")).toHaveLength(0);
 });
+
+it("edits the shared customer card in place, keeps its draft when closed and only patches changed fields", async () => {
+  const original = mocks.fetch.getMockImplementation()!, fixture = customerContext();
+  mocks.fetch.mockImplementation(async (url: string, init: RequestInit) => {
+    if (url === "/api/admin/customer-meta") {
+      const patch = JSON.parse(init.body as string);
+      expect(patch).toEqual({ key: "one", email: "updated@example.test", note: "Llamar antes de salir" });
+      fixture.profile.email = patch.email; fixture.profile.note = patch.note;
+      return { ok: true, json: async () => ({ ok: true }) };
+    }
+    return url.includes("/whatsapp/customer") ? { ok: true, json: async () => fixture } : original(url, init);
+  });
+  await act(async () => root.render(createElement(WhatsAppInbox, { orders: [order], onOpenOrder: vi.fn() })));
+  await click("Respuestas rápidas"); await click("Saludo"); const messageDraft = host.querySelector("textarea")!.value;
+  await click("Ver ficha del cliente"); await click("Editar datos, nota y etiquetas");
+  const edit = host.querySelector<HTMLFormElement>("dialog form")!;
+  await act(async () => {
+    const email = edit.querySelector<HTMLInputElement>('[type="email"]')!, note = edit.querySelector("textarea")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(email, "updated@example.test"); email.dispatchEvent(new Event("input", { bubbles: true }));
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(note, "Llamar antes de salir"); note.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await click("Cerrar panel"); await click("Ver ficha del cliente");
+  expect(host.querySelector<HTMLInputElement>('dialog input[type="email"]')!.value).toBe("updated@example.test");
+  expect(host.querySelector<HTMLTextAreaElement>("dialog textarea")!.value).toBe("Llamar antes de salir");
+  await act(async () => host.querySelector("dialog form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  expect(host.querySelector("dialog form")).toBeNull();
+  expect(host.querySelector("dialog")!.textContent).toContain("updated@example.test");
+  expect(host.querySelector("dialog")!.textContent).toContain("Llamar antes de salir");
+  expect(host.querySelector("textarea")!.value).toBe(messageDraft);
+  expect(mocks.fetch.mock.calls.filter(([url, init]) => init.method === "POST" && url.includes("/whatsapp"))).toHaveLength(0);
+});
+
+it("keeps failed customer edits available to retry without changing the conversation identity", async () => {
+  const original = mocks.fetch.getMockImplementation()!, fixture = customerContext();
+  mocks.fetch.mockImplementation(async (url: string, init: RequestInit) => url === "/api/admin/customer-meta" ? { ok: false, json: async () => ({ error: "No se pudo guardar la ficha" }) } : url.includes("/whatsapp/customer") ? { ok: true, json: async () => fixture } : original(url, init));
+  await act(async () => root.render(createElement(WhatsAppInbox, { orders: [order], onOpenOrder: vi.fn() })));
+  await click("Ver ficha del cliente"); await click("Editar datos, nota y etiquetas");
+  await act(async () => {
+    const note = host.querySelector<HTMLTextAreaElement>("dialog textarea")!;
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(note, "Conservar esta nota"); note.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => host.querySelector("dialog form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  expect(host.querySelector("dialog")!.textContent).toContain("No se pudo guardar la ficha");
+  expect(host.querySelector<HTMLTextAreaElement>("dialog textarea")!.value).toBe("Conservar esta nota");
+  expect(host.querySelector<HTMLButtonElement>('dialog button[type="submit"]')!.disabled).toBe(false);
+});
+
+it("keeps the mobile conversation list mounted and only scrolls the message log", async () => {
+  const query = new EventTarget() as EventTarget & { matches: boolean }; query.matches = true;
+  vi.stubGlobal("matchMedia", () => query);
+  await act(async () => root.render(createElement(WhatsAppInbox, { orders: [order], onOpenOrder: vi.fn() })));
+  const list = host.querySelector("aside")!;
+  expect(list).not.toBeNull(); expect(list.closest("[inert]")).not.toBeNull();
+  expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+  expect(document.body.style.position).toBe("fixed");
+  await act(async () => (document.body.querySelector('[aria-label="Respuestas rápidas"]') as HTMLButtonElement).click());
+  await act(async () => (document.body.querySelector('[aria-label="Cerrar panel"]') as HTMLButtonElement).click());
+  expect(document.body.style.position).toBe("fixed");
+  await act(async () => (document.body.querySelector('[aria-label="Volver a conversaciones"]') as HTMLButtonElement).click());
+  expect(host.querySelector("aside")).toBe(list); expect(list.closest("[inert]")).toBeNull();
+  expect(document.body.style.position).toBe(""); expect(document.documentElement.style.overflow).toBe("");
+});
+
+it("opens payment tools directly and refreshes customer context after returning from the order", async () => {
+  const openOrder = vi.fn(), props = { orders: [order], onOpenOrder: openOrder };
+  await act(async () => root.render(createElement(WhatsAppInbox, { ...props, orderWorkspaceOpen: false })));
+  await click("Ver pedido NAC-1"); await click("Pago y saldo");
+  expect(openOrder).toHaveBeenCalledWith("order-1", "pago");
+  await act(async () => root.render(createElement(WhatsAppInbox, { ...props, orderWorkspaceOpen: true })));
+  const previous = mocks.fetch.mock.calls.filter(([url]) => url.includes("/whatsapp/customer")).length;
+  await act(async () => root.render(createElement(WhatsAppInbox, { ...props, orderWorkspaceOpen: false })));
+  expect(mocks.fetch.mock.calls.filter(([url]) => url.includes("/whatsapp/customer")).length).toBeGreaterThan(previous);
+});
+
+it("opens order editing directly without leaving the conversation", async () => {
+  const openOrder = vi.fn();
+  await act(async () => root.render(createElement(WhatsAppInbox, { orders: [order], onOpenOrder: openOrder })));
+  await click("Ver pedido NAC-1"); await click("Editar pedido");
+  expect(openOrder).toHaveBeenCalledWith("order-1", "editar");
+  expect(host.querySelector("textarea")).not.toBeNull();
+  expect(mocks.fetch.mock.calls.some(([, init]) => init.method === "POST")).toBe(false);
+});

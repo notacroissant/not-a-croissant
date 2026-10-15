@@ -64,6 +64,7 @@ import type { CustomerMeta } from "@/app/api/admin/customer-meta/route";
 import type { DeletableUser } from "@/app/api/admin/team/route";
 import DeleteAccountBlock, { type DeleteAccountActions } from "@/components/admin/DeleteAccountBlock";
 import OrderWorkspace from "@/components/admin/OrderWorkspace";
+import type { OrderWorkspaceTab } from "@/components/admin/orderWorkspaceTypes";
 import { useNewAdminOrders } from "@/components/admin/useNewAdminOrders";
 import { sortAdminOrders } from "@/lib/adminOrderSort";
 import OrderSummaryRow from "@/components/admin/OrderSummaryRow";
@@ -194,9 +195,9 @@ export default function AdminPage() {
   const [preorderCount, setPreorderCount] = useState(0);
   const [error, setError] = useState("");
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  const [selectedOrderTab, setSelectedOrderTab] = useState<"pedido" | "pago">("pedido");
-  const openOrderId = (id: string, tab: "pedido" | "pago" = "pedido") => { setSelectedOrderTab(tab); setSelectedOrderId(id); };
-  const openOrder = (order: Order, tab: "pedido" | "pago" = "pedido") => openOrderId(order.id, tab);
+  const [selectedOrderTab, setSelectedOrderTab] = useState<OrderWorkspaceTab>("pedido");
+  const openOrderId = (id: string, tab: OrderWorkspaceTab = "pedido") => { setSelectedOrderTab(tab); setSelectedOrderId(id); };
+  const openOrder = (order: Order, tab: OrderWorkspaceTab = "pedido") => openOrderId(order.id, tab);
   // Editors land on the only domain they have: the catalog.
   const [section, setSection, navigationReady] = usePanelNavigation(isEditor, profile ? user?.uid : undefined);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -801,7 +802,7 @@ export default function AdminPage() {
             ) : section === "equipo" ? (
               <EquipoTab actions={teamActions} meUid={user?.uid ?? ""} />
             ) : section === "whatsapp" ? (
-              <WhatsAppInbox orders={orders} onOpenOrder={openOrderId} />
+              <WhatsAppInbox orders={orders} onOpenOrder={openOrderId} orderWorkspaceOpen={!!selectedOrderId} />
             ) : section === "correos" ? (
               <CorreosTab actions={correosActions} />
             ) : section === "registro" ? (
@@ -814,7 +815,7 @@ export default function AdminPage() {
       </div>
 
       {isAdmin && <NuevoPedidoForm showTrigger={false} onCreate={createManualOrder} autoOpen={manualOpenNonce} orders={orders} onCreated={openOrderId} />}
-      {isAdmin && selectedOrderId && <OrderWorkspace key={`${user?.uid}:${selectedOrderId}`} orderId={selectedOrderId} initialTab={selectedOrderTab} onViewed={newOrderState.markSeen} actions={orderActions} onVerify={verifyPayment} onClose={() => setSelectedOrderId(null)} />}
+      {isAdmin && selectedOrderId && <OrderWorkspace key={`${user?.uid}:${selectedOrderId}`} orderId={selectedOrderId} initialTab={selectedOrderTab} onReturnToConversation={section === "whatsapp" ? () => setSelectedOrderId(null) : undefined} onViewed={newOrderState.markSeen} actions={orderActions} onVerify={verifyPayment} onClose={() => setSelectedOrderId(null)} />}
       <AdminBar nav={nav} section={section} activeGroup={activeGroup} badgeOf={groupBadge} onPick={setSection} />
       </div>
       </div>

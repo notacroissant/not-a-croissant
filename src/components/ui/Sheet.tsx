@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Icon from "./Icon";
+import { lockDocumentScroll } from "@/lib/browserScrollLock";
 
 /**
  * El pop-up de la casa. El primero del proyecto, así que se hace una vez y bien.
@@ -48,6 +49,8 @@ export default function Sheet({
   footer?: ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  const scrollBody = useRef<HTMLDivElement>(null);
+  const [viewport, setViewport] = useState<{ height: number; top: number } | null>(null);
   const devolverFoco = useRef<HTMLElement | null>(null);
   /**
    * `onClose` guardado aparte, y esto NO es un detalle de estilo.
@@ -84,12 +87,29 @@ export default function Sheet({
     devolverFoco.current = document.activeElement as HTMLElement | null;
 
     // El scroll de detrás, quieto.
-    const previo = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const unlock = lockDocumentScroll();
+
+    const visual = window.visualViewport;
+    let frame = 0;
+    const update = () => {
+      setViewport({ height: visual?.height || window.innerHeight, top: visual?.offsetTop || 0 });
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const active = document.activeElement as HTMLElement | null, body = scrollBody.current;
+        if (!active || !body?.contains(active) || !active.matches("input,textarea,select")) return;
+        const field = active.getBoundingClientRect(), bounds = body.getBoundingClientRect();
+        if (field.bottom > bounds.bottom - 12) body.scrollTop += field.bottom - bounds.bottom + 12;
+        else if (field.top < bounds.top + 12) body.scrollTop -= bounds.top - field.top + 12;
+      });
+    };
+    update();
+    visual?.addEventListener("resize", update);
+    visual?.addEventListener("scroll", update);
+    window.addEventListener("resize", update);
 
     // El primer campo, enfocado — pero el panel primero, para que quien usa
     // lector de pantalla oiga el título antes que el contenido.
-    const t = setTimeout(() => panel.current?.focus(), 0);
+    const t = setTimeout(() => panel.current?.focus({ preventScroll: true }), 0);
 
     function onKey(e: KeyboardEvent) {
       // Native confirmation dialogs own Escape and focus while above this sheet.
@@ -126,8 +146,12 @@ export default function Sheet({
     return () => {
       clearTimeout(t);
       document.removeEventListener("keydown", onKey, true);
-      document.body.style.overflow = previo;
-      devolverFoco.current?.focus?.();
+      visual?.removeEventListener("resize", update);
+      visual?.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      cancelAnimationFrame(frame);
+      unlock();
+      if (devolverFoco.current?.isConnected) devolverFoco.current.focus({ preventScroll: true });
     };
   }, [open]);
 
@@ -144,6 +168,9 @@ export default function Sheet({
       style={{
         position: "fixed",
         inset: 0,
+        top: viewport?.top ?? 0,
+        bottom: "auto",
+        height: viewport?.height ?? "100dvh",
         zIndex: 1000,
         background: "rgb(var(--ink-rgb) / .45)",
         display: "flex",
@@ -163,7 +190,8 @@ export default function Sheet({
           background: "var(--brand-paper)",
           width: "100%",
           maxWidth: 520,
-          maxHeight: "100dvh",
+          maxHeight: "100%",
+          minHeight: 0,
           display: "flex",
           flexDirection: "column",
           outline: "none",
@@ -214,7 +242,7 @@ export default function Sheet({
             contenido quedaba pegada al borde de la barra inferior y se cortaba
             a media altura, que en un teléfono se lee como una pantalla rota y
             no como "hay más abajo". El degradado del pie hace la otra mitad. */}
-        <div style={{ overflowY: "auto", padding: "14px 18px 26px", flex: 1, WebkitOverflowScrolling: "touch" }}>
+        <div ref={scrollBody} style={{ overflowY: "auto", overscrollBehavior: "contain", minHeight: 0, padding: "14px 18px 26px", flex: 1, WebkitOverflowScrolling: "touch" }}>
           {children}
         </div>
 
