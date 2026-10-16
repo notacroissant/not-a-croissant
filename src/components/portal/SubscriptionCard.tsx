@@ -209,7 +209,7 @@ export default function SubscriptionCard() {
             <div>{en ? "Generation" : "Generación"}: {new Intl.DateTimeFormat(en ? "en-US" : "es-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/New_York" }).format(upcoming.generationAt)} (NY)</div>
             <div>{en ? "Estimated service date" : "Fecha prevista"}: {serviceDate ? serviceDateLabel(serviceDate, locale) : (en ? "No date available" : "Sin fecha disponible")}</div>
             <div>{!active ? (en ? "Paused: no orders will be created until you activate it." : "Pausada: no se crearán pedidos hasta que la actives.") : skipping ? (en ? "This week will be skipped; following weeks remain active." : "Esta semana se omitirá; las siguientes siguen activas.") : (en ? "No automatic charges. Prices and availability are checked each week." : "Sin cobros automáticos. Revisamos precios y disponibilidad cada semana.")}</div>
-            {active && <button className="btn" disabled={busy || Boolean(issue)} onClick={() => save(true, skipping ? null : upcoming.batchDate)} style={{ marginTop: 8, minHeight: 44 }}>
+            {active && <button className="btn" disabled={busy || !upcoming || Boolean(issue)} onClick={() => save(true, skipping ? null : upcoming.batchDate)} style={{ marginTop: 8, minHeight: 44 }}>
               {skipping ? (en ? "Restore this week" : "Restaurar esta semana") : (en ? "Skip this scheduled week" : "Saltar esta semana programada")}
             </button>}
             <p style={{ marginBottom: 0 }}>{en ? "Changes apply to future orders. Already created orders are managed separately." : "Los cambios se aplican a futuros pedidos. Los pedidos ya creados se gestionan por separado."} <Link href="/app/orders">{en ? "My orders" : "Mis pedidos"}</Link></p>
@@ -220,7 +220,7 @@ export default function SubscriptionCard() {
           <div style={{ display: "flex", gap: 8, marginTop: 13 }}>
             {active ? (
               <>
-                <button onClick={() => save(true)} className="btn btn-terracotta" disabled={busy || Boolean(issue)} style={{ flex: 1, padding: 11, fontSize: 13 }}>
+                <button onClick={() => save(true)} className="btn btn-terracotta" disabled={busy || !upcoming || Boolean(issue)} style={{ flex: 1, padding: 11, fontSize: 13 }}>
                   {busy ? "…" : t("account.subSave")}
                 </button>
                 <button onClick={() => save(false)} className="btn" disabled={busy} style={{ padding: 11, fontSize: 13, background: "transparent", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "rgb(var(--ink-rgb) / .7)" }}>
@@ -228,7 +228,7 @@ export default function SubscriptionCard() {
                 </button>
               </>
             ) : (
-              <button onClick={() => save(true)} className="btn btn-terracotta" disabled={busy || Boolean(issue)} style={{ flex: 1, padding: 11, fontSize: 13 }}>
+              <button onClick={() => save(true)} className="btn btn-terracotta" disabled={busy || !upcoming || Boolean(issue)} style={{ flex: 1, padding: 11, fontSize: 13 }}>
                 {busy ? "…" : t("account.subActivate")}
               </button>
             )}
