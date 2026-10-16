@@ -39,7 +39,7 @@ export default function AccountPage() {
   const [loggingOut, setLoggingOut] = useState(false);
   useEffect(() => {
     if (!editing) setForm({ name: profile?.name || "", phone: profile?.phone || "", defaultPickup: profile?.defaultPickup || "" });
-  }, [profile, editing]);
+  }, [profile?.name, profile?.phone, profile?.defaultPickup, editing]);
 
   async function saveProfile() {
     if (!user || !form.name.trim()) return;
