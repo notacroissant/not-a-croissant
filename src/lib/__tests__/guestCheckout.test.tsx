@@ -336,16 +336,32 @@ it("keeps the basket and allows retry when a successful order response lacks a v
   expect(submit().disabled).toBe(false);
 });
 
-it("keeps the recovery secret out of the address bar and opens once automatically in StrictMode", async () => {
+it.each(["en", "es"] as const)("keeps the recovery secret private and language intact in StrictMode (%s)", async locale => {
+  mocks.locale = locale;
   const token = "a".repeat(43);
-  window.history.replaceState(null, "", `/guest#${token}`);
+  window.history.replaceState(null, "", `/guest?lang=${locale}#${token}`);
   vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ orderId: "guest-order", customToken: "custom-token" })));
   await act(async () => root.render(createElement(StrictMode, null, createElement(GuestAccessPage))));
   expect(window.location.hash).toBe("");
+  expect(window.location.search).toBe(`?lang=${locale}`);
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(fetch).toHaveBeenCalledWith("/api/guest/access", expect.objectContaining({ body: JSON.stringify({ token }) }));
   expect(mocks.openGuest).toHaveBeenCalledWith("custom-token");
-  expect(mocks.replace).toHaveBeenCalledWith("/app/orders?order=guest-order");
+  expect(mocks.replace).toHaveBeenCalledWith(`/app/orders?order=guest-order&lang=${locale}`);
+});
+
+it.each(["es", "en"] as const)("localizes checkout rejections without exposing provider details (%s)", async locale => {
+  mocks.locale = locale;
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ error: "Ese día ya está completo. Prueba con otro.", detail: "provider-internal-detail" }), { status: 409 }));
+  await act(async () => root.render(createElement(CheckoutPage)));
+  await fill('input[autocomplete="name"]', "Guest customer");
+  await fill('input[type="email"]', "guest@example.com");
+  await fill('input[type="tel"]', "2125551234");
+  await act(async () => submit().click());
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(locale === "en" ? "That date is fully booked. Please choose another day." : "Ese día ya está completo. Prueba con otro.");
+  expect(host.textContent).not.toContain("provider-internal-detail");
+  expect(mocks.clear).not.toHaveBeenCalled();
+  expect(mocks.push).not.toHaveBeenCalled();
 });
 
 it("opens an admin's order link in the panel without replacing their session", async () => {
@@ -893,4 +909,5 @@ it("opens the real optional SMS form through its public direct link without choo
     expect(fetch).not.toHaveBeenCalled();
   } finally { window.history.replaceState(null, "", "/"); }
 });
+
 

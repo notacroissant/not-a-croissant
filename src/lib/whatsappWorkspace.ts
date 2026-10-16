@@ -1,4 +1,7 @@
 import type { Order } from "./types";
+import { orderItemName } from "./catalog";
+import { fmtQtyUnit } from "./format";
+import { serviceDateLabel } from "./serviceSchedule";
 
 /** Never match only the last digits: different countries can share a suffix. */
 export function normalizeWhatsappPhone(value: unknown): string | null {
@@ -27,14 +30,15 @@ export function matchingWhatsappOrders<T extends Pick<Order, "customerPhone">>(o
 export function whatsappOrderSummary(order: Pick<Order, "orderNum" | "confirmedDate" | "paymentStatus" | "balanceDueCents" | "cancelledAt" | "items" | "totalCents">, locale: "es" | "en") {
   const en = locale === "en";
   const date = order.confirmedDate;
-  const formatted = date ? new Intl.DateTimeFormat(en ? "en-US" : "es-US", { dateStyle: "long", timeZone: "America/New_York" }).format(new Date(`${date}T12:00:00-04:00`)) : null;
+  const formatted = date ? serviceDateLabel(date, locale) : null;
   const paid = order.paymentStatus === "paid" && !(order.balanceDueCents && order.balanceDueCents > 0);
   return [
     `${en ? "Your NOT order" : "Tu pedido de NOT"} ${order.orderNum}`,
     ...(order.cancelledAt ? [en ? "CANCELLED" : "CANCELADO"] : []),
-    ...order.items.map(i => `${i.qty} ${i.unit === "dozen" ? (en ? "dozen" : "docena(s)") : (en ? "unit(s)" : "unidad(es)")} × ${i.name}`),
+    ...order.items.map(i => `${fmtQtyUnit(i.unit, i.qty, locale)} × ${orderItemName(i, locale)}${i.promotionGift ? (en ? " (free gift)" : " (regalo)") : ""}`),
     `${en ? "Total" : "Total"}: $${(order.totalCents / 100).toFixed(2)}`,
     formatted ? `${en ? "Confirmed date" : "Fecha confirmada"}: ${formatted}` : (en ? "Date pending confirmation." : "Fecha pendiente de confirmar."),
     `${en ? "Payment" : "Pago"}: ${paid ? (en ? "paid" : "pagado") : order.paymentStatus === "refunded" ? (en ? "refunded" : "reembolsado") : (en ? "pending confirmation" : "pendiente de confirmar")}`,
   ].join("\n");
 }
+

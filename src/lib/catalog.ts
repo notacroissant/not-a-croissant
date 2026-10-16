@@ -115,6 +115,14 @@ export function productName(p: Product, locale: Locale = "es"): string {
   return locale === "en" ? p.nameEn || p.nameEs : p.nameEs;
 }
 
+/** Translate standard order lines while retaining names of custom products. */
+export function orderItemName(item: { productId?: string; name: string }, locale: Locale): string {
+  if (locale === "es") return item.name;
+  const product = CATALOG.find(p => p.id === item.productId)
+    ?? CATALOG.find(p => p.nameEs === item.name || p.nameEn === item.name || (p.id === "cf" && item.name === "Clásicas"));
+  return product?.nameEn || item.name;
+}
+
 /** One line for a menu: "🥐 Clásicas fresh — $30 / docena · ½ docena $15". */
 export function menuLine(p: Product, locale: Locale = "es"): string {
   return `${p.emoji} ${productName(p, locale)} — ${priceLabel(p, locale)}`;
@@ -595,3 +603,4 @@ export function buildCatalog(docs: Record<string, DocData>): Product[] {
   }
   return Object.values(byId).sort((a, b) => a.sortOrder - b.sortOrder);
 }
+

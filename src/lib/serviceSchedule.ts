@@ -16,6 +16,14 @@ export function timeSlotLabel(slot: unknown, locale: "es" | "en" = "es"): string
   return locale === "en" ? slot === "morning" ? "Morning" : slot === "midday" ? "Midday" : "To be arranged"
     : slot === "morning" ? "Por la mañana" : slot === "midday" ? "Al mediodía" : "Sin franja · a coordinar";
 }
+
+/** A service date is a calendar day, never a timestamp in the device timezone. */
+export function serviceDateLabel(date: string, locale: "es" | "en"): string {
+  if (!validServiceDate(date)) return date;
+  return new Intl.DateTimeFormat(locale === "en" ? "en-US" : "es-US", {
+    year: "numeric", month: "long", day: "numeric", timeZone: "UTC",
+  }).format(new Date(`${date}T12:00:00Z`));
+}
 export function matchesSlot(slot: unknown, filter: SlotFilter): boolean {
   return filter === "all" || (filter === "unassigned" ? !isTimeSlot(slot) : slot === filter);
 }
@@ -66,3 +74,4 @@ export function schedulePatchError(raw: Partial<Record<keyof DeliverySchedule, u
     || Object.keys(raw.deliveryExceptions).length > 100 || Object.entries(raw.deliveryExceptions).some(([date, open]) => !validServiceDate(date) || typeof open !== "boolean"))) return "Revisa las fechas excepcionales de reparto.";
   return null;
 }
+

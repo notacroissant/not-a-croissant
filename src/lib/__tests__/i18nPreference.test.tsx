@@ -140,6 +140,22 @@ describe("stored language preference on portal and nonindexed pages", () => {
 });
 
 describe("explicit public language URLs", () => {
+  it.each(["/guest", "/app/checkout", "/app/pay", "/app/orders"])("preserves the linked language on %s and allows switching", async path => {
+    window.history.replaceState(null, "", `${path}?order=test&lang=en#private-fragment`);
+    document.cookie = "nac_locale=es; path=/";
+    localStorage.setItem("nac_locale", "es");
+    localStorage.setItem("nac_cart_v1", '{"cf":1}');
+    state.profile = Object.freeze({ uid: "account-1", locale: "es" });
+    await render(undefined, "es");
+    expect(locale()).toBe("en");
+    await click("Portal language"); await render(undefined, "es");
+    expect(locale()).toBe("es");
+    expect(window.location.search).toBe("?order=test&lang=es");
+    expect(window.location.hash).toBe("#private-fragment");
+    expect(localStorage.getItem("nac_cart_v1")).toBe('{"cf":1}');
+    window.history.pushState(null, "", "/app/account"); await render();
+    expect(locale()).toBe("es");
+  });
   it.each(["en", "es"] as const)("renders %s independently of conflicting cookies and account defaults", async lang => {
     const other = lang === "en" ? "es" : "en";
     window.history.replaceState(null, "", `/medialunas?lang=${lang}`);
@@ -176,3 +192,4 @@ describe("explicit public language URLs", () => {
     expect(locale()).toBe("en");
   });
 });
+

@@ -128,7 +128,7 @@ export const en: Messages = {
   "store.checkout": "Go to checkout",
   "store.soldOut": "Sold out",
   "store.left": "Only {n} left!",
-  "store.halfRule": "A half dozen isn't sold on its own: add up to a full dozen (for example ½ clásicas + ½ rellenas).",
+  "store.halfRule": "A half dozen isn't sold on its own: combine varieties to make a full dozen (for example, ½ dozen classic + ½ dozen filled).",
   "store.minLabel": "Minimum {n}",
   "store.minQty": "{name} has a minimum of {n} — we make the cream ourselves and it isn't worth making for just one.",
   "store.minQtyFix": "Make it {n} of {name}",
@@ -594,7 +594,7 @@ export const en: Messages = {
   "faq.q4": "How far in advance do I need to order?",
   "faq.a4": "At least 24 hours ahead. Every medialuna is made by hand over a 72-hour process, so ordering a day early lets us plan your batch. We'll confirm the final date with you.",
   "faq.q5": "What's the difference between fresh and frozen?",
-  "faq.a5": "Fresh clásicas are made to order and ready to eat at pickup. Frozen clásicas are shaped and frozen raw — you proof and bake them at home whenever you want.",
+  "faq.a5": "Fresh classic medialunas are made to order and ready to eat at pickup. Frozen classic medialunas are shaped and frozen raw — you proof and bake them at home whenever you want.",
   "faq.q6": "Do you offer delivery?",
   "faq.a6": "Yes, depending on the date and order size. Select “Delivery” at checkout and we'll confirm availability when we reach out. Pickup in NYC is always available.",
   "faq.q7": "Can I order for events or in bulk?",
@@ -717,4 +717,5 @@ export const en: Messages = {
   "refunds.contact.lead": "To handle a cancellation or refund, message us on Instagram",
   "refunds.contact.tail": "with your order number.",
 };
+
 

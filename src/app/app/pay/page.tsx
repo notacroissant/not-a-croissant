@@ -1,4 +1,5 @@
 "use client";
+import { customerErrorMessage } from "@/lib/i18n/customerError";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -108,7 +109,7 @@ function PayInner() {
       });
       const data = await res.json();
       if (!isCurrent(scope)) return;
-      if (!res.ok) throw new Error([data.error, data.detail].filter(Boolean).join(" · ") || t("pay.startError"));
+      if (!res.ok) throw new Error(customerErrorMessage(data.error, locale, t("pay.startError")));
       if (data.alreadyPaid) {
         router.push(`/app/confirm?order=${encodeURIComponent(orderId)}`);
         return;
@@ -295,4 +296,5 @@ export default function PayPage() {
     </Suspense>
   );
 }
+
 

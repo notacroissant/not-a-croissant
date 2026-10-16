@@ -239,7 +239,7 @@ it("searches live-catalog replies across categories, uses the customer's languag
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "precio"); search.dispatchEvent(new Event("input", { bubbles: true })); });
   expect(host.querySelector("dialog[open]")?.textContent).toContain("Clásicas: $32/docena");
   await click("Menú y precios");
-  expect(host.querySelector("textarea")!.value).toBe(`${before}\n\nEstas son nuestras medialunas:\n\n• Clásicas: $32/docena\n\nLas opciones, la disponibilidad y el total final aparecen aquí:\nhttps://www.notacroissant.com/app`);
+  expect(host.querySelector("textarea")!.value).toBe(`${before}\n\nEstas son nuestras medialunas:\n\n• Clásicas: $32/docena\n\nLas opciones, la disponibilidad y el total final aparecen aquí:\nhttps://www.notacroissant.com/app?lang=es`);
   expect(host.querySelector("dialog[open]")).toBeNull();
   expect(mocks.fetch.mock.calls.filter(([, init]) => init.method === "POST")).toHaveLength(0);
   await click("Respuestas rápidas"); await click("English"); await click("Cerrar panel"); await click("Respuestas rápidas");

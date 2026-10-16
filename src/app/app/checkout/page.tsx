@@ -1,4 +1,5 @@
 "use client";
+import { customerErrorMessage } from "@/lib/i18n/customerError";
 
 import "./quick-order.css";
 
@@ -408,7 +409,7 @@ export default function CheckoutPage() {
           setPendingCouponOrder({ orderId: reservedId, userId, code });
           return;
         }
-        setCouponError(data.reason || data.error || t("checkout.couponInvalid"));
+        setCouponError(customerErrorMessage(data.reason || data.error, locale, t("checkout.couponInvalid")));
         return;
       }
       setCoupon({ code: data.code, type: data.type as CouponType, value: Number(data.value) || 0, cartKey, ownerKey,
@@ -490,7 +491,7 @@ export default function CheckoutPage() {
           setPendingCouponOrder({ orderId: reservedId, userId: couponUserId, code: orderPayload.couponCode });
           return;
         }
-        throw new Error([data.error, data.detail].filter(Boolean).join(" · ") || t("checkout.createError"));
+        throw new Error(customerErrorMessage(data.error, locale, t("checkout.createError")));
       }
       if (typeof data.orderId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(data.orderId)
         || !Number.isSafeInteger(data.totalCents) || data.totalCents < 0) throw new Error(t("checkout.createError"));
@@ -825,4 +826,5 @@ function PaymentRow({ active, onClick, icon, label, hint }: { active: boolean; o
     </button>
   );
 }
+
 
