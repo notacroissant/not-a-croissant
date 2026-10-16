@@ -66,6 +66,40 @@ Para WhatsApp/SMS, lectura de facturas, push y recuperación, consultar también
 documentos específicos enlazados en [HANDOFF](../HANDOFF.md). Tener una variable
 rellena no demuestra aprobación, permisos ni entrega por parte del proveedor.
 
+### Firebase y autenticación
+
+Habilitar Auth y Storage en el proyecto de desarrollo, configurar los proveedores
+de inicio de sesión utilizados y sus dominios autorizados. Las reglas locales no
+se publican al desplegar Next.js. Los secretos, permisos y errores del workflow de
+reglas están documentados en [LAUNCH, sección 2a](../LAUNCH.md#2a-publicación-de-reglas-de-firebase).
+Verificar el proyecto destino antes de cualquier publicación.
+
+### Correo
+
+Configurar el dominio y los registros DNS que indique Resend para ese dominio,
+un `RESEND_FROM` verificado y un `RESEND_REPLY_TO` atendido por el negocio. No
+copiar registros DNS de ejemplo como si fueran los de la cuenta. La aprobación
+del dominio y la entrega de un mensaje son comprobaciones diferentes; ni una
+respuesta de envío aceptado ni la configuración DNS garantizan una pestaña
+concreta de la bandeja del destinatario.
+
+### Calendario, mapas y lectura de comprobantes
+
+- Calendario: habilitar el servicio necesario y compartir el calendario de entregas
+  con la cuenta de servicio indicada por `FIREBASE_ADMIN_CLIENT_EMAIL`, con permiso
+  para editar eventos. `GOOGLE_CALENDAR_ID` es el ID, no el nombre visible. Si la
+  organización restringe ese acceso, solicitarlo al administrador. Un `404` puede
+  deberse a un ID incorrecto o a falta de acceso. El botón de prueba del panel crea
+  un evento real: usar un calendario de pruebas o coordinar su ejecución y borrado.
+- Mapas: separar la clave de navegador de `GOOGLE_MAPS_SERVER_KEY`, utilizada por el
+  servidor para Geocoding. Configurar las APIs y restricciones correspondientes
+  en el proyecto; comprobar direcciones con fixtures y revisar `src/lib/direccionServer.ts`
+  antes de cambiar el comportamiento ante errores del proveedor.
+- Comprobantes Zelle: la lectura opcional usa Cloud Vision y la cuenta de servicio
+  del servidor. Comprobar API y permisos en el proyecto. `VISION_OCR=off` desactiva
+  la lectura; la subida y la revisión del comprobante son pasos separados. La
+  extracción del importe no confirma por sí sola que el dinero haya llegado.
+
 ## Pruebas
 
 ### Comprobaciones habituales

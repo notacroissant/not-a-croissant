@@ -67,3 +67,42 @@ el estado de las cuentas externas. Las instrucciones técnicas están en
 Las pruebas técnicas no deben enviar mensajes a clientes ni crear cobros o pedidos
 reales. Si hace falta una prueba comercial en producción, el propietario coordina
 previamente la cuenta, el destinatario y el importe.
+
+## 2a. Publicación de reglas de Firebase
+
+Se conserva el identificador **2a** porque los errores del workflow
+`.github/workflows/firebase-rules.yml` remiten a esta sección. Vercel no publica
+estas reglas: el workflow de Firebase selecciona el alcance según los archivos
+modificados en `main`; también permite una ejecución manual con alcance explícito.
+
+En GitHub → Settings → Secrets and variables → Actions, el workflow espera:
+
+| Secreto | Contenido |
+| --- | --- |
+| `FIREBASE_SERVICE_ACCOUNT` | JSON completo de la cuenta de servicio autorizada para ese proyecto |
+| `FIREBASE_PROJECT_ID` | ID del proyecto Firebase al que se publicará |
+
+El propietario configura los valores directamente en GitHub. No guardar el JSON
+en el repositorio ni en esta documentación. Estos secretos son distintos de las
+variables `FIREBASE_ADMIN_*` del servidor en Vercel.
+
+La cuenta usada por el workflow necesita permisos para el alcance publicado.
+Los roles que utiliza este procedimiento son:
+
+| Rol | Operación |
+| --- | --- |
+| `roles/firebaserules.admin` | Publicar reglas |
+| `roles/datastore.indexAdmin` | Gestionar índices de Firestore |
+| `roles/serviceusage.serviceUsageConsumer` | Consultar los servicios utilizados por la CLI |
+| `roles/firebasestorage.admin` | Acceder a la configuración del bucket de Firebase Storage |
+
+Un `403` debe investigarse en la cuenta y el permiso indicados por el paso que
+falla. No ampliar las reglas de acceso de clientes para resolver un permiso del
+despliegue. Firestore, Storage e índices se publican en pasos separados: comprobar
+cada resultado; un fallo posterior no revierte un paso anterior completado.
+
+Para una publicación manual autorizada, seleccionar el proyecto y alcance
+correctos y seguir el workflow. Los cambios de índices que impliquen eliminar
+configuración remota requieren revisión explícita; el workflow no fuerza su borrado.
+Después, comprobar las reglas activas y usar fixtures en el entorno de pruebas
+para verificar las lecturas, escrituras y subidas de archivos afectadas.
