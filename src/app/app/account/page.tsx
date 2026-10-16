@@ -91,6 +91,7 @@ export default function AccountPage() {
           <Link prefetch={false} href="/app/admin?s=ventas"><Icon name="bank" size={17} />{en ? "Sales" : "Ventas"}</Link>
           <Link prefetch={false} href="/app/admin?s=equipo"><Icon name="user" size={17} />{en ? "Team and access" : "Equipo y accesos"}</Link>
           <Link prefetch={false} href="/app/admin?s=costos"><Icon name="note" size={17} />{en ? "Recipes and costs" : "Recetas y costos"}</Link>
+          <Link prefetch={false} href="/app/driver"><Icon name="truck" size={17} />{en ? "Delivery route" : "Ruta de reparto"}</Link>
         </nav>}
       </section> : <nav className={styles.shortcuts} aria-label={en ? "Account shortcuts" : "Accesos de tu cuenta"}>
         <Link href="/app/orders"><strong>{en ? "My orders" : "Mis pedidos"} →</strong><span>{en ? "Status, payments and receipts" : "Estado, pagos y comprobantes"}</span></Link>

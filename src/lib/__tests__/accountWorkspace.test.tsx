@@ -32,7 +32,7 @@ it("puts admin tasks in the account and mobile navigation without purchase contr
   await render();
   expect(hrefs()).toContain("/app/admin?s=whatsapp"); expect(hrefs()).toContain("/app/admin?s=pedidos");
   expect(hrefs()).toContain("/app/admin?s=pagos"); expect(hrefs()).toContain("/app/obrador");
-  expect(hrefs()).not.toContain("/app/orders");
+  expect(hrefs()).toContain("/app/driver"); expect(hrefs()).not.toContain("/app/orders");
   expect(host.textContent).not.toContain("account.subTitle"); expect(host.textContent).not.toContain("Dirección de entrega");
   expect(host.querySelector('nav[aria-label="Navegación de trabajo"] a[aria-current="page"]')?.getAttribute("href")).toBe("/app/account");
 });
