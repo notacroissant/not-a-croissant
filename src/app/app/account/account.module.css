@@ -53,3 +53,26 @@
 .preference { padding-inline: 0; }
 .logout { margin-top: 24px; }
 .loading { padding: 12px 0; color: var(--text-muted); }
+
+/* Team accounts lead with everyday work; personal preferences stay below. */
+.workSection { margin: 0 0 24px; }
+.workHeading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
+.workHeading h2 { margin: 0; font-size: 18px; }
+.workHeading a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 13px; color: var(--ink); }
+.workGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.workLink { min-width: 0; min-height: 84px; display: flex; align-items: center; gap: 12px; padding: 16px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--cream-alt); color: var(--ink); text-decoration: none; }
+.workLink > svg { flex-shrink: 0; }
+.workLink > span { flex: 1; min-width: 0; }
+.workLink strong { display: block; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.workLink small { display: block; margin-top: 5px; font-size: 12px; line-height: 1.4; color: var(--text-muted); }
+.workLink:hover { border-color: var(--ink); }
+.workLink:focus-visible, .managementLinks a:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.managementLinks { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 12px; }
+.managementLinks a { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; font-size: 13px; color: var(--ink); }
+.identity .badge { margin-top: 8px; }
+@media (max-width: 520px) {
+  .workLink { align-items: flex-start; flex-direction: column; gap: 9px; padding: 14px 12px; }
+  .workLink > svg:last-child { display: none; }
+  .workLink small { font-size: 11px; }
+}
+@media (max-width: 340px) { .workGrid { grid-template-columns: 1fr; } .workLink { flex-direction: row; align-items: center; } }
