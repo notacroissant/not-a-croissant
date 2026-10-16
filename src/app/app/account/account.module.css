@@ -72,7 +72,7 @@
 .identity .badge { margin-top: 8px; }
 @media (max-width: 520px) {
   .workLink { align-items: flex-start; flex-direction: column; gap: 9px; padding: 14px 12px; }
-  .workLink > svg:last-child { display: none; }
+  .workLink > svg:last-child { display: none !important; }
   .workLink small { font-size: 11px; }
 }
 @media (max-width: 340px) { .workGrid { grid-template-columns: 1fr; } .workLink { flex-direction: row; align-items: center; } }
