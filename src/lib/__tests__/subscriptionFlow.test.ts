@@ -158,7 +158,7 @@ describe("weekly service lead time", () => {
     vi.mocked(Date.now).mockReturnValue(Date.parse("2026-10-16T19:00:00Z"));
     await submit({ dl: 12 });
     expect(await (await runWeekly()).json()).toMatchObject({ subOrders: 1 });
-    expect(state.reserve.mock.calls[0][1]).toMatchObject({ pickupDate: "2026-10-18", confirmedDate: "2026-10-18", subscriptionWeek: "2026-10-16" });
+    expect(state.reserve.mock.calls[0][1]).toMatchObject({ pickupDate: "2026-10-18", confirmedDate: null, subscriptionWeek: "2026-10-16" });
   });
 
   it("does not create a late order when the only enabled delivery day is too soon", async () => {
@@ -189,5 +189,42 @@ describe("weekly service lead time", () => {
     await submit({ dl: 12 });
     expect(await (await runWeekly()).json()).toMatchObject({ subOrders: 1 });
     expect(state.reserve.mock.calls[0][1]).toMatchObject({ pickupDate: "2026-10-18", subscriptionWeek: "2026-10-16" });
+  });
+});
+
+
+describe("weekly renewal safeguards", () => {
+  it("keeps delivery payment closed until the team confirms the date", async () => {
+    await submit({ dl: 12 });
+    await runWeekly();
+    expect(state.reserve.mock.calls[0][1]).toMatchObject({ fulfillment: "delivery", confirmedDate: null, dateConfirmedAt: null, paymentStatus: "pending" });
+  });
+  it("skips only the selected batch", async () => {
+    await submit({ dl: 12 });
+    state.docs.get("subscriptions/test-customer")!.skipWeek = "2026-10-16";
+    await runWeekly();
+    expect(state.reserve).not.toHaveBeenCalled();
+    vi.mocked(Date.now).mockReturnValue(Date.parse("2026-10-19T13:00:00Z"));
+    await runWeekly();
+    expect(state.reserve).toHaveBeenCalledTimes(1);
+  });
+  it.each(["pending", "failed"])("does not accumulate orders while an earlier weekly order is %s", async paymentStatus => {
+    await submit({ dl: 12 });
+    state.docs.set("orders/old-week", { userId: "test-customer", subscription: true, paymentStatus, pickupDate: "2026-10-10" });
+    await runWeekly();
+    expect(state.reserve).not.toHaveBeenCalled();
+    expect(saved()).toMatchObject({ lastOrderIssue: { code: "UNPAID_ORDER" } });
+  });
+  it.each(["paid", "cancelled"])("allows renewal after the earlier order was %s", async status => {
+    await submit({ dl: 12 });
+    state.docs.set("orders/old-week", { userId: "test-customer", subscription: true, paymentStatus: status === "paid" ? "paid" : "pending", cancelledAt: status === "cancelled" ? 1 : null });
+    await runWeekly();
+    expect(state.reserve).toHaveBeenCalledTimes(1);
+  });
+  it("records reservation failures in the customer account", async () => {
+    await submit({ dl: 12 });
+    state.reserve.mockRejectedValueOnce(new Error("No stock"));
+    await runWeekly();
+    expect(saved()).toMatchObject({ lastOrderIssue: { code: "RESERVATION_FAILED" } });
   });
 });

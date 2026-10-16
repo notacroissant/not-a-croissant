@@ -90,8 +90,8 @@ export async function GET(req: Request) {
 
   // ── Weekly subscriptions → reserved orders for this week's batch ─────
   // Runs Mondays; pickup batches start Friday and delivery follows its calendar. The order is created
-  // unpaid with the date pre-confirmed, so payment opens right away; if the
-  // customer doesn't pay, the daily cron reminds at 24h and cancels at 48h.
+  // unpaid; delivery dates require staff confirmation before payment opens.
+  // Existing unpaid weekly orders block renewal instead of accumulating orders.
   let subOrders = 0;
   try {
     const subsSnap = await db.collection("subscriptions").where("active", "==", true).get();
@@ -117,10 +117,18 @@ export async function GET(req: Request) {
 
       for (const sd of subsSnap.docs) {
         try {
-          const sub = sd.data() as { uid: string; items?: Record<string, number>; fulfillment?: string; timeSlot?: unknown; lastOrderIssue?: SubscriptionIssue | null };
-          if (done.has(sub.uid)) continue;
+          const sub = sd.data() as { uid: string; items?: Record<string, number>; fulfillment?: string; skipWeek?: string | null; timeSlot?: unknown; lastOrderIssue?: SubscriptionIssue | null };
+          if (done.has(sub.uid) || sub.skipWeek === fridayStr) continue;
+          const previous = await db.collection("orders").where("userId", "==", sub.uid).get();
+          if (previous.docs.some(d => { const o = d.data(); return o.subscription === true && !o.cancelledAt && (o.paymentStatus === "pending" || o.paymentStatus === "failed"); })) {
+            await sd.ref.set({ lastOrderIssue: { code: "UNPAID_ORDER" }, lastOrderIssueAt: now }, { merge: true });
+            continue;
+          }
           const prof = (await db.doc(`users/${sub.uid}`).get()).data();
-          if (!prof?.email) continue;
+          if (!prof?.email) {
+            await sd.ref.set({ lastOrderIssue: { code: "MISSING_PROFILE" }, lastOrderIssueAt: now }, { merge: true });
+            continue;
+          }
 
           const fulfillment = sub.fulfillment === "delivery" ? "delivery" : "pickup";
           const selection = validateSubscriptionSelection(sub.items ?? {}, Object.values(catalog), fulfillment);
@@ -150,6 +158,7 @@ export async function GET(req: Request) {
             date => isPickupDateValid(date, new Date(Date.now())));
           if (!serviceDate) {
             console.warn("[cron] no service date for subscription", sd.id);
+            await sd.ref.set({ lastOrderIssue: { code: "NO_SERVICE_DATE" }, lastOrderIssueAt: now }, { merge: true });
             void sendAdminPush("Suscripción sin fecha disponible", "No hay una fecha habilitada con 24 horas antes del inicio del día en Nueva York. Revisa el calendario antes de crear el pedido.", { url: "/app/admin?s=negocio#reparto", type: "order" });
             continue;
           }
@@ -176,8 +185,8 @@ export async function GET(req: Request) {
             status: 0,
             fulfillment,
             pickupDate: serviceDate,
-            confirmedDate: serviceDate,
-            dateConfirmedAt: now,
+            confirmedDate: fulfillment === "delivery" ? null : serviceDate,
+            dateConfirmedAt: fulfillment === "delivery" ? null : now,
             address: fulfillment === "delivery" ? prof.address : null,
             deliveryFeeCents,
             couponCode: null,
@@ -198,11 +207,12 @@ export async function GET(req: Request) {
             await sd.ref.set({ lastOrderIssue: null, lastOrderIssueAt: null }, { merge: true })
               .catch(e => console.error("[cron] could not clear subscription review", sd.id, e));
           }
-          const mail = subscriptionOrderEmail(orderNum, totalCents, ref.id, locale);
+          const mail = subscriptionOrderEmail(orderNum, totalCents, ref.id, locale, fulfillment);
           await sendEmail({ orderId: ref.id, to: prof.email, ...mail });
           subOrders++;
         } catch (e) {
           console.error("[cron] subscription order failed", sd.id, e);
+          await sd.ref.set({ lastOrderIssue: { code: "RESERVATION_FAILED" }, lastOrderIssueAt: now }, { merge: true }).catch(() => {});
         }
       }
     }
@@ -212,4 +222,3 @@ export async function GET(req: Request) {
 
   return NextResponse.json({ ok: true, paidCount, revenueCents, pendingCents, stripeFeeCents, expenseCents, netCents, topProduct, subOrders });
 }
-

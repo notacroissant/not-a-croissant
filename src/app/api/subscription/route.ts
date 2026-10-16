@@ -4,6 +4,10 @@ import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { subscriptionIssueMessage, validateSubscriptionSelection, type SubscriptionIssue } from "@/lib/subscriptionRules";
 
+import { nextWeeklyRun } from "@/lib/subscriptionSchedule";
+import { weeklyServiceDate } from "@/lib/serviceSchedule";
+import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
+
 export const runtime = "nodejs";
 
 /**
@@ -17,7 +21,14 @@ export async function GET(req: Request) {
   const decoded = await verifyBearer(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 401 });
   const snap = await adminDb().doc(`subscriptions/${decoded.uid}`).get();
-  return NextResponse.json({ subscription: snap.exists ? snap.data() : null });
+  const cfg = (await adminDb().doc("config/store").get()).data() ?? {};
+  const upcoming = nextWeeklyRun();
+  return NextResponse.json({ subscription: snap.exists ? snap.data() : null, upcoming: {
+    ...upcoming,
+    pickupDate: weeklyServiceDate(upcoming.batchDate, "pickup", cfg),
+    deliveryDate: weeklyServiceDate(upcoming.batchDate, "delivery", cfg),
+    deliveryFeeCents: typeof cfg.deliveryFeeCents === "number" ? cfg.deliveryFeeCents : DEFAULT_DELIVERY_FEE_CENTS,
+  } });
 }
 
 export async function POST(req: Request) {
@@ -32,7 +43,7 @@ export async function POST(req: Request) {
   const rl = await rateLimit(`subscription:${decoded.uid}`, 40, 60 * 60 * 1000);
   if (!rl.ok) return tooManyRequests(rl.retryAfterSec);
 
-  let body: { items?: unknown; fulfillment?: string; active?: boolean; locale?: string };
+  let body: { items?: unknown; fulfillment?: string; active?: boolean; locale?: string; skipWeek?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -41,6 +52,9 @@ export async function POST(req: Request) {
 
   if (!body || typeof body !== "object" || Array.isArray(body) || typeof body.active !== "boolean") {
     return NextResponse.json({ error: "Suscripción inválida" }, { status: 400 });
+  }
+  if (body.skipWeek !== undefined && body.skipWeek !== null && body.skipWeek !== nextWeeklyRun().batchDate) {
+    return NextResponse.json({ error: body.locale === "en" ? "Refresh to skip the next scheduled week." : "Actualiza para saltar la próxima semana programada." }, { status: 400 });
   }
   const active = body.active === true;
   const ref = adminDb().doc(`subscriptions/${decoded.uid}`);
@@ -78,6 +92,7 @@ export async function POST(req: Request) {
     items,
     fulfillment,
     active,
+    ...(body.skipWeek !== undefined ? { skipWeek: body.skipWeek } : {}),
     lastOrderIssue: null,
     lastOrderIssueAt: null,
     updatedAt: now,

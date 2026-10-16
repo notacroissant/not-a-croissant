@@ -8,6 +8,8 @@ import { fmtCents, fmtQtyUnit } from "@/lib/format";
 import { lineTotalCents, minQtyOf, productName, smallestStep, snapQty, stepDown } from "@/lib/catalog";
 import { MAX_SUBSCRIPTION_QTY, subscriptionIssueMessage, validateSubscriptionSelection, type SubscriptionIssue } from "@/lib/subscriptionRules";
 import type { Product } from "@/lib/types";
+import Link from "next/link";
+import { serviceDateLabel } from "@/lib/serviceSchedule";
 import { IconLabel } from "@/components/ui/Icon";
 
 /**
@@ -21,6 +23,9 @@ export default function SubscriptionCard() {
   const { locale, t } = useI18n();
   const products = catalog.filter((p) => p.active !== false);
 
+  const en = locale === "en";
+  const [upcoming, setUpcoming] = useState<{ generationAt: number; batchDate: string; pickupDate: string | null; deliveryDate: string | null; deliveryFeeCents: number } | null>(null);
+  const [skipWeek, setSkipWeek] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [items, setItems] = useState<Record<string, number>>({});
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
@@ -40,8 +45,10 @@ export default function SubscriptionCard() {
         const data = await res.json().catch(() => ({}));
         if (!live) return;
         if (!res.ok) throw new Error(data.error || t("account.subError"));
+        setUpcoming(data.upcoming ?? null);
         const sub = data?.subscription;
         if (sub) {
+          setSkipWeek(sub.skipWeek ?? null);
           setItems(sub.items ?? {});
           setFulfillment(sub.fulfillment === "delivery" ? "delivery" : "pickup");
           setActive(sub.active === true);
@@ -63,7 +70,11 @@ export default function SubscriptionCard() {
     return () => clearTimeout(timer);
   }, [msg]);
 
-  const totalCents = products.reduce((a, p) => a + lineTotalCents(p, items[p.id] || 0), 0);
+  const itemsCents = products.reduce((a, p) => a + lineTotalCents(p, items[p.id] || 0), 0);
+  const deliveryFee = fulfillment === "delivery" ? upcoming?.deliveryFeeCents ?? null : 0;
+  const totalCents = itemsCents + (deliveryFee ?? 0);
+  const serviceDate = fulfillment === "delivery" ? upcoming?.deliveryDate : upcoming?.pickupDate;
+  const skipping = Boolean(upcoming && skipWeek === upcoming.batchDate);
   const hasItems = Object.values(items).some((n) => n > 0);
   const hasAddress = Boolean(profile?.address?.line1);
   const selection = validateSubscriptionSelection(items, catalog, fulfillment);
@@ -85,7 +96,7 @@ export default function SubscriptionCard() {
     });
   }
 
-  async function save(nextActive: boolean) {
+  async function save(nextActive: boolean, nextSkipWeek = skipWeek) {
     if (nextActive && issue) {
       setErr(subscriptionIssueMessage(issue, locale));
       return;
@@ -98,11 +109,12 @@ export default function SubscriptionCard() {
       const res = await fetch("/api/subscription", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ items, fulfillment, active: nextActive, locale }),
+        body: JSON.stringify({ items, fulfillment, active: nextActive, locale, skipWeek: upcoming && nextSkipWeek === upcoming.batchDate ? nextSkipWeek : null }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.issue ? subscriptionIssueMessage(data.issue, locale) : data.error || t("account.subError"));
       setActive(nextActive);
+      setSkipWeek(nextSkipWeek);
       if (nextActive) setLastOrderIssue(null);
       setMsg(t("account.subSaved"));
     } catch (e) {
@@ -149,6 +161,7 @@ export default function SubscriptionCard() {
       </div>
       <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .65)", marginTop: 4, lineHeight: 1.5 }}>{t("account.subBody")}</div>
 
+      {!loaded && <p role="status">{en ? "Loading subscription…" : "Cargando suscripción…"}</p>}
       {loaded && (
         <>
           <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", margin: "13px 0 7px" }}>
@@ -161,9 +174,9 @@ export default function SubscriptionCard() {
                   <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.emoji} {productName(p, locale)}</div>
                   <div style={{ fontSize: 10.5, color: "var(--text-faint)", marginTop: 2 }}>{t("account.subMinimum", { qty: fmtQtyUnit(p.unit, minQtyOf(p), locale) })}</div>
                 </div>
-                <button onClick={() => bump(p, -1)} aria-label={t("account.subDecrease", { name: productName(p, locale) })} disabled={busy || !(items[p.id] > 0)} className="btn" style={{ width: 30, height: 30, borderRadius: 999, padding: 0, background: "#fff", border: "1px solid var(--line)", color: "var(--terracotta)" }}>−</button>
+                <button onClick={() => bump(p, -1)} aria-label={t("account.subDecrease", { name: productName(p, locale) })} disabled={busy || !(items[p.id] > 0)} className="btn" style={{ width: 44, height: 44, borderRadius: 999, padding: 0, background: "#fff", border: "1px solid var(--line)", color: "var(--terracotta)" }}>−</button>
                 <span style={{ minWidth: 34, textAlign: "center", fontWeight: 700 }}>{fmtQtyUnit(p.unit, items[p.id] || 0, locale)}</span>
-                <button onClick={() => bump(p, 1)} aria-label={t("account.subIncrease", { name: productName(p, locale) })} disabled={busy || (items[p.id] || 0) >= MAX_SUBSCRIPTION_QTY || minQtyOf(p) > MAX_SUBSCRIPTION_QTY} className="btn" style={{ width: 30, height: 30, borderRadius: 999, padding: 0, background: "#fff", border: "1px solid var(--line)", color: "var(--terracotta)" }}>＋</button>
+                <button onClick={() => bump(p, 1)} aria-label={t("account.subIncrease", { name: productName(p, locale) })} disabled={busy || (items[p.id] || 0) >= MAX_SUBSCRIPTION_QTY || minQtyOf(p) > MAX_SUBSCRIPTION_QTY} className="btn" style={{ width: 44, height: 44, borderRadius: 999, padding: 0, background: "#fff", border: "1px solid var(--line)", color: "var(--terracotta)" }}>＋</button>
               </div>
             ))}
           </div>
@@ -174,8 +187,8 @@ export default function SubscriptionCard() {
           )}
 
           <div style={{ display: "flex", gap: 6, marginTop: 12 }}>
-            {chip(fulfillment === "pickup", <IconLabel name="pin" size={13}>Pickup</IconLabel>, () => setFulfillment("pickup"), busy)}
-            {chip(fulfillment === "delivery", <IconLabel name="truck" size={13}>Delivery</IconLabel>, () => setFulfillment("delivery"), busy || !hasAddress)}
+            {chip(fulfillment === "pickup", <IconLabel name="pin" size={13}>{en ? "Pickup" : "Recogida"}</IconLabel>, () => setFulfillment("pickup"), busy)}
+            {chip(fulfillment === "delivery", <IconLabel name="truck" size={13}>{en ? "Delivery" : "Entrega"}</IconLabel>, () => setFulfillment("delivery"), busy || !hasAddress)}
           </div>
           {!hasAddress && (
             <div style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 5 }}>{t("account.subNeedsAddr")}</div>
@@ -184,9 +197,23 @@ export default function SubscriptionCard() {
           {hasItems && (
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, fontWeight: 700, marginTop: 12 }}>
               <span>{t("account.subTotal")}</span>
-              <span style={{ color: "var(--terracotta)" }}>{fmtCents(totalCents)}</span>
+              <span style={{ color: "var(--terracotta)" }}>{deliveryFee === null ? (en ? "Loading…" : "Cargando…") : fmtCents(totalCents)}</span>
             </div>
           )}
+          {hasItems && fulfillment === "delivery" && <p style={{ fontSize: 12, lineHeight: 1.5 }}>
+            {en ? "Products" : "Productos"}: {fmtCents(itemsCents)} · {en ? "Delivery" : "Entrega"}: {deliveryFee === null ? "…" : fmtCents(deliveryFee)}.
+            {en ? " Delivery must be confirmed by our team before payment." : " El equipo debe confirmar la entrega antes del pago."}
+          </p>}
+          {upcoming && <div style={{ marginTop: 12, padding: 12, border: "1px solid var(--line)", borderRadius: 12, fontSize: 13, lineHeight: 1.6 }}>
+            <strong>{en ? "Next scheduled order" : "Próximo pedido programado"}</strong>
+            <div>{en ? "Generation" : "Generación"}: {new Intl.DateTimeFormat(en ? "en-US" : "es-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/New_York" }).format(upcoming.generationAt)} (NY)</div>
+            <div>{en ? "Estimated service date" : "Fecha prevista"}: {serviceDate ? serviceDateLabel(serviceDate, locale) : (en ? "No date available" : "Sin fecha disponible")}</div>
+            <div>{!active ? (en ? "Paused: no orders will be created until you activate it." : "Pausada: no se crearán pedidos hasta que la actives.") : skipping ? (en ? "This week will be skipped; following weeks remain active." : "Esta semana se omitirá; las siguientes siguen activas.") : (en ? "No automatic charges. Prices and availability are checked each week." : "Sin cobros automáticos. Revisamos precios y disponibilidad cada semana.")}</div>
+            {active && <button className="btn" disabled={busy || Boolean(issue)} onClick={() => save(true, skipping ? null : upcoming.batchDate)} style={{ marginTop: 8, minHeight: 44 }}>
+              {skipping ? (en ? "Restore this week" : "Restaurar esta semana") : (en ? "Skip this scheduled week" : "Saltar esta semana programada")}
+            </button>}
+            <p style={{ marginBottom: 0 }}>{en ? "Changes apply to future orders. Already created orders are managed separately." : "Los cambios se aplican a futuros pedidos. Los pedidos ya creados se gestionan por separado."} <Link href="/app/orders">{en ? "My orders" : "Mis pedidos"}</Link></p>
+          </div>}
           {issue && <div role="status" style={{ fontSize: 12, color: "var(--terracotta)", marginTop: 10 }}>{subscriptionIssueMessage(issue, locale)}</div>}
           {lastOrderIssue && <div role="status" style={{ fontSize: 12, color: "var(--terracotta)", marginTop: 10 }}>{t("account.subLastOrderBlocked", { reason: subscriptionIssueMessage(lastOrderIssue, locale) })}</div>}
 
