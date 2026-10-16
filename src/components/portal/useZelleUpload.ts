@@ -6,6 +6,8 @@ import { useAuth } from "@/context/AuthContext";
 import { compressImage, DOC_OPTS } from "@/lib/imageCompress";
 import { receiptImageHash } from "@/lib/receiptHash";
 import { zelleReceiptPath } from "@/lib/zelleReceiptPath";
+import { useI18n } from "@/context/I18nContext";
+import { customerErrorMessage } from "@/lib/i18n/customerError";
 
 /**
  * Shared Zelle receipt upload: validates the image, stores it under
@@ -18,18 +20,21 @@ import { zelleReceiptPath } from "@/lib/zelleReceiptPath";
  */
 export function useZelleUpload() {
   const { user, getToken } = useAuth();
+  const { locale } = useI18n();
+  const failure = (message: unknown) => new Error(customerErrorMessage(message, locale,
+    locale === "en" ? "We couldn't upload your receipt. Please try again." : "No se pudo subir el comprobante. Intenta de nuevo."));
 
   return async function upload(orderId: string, file: File): Promise<void> {
-    if (!file.type.startsWith("image/")) throw new Error("Sube una imagen (foto o captura).");
+    if (!file.type.startsWith("image/")) throw failure("Sube una imagen (foto o captura).");
     const token = await getToken();
-    if (!token || !user) throw new Error("Sesión expirada, inicia sesión de nuevo.");
+    if (!token || !user) throw failure("Sesión expirada, inicia sesión de nuevo.");
 
     // A receipt photographed with a phone is easily over the 5 MB the rules
     // allow — and a customer who can't upload their proof can't pay. Shrink it
     // first, with DOC_OPTS so the amount and the date stay readable.
-    const small = await compressImage(file, DOC_OPTS);
+    const small = await compressImage(file, DOC_OPTS).catch(() => { throw failure("Sube una imagen (foto o captura)."); });
     if (small.size > 5 * 1024 * 1024) {
-      throw new Error("No pudimos achicar esta imagen lo suficiente. Prueba con otra foto.");
+      throw failure("No pudimos achicar esta imagen lo suficiente. Prueba con otra foto.");
     }
 
     const ext = (small.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "jpg";
@@ -40,7 +45,7 @@ export function useZelleUpload() {
       });
       url = await getDownloadURL(snap.ref);
     } catch (e) {
-      throw new Error(storageErrorMessage(e));
+      throw failure(storageErrorMessage(e));
     }
 
     const res = await fetch("/api/orders/zelle-proof", {
@@ -50,7 +55,7 @@ export function useZelleUpload() {
     });
     if (!res.ok) {
       const d = await res.json().catch(() => ({}));
-      throw new Error(d.error || "No se pudo registrar el comprobante.");
+      throw failure(d.error || "No se pudo registrar el comprobante.");
     }
   };
 }
@@ -65,12 +70,11 @@ function storageErrorMessage(e: unknown): string {
       return "Sesión expirada. Inicia sesión de nuevo e intenta otra vez.";
     case "storage/retry-limit-exceeded":
     case "storage/unknown":
-      return "No se pudo subir el comprobante. Revisa tu conexión o que Firebase Storage esté activo, e intenta de nuevo.";
+      return "No se pudo subir el comprobante. Revisa tu conexión e intenta de nuevo.";
     case "storage/quota-exceeded":
       return "El almacenamiento está lleno. Avísanos por favor.";
     default:
-      return code
-        ? `No se pudo subir el comprobante (${code}).`
-        : "No se pudo subir el comprobante. Intenta de nuevo.";
+      return "No se pudo subir el comprobante. Intenta de nuevo.";
   }
 }
+

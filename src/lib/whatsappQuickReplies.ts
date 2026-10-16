@@ -26,7 +26,7 @@ export interface QuickReply {
   body: string;
   unavailable?: string;
 }
-const shop = "https://www.notacroissant.com/app";
+const shopLink = (locale: ReplyLocale) => `https://www.notacroissant.com/app?lang=${locale}`;
 const money = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
 export const replySearchText = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const nameForGreeting = (value?: string | null) => {
@@ -65,6 +65,7 @@ function paymentStatus(order: WhatsappCustomerOrder, en: boolean) {
   return en ? `Payment for order ${ref} is still pending confirmation. ${replyOrderDate(order, "en") ? "If you've already paid, let us know the payment method so we can check it." : "We'll confirm availability first; there's no need to pay yet."}` : `El pago del pedido ${ref} sigue pendiente de confirmar. ${replyOrderDate(order, "es") ? "Si ya pagaste, dinos qué método utilizaste para revisarlo." : "Primero confirmaremos la disponibilidad; todavía no necesitas pagar."}`;
 }
 function menu(products: ReplyProduct[], en: boolean) {
+  const shop = shopLink(en ? "en" : "es");
   const available = products.filter(p => p.active !== false && (p.unit === "dozen" || p.unit === "unit") && Number.isFinite(p.priceCents) && p.priceCents > 0).sort((a, b) => a.sortOrder - b.sortOrder);
   if (!available.length) return en ? `You can check our current menu and available options here:\n${shop}` : `Puedes consultar la carta y las opciones disponibles aquí:\n${shop}`;
   const lines = available.map(p => {
@@ -82,7 +83,7 @@ function menu(products: ReplyProduct[], en: boolean) {
   return [intro, chosen.join("\n"), chosen.length < lines.length ? en ? "See the full menu on our website." : "Consulta la carta completa en la web." : "", end].filter(Boolean).join("\n\n");
 }
 export function whatsappQuickReplies({ locale, name, order, products }: QuickReplyContext): QuickReply[] {
-  const en = locale === "en", first = nameForGreeting(name), date = order && replyOrderDate(order, locale);
+  const en = locale === "en", first = nameForGreeting(name), date = order && replyOrderDate(order, locale), shop = shopLink(locale);
   const missingOrder = !order ? "Vincula un pedido para usar sus datos." : undefined;
   return [
     { id: "hello", label: "Saludo", category: "care", keywords: "hola hello bienvenida", body: en ? `Hi${first ? ` ${first}` : ""}! Welcome to Not a Croissant. Medialunas are our thing. What can we help you with?` : `¡Hola${first ? `, ${first}` : ""}! Bienvenido a Not a Croissant. Lo nuestro son las medialunas. ¿En qué te ayudamos?` },
@@ -116,3 +117,4 @@ export function quickReplyDraft(draft: string, body: string) {
   const next = [draft.trim(), body.trim()].filter(Boolean).join("\n\n");
   return { text: next, fits: !!body.trim() && next.length <= 1600 };
 }
+

@@ -1,4 +1,5 @@
 "use client";
+import { customerErrorMessage } from "@/lib/i18n/customerError";
 
 import { useRef, useState } from "react";
 import Link from "next/link";
@@ -88,7 +89,7 @@ export default function PreorderForm({ text, menu, specialInquiry = false }: { t
         body: JSON.stringify({ ...form, fulfillment, products: chosen, product: chosen.join(" · ") }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) setErrorMessage(typeof data.error === "string" ? data.error : t("common.genericError"));
+      if (!res.ok) setErrorMessage(customerErrorMessage(data.error, text.locale, t("common.genericError")));
       setState(res.ok ? "done" : "error");
     } catch {
       setState("error");
@@ -295,5 +296,3 @@ export default function PreorderForm({ text, menu, specialInquiry = false }: { t
     </form>
   );
 }
-
-

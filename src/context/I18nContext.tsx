@@ -31,7 +31,7 @@ export function I18nProvider({ children, initialLocale }: { children: ReactNode;
   const publicPage = isSeoPage(pathname);
   // Reactive query state is essential: shared layouts do not remount on navigation.
   // An explicitly linked language must never be changed by a cookie or late login.
-  const explicitLocale = publicPage ? normalizeLocale(search.get("lang")) : null;
+  const explicitLocale = normalizeLocale(search.get("lang"));
   const overrides = useSiteTextOverrides();
   const [stored, setStored] = useState<Locale | null>(null);
   const [nav, setNav] = useState<string | null>(null);
@@ -61,7 +61,7 @@ export function I18nProvider({ children, initialLocale }: { children: ReactNode;
   const setLocale = useCallback((l: Locale) => {
     persistLocale(l);
     setStored(l);
-    if (isSeoPage(window.location.pathname)) {
+    if (isSeoPage(window.location.pathname) || new URLSearchParams(window.location.search).has("lang")) {
       router.push(localeHref(`${window.location.pathname}${window.location.search}${window.location.hash}`, l), { scroll: false });
     }
     router.refresh();
@@ -77,3 +77,4 @@ export function useI18n(): I18nValue {
   if (!ctx) throw new Error("useI18n must be used within <I18nProvider>");
   return ctx;
 }
+

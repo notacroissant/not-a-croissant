@@ -4,6 +4,9 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
+import { normalizeLocale } from "@/lib/i18n";
+import { customerErrorMessage } from "@/lib/i18n/customerError";
+import { localeHref } from "@/lib/seo";
 
 export default function GuestAccessPage() {
   const { loading, getToken, openGuest } = useAuth();
@@ -14,7 +17,8 @@ export default function GuestAccessPage() {
   useEffect(() => {
     const value = window.location.hash.slice(1);
     setToken(current => current || value);
-    window.history.replaceState(null, "", "/guest");
+    const linkedLocale = normalizeLocale(new URLSearchParams(window.location.search).get("lang"));
+    window.history.replaceState(null, "", linkedLocale ? `/guest?lang=${linkedLocale}` : "/guest");
   }, []);
 
   async function open(asGuest = false) {
@@ -33,11 +37,11 @@ export default function GuestAccessPage() {
           setError(en ? "Another account is open, or its email is not verified. You can open this order as a guest. This will replace the current session." : "Hay otra cuenta abierta, o su correo aún no está verificado. Puedes abrir este pedido como invitado. Esto cerrará la sesión actual.");
           return;
         }
-        throw new Error(data.error || (en ? "We couldn't open your order. Please try again." : "No pudimos abrir el pedido. Inténtalo de nuevo."));
+        throw new Error(customerErrorMessage(data.error, locale, en ? "We couldn't open your order. Please try again." : "No pudimos abrir el pedido. Inténtalo de nuevo."));
       }
       // Validate the link first. A failed link must never sign the customer out.
       if (data.customToken) await openGuest(data.customToken);
-      router.replace(data.destination?.startsWith("/app/admin?") ? data.destination : `/app/orders?order=${encodeURIComponent(data.orderId)}`);
+      router.replace(data.destination?.startsWith("/app/admin?") ? data.destination : localeHref(`/app/orders?order=${encodeURIComponent(data.orderId)}`, locale));
     } catch (e) { setError((e as Error).message); }
     finally { inFlight.current = false; setBusy(false); }
   }
@@ -62,3 +66,4 @@ export default function GuestAccessPage() {
     <p><Link href="/app">{en ? "Back to store" : "Volver a la tienda"}</Link></p>
   </main>;
 }
+

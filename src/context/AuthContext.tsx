@@ -1,4 +1,5 @@
 "use client";
+import { customerErrorMessage } from "@/lib/i18n/customerError";
 
 import {
   createContext,
@@ -182,7 +183,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const existing = auth.currentUser ? await auth.currentUser.getIdToken() : null;
       const response = await fetch("/api/guest/session", { method: "POST", headers: { "Content-Type": "application/json", ...(existing ? { Authorization: `Bearer ${existing}` } : {}) }, body: JSON.stringify(contact) });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "No se pudo iniciar la compra.");
+      if (!response.ok) throw new Error(customerErrorMessage(data.error, contact.locale === "en" ? "en" : "es", contact.locale === "en" ? "We couldn’t start your checkout. Please try again." : "No se pudo iniciar la compra."));
       const credential = await signInWithCustomToken(auth, data.customToken);
       return credential.user.getIdToken();
     },
@@ -221,5 +222,6 @@ export function useAuth(): AuthContextValue {
   if (!ctx) throw new Error("useAuth must be used within <AuthProvider>");
   return ctx;
 }
+
 
 

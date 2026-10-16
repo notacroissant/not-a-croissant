@@ -1,4 +1,5 @@
-import { timeSlotLabel, type TimeSlot } from './serviceSchedule';
+import { orderItemName } from './catalog';
+import { serviceDateLabel, timeSlotLabel, type TimeSlot } from './serviceSchedule';
 import "server-only";
 import { guestLinkForEmail } from "./guest";
 import { sendTrackedEmail } from "./emailDelivery";
@@ -163,6 +164,16 @@ export async function sendEmail(args: SendArgs): Promise<boolean> {
         content += `<p><a href="${link}">${locale === "en" ? "View your order without a password" : "Ver tu pedido sin contraseña"}</a></p>`;
       }
     }
+    // Preserve private fragments; never rewrite external payment or account-action links.
+    const origin = new URL(siteBaseUrl()).origin;
+    content = content.replace(/href="([^"]+)"/g, (match, href: string) => {
+      try {
+        const url = new URL(href.replace(/&amp;/g, "&"), origin);
+        if (url.origin !== origin || !["/app", "/app/orders", "/app/pay", "/app/confirm", "/guest"].includes(url.pathname)) return match;
+        url.searchParams.set("lang", locale);
+        return `href="${escapeHtml(url.toString())}"`;
+      } catch { return match; }
+    });
     if (orderId) content += `<p style="font-size:12px">${locale === "en" ? "Questions about your order?" : "¿Necesitas ayuda con tu pedido?"} <a href="mailto:${ORDER_SUPPORT_EMAIL}">${ORDER_SUPPORT_EMAIL}</a></p>`;
     if (unsubscribeUrl) {
       content += `<p style="margin-top:24px;font-size:12px"><a href="${escapeHtml(unsubscribeUrl)}">${locale === "en" ? "Unsubscribe from these updates" : "Dejar de recibir estas novedades"}</a></p>`;
@@ -228,7 +239,7 @@ export function statusChangeEmail(orderNum: string, status: 2 | 3 | 4, fulfillme
     es: {
       2: {
         subject: `Tu pedido ${orderNum} está listo 🥐`,
-        msg: fulfillment === "delivery" ? "¡Tus medialunas están listas! Salen a reparto en breve." : "¡Tus medialunas están listas para pickup! Consulta en tu pedido el lugar y horario acordados para retirarlas.",
+        msg: fulfillment === "delivery" ? "¡Tus medialunas están listas! Salen a reparto en breve." : "¡Tus medialunas están listas para recoger! Consulta en tu pedido el lugar y horario acordados para retirarlas.",
       },
       3: { subject: `Tu pedido ${orderNum} va en camino 🚗`, msg: "Tu pedido salió a reparto — llega pronto a tu puerta." },
       4: { subject: `Tu pedido ${orderNum} fue entregado ✓`, msg: "¡Entregado! Gracias por elegir Not a Croissant. A disfrutar 🥐" },
@@ -276,7 +287,7 @@ export function zelleOrderConfirmedEmail(orderNum: string, date: string, fulfill
     correo: "comprobante-recibido" as const, locale,
     subject: en ? `Order confirmed — ${orderNum}` : `Pedido confirmado — ${orderNum}`,
     preview: en ? "Your receipt was accepted. Your order is confirmed." : "Comprobante aceptado. Tu pedido está confirmado.",
-    body: `<p>${en ? "Your order" : "Tu pedido"} <b>${escapeHtml(orderNum)}</b> ${en ? "is confirmed for" : "está confirmado para"} <b>${escapeHtml(date)}</b> (${fulfillment}).</p>
+    body: `<p>${en ? "Your order" : "Tu pedido"} <b>${escapeHtml(orderNum)}</b> ${en ? "is confirmed for" : "está confirmado para"} <b>${escapeHtml(serviceDateLabel(date, locale))}</b> (${en ? fulfillment : fulfillment === "delivery" ? "entrega" : "recogida"}).</p>
       <p>${en ? "We accepted your Zelle receipt. You do not need to send another payment. Bank verification is handled separately." : "Aceptamos tu comprobante de Zelle. No necesitas volver a pagar. La verificación del ingreso bancario se realiza por separado."}</p>`,
   };
 }
@@ -364,6 +375,7 @@ export function dateConfirmedEmail(
   timeSlot?: TimeSlot | null,
   zelleOnly = false
 ) {
+  date = escapeHtml(serviceDateLabel(date, locale));
   const slotText = `<p style="margin:0 0 12px">${locale === 'en' ? 'Time of day' : 'Franja'}: <b>${timeSlotLabel(timeSlot, locale)}</b> · ${locale === 'en' ? 'New York time' : 'Hora de Nueva York'}</p>`;
   const payUrl = orderId ? `${siteUrl()}/app/pay?order=${encodeURIComponent(orderId)}` : `${siteUrl()}/app/orders`;
   if (locale === "en") {
@@ -525,7 +537,7 @@ export function refundEmail(orderNum: string, amountCents: number, isPartial: bo
  */
 export function orderEditedEmail(
   orderNum: string,
-  lines: { name: string; qty: number; lineTotalCents: number }[],
+  lines: { productId?: string; name: string; qty: number; lineTotalCents: number }[],
   totalCents: number,
   money_: { refundCents?: number; dueCents?: number; refundOnline?: boolean },
   locale: Locale = "es"
@@ -534,7 +546,7 @@ export function orderEditedEmail(
   const rows = lines
     .map(
       (l) =>
-        `<tr><td style="padding:4px 0">${escapeHtml(l.name)} × ${fmtQty(l.qty)}</td>` +
+        `<tr><td style="padding:4px 0">${escapeHtml(orderItemName(l, locale))} × ${fmtQty(l.qty)}</td>` +
         `<td style="padding:4px 0;text-align:right">${money(l.lineTotalCents)}</td></tr>`
     )
     .join("");
@@ -720,4 +732,5 @@ export function newsletterWelcomeEmail(locale: Locale = "es") {
       <p style="margin:16px 0 0">${cta(siteUrl(), "Ver la carta")}</p>`,
   };
 }
+
 
