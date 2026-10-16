@@ -11,7 +11,7 @@ import {
 import styles from "./accounting.module.css";
 import type { Mutation } from "./workspaceTypes";
 import { dateLabel } from "./workspaceFormat";
-import { AccountSelect } from "./WorkspaceFields";
+import { AccountSelect, Empty } from "./WorkspaceFields";
 
 export function Reconciliation({
   data,
