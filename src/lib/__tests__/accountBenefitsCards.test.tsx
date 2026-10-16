@@ -25,7 +25,7 @@ import ReferralCard from "@/components/portal/ReferralCard";
 let node: HTMLDivElement, root: Root;
 const api = vi.fn(async (url: unknown, init?: RequestInit) => {
   if (String(url) === "/api/subscription") {
-    return Response.json(init?.method === "POST" ? { ok: true } : { subscription: state.subscription });
+    return Response.json(init?.method === "POST" ? { ok: true } : { subscription: state.subscription, upcoming: { generationAt: Date.parse("2026-10-19T13:00:00Z"), batchDate: "2026-10-23", pickupDate: "2026-10-23", deliveryDate: "2026-10-24", deliveryFeeCents: 1000 } });
   }
   if (String(url) === "/api/referral") {
     const offer = state.offers.length > 1 ? state.offers.shift() : state.offers[0];

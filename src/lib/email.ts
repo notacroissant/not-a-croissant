@@ -477,7 +477,15 @@ export function paymentReminderEmail(
 }
 
 /** Weekly-subscription order created (Mondays). Customer-facing. */
-export function subscriptionOrderEmail(orderNum: string, totalCents: number, orderId: string, locale: Locale = "es") {
+export function subscriptionOrderEmail(orderNum: string, totalCents: number, orderId: string, locale: Locale = "es", fulfillment: "pickup" | "delivery" = "pickup") {
+  if (fulfillment === "delivery") return {
+    correo: "pedido-semanal" as const, locale,
+    subject: locale === "en" ? `Weekly order ${orderNum}: delivery under review` : `Pedido semanal ${orderNum}: entrega por confirmar`,
+    preview: locale === "en" ? "We will confirm delivery before requesting payment." : "Confirmaremos la entrega antes de solicitar el pago.",
+    body: locale === "en"
+      ? `<p>Your weekly order <b>${escapeHtml(orderNum)}</b> is saved · ${money(totalCents)}.</p><p>We will review your address and delivery date before requesting payment. Please do not pay yet. There is no automatic charge.</p><p>${cta(siteUrl() + "/app/orders", "View my order")}</p>`
+      : `<p>Tu pedido semanal <b>${escapeHtml(orderNum)}</b> está registrado · ${money(totalCents)}.</p><p>Revisaremos tu dirección y la fecha de entrega antes de solicitar el pago. Todavía no pagues. No hay ningún cobro automático.</p><p>${cta(siteUrl() + "/app/orders", "Ver mi pedido")}</p>`,
+  };
   const payUrl = `${siteUrl()}/app/pay?order=${encodeURIComponent(orderId)}`;
   if (locale === "en") {
     return {
@@ -732,5 +740,3 @@ export function newsletterWelcomeEmail(locale: Locale = "es") {
       <p style="margin:16px 0 0">${cta(siteUrl(), "Ver la carta")}</p>`,
   };
 }
-
-

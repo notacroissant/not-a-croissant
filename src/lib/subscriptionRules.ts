@@ -8,7 +8,7 @@ import type { Fulfillment, Product } from "./types";
 export const MAX_SUBSCRIPTION_QTY = 50;
 
 export interface SubscriptionIssue {
-  code: "EMPTY" | "INVALID_ITEMS" | "UNAVAILABLE_PRODUCT" | "INVALID_QUANTITY" | "PRODUCT_MINIMUM" | "QUANTITY_LIMIT" | "DELIVERY_MINIMUM" | "HALF_DOZEN" | "MISSING_ADDRESS";
+  code: "EMPTY" | "INVALID_ITEMS" | "UNAVAILABLE_PRODUCT" | "INVALID_QUANTITY" | "PRODUCT_MINIMUM" | "QUANTITY_LIMIT" | "DELIVERY_MINIMUM" | "HALF_DOZEN" | "MISSING_ADDRESS" | "UNPAID_ORDER" | "MISSING_PROFILE" | "NO_SERVICE_DATE" | "RESERVATION_FAILED";
   productId?: string;
   nameEs?: string;
   nameEn?: string;
@@ -77,6 +77,14 @@ export function subscriptionIssueMessage(issue: SubscriptionIssue, locale: Local
   const en = locale === "en";
   const name = (en ? issue.nameEn || issue.nameEs : issue.nameEs) || issue.productId || (en ? "this product" : "este producto");
   switch (issue.code) {
+    case "UNPAID_ORDER":
+      return en ? "Your previous weekly order is still unpaid. Pay it or contact us to cancel it before the next renewal." : "Tu pedido semanal anterior sigue pendiente de pago. Págalo o contáctanos para cancelarlo antes de la próxima renovación.";
+    case "MISSING_PROFILE":
+      return en ? "Your account is missing an email address. Contact us to update your details." : "Falta el correo de tu cuenta. Contáctanos para actualizar tus datos.";
+    case "NO_SERVICE_DATE":
+      return en ? "No service date is available for this week. Contact us to arrange your order." : "No hay fecha disponible esta semana. Contáctanos para coordinar tu pedido.";
+    case "RESERVATION_FAILED":
+      return en ? "We could not reserve this week's order. Contact us to check availability." : "No pudimos reservar el pedido de esta semana. Contáctanos para revisar la disponibilidad.";
     case "EMPTY":
       return en ? "Pick at least one product to start the subscription." : "Elige al menos un producto para activar la suscripción.";
     case "UNAVAILABLE_PRODUCT":
