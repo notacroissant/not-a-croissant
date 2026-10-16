@@ -66,9 +66,9 @@ it("blocks full-price submission while the linked code validates, then submits t
   expect(host.querySelector('[data-payment-total="2500"]')).not.toBeNull(); expect(getPromotionLink().code).toBeNull();
 });
 it("keeps an invalid promotion visible and requires explicit removal to continue", async () => {
-  m.validate.mockResolvedValue({ valid: false, reason: "This code expired." });
+  m.validate.mockResolvedValue({ valid: false, reason: "Ese cupón venció." });
   selectPromotionLink("EXPIRED"); await render(); await tick();
-  expect(submit().disabled).toBe(true); expect(host.textContent).toContain("This code expired."); expect(orders()).toHaveLength(0);
+  expect(submit().disabled).toBe(true); expect(host.textContent).toContain("That code has expired."); expect(orders()).toHaveLength(0);
   await tick(); expect(m.validate).toHaveBeenCalledTimes(1);
   await act(async () => [...host.querySelectorAll("button")].find(b => b.textContent === "Remove promotion")!.click());
   expect(getPromotionLink().code).toBeNull(); expect(submit().disabled).toBe(false);
@@ -83,8 +83,8 @@ it("retains the code during sign-in and revalidates it for the account", async (
 it("invalidates and rechecks the discount after cart and account changes", async () => {
   selectPromotionLink("MALVINAS"); await render(); await tick();
   m.qty = 2; await render(); expect(submit().disabled).toBe(true); await tick(); expect(submit().disabled).toBe(false);
-  m.validate.mockResolvedValueOnce({ valid: false, reason: "This account is not eligible." }); m.id = "member-b";
-  await render(); expect(submit().disabled).toBe(true); await tick(); expect(submit().disabled).toBe(true); expect(host.textContent).toContain("This account is not eligible.");
+  m.validate.mockResolvedValueOnce({ valid: false, reason: "Ya utilizaste las veces disponibles de esta promoción." }); m.id = "member-b";
+  await render(); expect(submit().disabled).toBe(true); await tick(); expect(submit().disabled).toBe(true); expect(host.textContent).toContain("You've reached the usage limit for this promotion.");
 });
 it("ignores an older validation after a different promotion link replaces it", async () => {
   let resolve!: (value: Record<string, unknown>) => void;
