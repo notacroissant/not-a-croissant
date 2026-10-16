@@ -228,3 +228,10 @@ describe("weekly renewal safeguards", () => {
     expect(saved()).toMatchObject({ lastOrderIssue: { code: "RESERVATION_FAILED" } });
   });
 });
+
+it("allows pausing even when the page still has last week's schedule", async () => {
+  state.docs.set("subscriptions/test-customer", { uid: "test-customer", active: true, items: { dl: 12 } });
+  const response = await POST(new Request("https://example.test/api/subscription", { method: "POST", body: JSON.stringify({ active: false, skipWeek: "2026-10-09" }) }));
+  expect(response.status).toBe(200);
+  expect(saved()).toMatchObject({ active: false });
+});

@@ -53,7 +53,7 @@ export async function POST(req: Request) {
   if (!body || typeof body !== "object" || Array.isArray(body) || typeof body.active !== "boolean") {
     return NextResponse.json({ error: "Suscripción inválida" }, { status: 400 });
   }
-  if (body.skipWeek !== undefined && body.skipWeek !== null && body.skipWeek !== nextWeeklyRun().batchDate) {
+  if (body.active && body.skipWeek !== undefined && body.skipWeek !== null && body.skipWeek !== nextWeeklyRun().batchDate) {
     return NextResponse.json({ error: body.locale === "en" ? "Refresh to skip the next scheduled week." : "Actualiza para saltar la próxima semana programada." }, { status: 400 });
   }
   const active = body.active === true;
