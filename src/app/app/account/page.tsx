@@ -14,7 +14,8 @@ const SubscriptionCard = dynamic(() => import("@/components/portal/SubscriptionC
 const ReferralCard = dynamic(() => import("@/components/portal/ReferralCard"), { loading: () => <OptionLoading /> });
 import { formatAddress } from "@/lib/format";
 import type { DeliveryAddress } from "@/lib/types";
-import { IconLabel } from "@/components/ui/Icon";
+import { accountWorkspace } from "@/lib/accountWorkspace";
+import Icon, { IconLabel } from "@/components/ui/Icon";
 import styles from "./account.module.css";
 
 function OptionLoading() {
@@ -23,9 +24,10 @@ function OptionLoading() {
 }
 
 export default function AccountPage() {
-  const { user, profile, isAdmin, isDriver, isGuest, logout } = useAuth();
+  const { user, profile, loading, isGuest, logout } = useAuth();
   const { locale, setLocale, t } = useI18n();
   const router = useRouter(), en = locale === "en";
+  const workspace = accountWorkspace(profile?.role, en);
   const name = profile?.name || user?.displayName || t("account.customerFallback");
   const email = profile?.guestContactEmail || profile?.email || user?.email || "";
   const notify = profile?.notifyBatches ?? true;
@@ -37,13 +39,13 @@ export default function AccountPage() {
   const [loggingOut, setLoggingOut] = useState(false);
   useEffect(() => {
     if (!editing) setForm({ name: profile?.name || "", phone: profile?.phone || "", defaultPickup: profile?.defaultPickup || "" });
-  }, [profile, editing]);
+  }, [profile?.name, profile?.phone, profile?.defaultPickup, editing]);
 
   async function saveProfile() {
     if (!user || !form.name.trim()) return;
     setSaving(true); setSaved(false); setError("");
     try {
-      await updateDoc(doc(db, "users", user.uid), { name: form.name.trim(), phone: form.phone.trim() || null, defaultPickup: form.defaultPickup.trim() || null });
+      await updateDoc(doc(db, "users", user.uid), { name: form.name.trim(), phone: form.phone.trim() || null, ...(!workspace ? { defaultPickup: form.defaultPickup.trim() || null } : {}) });
       setSaved(true); setEditing(false);
     } catch { setError(t("common.genericError")); } finally { setSaving(false); }
   }
@@ -65,18 +67,35 @@ export default function AccountPage() {
     catch { setError(t("common.genericError")); setLoggingOut(false); }
   }
 
+  if (loading || (user && !profile)) return <div className={`pane-narrow ${styles.page}`}><p role="status" className={styles.loading}>{en ? "Loading your account…" : "Cargando tu cuenta…"}</p></div>;
+
   return <>
     <div className={`pane-narrow ${styles.page}`}>
-      <header className={styles.heading}><h1>{t("account.title")}</h1><Link href="/app/orders">{en ? "View orders" : "Ver pedidos"} →</Link></header>
-      <GuestOrderNotice />
+      <header className={styles.heading}><h1>{t("account.title")}</h1><Link href={workspace ? "/app" : "/app/orders"}>{workspace ? (en ? "View store" : "Ver tienda") : (en ? "View orders" : "Ver pedidos")} →</Link></header>
+      {!workspace && <GuestOrderNotice />}
       {error && <p role="alert" className={styles.error}>{error}</p>}
       <section className={styles.identity} aria-label={en ? "Your account" : "Tu cuenta"}>
         <div className={styles.avatar} aria-hidden="true">{name.charAt(0).toUpperCase()}</div>
-        <div><strong>{name}</strong><p>{email}</p>{isGuest && <span className={styles.badge}>{en ? "Guest" : "Invitado"}</span>}</div>
+        <div><strong>{name}</strong><p>{email}</p>{workspace && <span className={styles.badge}>{workspace.label}</span>}{isGuest && <span className={styles.badge}>{en ? "Guest" : "Invitado"}</span>}</div>
       </section>
-      <nav className={styles.shortcuts} aria-label={en ? "Account shortcuts" : "Accesos de tu cuenta"}>
+      {workspace ? <section className={styles.workSection} aria-labelledby="work-shortcuts">
+        <div className={styles.workHeading}><h2 id="work-shortcuts">{en ? "Your workspace" : "Tu espacio de trabajo"}</h2>
+          {(workspace.role === "admin" || workspace.role === "editor") && <Link prefetch={false} href={workspace.home}>{en ? "Open panel" : "Abrir panel"} <Icon name="arrowRight" size={16} /></Link>}
+        </div>
+        <nav className={styles.workGrid} aria-label={en ? "Work shortcuts" : "Accesos de trabajo"}>
+          {workspace.links.map(link => <Link prefetch={false} href={link.href} key={link.href} className={styles.workLink}>
+            <Icon name={link.icon} size={24} /><span><strong>{link.label}</strong><small>{link.description}</small></span><Icon name="chevronRight" size={16} />
+          </Link>)}
+        </nav>
+        {workspace.role === "admin" && <nav className={styles.managementLinks} aria-label={en ? "More management tools" : "Más herramientas de gestión"}>
+          <Link prefetch={false} href="/app/admin?s=ventas"><Icon name="bank" size={17} />{en ? "Sales" : "Ventas"}</Link>
+          <Link prefetch={false} href="/app/admin?s=equipo"><Icon name="user" size={17} />{en ? "Team and access" : "Equipo y accesos"}</Link>
+          <Link prefetch={false} href="/app/admin?s=costos"><Icon name="note" size={17} />{en ? "Recipes and costs" : "Recetas y costos"}</Link>
+          <Link prefetch={false} href="/app/driver"><Icon name="truck" size={17} />{en ? "Delivery route" : "Ruta de reparto"}</Link>
+        </nav>}
+      </section> : <nav className={styles.shortcuts} aria-label={en ? "Account shortcuts" : "Accesos de tu cuenta"}>
         <Link href="/app/orders"><strong>{en ? "My orders" : "Mis pedidos"} →</strong><span>{en ? "Status, payments and receipts" : "Estado, pagos y comprobantes"}</span></Link>
-      </nav>
+      </nav>}
 
       <details className={styles.disclosure}><summary>{en ? "Personal details" : "Datos personales"}</summary>
       <section className={styles.section} aria-labelledby="account-details">
@@ -84,37 +103,30 @@ export default function AccountPage() {
         {!editing ? <>
           <Row label={t("account.nameRow")} value={profile?.name || "—"} border />
           <Row label={t("account.phoneRow")} value={profile?.phone || t("account.noPhone")} border />
-          <Row label={t("account.pickupRow")} value={profile?.defaultPickup || t("account.noPickup")} />
+          {!workspace && <Row label={t("account.pickupRow")} value={profile?.defaultPickup || t("account.noPickup")} />}
         </> : <form className={styles.form} onSubmit={e => { e.preventDefault(); void saveProfile(); }}>
           <Field label={t("account.fieldName")} value={form.name} onChange={name => setForm(f => ({...f, name}))} placeholder={t("account.namePlaceholder")} />
           <Field label={t("account.fieldPhone")} value={form.phone} onChange={phone => setForm(f => ({...f, phone}))} placeholder={t("common.phonePlaceholder")} />
-          <Field label={t("account.fieldPickup")} value={form.defaultPickup} onChange={defaultPickup => setForm(f => ({...f, defaultPickup}))} placeholder={t("account.pickupPlaceholder")} />
+          {!workspace && <Field label={t("account.fieldPickup")} value={form.defaultPickup} onChange={defaultPickup => setForm(f => ({...f, defaultPickup}))} placeholder={t("account.pickupPlaceholder")} />}
           <div className={styles.actions}><button type="submit" className="btn btn-primary" disabled={saving || !form.name.trim()}>{saving ? t("common.saving") : t("common.save")}</button><button type="button" className="btn" disabled={saving} onClick={() => { setEditing(false); setError(""); }}>{t("common.cancel")}</button></div>
         </form>}
         {saved && <p role="status" className={styles.feedback}>{t("account.saved")}</p>}
       </section>
       </details>
-      {user && <details className={styles.disclosure}><summary>{en ? "Delivery address" : "Dirección de entrega"}</summary><AddressCard uid={user.uid} initial={profile?.address ?? null} /></details>}
+      {user && !workspace && <details className={styles.disclosure}><summary>{en ? "Delivery address" : "Dirección de entrega"}</summary><AddressCard uid={user.uid} initial={profile?.address ?? null} /></details>}
 
-      <details className={styles.disclosure}><summary>{en ? "Language and notifications" : "Idioma y notificaciones"}</summary>
+      <details className={styles.disclosure}><summary>{workspace ? (en ? "Language" : "Idioma") : (en ? "Language and notifications" : "Idioma y notificaciones")}</summary>
       <section className={styles.section} aria-labelledby="account-preferences">
         <header className={styles.sectionHeader}><h2 id="account-preferences">{en ? "Preferences" : "Preferencias"}</h2></header>
         <div className={styles.preference}><IconLabel name="globe" size={16}>{t("account.language")}</IconLabel><div className={styles.actions} role="group" aria-label={t("account.language")}>{([["es", "Español"], ["en", "English"]] as [Locale,string][]).map(([code,label]) => <button key={code} className={`btn ${locale === code ? "btn-primary" : ""}`} aria-pressed={locale === code} disabled={preferenceBusy} onClick={() => void chooseLocale(code)}>{label}</button>)}</div></div>
-        <div className={styles.preference}><IconLabel name="bell" size={16}>{t("account.notify")}</IconLabel><button role="switch" aria-checked={notify} aria-label={t("account.notify")} className={`btn ${notify ? "btn-primary" : ""}`} disabled={preferenceBusy || !user} onClick={() => void toggleNotify()}>{notify ? t("account.on") : t("account.off")}</button></div>
+        {!workspace && <div className={styles.preference}><IconLabel name="bell" size={16}>{t("account.notify")}</IconLabel><button role="switch" aria-checked={notify} aria-label={t("account.notify")} className={`btn ${notify ? "btn-primary" : ""}`} disabled={preferenceBusy || !user} onClick={() => void toggleNotify()}>{notify ? t("account.on") : t("account.off")}</button></div>}
       </section>
 
       </details>
-      {!isGuest && <section className={styles.extras} aria-label={en ? "More account options" : "Más opciones de tu cuenta"}>
+      {!isGuest && !workspace && <section className={styles.extras} aria-label={en ? "More account options" : "Más opciones de tu cuenta"}>
         <details className={styles.disclosure} onToggle={e => setSubscriptionOpen(e.currentTarget.open)}><summary>{t("account.subTitle")}</summary>{subscriptionOpen && <SubscriptionCard />}</details>
         <details className={styles.disclosure} onToggle={e => setReferralOpen(e.currentTarget.open)}><summary>{t("account.refTitle")}</summary>{referralOpen && <ReferralCard />}</details>
       </section>}
-      {(isAdmin || isDriver || profile?.role === "kitchen") && <details className={styles.disclosure}>
-        <summary>{en ? "Team tools" : "Herramientas del equipo"}</summary><div className={styles.team}>
-          {(isAdmin || profile?.role === "kitchen") && <Link prefetch={false} className="btn" href="/app/obrador">{en ? "Kitchen hub" : "Hub del obrador"}</Link>}
-          {isAdmin && <Link prefetch={false} className="btn" href="/app/admin">{t("account.adminLink")}</Link>}
-          {isDriver && <Link prefetch={false} className="btn" href="/app/driver">{t("account.driverLink")}</Link>}
-        </div>
-      </details>}
       <button onClick={() => void doLogout()} disabled={loggingOut} className={`btn ${styles.logout}`}>{loggingOut ? "…" : t("account.logout")}</button>
     </div>
   </>;

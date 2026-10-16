@@ -5,9 +5,10 @@ import { usePathname } from "next/navigation";
 import Icon, { type IconName } from "@/components/ui/Icon";
 import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
+import { accountWorkspace } from "@/lib/accountWorkspace";
 import type { MessageKey } from "@/lib/i18n";
 
-type Tab = { href: string; labelKey: MessageKey; icon: IconName; exact: boolean };
+type Tab = { href: string; labelKey?: MessageKey; label?: string; icon: IconName; exact: boolean };
 
 const TABS: Tab[] = [
   { href: "/app", labelKey: "nav.store", icon: "store", exact: true },
@@ -31,16 +32,26 @@ const TABS_SIN_SESION: Tab[] = [
 export default function TabBar({ placement = "tabs" }: { placement?: "tabs" | "header" }) {
   const pathname = usePathname();
   const { t, locale } = useI18n();
-  const { user, isGuest, loading } = useAuth();
+  const { user, profile, isGuest, loading } = useAuth();
   // Mientras se sabe quién es, la barra de siempre: cambiarla y volverla a
   // cambiar un segundo después es peor que esperar.
-  const tabs = loading || user ? TABS : TABS_SIN_SESION;
+  const en = locale === "en";
+  const workspace = user ? accountWorkspace(profile?.role, en) : null;
+  const workTabs: Tab[] = workspace ? [
+    { href: workspace.home, label: workspace.role === "kitchen" ? (en ? "Kitchen" : "Obrador") : workspace.role === "driver" ? (en ? "Deliveries" : "Entregas") : (en ? "Panel" : "Panel"), icon: workspace.role === "driver" ? "truck" : workspace.role === "kitchen" ? "medialuna" : "home", exact: true },
+    ...(workspace.role === "admin" ? [
+      { href: "/app/admin?s=whatsapp", label: "WhatsApp", icon: "whatsapp" as IconName, exact: true },
+      { href: "/app/obrador", label: en ? "Kitchen" : "Obrador", icon: "medialuna" as IconName, exact: false },
+    ] : [{ href: "/app", label: en ? "View store" : "Ver tienda", icon: "store" as IconName, exact: true }]),
+    { href: "/app/account", labelKey: "nav.account", icon: "user", exact: false },
+  ] : [];
+  const tabs = workspace ? workTabs : user && !profile ? [TABS[2]] : loading || user ? TABS : TABS_SIN_SESION;
   const active = "var(--terracotta)";
   const inactive = "var(--text-faint)";
 
   return (
     <nav
-      aria-label={locale === "es" ? "Navegación de la tienda" : "Store navigation"}
+      aria-label={workspace ? (en ? "Work navigation" : "Navegación de trabajo") : (en ? "Store navigation" : "Navegación de la tienda")}
       className={placement === "header" ? "storefront-header-nav" : "portal-nav"}
       style={{
         display: "flex",
@@ -59,13 +70,17 @@ export default function TabBar({ placement = "tabs" }: { placement?: "tabs" | "h
           <Link
             key={tab.href}
             href={tab.href}
+            prefetch={workspace ? false : undefined}
             aria-current={isActive ? "page" : undefined}
             style={{
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
               gap: 4,
-              padding: "6px 20px",
+              padding: workspace ? "6px 8px" : "6px 20px",
+              minHeight: 44,
+              minWidth: 0,
+              flex: workspace ? "1 1 0" : undefined,
               fontSize: 10.5,
               fontWeight: 700,
               letterSpacing: ".02em",
@@ -73,7 +88,7 @@ export default function TabBar({ placement = "tabs" }: { placement?: "tabs" | "h
             }}
           >
             <Icon name={tab.icon} size={22} stroke={isActive ? 2.1 : 1.7} />
-            {isGuest && tab.href === "/app/account" ? locale === "en" ? "Your details" : "Tus datos" : t(tab.labelKey)}
+            {isGuest && tab.href === "/app/account" ? locale === "en" ? "Your details" : "Tus datos" : tab.label ?? t(tab.labelKey!)}
           </Link>
         );
       })}
