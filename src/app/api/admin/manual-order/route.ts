@@ -12,6 +12,7 @@ import { envioCents, envioBlocker, envioSeEscribe } from "@/lib/envio";
 import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
 import { comprobarDireccion, textoDeDireccion } from "@/lib/direccionServer";
 import { prepareFirstPayment } from "@/lib/referralServer";
+import { prepaidAttempt, prepaidReplay, createPrepaidPlan, PrepaidPlanError } from "@/lib/prepaidPlanServer";
 import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -25,6 +26,7 @@ function cleanStr(v: unknown): string {
 }
 
 interface Body {
+  prepaid?: { deliveries: 4; requestId: string; amountCents: number; paidAt: number };
   customerName?: string;
   customerPhone?: string;
   customerEmail?: string;
@@ -51,6 +53,19 @@ export async function POST(req: Request) {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
+  }
+
+  let attempt;
+  try {
+    if (!body || typeof body !== "object") return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
+    attempt = prepaidAttempt(body as Record<string, unknown>, decoded.uid);
+    if (attempt) {
+      const replay = await prepaidReplay(attempt);
+      if (replay) return NextResponse.json(replay);
+    }
+  } catch (error) {
+    if (error instanceof PrepaidPlanError) return NextResponse.json({ error: error.message }, { status: error.status });
+    throw error;
   }
 
   if (body.timeSlot != null && !isTimeSlot(body.timeSlot)) return NextResponse.json({ error: 'Franja inválida' }, { status: 400 });
@@ -214,6 +229,13 @@ export async function POST(req: Request) {
     notes: cleanStr(body.notes).slice(0, 1000) || null,
     createdAt: now,
   };
+  if (attempt) {
+    try { return NextResponse.json(await createPrepaidPlan(attempt, doc, orderRef.id, cfg, actorFrom(decoded))); }
+    catch (error) {
+      if (error instanceof PrepaidPlanError) return NextResponse.json({ error: error.message }, { status: error.status });
+      throw error;
+    }
+  }
   await adminDb().runTransaction(async tx => {
     const applyFirstPayment = await prepareFirstPayment(tx, { ...doc, id: orderRef.id }, {
       amountCents: paid ? totalCents : 0, paidAt: doc.paidAt, source: "manual",

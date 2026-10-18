@@ -9,18 +9,21 @@ import Sheet from "@/components/ui/Sheet";
 import { useInvoiceSync } from "@/components/portal/useInvoiceSync";
 import { OrderWorkflowProvider } from "./OrderWorkflow";
 import OrderWorkspaceBody from "./OrderWorkspaceBody";
+import PrepaidPlanSummary from "./PrepaidPlanSummary";
 import type { OrderActions, OrderWorkspaceTab } from "./orderWorkspaceTypes";
 
 /** A focused subscription also opens historical orders outside the loaded list.
  * The originating screen stays mounted, preserving its filters and scroll.
  */
-export default function OrderWorkspace({ orderId, onClose, actions, onVerify, onViewed, initialTab, onReturnToConversation }: {
+export default function OrderWorkspace({ orderId: initialOrderId, onClose, actions, onVerify, onViewed, initialTab, onReturnToConversation }: {
   initialTab?: OrderWorkspaceTab;
   onReturnToConversation?: () => void;
   onViewed?: (id: string) => void;
   orderId: string; onClose: () => void; actions: OrderActions; onVerify: (order: Order) => Promise<void>;
 }) {
   const { user, isAdmin } = useAuth();
+  const [orderId, setOrderId] = useState(initialOrderId);
+  useEffect(() => setOrderId(initialOrderId), [initialOrderId]);
   const [order, setOrder] = useState<Order | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [fresh, setFresh] = useState({ order: false, note: false });
@@ -45,7 +48,7 @@ export default function OrderWorkspace({ orderId, onClose, actions, onVerify, on
     }, fail);
     return () => { live = false; stopOrder(); stopNote(); };
   }, [orderId, user?.uid, isAdmin, attempt]);
-  const current = order ? { ...order, adminNote: note ?? order.adminNote } : null;
+  const current = order?.id === orderId ? { ...order, adminNote: note ?? order.adminNote } : null;
   const editable = !!current && fresh.order && fresh.note && !error;
   useEffect(() => { if (editable) onViewed?.(orderId); }, [editable, orderId, onViewed]);
   const invoiceSync = useInvoiceSync(current ? [current] : [], editable);
@@ -55,6 +58,7 @@ export default function OrderWorkspace({ orderId, onClose, actions, onVerify, on
     {invoiceSync.failed && <p role="status">No se pudo actualizar la factura desde Stripe. Su estado podría estar pendiente de sincronizar.</p>}
     {!current && !error && <p role="status">Cargando pedido…</p>}
     {current && <>
+      {current.prepaidPlan && <PrepaidPlanSummary plan={current.prepaidPlan} currentId={orderId} onOpen={setOrderId} />}
       <div style={{ marginBottom: 14 }}>{onReturnToConversation ? <button className="btn" onClick={onReturnToConversation}>Volver a la conversación</button> : <a className="btn" href={inboxOrderHref(current)}>Abrir conversación de WhatsApp · {current.customerName}</a>}</div>
       {!editable && <p role="status">Esperando una lectura actualizada. Las acciones están pausadas.</p>}
       <fieldset disabled={!editable} style={{ padding: 0, margin: 0, border: 0, minWidth: 0 }}>

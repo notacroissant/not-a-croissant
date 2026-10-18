@@ -28,6 +28,6 @@ export function zelleNeedsReview(order: Order): boolean {
     order.zelleProofReviewVersion !== 2 ||
     !!order.zelleProofWarnings?.length || order.zelleProofTipReview === true ||
     order.zelleProofCheck === "ilegible" || order.zelleProofCheck === "sin-revisar" ||
-    typeof order.zelleProofAmountCents !== "number" || order.zelleProofAmountCents < order.totalCents
+    typeof order.zelleProofAmountCents !== "number" || order.zelleProofAmountCents < (order.prepaidPlan?.paidTotalCents ?? order.totalCents)
   );
 }
