@@ -34,7 +34,7 @@ export class InboxError extends Error { constructor(message: string, public stat
 export async function saveIncomingWhatsapp(form: URLSearchParams) {
   const from = whatsappAddress(form.get("From")), to = whatsappAddress(form.get("To")), sid = form.get("MessageSid") || "";
   const config = whatsappConfig();
-  if (!from || !to || to !== whatsappAddress(process.env.TWILIO_WHATSAPP_FROM) || !/^SM[0-9a-f]{32}$/i.test(sid)) throw new InboxError("Mensaje inválido.", 400);
+  if (!from || !to || to !== whatsappAddress(process.env.TWILIO_WHATSAPP_FROM) || !/^(?:SM|MM)[0-9a-f]{32}$/i.test(sid)) throw new InboxError("Mensaje inválido.", 400);
   const id = whatsappThreadKey(from, to), db = adminDb(), ref = db.doc(`whatsappThreads/${id}`), msg = ref.collection("messages").doc(sid);
   const body = String(form.get("Body") || "").slice(0, 4096), name = String(form.get("ProfileName") || from.slice(9)).slice(0, 100);
   const mediaCount = Math.min(10, Math.max(0, Number(form.get("NumMedia")) || 0)), now = Date.now();

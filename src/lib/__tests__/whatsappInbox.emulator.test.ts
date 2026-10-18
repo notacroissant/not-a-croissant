@@ -21,8 +21,8 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllEnvs());
 describe.skipIf(!enabled)("shared WhatsApp inbox", () => {
-  it("rejects forged callbacks and persists signed messages exactly once", async () => {
-    const params = Object.fromEntries(form());
+  it.each(["SM", "MM"])("rejects forged callbacks and persists signed %s messages exactly once", async prefix => {
+    const params = { ...Object.fromEntries(form()), MessageSid: `${prefix}${"c".repeat(32)}` };
     expect((await incoming(signed("/api/whatsapp/incoming", params, "forged"))).status).toBe(403);
     expect((await db.collection("whatsappThreads").get()).empty).toBe(true);
     await Promise.all([incoming(signed("/api/whatsapp/incoming", params)), incoming(signed("/api/whatsapp/incoming", params))]);
@@ -77,13 +77,15 @@ describe.skipIf(!enabled)("shared WhatsApp inbox", () => {
     await db.doc(`whatsappThreads/${id}`).update({ lastInboundAt: Date.now() - 86400000 });
     await expect(inbox.actOnWhatsapp(id, "reply", payload, { uid: "one" })).rejects.toThrow("24 horas"); expect(external.create).not.toHaveBeenCalled();
   });
-  it("keeps uncertain sends blocked until a signed callback proves the outcome", async () => {
+  it.each(["SM", "MM"])("keeps uncertain sends blocked until a signed %s callback proves the outcome", async prefix => {
     const { id } = await inbox.saveIncomingWhatsapp(form()); await inbox.actOnWhatsapp(id, "claim", {}, { uid: "one" });
     external.create.mockRejectedValueOnce(new Error("network timeout"));
     const requestId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", payload = { body: "Hi", requestId, lastInboundSid: sid };
     await expect(inbox.actOnWhatsapp(id, "reply", payload, { uid: "one" })).rejects.toThrow("No podemos confirmar");
     await inbox.actOnWhatsapp(id, "reply", payload, { uid: "one" }); expect(external.create).toHaveBeenCalledTimes(1);
-    const path = `/api/whatsapp/status?thread=${id}&message=${requestId}`, params = { AccountSid: account, From: sender, To: phone, MessageSid: `SM${"d".repeat(32)}`, MessageStatus: "delivered" };
+    const path = `/api/whatsapp/status?thread=${id}&message=${requestId}`, params = { AccountSid: account, From: sender, To: phone, MessageSid: `${prefix}${"d".repeat(32)}`, MessageStatus: "delivered" };
+    expect((await status(signed(path, params, "forged"))).status).toBe(403);
+    expect((await status(signed(path, { ...params, MessageSid: `HX${"d".repeat(32)}` }))).status).toBe(400);
     expect((await status(signed(path, params))).status).toBe(204);
     await status(signed(path, { ...params, MessageStatus: "sent" }));
     expect((await db.doc(`whatsappThreads/${id}/messages/${requestId}`).get()).data()?.status).toBe("delivered");

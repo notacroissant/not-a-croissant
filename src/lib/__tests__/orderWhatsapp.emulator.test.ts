@@ -99,11 +99,11 @@ describe.skipIf(!enabled)("transactional WhatsApp order notifications (no live s
     await change({ status: 2 }); await notify(); expect(external.create).not.toHaveBeenCalled();
     await change({ status: 3 }); await notify(); expect(external.create.mock.calls[0][0].contentSid).toBe(whatsappTemplates.out_for_delivery.es.sid);
   });
-  it("never resends timeouts, and signed callbacks reconcile history without regressions", async () => {
+  it.each(["SM", "MM"])("never resends timeouts, and signed %s callbacks reconcile history without regressions", async prefix => {
     await create(); external.create.mockRejectedValueOnce(new Error("timeout")); await notify(); await notify(); await api.dispatchPendingWhatsapp();
     expect(external.create).toHaveBeenCalledTimes(1); const event = (await rows())[0]; expect(event.data().status).toBe("unknown");
     const { threadId, messageId } = event.data(), path = `/api/whatsapp/status?thread=${threadId}&message=${messageId}`;
-    const params = { AccountSid: WHATSAPP_ACCOUNT, From: WHATSAPP_SENDER, To: `whatsapp:${phone}`, MessageSid: `SM${"d".repeat(32)}`, MessageStatus: "delivered" };
+    const params = { AccountSid: WHATSAPP_ACCOUNT, From: WHATSAPP_SENDER, To: `whatsapp:${phone}`, MessageSid: `${prefix}${"d".repeat(32)}`, MessageStatus: "delivered" };
     expect((await callback(signed(path, params, "forged"))).status).toBe(403);
     await callback(signed(path, params)); await callback(signed(path, params)); await callback(signed(path, { ...params, MessageStatus: "sent" }));
     const msg = (await db.doc(`whatsappThreads/${threadId}/messages/${messageId}`).get()).data()!;
