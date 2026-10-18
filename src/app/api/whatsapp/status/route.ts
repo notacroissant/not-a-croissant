@@ -8,7 +8,7 @@ export async function POST(req: Request) {
   const form = await verifiedTwilioForm(req, "/api/whatsapp/status");
   if (!form) return new Response("Invalid signature", { status: 403 });
   const params = new URL(req.url).searchParams, threadId = params.get("thread") || "", messageId = params.get("message") || "", sid = form.get("MessageSid") || "", status = form.get("MessageStatus") || "";
-  if (!/^[a-f0-9]{64}$/.test(threadId) || !/^(?:[a-f0-9-]{36}|auto_[a-f0-9]{64})$/i.test(messageId) || !/^SM[0-9a-f]{32}$/i.test(sid) || !canAdvanceWhatsappStatus("", status)) return new Response("Invalid callback", { status: 400 });
+  if (!/^[a-f0-9]{64}$/.test(threadId) || !/^(?:[a-f0-9-]{36}|auto_[a-f0-9]{64})$/i.test(messageId) || !/^(?:SM|MM)[0-9a-f]{32}$/i.test(sid) || !canAdvanceWhatsappStatus("", status)) return new Response("Invalid callback", { status: 400 });
   const db = adminDb(), ref = db.doc(`whatsappThreads/${threadId}`), msg = ref.collection("messages").doc(messageId);
   const errorCode = Number(form.get("ErrorCode")) || null;
   const eventKey = createHash("sha256").update(JSON.stringify([sid, status, errorCode])).digest("hex");
