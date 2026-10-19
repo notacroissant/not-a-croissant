@@ -138,7 +138,7 @@ export default function ComprobanteZelle({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
       <div className="zelle-bank-notice">
-        {order.prepaidPlan && <p>Este comprobante corresponde al paquete completo: {fmtCents(order.prepaidPlan.paidTotalCents)} para cuatro entregas. A este pedido se asignaron {fmtCents(order.prepaidPlan.allocatedCents)}.</p>}
+        {order.prepaidPlan && <p>Este comprobante corresponde al paquete completo: {fmtCents(order.prepaidPlan.paidTotalCents)} para {order.prepaidPlan.deliveryCount} entregas. A este pedido se asignaron {fmtCents(order.prepaidPlan.allocatedCents)}.</p>}
         <strong>{order.paymentStatus === "paid" ? "Pago confirmado por el equipo" : "Pendiente de confirmar en el banco"}</strong>
         <p>La captura permite comparar el importe; no demuestra que el dinero haya llegado. Comprueba remitente, importe y fecha en tu banco.</p>
       </div>
@@ -161,7 +161,7 @@ export default function ComprobanteZelle({
           }}
         >
           <IconLabel name={alarma ? "alert" : veredicto.estado === "coincide" ? "check" : deMas ? "sparkle" : "search"} size={13}>
-            {order.prepaidPlan ? fraseDeVeredicto(veredicto, fmtCents).replace(/el pedido/g, "el paquete de cuatro entregas") : fraseDeVeredicto(veredicto, fmtCents)}
+            {order.prepaidPlan ? fraseDeVeredicto(veredicto, fmtCents).replace(/el pedido/g, `el paquete de ${order.prepaidPlan.deliveryCount} entregas`) : fraseDeVeredicto(veredicto, fmtCents)}
           </IconLabel>
           {/* Sólo cuando no hay lectura: si ya se leyó un monto, volver a leer
               la misma imagen daría lo mismo y el botón sería un adorno. */}

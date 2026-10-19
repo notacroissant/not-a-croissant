@@ -33,6 +33,45 @@ beforeEach(async () => {
   await db.doc("products/cf").set({ priceCents: 3000, dozenPriceCents: 3000, stock: 20, active: true });
 });
 describe.skipIf(!enabled)("atomic prepaid manual packages", () => {
+  it.each([2, 5, 52])("creates exactly %s selected deliveries with one allocated payment", async count => {
+    const request = body(); request.prepaid.deliveries = count; request.prepaid.amountCents = count * 3000;
+    expect((await create(request)).status).toBe(200);
+    const orders = (await db.collection("orders").get()).docs.map(d => d.data());
+    expect(orders).toHaveLength(count);
+    expect(orders.every(o => o.prepaidPlan.deliveryCount === count && o.tipCents === 0)).toBe(true);
+    expect(orders.reduce((sum, o) => sum + o.chargedCents, 0)).toBe(count * 3000);
+  });
+  it("converts an existing delivered order, preserving its receipt, with only the remaining stock and no duplicate payment", async () => {
+    const existingRequest = body(); delete (existingRequest as Partial<typeof existingRequest>).prepaid;
+    const created = await create(existingRequest);
+    const ref = db.doc(`orders/${created.data.orderId}`);
+    const paidAt = Date.now() - 60000;
+    await ref.update({ paidAt, status: 4, tipCents: 12000, chargedCents: 3000, zelleProofUrl: "fixture-proof", zelleProofAmountCents: 15000 });
+    await db.doc("products/cf").update({ stock: 19 });
+    const { POST: convert } = await import("@/app/api/admin/prepaid-from-order/route");
+    const data = { orderId: ref.id, confirmPayment: true, expectedTotalCents: 3000, expectedTipCents: 12000, date: "2026-10-25", paymentMethod: "zelle", prepaid: { deliveries: 5, requestId: randomUUID(), amountCents: 15000, paidAt } };
+    const run = (token = "admin", payload = data) => convert(new Request("http://localhost/api/admin/prepaid-from-order", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(payload) }));
+    expect((await run("customer")).status).toBe(403);
+    expect((await run("admin", { ...data, expectedTotalCents: 4000 })).status).toBe(409);
+    expect((await run("admin", { ...data, expectedTipCents: 0 })).status).toBe(409);
+    const responses = await Promise.all([run(), run()]);
+    expect(responses.map(r => r.status)).toEqual([200, 200]);
+    expect(await responses[0].json()).toEqual(await responses[1].json());
+    const orders = (await db.collection("orders").get()).docs.map(d => ({ ...d.data(), id: d.id } as Order));
+    expect(orders).toHaveLength(5);
+    const first = (await ref.get()).data()!;
+    expect(first.status).toBe(4);
+    expect(first.zelleProofUrl).toBe("fixture-proof");
+    expect(first.paidAt).toBe(paidAt);
+    expect(first.tipCents).toBe(0);
+    expect(orders.filter(o => o.id !== ref.id).every(o => o.status === 0 && !o.zelleProofUrl)).toBe(true);
+    expect(orders.reduce((n, o) => n + o.chargedCents!, 0)).toBe(15000);
+    expect((await db.doc("products/cf").get()).data()!.stock).toBe(15);
+    const plan = (await db.collection("prepaidPlans").get()).docs[0].data();
+    expect(plan.previousPayment.tipCents).toBe(12000);
+    expect(plan.sourceOrderId).toBe(ref.id);
+    expect((await run("admin", { ...data, prepaid: { ...data.prepaid, requestId: randomUUID() } })).status).toBe(409);
+  });
   it("creates exactly four paid orders and consumes four deliveries of stock", async () => {
     const request = body();
     const result = await create(request);
@@ -105,7 +144,7 @@ describe.skipIf(!enabled)("atomic prepaid manual packages", () => {
   });
   it("rejects nonexistent dates and unsupported counts", async () => {
     expect((await create(body({ date: "2026-02-30" }))).status).toBe(400);
-    const request = body(); request.prepaid.deliveries = 5;
+    const request = body(); request.prepaid.deliveries = 53;
     expect((await create(request)).status).toBe(400);
     expect((await db.collection("orders").get()).size).toBe(0);
   });

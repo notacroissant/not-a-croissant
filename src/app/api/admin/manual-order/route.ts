@@ -26,7 +26,7 @@ function cleanStr(v: unknown): string {
 }
 
 interface Body {
-  prepaid?: { deliveries: 4; requestId: string; amountCents: number; paidAt: number };
+  prepaid?: { deliveries: number; requestId: string; amountCents: number; paidAt: number };
   customerName?: string;
   customerPhone?: string;
   customerEmail?: string;

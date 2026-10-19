@@ -10,6 +10,7 @@ import { useInvoiceSync } from "@/components/portal/useInvoiceSync";
 import { OrderWorkflowProvider } from "./OrderWorkflow";
 import OrderWorkspaceBody from "./OrderWorkspaceBody";
 import PrepaidPlanSummary from "./PrepaidPlanSummary";
+import PrepaidFromOrder from "./PrepaidFromOrder";
 import type { OrderActions, OrderWorkspaceTab } from "./orderWorkspaceTypes";
 
 /** A focused subscription also opens historical orders outside the loaded list.
@@ -62,6 +63,7 @@ export default function OrderWorkspace({ orderId: initialOrderId, onClose, actio
       <div style={{ marginBottom: 14 }}>{onReturnToConversation ? <button className="btn" onClick={onReturnToConversation}>Volver a la conversación</button> : <a className="btn" href={inboxOrderHref(current)}>Abrir conversación de WhatsApp · {current.customerName}</a>}</div>
       {!editable && <p role="status">Esperando una lectura actualizada. Las acciones están pausadas.</p>}
       <fieldset disabled={!editable} style={{ padding: 0, margin: 0, border: 0, minWidth: 0 }}>
+        <PrepaidFromOrder key={orderId} order={current} />
         <OrderWorkflowProvider orderId={orderId}><OrderWorkspaceBody key={orderId} order={current} initialTab={initialTab} actions={actions} onVerify={onVerify} onReturnToConversation={onReturnToConversation} /></OrderWorkflowProvider>
       </fieldset>
     </>}

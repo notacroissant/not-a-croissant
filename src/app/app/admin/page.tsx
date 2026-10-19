@@ -1036,7 +1036,8 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, 
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
-  const [fourWeeks, setFourWeeks] = useState(false);
+  const [weeklyPlan, setWeeklyPlan] = useState(false);
+  const [weeks, setWeeks] = useState(4);
   const [received, setReceived] = useState("");
   const [planPaidAt, setPlanPaidAt] = useState(() => newYorkDateTime(Date.now()));
   const submitLock = useRef(false);
@@ -1055,7 +1056,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, 
 
 
   function reset() {
-    setFourWeeks(false); setReceived(""); setPlanPaidAt(newYorkDateTime(Date.now())); planAttempt.current = null;
+    setWeeklyPlan(false); setWeeks(4); setReceived(""); setPlanPaidAt(newYorkDateTime(Date.now())); planAttempt.current = null;
     setName(""); setPhone(""); setEmail(""); setQty({}); setFulfillment("pickup");
     setAddr({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
     setDate(today); setTimeSlot(null); setPaid(false); setMethod("cash"); setNotes(""); setWholesale(false); setAutorrellenado(""); setEnvio(""); setComprobante(null);
@@ -1071,11 +1072,11 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, 
     }
     const receivedCents = /^\d+(?:[.,]\d{1,2})?$/.test(received.trim()) ? Math.round(Number(received.replace(",", ".")) * 100) : NaN;
     const collectedAt = parseNewYorkDateTime(planPaidAt);
-    if (fourWeeks) {
-      try { fourWeeklyDates(date); } catch (error) { setMsg((error as Error).message); return; }
-      const error = prepaidAmountError(receivedCents, total);
+    if (weeklyPlan) {
+      try { fourWeeklyDates(date, weeks); } catch (error) { setMsg((error as Error).message); return; }
+      const error = prepaidAmountError(receivedCents, total, weeks);
       if (error) { setMsg(error); return; }
-      if (!paid) { setMsg("Confirma que recibiste el pago completo de las cuatro entregas."); return; }
+      if (!paid) { setMsg("Confirma que recibiste el pago completo de las entregas seleccionadas."); return; }
       if (!validPaymentDate(collectedAt)) { setMsg("Revisa la fecha del cobro recibido."); return; }
       planAttempt.current ||= crypto.randomUUID();
     }
@@ -1096,7 +1097,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, 
         wholesale,
         ...(envioAMano ? { deliveryFeeCents: envioCents } : {}),
         notes: notes.trim() || null,
-        ...(fourWeeks ? { prepaid: { deliveries: 4, requestId: planAttempt.current, amountCents: receivedCents, paidAt: collectedAt } } : {}),
+        ...(weeklyPlan ? { prepaid: { deliveries: weeks, requestId: planAttempt.current, amountCents: receivedCents, paidAt: collectedAt } } : {}),
       });
       if (!nuevoId) {
         setMsg("No se pudo crear. Prueba de nuevo.");
@@ -1109,12 +1110,12 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, 
         try {
           await adjuntar(nuevoId, comprobante);
         } catch (e) {
-          setMsg(`${fourWeeks ? "Las cuatro entregas están creadas" : "Pedido creado"}, pero el comprobante no subió. No vuelvas a crearlas; abre el primer pedido para adjuntarlo: ${(e as Error).message}`);
+          setMsg(`${weeklyPlan ? `Las ${weeks} entregas están creadas` : "Pedido creado"}, pero el comprobante no subió. No vuelvas a crearlas; abre el primer pedido para adjuntarlo: ${(e as Error).message}`);
           reset();
           return;
         }
       }
-      setMsg(fourWeeks ? "✓ Cuatro entregas creadas y pagadas · sin propina" : "✓ Pedido creado");
+      setMsg(weeklyPlan ? `✓ ${weeks} entregas creadas y pagadas · sin propina` : "✓ Pedido creado");
       reset();
       setTimeout(() => { setMsg(""); setOpen(false); onCreated?.(nuevoId); }, 1200);
     } catch (error) {
@@ -1149,8 +1150,8 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, 
         footer={
           <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontWeight: 700, fontSize: 15 }}>
-              <span>{fourWeeks ? "Total · 4 entregas" : "Total"}{fee > 0 ? " (con envío)" : ""}</span>
-              <span style={{ color: "var(--terracotta)" }}>{fmtCents(total * (fourWeeks ? 4 : 1))}</span>
+              <span>{weeklyPlan ? `Total · ${Number.isInteger(weeks) ? weeks : "—"} entregas` : "Total"}{fee > 0 ? " (con envío)" : ""}</span>
+              <span style={{ color: "var(--terracotta)" }}>{fmtCents(total * (weeklyPlan ? (Number.isInteger(weeks) ? weeks : 0) : 1))}</span>
             </div>
             {msg && <div style={{ fontSize: 13, color: msg.startsWith("✓") ? "#2e7d32" : "var(--terracotta)", fontWeight: 700 }}>{msg}</div>}
             <div style={{ display: "flex", gap: 8 }}>
@@ -1158,7 +1159,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, 
                 Cancelar
               </button>
               <button onClick={submit} className="btn btn-terracotta" disabled={busy || !name.trim() || !hasItems} style={{ flex: 2, padding: 13, fontSize: 14, opacity: busy || !name.trim() || !hasItems ? 0.5 : 1 }}>
-                {busy ? "Creando…" : fourWeeks ? "Crear 4 entregas pagadas" : "Crear pedido"}
+                {busy ? "Creando…" : weeklyPlan ? `Crear ${Number.isInteger(weeks) ? weeks : "—"} entregas pagadas` : "Crear pedido"}
               </button>
             </div>
           </div>
@@ -1286,14 +1287,14 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, 
         <input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} style={{ flex: 1 }} />
       </div>
 
-      <PrepaidPlanFields active={fourWeeks} onToggle={value => { setFourWeeks(value); setPaid(false); if (value && !["cash", "zelle"].includes(method)) setMethod("zelle"); }} date={date} total={total} amount={received} onAmount={setReceived} paidAt={planPaidAt} onPaidAt={setPlanPaidAt} />
+      <PrepaidPlanFields weeks={weeks} onWeeks={value => { setWeeks(value); setPaid(false); }} active={weeklyPlan} onToggle={value => { setWeeklyPlan(value); setPaid(false); if (value && !["cash", "zelle"].includes(method)) setMethod("zelle"); }} date={date} total={total} amount={received} onAmount={setReceived} paidAt={planPaidAt} onPaidAt={setPlanPaidAt} />
 
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <button onClick={() => setPaid((v) => !v)} className="btn" style={{ padding: "10px 14px", fontSize: 12.5, fontWeight: 700, background: paid ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .1)", color: paid ? "#fff" : "var(--text-faint)" }}>
           {paid ? method === "zelle" ? "Ingreso visto en el banco" : "✓ Cobrado" : "A cobrar"}
         </button>
         <select className="field" value={method} onChange={(e) => setMethod(e.target.value)} style={{ flex: 1 }}>
-          {MANUAL_PAY.filter(m => !fourWeeks || ["cash", "zelle"].includes(m.v)).map((m) => <option key={m.v} value={m.v}>{m.l}</option>)}
+          {MANUAL_PAY.filter(m => !weeklyPlan || ["cash", "zelle"].includes(m.v)).map((m) => <option key={m.v} value={m.v}>{m.l}</option>)}
         </select>
         <HelpTip align="right" text="Marca “✓ Cobrado” solo si ya te pagaron. Si no, déjalo en “A cobrar” y lo cobras después. El método (efectivo/Zelle/tarjeta/otro) es cómo te pagaron o van a pagar." />
       </div>
