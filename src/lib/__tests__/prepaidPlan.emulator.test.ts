@@ -49,10 +49,11 @@ describe.skipIf(!enabled)("atomic prepaid manual packages", () => {
     await ref.update({ paidAt, status: 4, tipCents: 12000, chargedCents: 3000, zelleProofUrl: "fixture-proof", zelleProofAmountCents: 15000 });
     await db.doc("products/cf").update({ stock: 19 });
     const { POST: convert } = await import("@/app/api/admin/prepaid-from-order/route");
-    const data = { orderId: ref.id, confirmPayment: true, expectedTotalCents: 3000, date: "2026-10-25", paymentMethod: "zelle", prepaid: { deliveries: 5, requestId: randomUUID(), amountCents: 15000, paidAt } };
+    const data = { orderId: ref.id, confirmPayment: true, expectedTotalCents: 3000, expectedTipCents: 12000, date: "2026-10-25", paymentMethod: "zelle", prepaid: { deliveries: 5, requestId: randomUUID(), amountCents: 15000, paidAt } };
     const run = (token = "admin", payload = data) => convert(new Request("http://localhost/api/admin/prepaid-from-order", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(payload) }));
     expect((await run("customer")).status).toBe(403);
     expect((await run("admin", { ...data, expectedTotalCents: 4000 })).status).toBe(409);
+    expect((await run("admin", { ...data, expectedTipCents: 0 })).status).toBe(409);
     const responses = await Promise.all([run(), run()]);
     expect(responses.map(r => r.status)).toEqual([200, 200]);
     expect(await responses[0].json()).toEqual(await responses[1].json());

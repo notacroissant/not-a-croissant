@@ -99,7 +99,7 @@ export async function createPrepaidPlan(attempt: PrepaidAttempt, first: Record<s
   if (committed.created) {
     await auditLog({ action: "order.prepaid-create", actor, summary: `Creó ${attempt.deliveries} entregas prepagadas para ${first.customerName}`,
       meta: { planId: attempt.id, orderIds: result.orderIds, amountCents: attempt.amountCents, paidAt: attempt.paidAt }, flagged: true });
-    for (const order of orders) sincronizarEntregaEnSegundoPlano(order);
+    for (const order of existingSource ? orders.slice(1) : orders) sincronizarEntregaEnSegundoPlano(order);
   }
   return committed.result;
 }

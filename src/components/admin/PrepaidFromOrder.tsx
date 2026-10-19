@@ -29,7 +29,7 @@ export default function PrepaidFromOrder({ order }: { order: Order }) {
       requestId.current ||= crypto.randomUUID();
       const token = await getToken();
       const response = await fetch("/api/admin/prepaid-from-order", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({
-        orderId: order.id, expectedTotalCents: order.totalCents, date, paymentMethod: order.paymentMethod, confirmPayment: true,
+        orderId: order.id, expectedTotalCents: order.totalCents, expectedTipCents: order.tipCents || 0, date, paymentMethod: order.paymentMethod, confirmPayment: true,
         prepaid: { deliveries: weeks, requestId: requestId.current, amountCents, paidAt: order.paymentStatus === "paid" ? order.paidAt : parseNewYorkDateTime(paidAt) },
       }) });
       const data = await response.json();

@@ -13,7 +13,7 @@ export async function POST(req: Request) {
     const body = await req.json();
     if (!body || typeof body.orderId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(body.orderId) || body.confirmPayment !== true) throw new PrepaidPlanError("Selecciona el pedido y confirma el pago completo.");
     // Validate and replay the original request before reading a now-converted source.
-    const attempt = prepaidAttempt({ prepaid: body.prepaid, paid: true, paymentMethod: body.paymentMethod, date: body.date, orderId: body.orderId, expectedTotalCents: body.expectedTotalCents }, actor.uid);
+    const attempt = prepaidAttempt({ prepaid: body.prepaid, paid: true, paymentMethod: body.paymentMethod, date: body.date, orderId: body.orderId, expectedTotalCents: body.expectedTotalCents, expectedTipCents: body.expectedTipCents }, actor.uid);
     if (!attempt) throw new PrepaidPlanError("Faltan las semanas y los datos del pago.");
     const replay = await prepaidReplay(attempt);
     if (replay) return NextResponse.json(replay);
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
     if (source.prepaidPlan) throw new PrepaidPlanError("Este pedido ya pertenece a un paquete. Abre sus entregas vinculadas.", 409);
     if (source.cancelledAt || source.paymentStatus === "refunded" || source.refundedCents || source.refundOperation) throw new PrepaidPlanError("Revisa la cancelación o el reembolso antes de crear entregas.");
     if (!["zelle", "cash"].includes(source.paymentMethod) || source.stripePaymentIntentId || source.stripeInvoiceId || source.stripeInvoicePaymentIntentId) throw new PrepaidPlanError("Esta opción requiere un pedido con pago por Zelle o efectivo sin factura de tarjeta vinculada.");
-    if (source.paymentMethod !== body.paymentMethod || source.totalCents !== body.expectedTotalCents || (source.confirmedDate || source.pickupDate) !== body.date) throw new PrepaidPlanError("El pedido cambió. Revisa su importe y fecha antes de continuar.", 409);
+    if (source.paymentMethod !== body.paymentMethod || source.totalCents !== body.expectedTotalCents || (source.tipCents || 0) !== body.expectedTipCents || (source.confirmedDate || source.pickupDate) !== body.date) throw new PrepaidPlanError("El pedido cambió. Revisa su importe y fecha antes de continuar.", 409);
     if (!Array.isArray(source.items) || !source.items.length || source.items.some((item: { promotionGift?: boolean }) => item.promotionGift)) throw new PrepaidPlanError("Revisa los productos: los regalos promocionales no se repiten automáticamente.");
     if (source.paymentStatus === "paid" && source.paidAt !== attempt.paidAt) throw new PrepaidPlanError("Conserva la fecha del pago ya registrado.");
     const first: Record<string, unknown> = {};
