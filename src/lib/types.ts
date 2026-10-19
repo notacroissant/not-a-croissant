@@ -110,7 +110,7 @@ export interface OrderRefundOperation {
 }
 
 export interface Order {
-  /** Share of one confirmed payment for exactly four weekly deliveries. */
+  /** Share of one confirmed payment for a chosen number of weekly deliveries. */
   prepaidPlan?: import("./prepaidPlan").PrepaidPlanAllocation;
   id: string;
   orderNum: string; // e.g. "#0042"

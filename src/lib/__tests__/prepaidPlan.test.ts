@@ -6,6 +6,17 @@ import { zelleNeedsReview } from "../zelleReview";
 import type { Order } from "../types";
 
 describe("four prepaid deliveries", () => {
+  it.each([1, 2, 5, 12, 52])("supports %s selected weeks and exact payment", count => {
+    const dates = fourWeeklyDates("2026-10-25", count);
+    expect(dates).toHaveLength(count);
+    expect(dates[0]).toBe("2026-10-25");
+    expect(prepaidAmountError(3000 * count, 3000, count)).toBeNull();
+    expect(prepaidAmountError(3000 * count + 1, 3000, count)).toBeTruthy();
+  });
+  it.each([0, -1, 1.5, 53, NaN, Infinity])("rejects invalid week count %s", count => {
+    expect(() => fourWeeklyDates("2026-10-25", count)).toThrow();
+    expect(prepaidAmountError(12000, 3000, count)).toBeTruthy();
+  });
   it("does not add a fifth delivery in a five-week month", () => {
     expect(fourWeeklyDates("2026-10-03")).toEqual(["2026-10-03", "2026-10-10", "2026-10-17", "2026-10-24"]);
   });

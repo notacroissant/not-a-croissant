@@ -20,8 +20,9 @@ let root: Root, host: HTMLDivElement;
 beforeEach(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); listeners.clear(); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 function Fields() {
+  const [weeks, setWeeks] = useState(4);
   const [active, setActive] = useState(false);
-  return <PrepaidPlanFields active={active} onToggle={setActive} date="2026-10-03" total={3000} amount="120.00" onAmount={() => {}} paidAt="2026-10-01T10:00" onPaidAt={() => {}} />;
+  return <PrepaidPlanFields weeks={weeks} onWeeks={setWeeks} active={active} onToggle={setActive} date="2026-10-03" total={3000} amount="120.00" onAmount={() => {}} paidAt="2026-10-01T10:00" onPaidAt={() => {}} />;
 }
 it("shows four dated allocations, the combined amount and explicit collection inputs", async () => {
   await act(async () => root.render(<Fields />));
@@ -29,9 +30,16 @@ it("shows four dated allocations, the combined amount and explicit collection in
   await act(async () => (host.querySelector('input[type="checkbox"]') as HTMLInputElement).click());
   expect(host.querySelectorAll("li")).toHaveLength(4);
   expect(host.textContent).toContain("$120.00");
-  expect(host.textContent).toContain("no un mes ni una renovación automática");
+  expect(host.textContent).toContain("No se renueva automáticamente");
   expect(host.querySelector('input[inputmode="decimal"]')).not.toBeNull();
   expect(host.querySelector('input[type="datetime-local"]')).not.toBeNull();
+  const weeks = host.querySelector('input[type="number"]') as HTMLInputElement;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(weeks, "7");
+    weeks.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(host.querySelectorAll("li")).toHaveLength(7);
+  expect(host.textContent).toContain("$210.00");
 });
 it("shows live delivery/payment state and opens a sibling without a new window", async () => {
   const open = vi.fn();

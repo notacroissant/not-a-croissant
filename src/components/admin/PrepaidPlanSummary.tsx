@@ -24,10 +24,11 @@ export default function PrepaidPlanSummary({ plan, currentId, onOpen }: {
   }, [ids, attempt]);
   const loaded = !error && plan.deliveries.every(d => orders[d.orderId]);
   const delivered = Object.values(orders).filter(o => o && !o.cancelledAt && o.status === 4).length;
-  return <section className="card" aria-label="Cuatro entregas vinculadas" style={{ padding: 14, marginBottom: 14, display: "grid", gap: 10 }}>
-    <strong>Entrega {plan.deliveryNumber} de 4 · paquete prepagado</strong>
+  return <section className="card" aria-label="Entregas vinculadas" style={{ padding: 14, marginBottom: 14, display: "grid", gap: 10 }}>
+    <strong>Entrega {plan.deliveryNumber} de {plan.deliveryCount} · paquete prepagado</strong>
     <p style={{ margin: 0, fontSize: 13 }}>Pago inicial único: {fmtCents(plan.paidTotalCents)}. Asignado a este pedido: {fmtCents(plan.allocatedCents)}. No es propina.</p>
-    {loaded && <p style={{ margin: 0, fontSize: 13 }}>{delivered} de 4 entregas completadas</p>}
+    {plan.deliveries[0] && <button className="btn" type="button" onClick={() => onOpen(plan.deliveries[0].orderId)} disabled={currentId === plan.deliveries[0].orderId} style={{ minHeight: 44 }}>Pago y comprobante · primera orden {plan.deliveries[0].orderNum}</button>}
+    {loaded && <p style={{ margin: 0, fontSize: 13 }}>{delivered} de {plan.deliveryCount} entregas completadas</p>}
     {error && <p role="alert">No se pudieron actualizar las entregas. <button type="button" className="btn" onClick={() => setAttempt(n => n + 1)}>Reintentar</button></p>}
     <ol style={{ paddingLeft: 22, margin: 0, display: "grid", gap: 8 }}>
       {plan.deliveries.map(d => {
