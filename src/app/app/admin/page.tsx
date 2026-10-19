@@ -1,5 +1,8 @@
 "use client";
 import { paymentDate } from "@/lib/paymentDate";
+import { newYorkDateTime, parseNewYorkDateTime, validPaymentDate } from "@/lib/paymentDate";
+import { fourWeeklyDates, prepaidAmountError } from "@/lib/prepaidPlan";
+import PrepaidPlanFields from "@/components/admin/PrepaidPlanFields";
 import CustomersWorkspace from "@/components/admin/CustomersWorkspace";
 import WorkTabs from "@/components/admin/WorkTabs";
 import workspaceStyles from "@/components/admin/workspaceTools.module.css";
@@ -321,8 +324,8 @@ export default function AdminPage() {
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) return null;
-    const d = (await res.json().catch(() => ({}))) as { orderId?: string };
+    const d = (await res.json().catch(() => ({}))) as { orderId?: string; error?: string };
+    if (!res.ok) throw new Error(d.error || "No se pudo crear el pedido. Reintenta con los mismos datos.");
     return d.orderId ?? null;
   }
 
@@ -1033,6 +1036,11 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, 
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [fourWeeks, setFourWeeks] = useState(false);
+  const [received, setReceived] = useState("");
+  const [planPaidAt, setPlanPaidAt] = useState(() => newYorkDateTime(Date.now()));
+  const submitLock = useRef(false);
+  const planAttempt = useRef<string | null>(null);
 
   const itemsCents = products.reduce((a, p) => a + lineTotalCents(p, qty[p.id] || 0), 0);
   // El envío que se va a cobrar. A un mayorista a domicilio, el que se escriba
@@ -1047,18 +1055,31 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, 
 
 
   function reset() {
+    setFourWeeks(false); setReceived(""); setPlanPaidAt(newYorkDateTime(Date.now())); planAttempt.current = null;
     setName(""); setPhone(""); setEmail(""); setQty({}); setFulfillment("pickup");
     setAddr({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
     setDate(today); setTimeSlot(null); setPaid(false); setMethod("cash"); setNotes(""); setWholesale(false); setAutorrellenado(""); setEnvio(""); setComprobante(null);
   }
 
   async function submit() {
+    if (submitLock.current) return;
     setMsg("");
     if (!name.trim()) { setMsg("Falta el nombre."); return; }
     if (!hasItems) { setMsg("Agrega al menos un producto."); return; }
     if (fulfillment === "delivery" && (!addr.line1.trim() || !addr.city.trim() || !addr.zip.trim())) {
       setMsg("Para delivery: calle, ciudad y código postal."); return;
     }
+    const receivedCents = /^\d+(?:[.,]\d{1,2})?$/.test(received.trim()) ? Math.round(Number(received.replace(",", ".")) * 100) : NaN;
+    const collectedAt = parseNewYorkDateTime(planPaidAt);
+    if (fourWeeks) {
+      try { fourWeeklyDates(date); } catch (error) { setMsg((error as Error).message); return; }
+      const error = prepaidAmountError(receivedCents, total);
+      if (error) { setMsg(error); return; }
+      if (!paid) { setMsg("Confirma que recibiste el pago completo de las cuatro entregas."); return; }
+      if (!validPaymentDate(collectedAt)) { setMsg("Revisa la fecha del cobro recibido."); return; }
+      planAttempt.current ||= crypto.randomUUID();
+    }
+    submitLock.current = true;
     setBusy(true);
     try {
       const nuevoId = await onCreate({
@@ -1075,6 +1096,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, 
         wholesale,
         ...(envioAMano ? { deliveryFeeCents: envioCents } : {}),
         notes: notes.trim() || null,
+        ...(fourWeeks ? { prepaid: { deliveries: 4, requestId: planAttempt.current, amountCents: receivedCents, paidAt: collectedAt } } : {}),
       });
       if (!nuevoId) {
         setMsg("No se pudo crear. Prueba de nuevo.");
@@ -1087,15 +1109,18 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, 
         try {
           await adjuntar(nuevoId, comprobante);
         } catch (e) {
-          setMsg(`Pedido creado, pero el comprobante no subió: ${(e as Error).message}`);
+          setMsg(`${fourWeeks ? "Las cuatro entregas están creadas" : "Pedido creado"}, pero el comprobante no subió. No vuelvas a crearlas; abre el primer pedido para adjuntarlo: ${(e as Error).message}`);
           reset();
           return;
         }
       }
-      setMsg("✓ Pedido creado");
+      setMsg(fourWeeks ? "✓ Cuatro entregas creadas y pagadas · sin propina" : "✓ Pedido creado");
       reset();
       setTimeout(() => { setMsg(""); setOpen(false); onCreated?.(nuevoId); }, 1200);
+    } catch (error) {
+      setMsg(error instanceof Error ? error.message : "No se pudo confirmar el resultado. Reintenta sin cambiar los datos.");
     } finally {
+      submitLock.current = false;
       setBusy(false);
     }
   }
@@ -1118,28 +1143,28 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, 
 
       <Sheet
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => { if (!submitLock.current) setOpen(false); }}
         title="Pedido manual"
         subtitle="Los que llegan por fuera de la app: Instagram, WhatsApp, boca a boca."
         footer={
           <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontWeight: 700, fontSize: 15 }}>
-              <span>Total{fee > 0 ? " (con envío)" : ""}</span>
-              <span style={{ color: "var(--terracotta)" }}>{fmtCents(total)}</span>
+              <span>{fourWeeks ? "Total · 4 entregas" : "Total"}{fee > 0 ? " (con envío)" : ""}</span>
+              <span style={{ color: "var(--terracotta)" }}>{fmtCents(total * (fourWeeks ? 4 : 1))}</span>
             </div>
             {msg && <div style={{ fontSize: 13, color: msg.startsWith("✓") ? "#2e7d32" : "var(--terracotta)", fontWeight: 700 }}>{msg}</div>}
             <div style={{ display: "flex", gap: 8 }}>
-              <button onClick={() => setOpen(false)} className="btn" style={{ flex: 1, padding: 13, fontSize: 13, background: "#fff", border: "1px solid var(--line-strong)", color: "var(--text-faint)", fontWeight: 700 }}>
+              <button disabled={busy} onClick={() => setOpen(false)} className="btn" style={{ flex: 1, padding: 13, fontSize: 13, background: "#fff", border: "1px solid var(--line-strong)", color: "var(--text-faint)", fontWeight: 700 }}>
                 Cancelar
               </button>
               <button onClick={submit} className="btn btn-terracotta" disabled={busy || !name.trim() || !hasItems} style={{ flex: 2, padding: 13, fontSize: 14, opacity: busy || !name.trim() || !hasItems ? 0.5 : 1 }}>
-                {busy ? "Creando…" : "Crear pedido"}
+                {busy ? "Creando…" : fourWeeks ? "Crear 4 entregas pagadas" : "Crear pedido"}
               </button>
             </div>
           </div>
         }
       >
-    <div style={{ display: "flex", flexDirection: "column", gap: 11 }}>
+    <fieldset disabled={busy} style={{ display: "flex", flexDirection: "column", gap: 11, border: 0, padding: 0, margin: 0, minWidth: 0 }}>
 
       <input className="field" value={name} onChange={(e) => { setName(e.target.value); setCustQ(e.target.value); setAutorrellenado(""); }} placeholder="Nombre del cliente *" />
       {/* type="tel" saca el teclado numérico en el móvil, y formatPhoneInput
@@ -1261,12 +1286,14 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, 
         <input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} style={{ flex: 1 }} />
       </div>
 
+      <PrepaidPlanFields active={fourWeeks} onToggle={value => { setFourWeeks(value); setPaid(false); if (value && !["cash", "zelle"].includes(method)) setMethod("zelle"); }} date={date} total={total} amount={received} onAmount={setReceived} paidAt={planPaidAt} onPaidAt={setPlanPaidAt} />
+
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <button onClick={() => setPaid((v) => !v)} className="btn" style={{ padding: "10px 14px", fontSize: 12.5, fontWeight: 700, background: paid ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .1)", color: paid ? "#fff" : "var(--text-faint)" }}>
           {paid ? method === "zelle" ? "Ingreso visto en el banco" : "✓ Cobrado" : "A cobrar"}
         </button>
         <select className="field" value={method} onChange={(e) => setMethod(e.target.value)} style={{ flex: 1 }}>
-          {MANUAL_PAY.map((m) => <option key={m.v} value={m.v}>{m.l}</option>)}
+          {MANUAL_PAY.filter(m => !fourWeeks || ["cash", "zelle"].includes(m.v)).map((m) => <option key={m.v} value={m.v}>{m.l}</option>)}
         </select>
         <HelpTip align="right" text="Marca “✓ Cobrado” solo si ya te pagaron. Si no, déjalo en “A cobrar” y lo cobras después. El método (efectivo/Zelle/tarjeta/otro) es cómo te pagaron o van a pagar." />
       </div>
@@ -1318,7 +1345,7 @@ function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, 
 
       <input className="field" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Nota (ej. pedido por IG @...)" />
 
-    </div>
+    </fieldset>
       </Sheet>
     </>
   );
@@ -2216,6 +2243,7 @@ function Stat({ value, label, dark }: { value: string; label: string; dark?: boo
     </div>
   );
 }
+
 
 
 

@@ -27,6 +27,7 @@ export type AuditAction =
   | "order.confirm-date"
   | "order.note"
   | "order.manual-create"
+  | "order.prepaid-create"
   | "preorder.status"
   // Editar un pedido ya creado: cambia productos, cantidades o descuento, y
   // con eso el total. Va siempre marcada — es dinero.
@@ -144,4 +145,3 @@ export async function auditLog(entry: AuditEntry): Promise<void> {
 export function actorFrom(decoded: { uid: string; email?: string | null; name?: string | null }): AuditActor {
   return { uid: decoded.uid, email: decoded.email || decoded.name || decoded.uid };
 }
-

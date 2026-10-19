@@ -124,11 +124,11 @@ export default function ComprobanteZelle({
     : order.zelleProofCheck === "ilegible"
       ? { estado: "ilegible" }
       : typeof order.zelleProofAmountCents === "number"
-        ? cotejar(order.zelleProofAmountCents, order.totalCents)
+        ? cotejar(order.zelleProofAmountCents, order.prepaidPlan?.paidTotalCents ?? order.totalCents)
         : { estado: "sin-revisar" };
   // Sólo pagar de MENOS es una alarma. De más no hay nada que arreglar.
   const outdatedReview = !!order.zelleProofUrl && order.zelleProofReviewVersion !== 2;
-  const alarma = veredicto?.estado === "no-coincide" || !!order.zelleProofWarnings?.length || outdatedReview;
+  const alarma = veredicto?.estado === "no-coincide" || !!order.prepaidPlan && veredicto?.estado === "de-mas" || !!order.zelleProofWarnings?.length || outdatedReview;
   const deMas = veredicto?.estado === "de-mas";
   // Lo que sobra de este pago y lo que ya se anotó como propina. Si son
   // iguales, ese dinero ya está contado y no hay nada que ofrecer.
@@ -138,6 +138,7 @@ export default function ComprobanteZelle({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
       <div className="zelle-bank-notice">
+        {order.prepaidPlan && <p>Este comprobante corresponde al paquete completo: {fmtCents(order.prepaidPlan.paidTotalCents)} para cuatro entregas. A este pedido se asignaron {fmtCents(order.prepaidPlan.allocatedCents)}.</p>}
         <strong>{order.paymentStatus === "paid" ? "Pago confirmado por el equipo" : "Pendiente de confirmar en el banco"}</strong>
         <p>La captura permite comparar el importe; no demuestra que el dinero haya llegado. Comprueba remitente, importe y fecha en tu banco.</p>
       </div>
@@ -160,7 +161,7 @@ export default function ComprobanteZelle({
           }}
         >
           <IconLabel name={alarma ? "alert" : veredicto.estado === "coincide" ? "check" : deMas ? "sparkle" : "search"} size={13}>
-            {fraseDeVeredicto(veredicto, fmtCents)}
+            {order.prepaidPlan ? fraseDeVeredicto(veredicto, fmtCents).replace(/el pedido/g, "el paquete de cuatro entregas") : fraseDeVeredicto(veredicto, fmtCents)}
           </IconLabel>
           {/* Sólo cuando no hay lectura: si ya se leyó un monto, volver a leer
               la misma imagen daría lo mismo y el botón sería un adorno. */}
@@ -189,11 +190,11 @@ export default function ComprobanteZelle({
           )}
         </div>
       )}
-      {order.zelleProofTipReview && <p role="status" style={{ fontSize: 12, margin: 0 }}>La diferencia necesita revisión antes de anotarla como propina.</p>}
+      {order.zelleProofTipReview && <p role="status" style={{ fontSize: 12, margin: 0 }}>{order.prepaidPlan ? "El importe no coincide con el pago del paquete. Revisa la diferencia; no se registra como propina." : "La diferencia necesita revisión antes de anotarla como propina."}</p>}
       {/* Lo que sobró, a un toque de quedar contado. Sin este botón el aviso de
           "pagó de más" sería sólo una curiosidad: el dinero seguiría sin
           aparecer en ninguna cuenta. */}
-      {sobran > 0 && propina !== sobran && (
+      {!order.prepaidPlan && sobran > 0 && propina !== sobran && (
         <button
           type="button"
           onClick={() => void anotarPropina(sobran)}

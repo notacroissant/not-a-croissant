@@ -135,15 +135,16 @@ export async function processReceipt(read: ReceiptRead, actor: AuditActor) {
         if (!receiptDateIsCurrent(text, order.createdAt, now)) warnings.push("date");
         if (!read.sha256 && !warnings.includes("unclear")) warnings.push("unclear");
       }
-      const verdict = revisarComprobante(text, order.totalCents);
+      // A package receipt covers all four allocations, never an oversized tip on one order.
+      const verdict = revisarComprobante(text, order.prepaidPlan?.paidTotalCents ?? order.totalCents);
       const surplus = verdict.estado === "de-mas" ? verdict.sobranCents : 0;
       const manual = order.tipSource === "manual" || (order.tipSource !== "zelle-receipt" && (order.tipCents ?? 0) > 0);
-      const eligible = !!read.sha256 && warnings.length === 0 && admitePropinaAutomatica(text) && surplus <= topeDePropina(order);
+      const eligible = !order.prepaidPlan && !!read.sha256 && warnings.length === 0 && admitePropinaAutomatica(text) && surplus <= topeDePropina(order);
       const patch: Record<string, unknown> = {
         zelleProofCheck: verdict.estado, zelleProofAmountCents: montoGuardable(verdict),
         zelleProofWarnings: warnings,
         zelleProofReviewVersion: 2,
-        zelleProofTipReview: surplus > 0 && !eligible && !manual,
+        zelleProofTipReview: surplus > 0 && (!!order.prepaidPlan || !eligible && !manual),
       };
       let tipChanged = false;
       if (!manual && (eligible || order.tipSource === "zelle-receipt")) {
@@ -209,4 +210,3 @@ export async function processReceipt(read: ReceiptRead, actor: AuditActor) {
     return { estado: "sin-revisar", confirmed: false, error: "El comprobante está guardado, pero no se pudo completar su lectura. Puedes reintentar." };
   }
 }
-

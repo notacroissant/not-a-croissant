@@ -63,6 +63,20 @@ beforeEach(async () => {
 });
 
 describe.skipIf(!enabled)("automatic Zelle receipt processing", () => {
+  it.each([["$120.00", "coincide"], ["$125.00", "de-mas"], ["$100.00", "no-coincide"]])("compares a package receipt %s with all four deliveries and never tips it", async (amount, state) => {
+    OCR.mockResolvedValue(fullProof(amount));
+    const id = await seed({ paymentStatus: "paid", tipCents: 0, tipSource: "manual", prepaidPlan: {
+      id: "fixture-plan", deliveryNumber: 1, deliveryCount: 4, paidTotalCents: 12000, allocatedCents: 3000, paidAt: Date.now(), deliveries: [],
+    } });
+    expect((await upload("admin", id)).status).toBe(200);
+    const order = await read(id);
+    expect(order.zelleProofCheck).toBe(state);
+    expect(order.tipCents).toBe(0);
+    expect(order.totalCents).toBe(3000);
+    expect(order.paymentStatus).toBe("paid");
+    expect(order.zelleProofTipReview).toBe(amount === "$125.00");
+  });
+
   it("accepts a new receipt version tied to this exact customer and order", async () => {
     const id = await seed();
     const object = zelleReceiptPath("customer1", id, "jpg");
