@@ -58,6 +58,7 @@ function deferredHistory() {
 }
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
+  window.history.replaceState(null, "", "/app/checkout");
   mocks.uid = "buyer-a"; mocks.profile = profile(); mocks.maps = false;
   mocks.history.mockReset().mockResolvedValue(snapshot());
   mocks.token.mockClear(); mocks.push.mockClear(); mocks.update.mockClear();

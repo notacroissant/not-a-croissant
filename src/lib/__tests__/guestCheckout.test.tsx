@@ -48,6 +48,7 @@ vi.mock("@/components/portal/QuickOrderProducts", () => ({ default: () => create
 vi.mock("@/components/portal/useZelleUpload", () => ({ useZelleUpload: () => mocks.upload }));
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
+  window.history.replaceState(null, "", "/app/checkout");
   mocks.total = 3000; mocks.cardFeePct = 0; mocks.qty = 1; mocks.dozenFactor = 1; mocks.storeOpen = true; mocks.scheduleWarning = null;
   mocks.guest = false;
   mocks.memberId = null;
@@ -107,6 +108,25 @@ it.each(["es", "en"] as const)("lets a guest reach card payment with email updat
   expect(submitted).toMatchObject({ smsConsent: false, smsConsentLocale: locale, smsConsentVersion: SMS_CONSENT_VERSION });
   expect(host.querySelector('[data-payment="test-client-secret"]')).not.toBeNull();
   expect(mocks.push).not.toHaveBeenCalled();
+});
+
+it.each(["card", "zelle"])("resumes the saved %s order after reload without posting another order", async method => {
+  mocks.memberId = "member-a";
+  mocks.getToken.mockResolvedValue("member-id-token");
+  vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ orderId: "resume-order", orderNum: "TEST-RESUME", totalCents: 3000, requiresPayment: method === "card", clientSecret: method === "card" ? "test-client-secret" : null })));
+  await act(async () => root.render(createElement(CheckoutPage)));
+  expect(host.querySelector('.quick-payment-choice[aria-pressed="true"]')?.textContent).toContain("Zelle");
+  if (method === "card") await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".quick-payment-choice")].find(b => b.textContent?.includes("Apple Pay"))!.click());
+  await act(async () => submit().click());
+  expect(window.location.search).toBe("?resumeOrder=resume-order");
+  expect(window.location.href).not.toContain("secret");
+  const posts = vi.mocked(fetch).mock.calls.filter(([url]) => url === "/api/orders").length;
+  expect(posts).toBe(1);
+  await act(async () => root.unmount()); root = createRoot(host);
+  await act(async () => root.render(createElement(CheckoutPage)));
+  expect(mocks.replace).toHaveBeenCalledWith("/app/pay?order=resume-order");
+  await act(async () => submit().click());
+  expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === "/api/orders")).toHaveLength(1);
 });
 
 it("guides a guest through missing fields without starting an order or requesting SMS consent", async () => {
@@ -253,7 +273,7 @@ it("offers product editing from standard checkout without losing contact details
   expect(host.querySelector('[aria-current="step"]')?.textContent).toContain("Elige");
   await act(async () => submit().click());
   expect(host.querySelector<HTMLInputElement>('input[type="email"]')?.value).toBe("guest@example.com");
-  expect(host.querySelector('.quick-payment-choice[aria-pressed="true"]')?.textContent).toContain("Tarjeta");
+  expect(host.querySelector('.quick-payment-choice[aria-pressed="true"]')?.textContent).toContain("Zelle");
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -524,7 +544,7 @@ it("offers the existing order when another checkout reserves the code after vali
   expect(host.textContent).not.toContain(t("es", "checkout.couponApplied", { code: "WELCOME10" }));
   expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body)).couponCode).toBe("WELCOME10");
   expect(submit().disabled).toBe(false);
-  expect(submit().textContent).toContain(t("es", "checkout.payTotal", { total: fmtCents(3000) }));
+  expect(submit().textContent).toContain(t("es", "checkout.continueZelle"));
   expect(host.querySelector("[data-payment]")).toBeNull();
   expect(mocks.push).not.toHaveBeenCalled();
   expect(mocks.clear).not.toHaveBeenCalled();
@@ -909,5 +929,3 @@ it("opens the real optional SMS form through its public direct link without choo
     expect(fetch).not.toHaveBeenCalled();
   } finally { window.history.replaceState(null, "", "/"); }
 });
-
-

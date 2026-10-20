@@ -37,6 +37,7 @@ import Icon, { IconLabel } from "@/components/ui/Icon";
 import ZelleInstructions from "@/components/portal/ZelleInstructions";
 import { checkoutRequestId, clearCheckoutAttempt, hasRecoverableCheckoutAttempt, markCheckoutAttemptSent, recoverableCheckoutRequestId, rememberedSentPickupDate } from "@/lib/checkoutAttempt";
 import { checkoutCartIdentity, consumeCheckoutOrder, rememberCheckoutOrder } from "@/lib/checkoutCart";
+import { checkoutResumeTarget, rememberCheckoutLocation } from "@/lib/checkoutResume";
 import PromotionLinkNotice from "@/components/PromotionLinkNotice";
 import { clearPromotionLink, getPromotionLink, usePromotionLink } from "@/lib/promotionLinkClient";
 import { useLinkedPromotionCheckout } from "@/components/portal/useLinkedPromotionCheckout";
@@ -75,6 +76,13 @@ function pendingOrderId(value: unknown): string | null {
 
 export default function CheckoutPage() {
   const router = useRouter();
+  const checkedResume = useRef(false);
+  useEffect(() => {
+    if (checkedResume.current) return;
+    checkedResume.current = true;
+    const target = checkoutResumeTarget(window.location.search);
+    if (target) router.replace(target);
+  }, [router]);
   const zelleOnly = usePathname() === "/app/order";
   const formPane = useRef<HTMLDivElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
@@ -122,7 +130,7 @@ export default function CheckoutPage() {
   }, []);
   const pickupDate = preferredDate || initialPickupDate;
   const setPickupDate = (date: string) => { setPreferredDate(date); setError(""); };
-  const [selectedPayment, setPayment] = useState<Payment>("card");
+  const [selectedPayment, setPayment] = useState<Payment>("zelle");
   const payment: Payment = zelleOnly ? "zelle" : selectedPayment;
   const [notes, setNotes] = useState("");
 
@@ -441,6 +449,8 @@ export default function CheckoutPage() {
   }
 
   async function placeOrder() {
+    const resumeTarget = checkoutResumeTarget(window.location.search);
+    if (resumeTarget) { router.replace(resumeTarget); return; }
     if (submitting.current || couponBusy || linkedPromotionPending) return;
     const recoveringAttempt = orderAttempt?.recoverable === true && orderAttempt.payload === serializedOrder;
     const currentDate = refreshDateLimit();
@@ -495,6 +505,7 @@ export default function CheckoutPage() {
       if (typeof data.orderId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(data.orderId)
         || !Number.isSafeInteger(data.totalCents) || data.totalCents < 0) throw new Error(t("checkout.createError"));
       rememberCheckoutOrder(data.orderId, cartIdentity);
+      rememberCheckoutLocation(data.orderId);
       if (submittedLinkCode) clearPromotionLink(submittedLinkCode);
 
       // Save this address/phone to the profile so next time it pre-fills.
@@ -516,7 +527,7 @@ export default function CheckoutPage() {
         setOrder({ orderId: data.orderId, orderNum: data.orderNum, clientSecret: data.clientSecret, totalCents: data.totalCents });
         setPhase("pay");
         clearCheckoutAttempt();
-      } else if (fulfillment === "pickup" && payment === "zelle") {
+      } else if (fulfillment === "pickup" && payment === "zelle" && data.totalCents > 0) {
         // Pickup, Zelle → upload the receipt now.
         setOrder({ orderId: data.orderId, orderNum: data.orderNum, clientSecret: null, totalCents: data.totalCents });
         setPhase("zelle");
@@ -629,8 +640,8 @@ export default function CheckoutPage() {
           {fulfillment === "pickup" && <section className="quick-section" aria-labelledby="checkout-payment-title">
             <h2 id="checkout-payment-title">{locale === "en" ? "How will you pay?" : "¿Cómo prefieres pagar?"}</h2>
             {zelleOnly ? <p>{locale === "en" ? "Zelle · transfer in your bank app, then upload the receipt." : "Zelle · haces la transferencia en tu banco y subes el comprobante."}</p> : <div className="quick-payments">
-              <PaymentRow active={payment === "card"} onClick={() => setPayment("card")} icon={<Icon name="card" size={20} />} label={t("checkout.card")} hint={locale === "en" ? "Pay here" : "Paga aquí"} />
               <PaymentRow active={payment === "zelle"} onClick={() => setPayment("zelle")} icon={<Icon name="bank" size={20} />} label="Zelle" hint={locale === "en" ? "Transfer + receipt" : "Transferencia + foto"} />
+              <PaymentRow active={payment === "card"} onClick={() => setPayment("card")} icon={<Icon name="card" size={20} />} label={t("checkout.card")} hint={locale === "en" ? "Pay here" : "Paga aquí"} />
             </div>}
             {cardFee > 0 && <small>{t("checkout.cardFee", { pct: store.cardFeePct })}: {fmtCents(cardFee)} · {locale === "en" ? "included in total" : "incluido en el total"}</small>}
           </section>}

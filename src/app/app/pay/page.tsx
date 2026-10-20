@@ -211,16 +211,16 @@ function PayInner() {
 
       {phase === "choose" && order.checkoutMode !== "zelle-link" && (
         <>
-          <button onClick={() => payWith("card")} disabled={busy} className="btn btn-terracotta" style={{ padding: 16, fontSize: 15 }}>
+          <button onClick={() => payWith("zelle")} disabled={busy} className="btn btn-terracotta" style={{ padding: 16, fontSize: 15 }}>
+            <IconLabel name="bank" size={14}>{t("pay.payZelle")}</IconLabel>
+          </button>
+          <button onClick={() => payWith("card")} disabled={busy} className="btn" style={{ padding: 16, fontSize: 15, background: "#fff", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "var(--ink)", fontWeight: 700 }}>
             <IconLabel name="card" size={14}>{t("pay.payCard")}</IconLabel>
             {store.cardFeePct > 0 && (
               <span style={{ display: "block", fontSize: 11, fontWeight: 600, opacity: 0.85, marginTop: 2 }}>
                 {t("pay.cardFeeNote", { pct: store.cardFeePct })}
               </span>
             )}
-          </button>
-          <button onClick={() => payWith("zelle")} disabled={busy} className="btn" style={{ padding: 16, fontSize: 15, background: "#fff", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "var(--ink)", fontWeight: 700 }}>
-            <IconLabel name="bank" size={14}>{t("pay.payZelle")}</IconLabel>
           </button>
         </>
       )}
