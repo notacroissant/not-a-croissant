@@ -36,6 +36,7 @@ vi.mock("@/components/portal/QuickOrderProducts", () => ({ default: () => create
 vi.mock("@/components/portal/useZelleUpload", () => ({ useZelleUpload: () => vi.fn() }));
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
+  window.history.replaceState(null, "", "/app/checkout");
   vi.useFakeTimers(); vi.clearAllMocks(); sessionStorage.clear(); localStorage.clear(); clearPromotionLink();
   m.id = "member-a"; m.qty = 1; m.authLoading = false;
   m.validate.mockReset().mockImplementation(async code => ({ valid: true, code, type: "fixed", value: 500, discountCents: 500, gifts: [] }));
