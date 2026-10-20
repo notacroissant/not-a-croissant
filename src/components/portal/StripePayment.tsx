@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { Elements, ExpressCheckoutElement, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import type { Appearance } from "@stripe/stripe-js";
 import { getStripe } from "@/lib/stripe-client";
@@ -34,6 +34,8 @@ function PayForm({
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const [walletAvailable, setWalletAvailable] = useState(false);
+  const [otherPaymentOpen, setOtherPaymentOpen] = useState(false);
+  const otherPaymentId = useId();
   const [error, setError] = useState<{ message?: string; kind: "submit" | "confirm" } | null>(null);
 
   async function pay() {
@@ -73,6 +75,10 @@ function PayForm({
 
   return (
     <form onSubmit={e => { e.preventDefault(); void pay(); }} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, paddingBottom: 14, borderBottom: "1px solid var(--line)" }}>
+        <span style={{ fontSize: 14, color: "var(--text-faint)" }}>{t("pay.totalDue")}</span>
+        <strong style={{ fontSize: 26, whiteSpace: "nowrap" }}>{fmtCents(totalCents)}</strong>
+      </div>
       <div style={{ height: walletAvailable ? undefined : 0, overflow: "hidden", pointerEvents: busy ? "none" : undefined }} aria-busy={busy}>
         <ExpressCheckoutElement
           options={{
@@ -86,16 +92,28 @@ function PayForm({
           onConfirm={() => { void pay(); }}
         />
       </div>
+      {walletAvailable && <button
+        type="button"
+        aria-expanded={otherPaymentOpen}
+        aria-controls={otherPaymentId}
+        disabled={busy}
+        onClick={() => setOtherPaymentOpen(open => !open)}
+        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, width: "100%", minHeight: 48, padding: "12px 14px", background: "transparent", border: "1px solid var(--line)", borderRadius: 10, color: "inherit", font: "inherit", fontSize: 14, cursor: "pointer", textAlign: "left" }}
+      >
+        {t("pay.otherMethod")}<span aria-hidden="true">{otherPaymentOpen ? "−" : "+"}</span>
+      </button>}
+      <div id={otherPaymentId} hidden={walletAvailable && !otherPaymentOpen}>
       <PaymentElement options={{ layout: "tabs", wallets: { applePay: "never", googlePay: "never" } }} />
-      {error && <div role="alert" style={{ color: "var(--terracotta)", fontSize: 13 }}>{error.message || t(error.kind === "submit" ? "pay.reviewDetails" : "pay.failed")}</div>}
       <button
         type="submit"
         className="btn btn-terracotta"
         disabled={!stripe || busy}
-        style={{ padding: 16, fontSize: 15 }}
+        style={{ width: "100%", marginTop: 16, minHeight: 48, padding: 14, fontSize: 15 }}
       >
         {busy ? t("pay.processing") : t("pay.submit", { total: fmtCents(totalCents) })}
       </button>
+      </div>
+      {error && <div role="alert" style={{ color: "var(--terracotta)", fontSize: 13 }}>{error.message || t(error.kind === "submit" ? "pay.reviewDetails" : "pay.failed")}</div>}
       <div style={{ textAlign: "center", fontSize: 11, color: "var(--text-faint)" }}>
         <IconLabel name="lock" size={12}>{t("pay.secure")}</IconLabel>
       </div>
