@@ -44,6 +44,25 @@ async function submit() {
 const button = () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 
 describe("Stripe language follows the checkout", () => {
+  it("collapses alternative payment only when a wallet is available and preserves mounted fields", async () => {
+    await render("en");
+    const ready = element.on.mock.calls.find(([event]) => event === "ready")![1];
+    await act(async () => ready({ availablePaymentMethods: { applePay: true } }));
+    const toggle = host.querySelector<HTMLButtonElement>('button[aria-controls]')!;
+    const panel = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    expect(panel.hidden).toBe(true);
+    expect(host.textContent).toContain("Total due");
+    await act(async () => toggle.click());
+    expect(panel.hidden).toBe(false);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    await act(async () => toggle.click());
+    expect(panel.hidden).toBe(true);
+    expect(element.destroy).not.toHaveBeenCalled();
+    await act(async () => ready({ availablePaymentMethods: null }));
+    expect(panel.hidden).toBe(false);
+    expect(host.querySelector('button[aria-controls]')).toBeNull();
+  });
+
   it("mounts native wallets without duplicating them inside the card form", async () => {
     await render("en");
     expect(elements.create).toHaveBeenCalledWith("expressCheckout", expect.objectContaining({ buttonHeight: 48 }));

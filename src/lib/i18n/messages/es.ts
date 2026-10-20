@@ -378,7 +378,9 @@ export const es = {
   "pay.failed": "El pago no se pudo completar.",
   "pay.processing": "Procesando…",
   "pay.submit": "Pagar {total}",
-  "pay.secure": "Pago seguro con Stripe · Apple Pay y Google Pay disponibles",
+  "pay.secure": "Pago seguro con Stripe",
+  "pay.totalDue": "Total a pagar",
+  "pay.otherMethod": "Tarjeta u otro método de pago",
   "pay.title": "Pagar",
   "pay.startError": "No se pudo iniciar el pago.",
   "pay.notFound": "No encontramos el pedido.",
@@ -719,4 +721,3 @@ export const es = {
   "refunds.contact.lead": "Para gestionar una cancelación o un reembolso escríbenos por Instagram",
   "refunds.contact.tail": "con tu número de pedido.",
 } as const;
-
