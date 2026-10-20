@@ -47,7 +47,11 @@ describe.skipIf(!enabled)("atomic prepaid manual packages", () => {
     const ref = db.doc(`orders/${created.data.orderId}`);
     const paidAt = Date.now() - 60000;
     await ref.update({ paidAt, status: 4, tipCents: 12000, chargedCents: 3000, zelleProofUrl: "fixture-proof", zelleProofAmountCents: 15000 });
-    await db.doc("products/cf").update({ stock: 19 });
+    // Manual creation decrements stock asynchronously. Wait for that real write
+    // before converting; overwriting 19 could race it and consume one twice.
+    await vi.waitFor(async () => {
+      expect((await db.doc("products/cf").get()).data()!.stock).toBe(19);
+    }, { timeout: 10000, interval: 50 });
     const { POST: convert } = await import("@/app/api/admin/prepaid-from-order/route");
     const data = { orderId: ref.id, confirmPayment: true, expectedTotalCents: 3000, expectedTipCents: 12000, date: "2026-10-25", paymentMethod: "zelle", prepaid: { deliveries: 5, requestId: randomUUID(), amountCents: 15000, paidAt } };
     const run = (token = "admin", payload = data) => convert(new Request("http://localhost/api/admin/prepaid-from-order", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(payload) }));
