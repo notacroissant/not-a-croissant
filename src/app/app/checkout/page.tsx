@@ -63,10 +63,9 @@ const StripePayment = dynamic(() => import("@/components/portal/StripePayment"),
 /**
  * Los dos pagos que se ofrecen: tarjeta (Stripe) y Zelle.
  *
- * Había un botón de Apple Pay / Google Pay arriba del todo, y se quitó porque
- * el obrador no los usa. El tipo del pedido (`PaymentMethod`) sigue conociendo
- * "apple" y "google": hay pedidos viejos guardados con ese método, y el panel,
- * los reembolsos y las comisiones tienen que seguir sabiendo leerlos.
+ * Apple Pay / Google Pay se ofrecen dentro del paso Stripe cuando el dispositivo
+ * es compatible, reutilizando el mismo PaymentIntent y las reglas de tarjeta.
+ * Los métodos históricos "apple" y "google" siguen siendo legibles en el panel.
  */
 type Payment = "card" | "zelle";
 
@@ -826,5 +825,6 @@ function PaymentRow({ active, onClick, icon, label, hint }: { active: boolean; o
     </button>
   );
 }
+
 
 

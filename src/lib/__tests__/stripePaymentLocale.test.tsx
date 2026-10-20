@@ -16,7 +16,7 @@ import StripePayment from "@/components/portal/StripePayment";
 // boundary is simulated, so this catches a remount/reset when locale changes.
 const element = {
   mount: vi.fn((node: HTMLElement) => { const field = document.createElement("input"); field.dataset.testPayment = "true"; node.append(field); }),
-  destroy: vi.fn(), update: vi.fn(), on: vi.fn(), off: vi.fn(),
+  destroy: vi.fn(), update: vi.fn(), on: vi.fn<(event: string, callback: (...args: any[]) => void) => void>(), off: vi.fn(),
 };
 const elements = { create: vi.fn(() => element), update: vi.fn(), submit: vi.fn() };
 const stripe = {
@@ -44,6 +44,34 @@ async function submit() {
 const button = () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 
 describe("Stripe language follows the checkout", () => {
+  it("mounts native wallets without duplicating them inside the card form", async () => {
+    await render("en");
+    expect(elements.create).toHaveBeenCalledWith("expressCheckout", expect.objectContaining({ buttonHeight: 48 }));
+    expect(elements.create).toHaveBeenCalledWith("payment", expect.objectContaining({ wallets: { applePay: "never", googlePay: "never" } }));
+  });
+
+  it("confirms a wallet using the existing intent and prevents concurrent card submission", async () => {
+    let finish!: (value: object) => void;
+    elements.submit.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    await render("en");
+    const confirm = element.on.mock.calls.find(([event]) => event === "confirm")![1];
+    await act(async () => { confirm({}); confirm({}); });
+    await submit();
+    expect(elements.submit).toHaveBeenCalledTimes(1);
+    await act(async () => finish({}));
+    expect(stripe.confirmPayment).toHaveBeenCalledExactlyOnceWith({ elements, confirmParams: { return_url: props.returnUrl }, redirect: "if_required" });
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+  });
+
+  it("recovers from network exceptions without leaving payment disabled", async () => {
+    elements.submit.mockRejectedValueOnce(new Error("offline"));
+    await render("en"); await submit();
+    expect(button().disabled).toBe(false);
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("The payment could not be completed.");
+    await submit();
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+  });
+
   it.each(["es", "en"] as const)("sets the SDK locale and merchant payment text in %s", async locale => {
     await render(locale);
     expect(stripe.elements).toHaveBeenCalledWith(expect.objectContaining({ clientSecret: props.clientSecret, locale }));
@@ -59,7 +87,7 @@ describe("Stripe language follows the checkout", () => {
     await render("en");
     expect(elements.update).toHaveBeenLastCalledWith({ locale: "en" });
     expect(stripe.elements).toHaveBeenCalledTimes(1);
-    expect(element.mount).toHaveBeenCalledTimes(1);
+    expect(element.mount).toHaveBeenCalledTimes(2);
     expect(element.destroy).not.toHaveBeenCalled();
     expect(host.querySelector("[data-test-payment]")).toBe(field);
     expect(field.value).toBe("unfinished field");

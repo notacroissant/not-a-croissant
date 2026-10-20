@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
+import { useMemo, useRef, useState } from "react";
+import { Elements, ExpressCheckoutElement, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import type { Appearance } from "@stripe/stripe-js";
 import { getStripe } from "@/lib/stripe-client";
 import { fmtCents } from "@/lib/format";
@@ -32,39 +32,61 @@ function PayForm({
   const elements = useElements();
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
+  const [walletAvailable, setWalletAvailable] = useState(false);
   const [error, setError] = useState<{ message?: string; kind: "submit" | "confirm" } | null>(null);
 
-  async function pay(e: React.FormEvent) {
-    e.preventDefault();
-    if (!stripe || !elements) return;
+  async function pay() {
+    if (!stripe || !elements || submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setError(null);
+    try {
+      const { error: submitErr } = await elements.submit();
+      if (submitErr) {
+        setError({ message: submitErr.message, kind: "submit" });
+        setBusy(false);
+        submitting.current = false;
+        return;
+      }
 
-    const { error: submitErr } = await elements.submit();
-    if (submitErr) {
-      setError({ message: submitErr.message, kind: "submit" });
+      const { error: confirmErr } = await stripe.confirmPayment({
+        elements,
+        confirmParams: { return_url: returnUrl },
+        // Stay on-page when no redirect is needed (cards); wallets may redirect.
+        redirect: "if_required",
+      });
+
+      if (confirmErr) {
+        setError({ message: confirmErr.message, kind: "confirm" });
+        setBusy(false);
+        submitting.current = false;
+        return;
+      }
+      onSuccess();
+    } catch {
+      setError({ kind: "confirm" });
       setBusy(false);
-      return;
+      submitting.current = false;
     }
-
-    const { error: confirmErr } = await stripe.confirmPayment({
-      elements,
-      confirmParams: { return_url: returnUrl },
-      // Stay on-page when no redirect is needed (cards); wallets may redirect.
-      redirect: "if_required",
-    });
-
-    if (confirmErr) {
-      setError({ message: confirmErr.message, kind: "confirm" });
-      setBusy(false);
-      return;
-    }
-    onSuccess();
   }
 
   return (
-    <form onSubmit={pay} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <PaymentElement options={{ layout: "tabs" }} />
+    <form onSubmit={e => { e.preventDefault(); void pay(); }} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <div style={{ height: walletAvailable ? undefined : 0, overflow: "hidden", pointerEvents: busy ? "none" : undefined }} aria-busy={busy}>
+        <ExpressCheckoutElement
+          options={{
+            buttonHeight: 48,
+            buttonType: { applePay: "plain", googlePay: "pay" },
+            layout: { maxColumns: 1, maxRows: 2 },
+            paymentMethods: { applePay: "auto", googlePay: "auto", link: "never", paypal: "never", amazonPay: "never", klarna: "never" },
+          }}
+          onReady={({ availablePaymentMethods }) => setWalletAvailable(Boolean(availablePaymentMethods?.applePay || availablePaymentMethods?.googlePay))}
+          onLoadError={() => setWalletAvailable(false)}
+          onConfirm={() => { void pay(); }}
+        />
+      </div>
+      <PaymentElement options={{ layout: "tabs", wallets: { applePay: "never", googlePay: "never" } }} />
       {error && <div role="alert" style={{ color: "var(--terracotta)", fontSize: 13 }}>{error.message || t(error.kind === "submit" ? "pay.reviewDetails" : "pay.failed")}</div>}
       <button
         type="submit"
