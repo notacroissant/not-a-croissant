@@ -27,7 +27,7 @@ export default function CompleteOrderPage() {
     const match = value.match(/^([A-Za-z0-9_-]{1,128})\.([A-Za-z0-9_-]{43})$/);
     if (match) {
       const key = { orderId: match[1], token: match[2] };
-      sessionStorage.setItem("nac_manual_complete", JSON.stringify(key));
+      try { sessionStorage.setItem("nac_manual_complete", JSON.stringify(key)); } catch { /* Link remains usable without storage. */ }
       window.history.replaceState(window.history.state, "", "/complete-order");
       setLink(key);
     } else {
