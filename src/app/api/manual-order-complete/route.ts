@@ -33,7 +33,7 @@ export async function POST(req: Request) {
     if (delivery && address && typeof address === "object" && !Array.isArray(address)) {
       const line1 = text(address.line1, 140), city = text(address.city, 80), zip = text(address.zip, 12);
       const line2 = text(address.line2, 80), instructions = text(address.instructions, 240);
-      if (!line1 || !city || !/^\d{5}(?:-\d{4})?$/.test(zip) || [line1, city, line2, instructions].some(s => s.length > (s === line1 ? 140 : 240))) {
+      if (!line1 || line1.length > 140 || !city || city.length > 80 || line2.length > 80 || instructions.length > 240 || !/^\d{5}(?:-\d{4})?$/.test(zip)) {
         return NextResponse.json({ error: "Revisa la calle, ciudad y código postal." }, { status: 400 });
       }
       proposal = { line1, line2: line2 || null, city, zip, instructions: instructions || null };
