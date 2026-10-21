@@ -1,5 +1,20 @@
 # Store conversion funnel
 
+## Live checkout activity (administrators only)
+
+Hoy and Ventas show a bounded estimate of checkout activity updated every
+30 seconds while the admin tab is visible. It is not an order count. Only
+visitors who explicitly accepted analytics are eligible; blocked analytics,
+DNT/GPC, staff, and refused consent are excluded. A short anonymous heartbeat
+is emitted while the visitor interacts with the checkout/order form and is
+considered active for two minutes. No contact details, cart items, payment
+credentials, paths or IP addresses are stored by this signal. Expired and
+withdrawn consent cannot renew activity. A capped query is labeled as a minimum.
+Existing order and payment idempotency are unchanged. A quiet customer who
+does not interact for two minutes can appear inactive.
+
+
+
 The admin **Ventas** section reports measured sessions reaching visit, cart,
 checkout (checkout/order page with products), order created, and confirmed payment.
 These are sessions, not unique people or order counts. There is no historical
