@@ -125,6 +125,7 @@ export interface Order {
     line1: string; line2: string | null; city: string; zip: string; instructions: string | null;
   } | null;
   manualCustomerAddressSubmittedAt?: number | null;
+  manualCustomerAddressReviewedAt?: number | null;
   items: OrderItem[];
   promotionVersion?: number;
   promotionSnapshot?: Coupon;
