@@ -39,7 +39,11 @@ export async function POST(req: Request) {
       if (!line1 || line1.length > 140 || !city || city.length > 80 || line2.length > 80 || instructions.length > 240 || !/^\d{5}(?:-\d{4})?$/.test(zip)) {
         return NextResponse.json({ error: "Revisa la calle, ciudad y código postal." }, { status: 400 });
       }
-      proposal = { line1, line2: line2 || null, city, zip, instructions: instructions || null };
+      const unchanged = verified.order.address && !verified.order.manualCustomerAddressPending &&
+        line1 === verified.order.address.line1 && city === verified.order.address.city && zip === verified.order.address.zip &&
+        (line2 || null) === (verified.order.address.line2 || null) &&
+        (instructions || null) === (verified.order.address.instructions || null);
+      if (!unchanged) proposal = { line1, line2: line2 || null, city, zip, instructions: instructions || null };
     }
     const note = text(body.note, 600);
     if (note.length > 600) return NextResponse.json({ error: "La nota es demasiado larga." }, { status: 400 });
