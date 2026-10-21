@@ -1,0 +1,64 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { beforeEach, afterEach, expect, it, vi } from "vitest";
+import type { Order } from "../types";
+import { customerOrderSummary } from "../customerOrderSummary";
+const mocks = vi.hoisted(() => ({ locale: "es" as "es" | "en" }));
+vi.mock("@/context/I18nContext", () => ({ useI18n: () => ({ locale: mocks.locale }) }));
+vi.mock("@/lib/imageCompress", () => ({ DOC_OPTS: {}, compressImage: async (file: File) => file }));
+import Page from "@/app/complete-order/page";
+const source = { id: "manual-1", orderNum: "NOT-TEST", userId: "manual", source: "manual", customerName: "Test Buyer", customerEmail: "test@example.test", customerPhone: "2125550100", status: 1, fulfillment: "delivery", pickupDate: "2026-10-25", confirmedDate: "2026-10-25", timeSlot: "midday", totalCents: 3500, deliveryFeeCents: 500, paymentMethod: "zelle", paymentStatus: "pending", items: [{ name: "Classics", qty: 1, unit: "dozen", lineTotalCents: 3000 }], address: { line1: "10 Original St", city: "New York", zip: "10001" } } as unknown as Order;
+let value = customerOrderSummary(source), host: HTMLDivElement, root: Root;
+const button = (text: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.trim() === text)!;
+beforeEach(() => {
+  mocks.locale = "es"; value = customerOrderSummary(source);
+  sessionStorage.clear(); window.history.replaceState(null, "", `/complete-order?lang=es#manual-1.${"a".repeat(43)}`);
+  vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-21T20:00:00Z"));
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(value))));
+  host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+});
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+it.each(["es", "en"] as const)("opens the order dashboard, not a mandatory completion form (%s)", async locale => {
+  mocks.locale = locale;
+  await act(async () => root.render(<Page />));
+  expect(host.querySelector("h1")?.textContent).toContain(locale === "en" ? "Your order" : "Tu pedido");
+  expect(host.textContent).toContain("NOT-TEST"); expect(host.textContent).toContain("Classics"); expect(host.textContent).toContain("$35.00"); expect(host.textContent).toContain("10 Original St");
+  expect(host.querySelector("form")).toBeNull(); expect(window.location.hash).toBe(""); expect(window.location.search).toContain("lang=es");
+  expect(vi.mocked(fetch).mock.calls.every(([url, init]) => url === "/api/manual-order-complete" && JSON.parse(String(init?.body)).action === "read")).toBe(true);
+});
+it("updates order progress without overwriting a customer's unsaved contact edits", async () => {
+  await act(async () => root.render(<Page />)); await act(async () => button("Editar mis datos").click());
+  const name = host.querySelector<HTMLInputElement>('input[autocomplete="name"]')!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Unsaved Customer"); name.dispatchEvent(new Event("input", { bubbles: true })); });
+  value = customerOrderSummary({ ...source, status: 2 });
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+  expect(host.querySelector('[aria-label="Estado del pedido"] h2')?.textContent).toBe("Listo para entregar"); expect(name.value).toBe("Unsaved Customer");
+});
+it("shows payment verification independently and removes upload once paid", async () => {
+  await act(async () => root.render(<Page />));
+  value = customerOrderSummary({ ...source, paymentStatus: "paid", zelleProofUrl: "private" });
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+  expect(host.querySelector('[aria-label="Pago"]')?.textContent).toContain("Pagado");
+  expect(host.querySelector('input[type="file"]')).toBeNull(); expect(host.textContent).not.toContain("private");
+});
+it("clears sensitive order content when a refresh reports an expired or revoked link", async () => {
+  await act(async () => root.render(<Page />));
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ error: "expired" }), { status: 403 }));
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+  expect(host.textContent).toContain("caducado"); expect(host.textContent).not.toContain("Test Buyer"); expect(host.textContent).not.toContain("10 Original St");
+  const count = vi.mocked(fetch).mock.calls.length; await act(async () => { await vi.advanceTimersByTimeAsync(120_000); }); expect(fetch).toHaveBeenCalledTimes(count);
+});
+it("does not poll in a hidden tab and refreshes when it becomes visible", async () => {
+  await act(async () => root.render(<Page />)); vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); }); expect(fetch).toHaveBeenCalledTimes(1);
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  await act(async () => document.dispatchEvent(new Event("visibilitychange"))); expect(fetch).toHaveBeenCalledTimes(2);
+});
+it("keeps a cancelled order readable with no editing or receipt upload", async () => {
+  value = customerOrderSummary({ ...source, cancelledAt: 123, paymentStatus: "refunded" });
+  await act(async () => root.render(<Page />));
+  expect(host.textContent).toContain("Cancelado"); expect(host.textContent).toContain("Reembolsado"); expect(host.querySelector("form")).toBeNull(); expect(button("Editar mis datos")).toBeUndefined(); expect(host.querySelector('input[type="file"]')).toBeNull();
+});
