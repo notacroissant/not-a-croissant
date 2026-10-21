@@ -3,6 +3,7 @@ import { adminDb } from "@/lib/firebase/admin";
 import { manualOrderFromLink, manualOrderPublicSummary, ManualLinkError, safeManualOrderLinkOrigin } from "@/lib/manualOrderLink";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import type { Order } from "@/lib/types";
+import { sendAdminPush } from "@/lib/push";
 
 export const runtime = "nodejs";
 const text = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max + 1) : "";
@@ -20,6 +21,8 @@ export async function POST(req: Request) {
     if (body?.action === "read") return NextResponse.json(manualOrderPublicSummary(verified.order), { headers: { "Cache-Control": "no-store" } });
     if (body?.action !== "save") return NextResponse.json({ error: "Acción inválida." }, { status: 400 });
 
+    const saveLimit = await rateLimit(`manual-complete-order:${body.orderId}`, 10, 60 * 60_000);
+    if (!saveLimit.ok) return tooManyRequests(saveLimit.retryAfterSec);
     const customerName = text(body.customerName, 100);
     const customerEmail = text(body.customerEmail, 254).toLowerCase();
     const customerPhone = text(body.customerPhone, 40);
@@ -52,9 +55,12 @@ export async function POST(req: Request) {
         customerName, customerEmail, customerPhone: customerPhone || null,
         manualCustomerDetailsAt: now,
         ...(proposal ? { manualCustomerAddressPending: proposal, manualCustomerAddressSubmittedAt: now } : {}),
-        ...(note ? { manualCustomerNote: note } : {}),
+        manualCustomerNote: note || null,
       });
     });
+    await sendAdminPush(`Datos completados · ${verified.order.orderNum}`,
+      verified.order.customerName + (proposal ? " · dirección por revisar" : " · contacto actualizado"),
+      { url: "/app/admin", type: "order" }).catch(() => {});
     return NextResponse.json({ ok: true, addressReview: Boolean(proposal) }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     return NextResponse.json({ error: err instanceof ManualLinkError ? err.message : "No se pudieron guardar los datos." },
