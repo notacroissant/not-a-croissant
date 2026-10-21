@@ -1,0 +1,68 @@
+name: Prepare audited Vite lockfile (temporary)
+
+on:
+  push:
+    branches: [fix/checkout-guidance-20261021]
+    paths: [.github/workflows/prepare-vite-lock-20261021.yml]
+
+permissions: {}
+
+jobs:
+  prepare-lockfile:
+    if: github.repository == 'notacroissant/not-a-croissant' && github.ref == 'refs/heads/fix/checkout-guidance-20261021'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify source and update only Vite tooling
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD:package-lock.json)" = '5c6f67ce5851ff0b3edf65c8c81724321af829f8'
+          test "$(git rev-parse HEAD:package.json)" = 'd8cc89b74fd7d591676ed8014af576780acf7198'
+          cp package-lock.json /tmp/nac-original-lock.json
+          npm pkg set 'overrides.vite=8.3.4'
+          npm install --package-lock-only --ignore-scripts --no-fund
+          node <<'NODE'
+          const fs = require('node:fs');
+          const old = JSON.parse(fs.readFileSync('/tmp/nac-original-lock.json', 'utf8'));
+          const updated = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+          // npm may opportunistically refresh the shared nanoid package. Retain
+          // its already-audited version: this update is development tooling only.
+          updated.packages['node_modules/nanoid'] = old.packages['node_modules/nanoid'];
+          if (updated.packages['node_modules/vite'].version !== '8.3.4') throw new Error('Unexpected Vite version');
+          const keys = [...new Set([...Object.keys(old.packages), ...Object.keys(updated.packages)])];
+          for (const key of keys) {
+            if (JSON.stringify(old.packages[key]) === JSON.stringify(updated.packages[key])) continue;
+            if (!/^node_modules\/(vite(?:\/|$)|rolldown$|@rolldown\/|@oxc-project\/types$)/.test(key)
+              || old.packages[key]?.dev !== true || updated.packages[key]?.dev !== true) {
+              throw new Error('Unexpected dependency change: ' + key);
+            }
+            console.log(key + ': ' + old.packages[key].version + ' -> ' + updated.packages[key].version);
+          }
+          fs.writeFileSync('package-lock.json', JSON.stringify(updated, null, 2) + '\n');
+          NODE
+      - name: Validate reproducible install and security audit
+        run: |
+          npm ci --ignore-scripts --no-fund
+          npm audit --audit-level=moderate
+      - name: Store validated file objects without updating any branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in package.json package-lock.json; do
+            FILE="$file" node -e 'const fs=require("node:fs");fs.writeFileSync("/tmp/nac-blob-payload.json",JSON.stringify({content:fs.readFileSync(process.env.FILE,"utf8"),encoding:"utf-8"}))'
+            sha="$(gh api --method POST "repos/$GH_REPO/git/blobs" --input /tmp/nac-blob-payload.json --jq .sha)"
+            printf '%s=%s\n' "$file" "$sha"
+          done
+          rm -f /tmp/nac-blob-payload.json
