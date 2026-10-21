@@ -786,7 +786,7 @@ export default function AdminPage() {
                   <p>{orderFeed.hasMoreHistory || orderFeed.incompleteWork ? "Vista parcial: las cifras y el CSV incluyen únicamente los pedidos cargados. Amplía el historial para revisar ventas anteriores." : "Historial cargado completo. Las cifras corresponden a los pedidos gestionados en este panel."}</p>
                   {orderFeed.hasMoreHistory && <button className="btn" disabled={orderFeed.historyBusy} onClick={() => void orderFeed.loadHistory()}>{orderFeed.historyBusy ? "Cargando…" : "Cargar 100 pedidos anteriores"}</button>}
                 </div>
-                <WebsiteSales orders={realOrders} onOpen={order => openOrder(order, "pago")} />
+                <WebsiteSales orders={realOrders} onOpen={order => openOrder(order, "pago")} showActivity />
               </>
             ) : section === "pagos" ? (
               <PendingPayments orders={operationalOrders} onVerify={verifyPayment} onOpen={order => openOrder(order, "pago")} />
