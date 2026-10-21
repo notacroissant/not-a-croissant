@@ -9,7 +9,8 @@ import { auditLog } from "@/lib/audit";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
-const LIMIT = 5 * 1024 * 1024;
+// Vercel Functions have a request payload cap below 5 MB; leave room for multipart metadata.
+const LIMIT = 4 * 1024 * 1024;
 const TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 function validImage(buf: Buffer, type: string) {
   if (type === "image/jpeg") return buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
@@ -32,7 +33,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Este pedido no admite otro comprobante. Contacta con el obrador para corregirlo." }, { status: 409 });
     }
     if (!(incoming instanceof File) || !TYPES[incoming.type] || incoming.size < 100 || incoming.size > LIMIT) {
-      return NextResponse.json({ error: "Sube una foto JPG, PNG o WebP de hasta 5 MB." }, { status: 400 });
+      return NextResponse.json({ error: "Sube una foto JPG, PNG o WebP de hasta 4 MB." }, { status: 400 });
     }
     const bytes = Buffer.from(await incoming.arrayBuffer());
     if (!validImage(bytes, incoming.type)) return NextResponse.json({ error: "El archivo no es una imagen válida." }, { status: 400 });
