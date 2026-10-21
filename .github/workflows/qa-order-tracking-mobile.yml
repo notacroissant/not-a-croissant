@@ -1,0 +1,79 @@
+name: Order tracking browser QA
+on:
+  push:
+    branches: [qa/order-tracking-mobile-20261021]
+    paths: [.github/workflows/qa-order-tracking-mobile.yml]
+permissions: {}
+jobs:
+  tracking-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install isolated browser tools
+        run: |
+          mkdir -p /tmp/nac-tracking-qa
+          cd /tmp/nac-tracking-qa
+          npm init -y >/dev/null
+          npm install --save-exact playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Exercise the real preview without writing customer data
+        working-directory: /tmp/nac-tracking-qa
+        env:
+          PREVIEW: https://not-a-croissant-dh0xh9af9-hinotacroissant-5575s-projects.vercel.app
+        run: |
+          node <<'NODE'
+          const {chromium}=require('playwright');
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const browser=await chromium.launch({args:['--no-sandbox']});
+            for(const width of [360,390,1280]) for(const lang of ['es','en']) {
+              const context=await browser.newContext({viewport:{width,height:844},isMobile:width<600,hasTouch:width<600});
+              const page=await context.newPage(); const errors=[];page.on('pageerror',error=>errors.push(error.message));
+              let denied=false, saves=0, uploads=0;
+              let order={orderNum:'NOT-QA',customerName:'Synthetic Buyer',customerEmail:'qa@example.test',customerPhone:'2125550100',status:1,cancelled:false,paymentStatus:'pending',fulfillment:'delivery',date:'2026-10-25',requestedDate:'2026-10-25',confirmedDate:'2026-10-25',timeSlot:'midday',createdAt:1,paidAt:null,totalCents:3500,subtotalCents:3000,deliveryFeeCents:500,cardFeeCents:0,discountCents:0,tipCents:0,refundedCents:0,balanceDueCents:0,items:[{name:'Clásicas',qty:1,unit:'dozen',lineTotalCents:3000,gift:false}],paymentMethod:'zelle',canEditDetails:true,canUploadProof:true,proofReceived:false,address:{line1:'10 Synthetic Street',line2:null,city:'New York',zip:'10001',instructions:null},pendingAddress:null,detailsReceived:false,needsDetails:false,customerNote:null,submittedNote:null};
+              await page.route('**/*',async route=>{
+                const request=route.request(),url=new URL(request.url());
+                if(url.pathname==='/api/manual-order-complete'){
+                  const body=request.postDataJSON();
+                  if(denied)return route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({error:'expired'})});
+                  if(body.action==='save'){saves++;order={...order,customerName:body.customerName,detailsReceived:true};return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true})});}
+                  return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(order)});
+                }
+                if(url.pathname==='/api/manual-order-proof'){uploads++;order={...order,proofReceived:true,canUploadProof:false};return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,pendingReview:true})});}
+                if(request.method()!=='GET' && request.method()!=='HEAD')return route.abort();
+                return route.continue();
+              });
+              const response=await page.goto(process.env.PREVIEW+'/complete-order?lang='+lang+'#qa-tracking.'+'a'.repeat(43),{waitUntil:'domcontentloaded'});
+              assert.equal(response.status(),200);
+              await page.getByRole('heading',{name:lang==='es'?'Tu pedidoNOT-QA':'Your orderNOT-QA',exact:true}).waitFor({timeout:15000}).catch(async()=>{assert((await page.locator('h1').innerText()).includes('NOT-QA'));});
+              await page.getByRole('button',{name:lang==='es'?'Editar mis datos':'Edit my details',exact:true}).click();
+              await page.locator('input[autocomplete="name"]').fill('Unsaved Customer');
+              order={...order,status:2};
+              await page.getByRole('button',{name:lang==='es'?'Actualizar':'Refresh',exact:true}).click();
+              await page.locator('[aria-label="'+(lang==='es'?'Estado del pedido':'Order status')+'"] h2').filter({hasText:lang==='es'?'Listo para entregar':'Ready for delivery'}).waitFor();
+              assert.equal(await page.locator('input[autocomplete="name"]').inputValue(),'Unsaved Customer');
+              await page.getByRole('button',{name:lang==='es'?'Guardar mis datos':'Save my details',exact:true}).click();
+              await page.locator('form').waitFor({state:'hidden'});assert.equal(saves,1);
+              await page.locator('summary').filter({hasText:lang==='es'?'¿Ya pagaste':'Already paid'}).click();
+              const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6BsIAAAAASUVORK5CYII=','base64');
+              await page.locator('input[type=file]').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:png});
+              await page.getByRole('button',{name:lang==='es'?'Enviar comprobante':'Send receipt',exact:true}).click();
+              await page.locator('input[type=file]').waitFor({state:'detached'});assert.equal(uploads,1);
+              order={...order,status:4,paymentStatus:'paid',canEditDetails:false};
+              await page.getByRole('button',{name:lang==='es'?'Actualizar':'Refresh',exact:true}).click();
+              await page.locator('[aria-label="'+(lang==='es'?'Estado del pedido':'Order status')+'"] h2').filter({hasText:lang==='es'?'Entregado':'Delivered'}).waitFor();
+              assert((await page.locator('[aria-label="'+(lang==='es'?'Pago':'Payment')+'"] b, [aria-label="'+(lang==='es'?'Pago':'Payment')+'"] strong').first().innerText()).includes(lang==='es'?'Pagado':'Paid'));
+              assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'horizontal overflow');
+              assert.equal(new URL(page.url()).hash,'');assert.equal(new URL(page.url()).searchParams.get('lang'),lang);
+              denied=true;await page.getByRole('button',{name:lang==='es'?'Actualizar':'Refresh',exact:true}).click();
+              await page.getByRole('alert').waitFor();assert(!(await page.locator('body').innerText()).includes('10 Synthetic Street'));
+              assert.deepEqual(errors,[]);
+              console.log(JSON.stringify({width,lang,view:true,unsavedDraftPreserved:true,save:saves,receipt:uploads,statusRefresh:true,expiredAccessCleared:true,overflow:false,browserErrors:errors.length}));
+              await context.close();
+            }
+            await browser.close();
+          })().catch(error=>{console.error(error);process.exit(1)});
+          NODE
