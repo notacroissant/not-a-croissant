@@ -9,6 +9,7 @@ type Address = { line1: string; line2: string | null; city: string; zip: string;
 type Summary = {
   orderNum: string; customerName: string; customerEmail: string; customerPhone: string;
   date: string | null; fulfillment: "delivery" | "pickup"; totalCents: number;
+  items: { name: string; qty: number; lineTotalCents: number }[];
   paymentMethod: string; canUploadProof: boolean; proofReceived: boolean;
   address: Address | null; detailsReceived: boolean;
 };
@@ -115,6 +116,11 @@ export default function CompleteOrderPage() {
         <strong>{order.orderNum}</strong>
         <span>{en ? "Total" : "Total"}: <b>{fmtCents(order.totalCents)}</b></span>
         <span>{order.fulfillment === "delivery" ? "Delivery" : "Pickup"} · {order.date || "—"}</span>
+        <div style={{ borderTop: "1px solid var(--line-strong)", paddingTop: 8, display: "grid", gap: 6 }}>
+          {order.items.map((item, i) => <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13 }}>
+            <span>{item.qty} × {item.name}</span><strong>{fmtCents(item.lineTotalCents)}</strong>
+          </div>)}
+        </div>
         <small style={{ color: "var(--text-faint)" }}>{en ? "The order and price are already set. This page is only for missing details and payment receipt." : "El pedido y el precio ya están establecidos. Aquí solo completas los datos que falten y el comprobante de pago."}</small>
       </section>
       <section className="card" style={{ padding: 18, display: "grid", gap: 14 }}>
