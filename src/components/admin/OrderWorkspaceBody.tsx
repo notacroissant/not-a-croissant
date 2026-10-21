@@ -19,6 +19,7 @@ import EmailHistory from "./EmailHistory";
 import OrderResolutionActions from "./OrderResolutionActions";
 import WorkTabs from "./WorkTabs";
 import ManualOrderCustomerLink from "./ManualOrderCustomerLink";
+import ManualOrderAddressReview from "./ManualOrderAddressReview";
 const PAY_LABEL: Record<string, string> = { apple: "Apple Pay", google: "Google Pay", card: "Tarjeta", zelle: "Zelle", cash: "Efectivo", other: "Otro" };
 
 /** WhatsApp + call buttons for an order's customer phone (nothing if no phone). */
@@ -149,14 +150,9 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
     {o.manualCustomerDetailsAt && <div className="card" style={{ padding: 12, marginBottom: 12, fontSize: 12.5, lineHeight: 1.5 }}>
       <strong>✓ Cliente completó sus datos</strong>
       {o.manualCustomerNote && <p style={{ marginTop: 6 }}>Mensaje del cliente: {o.manualCustomerNote}</p>}
-      {o.manualCustomerAddressPending && <div style={{ marginTop: 8, color: "var(--terracotta)" }}>
-        <strong>Dirección enviada · revisar antes de actualizar la ruta</strong>
-        <div>{o.manualCustomerAddressPending.line1}{o.manualCustomerAddressPending.line2 ? ` · ${o.manualCustomerAddressPending.line2}` : ""}</div>
-        <div>{o.manualCustomerAddressPending.city}, {o.manualCustomerAddressPending.zip}</div>
-        {o.manualCustomerAddressPending.instructions && <div>Nota: {o.manualCustomerAddressPending.instructions}</div>}
-        <p style={{ marginTop: 5 }}>Comprueba la dirección con el cliente y actualízala desde Editar pedido; no ha cambiado la ruta automáticamente.</p>
-      </div>}
+      {o.manualCustomerAddressPending && <p style={{ marginTop: 6 }}>El cliente también envió una dirección para revisión.</p>}
     </div>}
+    <ManualOrderAddressReview key={o.id} order={o} />
     <OrderResolutionActions order={o} actions={actions} disabled={!!actionBusy && actionBusy !== "resolution"} onBusy={busy => setActionBusy(busy ? "resolution" : null)} />
     <fieldset disabled={actionBusy === "resolution"} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
     <WorkTabs label="Gestionar pedido" activeKey={active} onSelect={setActive} disabled={!!actionBusy} items={[
