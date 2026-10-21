@@ -117,6 +117,15 @@ export interface Order {
   userId: string;
   customerName: string;
   customerEmail: string;
+  /** Private-link customer details for orders originally entered by staff. */
+  manualCustomerDetailsAt?: number | null;
+  manualCustomerNote?: string | null;
+  /** Submitted address is held for staff review; it never silently changes the delivery route. */
+  manualCustomerAddressPending?: {
+    line1: string; line2: string | null; city: string; zip: string; instructions: string | null;
+  } | null;
+  manualCustomerAddressSubmittedAt?: number | null;
+  manualCustomerAddressReviewedAt?: number | null;
   items: OrderItem[];
   promotionVersion?: number;
   promotionSnapshot?: Coupon;
