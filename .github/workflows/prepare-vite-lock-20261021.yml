@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-      - name: Verify source and update only Vite tooling
+      - name: Verify source and update Vite dependency graph
         shell: bash
         run: |
           set -euo pipefail
@@ -34,20 +34,19 @@ jobs:
           const fs = require('node:fs');
           const old = JSON.parse(fs.readFileSync('/tmp/nac-original-lock.json', 'utf8'));
           const updated = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
-          // npm may opportunistically refresh the shared nanoid package. Retain
-          // its already-audited version: this update is development tooling only.
-          updated.packages['node_modules/nanoid'] = old.packages['node_modules/nanoid'];
           if (updated.packages['node_modules/vite'].version !== '8.3.4') throw new Error('Unexpected Vite version');
           const keys = [...new Set([...Object.keys(old.packages), ...Object.keys(updated.packages)])];
           for (const key of keys) {
             if (JSON.stringify(old.packages[key]) === JSON.stringify(updated.packages[key])) continue;
-            if (!/^node_modules\/(vite(?:\/|$)|rolldown$|@rolldown\/|@oxc-project\/types$)/.test(key)
-              || old.packages[key]?.dev !== true || updated.packages[key]?.dev !== true) {
-              throw new Error('Unexpected dependency change: ' + key);
-            }
+            // The new PostCSS dependency requires this shared patch. Keep the
+            // actual npm-generated graph, then verify it using a clean install.
+            const requiredSharedPatch = key === 'node_modules/nanoid'
+              && old.packages[key]?.version === '3.3.18' && updated.packages[key]?.version === '3.3.20';
+            const viteTooling = /^node_modules\/(vite(?:\/|$)|rolldown$|@rolldown\/|@oxc-project\/types$)/.test(key)
+              && old.packages[key]?.dev === true && updated.packages[key]?.dev === true;
+            if (!requiredSharedPatch && !viteTooling) throw new Error('Unexpected dependency change: ' + key);
             console.log(key + ': ' + old.packages[key].version + ' -> ' + updated.packages[key].version);
           }
-          fs.writeFileSync('package-lock.json', JSON.stringify(updated, null, 2) + '\n');
           NODE
       - name: Validate reproducible install and security audit
         run: |
