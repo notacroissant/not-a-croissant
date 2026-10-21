@@ -1,0 +1,83 @@
+name: Order link mobile release smoke
+on:
+  push:
+    branches: [qa/order-link-mobile-release-20261021]
+    paths: [.github/workflows/order-link-release-smoke.yml]
+permissions:
+  contents: read
+jobs:
+  mobile-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install isolated browser tools
+        run: |
+          mkdir -p /tmp/nac-browserqa
+          cd /tmp/nac-browserqa
+          npm init -y
+          npm install --save-exact playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Test actual preview page with synthetic API responses only
+        shell: bash
+        run: |
+          cd /tmp/nac-browserqa
+          cat > smoke.cjs <<'JS'
+          const { chromium } = require('playwright');
+          const assert = require('node:assert/strict');
+          const base = 'https://not-a-croissant-m55v3ffid-hinotacroissant-5575s-projects.vercel.app';
+          const fixture = { orderNum: 'QA-NOT-SAVED', customerName: 'QA Example', customerEmail: 'qa@example.test', customerPhone: '2125550100', date: '2026-10-30', fulfillment: 'pickup', totalCents: 3000, items: [{ name: 'Medialunas', qty: 1, lineTotalCents: 3000 }], paymentMethod: 'zelle', canUploadProof: true, proofReceived: false, address: null, detailsReceived: false };
+          (async () => {
+            const browser = await chromium.launch();
+            try {
+              for (const width of [390, 1280]) {
+                const context = await browser.newContext({ viewport: { width, height: 844 }, locale: 'es-ES', isMobile: width === 390, hasTouch: width === 390 });
+                let saves = 0, uploads = 0, attemptedOrders = 0;
+                const page = await context.newPage();
+                const errors = [];
+                page.on('pageerror', error => errors.push(error.message));
+                await context.route('**/*', async route => {
+                  const req = route.request(), url = new URL(req.url());
+                  if (url.pathname === '/api/manual-order-complete') {
+                    const data = req.postDataJSON();
+                    if (data.action === 'read') return route.fulfill({ json: fixture });
+                    assert.equal(data.action, 'save');
+                    assert.equal(data.orderId, 'synthetic-order');
+                    assert.equal(data.customerName, 'QA Edited');
+                    saves++;
+                    return route.fulfill({ json: { ok: true, addressReview: false } });
+                  }
+                  if (url.pathname === '/api/manual-order-proof') {
+                    uploads++;
+                    return route.fulfill({ json: { ok: true, pendingReview: true } });
+                  }
+                  if (url.pathname === '/api/orders' && req.method() === 'POST') attemptedOrders++;
+                  // This browser must never send any write, receipt or notification to live services.
+                  if (!['GET', 'HEAD'].includes(req.method())) return route.abort();
+                  return route.continue();
+                });
+                const response = await page.goto(base + '/complete-order?lang=es#synthetic-order.' + 'a'.repeat(43), { waitUntil: 'domcontentloaded' });
+                assert.equal(response.status(), 200);
+                await page.getByText('QA-NOT-SAVED', { exact: true }).waitFor();
+                assert.equal(new URL(page.url()).hash, '');
+                await page.getByLabel(/Nombre|Name/, { exact: true }).fill('QA Edited');
+                await page.getByRole('button', { name: /Guardar mis datos|Save my details/ }).click();
+                await page.getByText(/Tus datos se guardaron|Your details were saved/).waitFor();
+                const png = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 32; c.height = 32; const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 32, 32); return c.toDataURL('image/png').split(',')[1]; });
+                await page.locator('input[type=file]').setInputFiles({ name: 'synthetic-receipt.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+                await page.getByRole('button', { name: /Enviar comprobante|Send receipt/ }).click();
+                await page.getByText(/Comprobante recibido|Receipt received/).waitFor();
+                assert.equal(saves, 1); assert.equal(uploads, 1); assert.equal(attemptedOrders, 0);
+                const dimensions = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth }));
+                assert.ok(dimensions.scroll <= dimensions.width + 1, JSON.stringify(dimensions));
+                assert.deepEqual(errors, []);
+                console.log(JSON.stringify({ width, passed: true, syntheticSaves: saves, syntheticReceipts: uploads, realOrderPosts: attemptedOrders, browserErrors: errors, horizontalOverflow: false }));
+                await context.close();
+              }
+              console.log('PASS: actual preview mobile/desktop completion UI; all writes intercepted, no customer data or live payment used.');
+            } finally { await browser.close(); }
+          })().catch(error => { console.error(error); process.exit(1); });
+          JS
+          node smoke.cjs
