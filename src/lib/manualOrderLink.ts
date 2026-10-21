@@ -62,6 +62,7 @@ export function manualOrderPublicSummary(order: Order) {
     fulfillment: order.fulfillment,
     date: order.confirmedDate || order.pickupDate,
     totalCents: order.totalCents,
+    items: (order.items ?? []).map(it => ({ name: it.name, qty: it.qty, lineTotalCents: it.lineTotalCents })),
     paymentMethod: order.paymentMethod,
     canUploadProof: order.paymentMethod === "zelle" && order.paymentStatus === "pending" &&
       !order.zelleProofUrl && !order.cancelledAt,
