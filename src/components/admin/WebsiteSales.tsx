@@ -29,7 +29,7 @@ function downloadCsv(orders: Order[]) {
 // ── Ventas (revenue by period + product analytics) ───────────────────
 type AnalyticsWindow = 7 | 30 | 0; // days; 0 = all time
 
-export default function WebsiteSales({ orders: allOrders, onOpen }: { orders: Order[]; onOpen?: (order: Order) => void }) {
+export default function WebsiteSales({ orders: allOrders, onOpen, showActivity = false }: { orders: Order[]; onOpen?: (order: Order) => void; showActivity?: boolean }) {
   const [source, setSource] = useState<SalesSource>("all");
   const orders = useMemo(() => filterSalesSource(allOrders, source), [allOrders, source]);
   usePaymentDates(orders);
@@ -89,7 +89,7 @@ export default function WebsiteSales({ orders: allOrders, onOpen }: { orders: Or
 
   return (
     <>
-      <ActiveCheckouts />
+      {showActivity && <ActiveCheckouts />}
       <ConversionFunnel />
       <label style={{ display: "grid", gap: 6 }}>Origen del pedido<select className="field" value={source} onChange={e => setSource(e.target.value as SalesSource)}><option value="all">Todos los pedidos del panel</option><option value="app">Compras online</option><option value="manual">Pedidos manuales</option><option value="unknown">Históricos sin origen registrado</option></select></label>
       <p style={{ fontSize: 12, color: "var(--text-faint)" }}>Ingresos por fecha de cobro · hora de Nueva York. Incluyen propinas y descuentan las devoluciones registradas del pedido original; no es un informe de devoluciones por fecha de reembolso.</p>
