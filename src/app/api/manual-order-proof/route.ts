@@ -1,15 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { adminBucket } from "@/lib/firebase/admin";
+import { adminBucket, adminDb } from "@/lib/firebase/admin";
 import { manualOrderFromLink, ManualLinkError, safeManualOrderLinkOrigin } from "@/lib/manualOrderLink";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
-import { attachReceipt, processReceipt, ZelleProofError } from "@/lib/zelleProofServer";
+import { processReceipt, ZelleProofError } from "@/lib/zelleProofServer";
+import { attachManualOrderReceipt } from "@/lib/manualOrderReceipt";
 import { sendAdminPush } from "@/lib/push";
 import { auditLog } from "@/lib/audit";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
-// Vercel Functions have a request payload cap below 5 MB; leave room for multipart metadata.
 const LIMIT = 4 * 1024 * 1024;
 const TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 function validImage(buf: Buffer, type: string) {
@@ -44,22 +44,27 @@ export async function POST(req: Request) {
       metadata: { metadata: { firebaseStorageDownloadTokens: downloadToken }, cacheControl: "private, no-store" } });
     const url = `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket.name)}/o/${encodeURIComponent(object)}?alt=media&token=${downloadToken}`;
     const sha256 = createHash("sha256").update(bytes).digest("hex");
-    // Recheck eligibility before attaching. Never set paymentStatus=paid from a screenshot.
-    const fresh = await manualOrderFromLink(id, token);
-    if (fresh.order.paymentMethod !== "zelle" || fresh.order.paymentStatus !== "pending" || fresh.order.zelleProofUrl) {
-      await file.delete().catch(() => {});
-      return NextResponse.json({ error: "El pedido ya tiene un comprobante o un pago registrado." }, { status: 409 });
+    let attached;
+    try {
+      attached = await attachManualOrderReceipt(String(id), verified.link.hash, url, sha256);
+    } catch (err) {
+      // Never delete a possibly committed receipt after an uncertain network result.
+      // Delete only this request's unreferenced object; a failed read keeps it intact.
+      await adminDb().doc(`orders/${String(id)}`).get().then(async snap => {
+        if (snap.data()?.zelleProofUrl !== url) await file.delete();
+      }).catch(() => {});
+      throw err;
     }
-    const { order: saved, read } = await attachReceipt(String(id), url, sha256);
     const actor = { uid: "manual-link", email: "customer-submitted-link" };
-    if (read) await processReceipt(read, actor);
+    // A saved receipt must not appear failed because optional OCR/push is unavailable.
+    await processReceipt(attached.read, actor).catch(() => {});
     await auditLog({ action: "order.zelle-proof", actor,
-      summary: `El cliente adjuntó el comprobante de Zelle del pedido manual ${saved.orderNum}`,
-      meta: { orderId: String(id), via: "customer-manual-link" }, flagged: false });
-    await sendAdminPush(`Comprobante recibido ${saved.orderNum}`, "Pedido manual · Zelle por revisar", { url: "/app/admin", type: "zelle" });
+      summary: `El cliente adjuntó el comprobante de Zelle del pedido manual ${attached.order.orderNum}`,
+      meta: { orderId: String(id), via: "customer-manual-link" }, flagged: false }).catch(() => {});
+    await sendAdminPush(`Comprobante recibido ${attached.order.orderNum}`, "Pedido manual · Zelle por revisar", { url: "/app/admin", type: "zelle" }).catch(() => {});
     return NextResponse.json({ ok: true, pendingReview: true }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     return NextResponse.json({ error: err instanceof ManualLinkError || err instanceof ZelleProofError ? err.message : "No se pudo subir la foto." },
-      { status: err instanceof ManualLinkError || err instanceof ZelleProofError ? err.status : 500 });
+      { status: err instanceof ManualLinkError || err instanceof ZelleProofError ? err.status : 500, headers: { "Cache-Control": "no-store" } });
   }
 }
