@@ -7,6 +7,7 @@ import CustomersWorkspace from "@/components/admin/CustomersWorkspace";
 import WorkTabs from "@/components/admin/WorkTabs";
 import workspaceStyles from "@/components/admin/workspaceTools.module.css";
 import WebsiteSales from "@/components/admin/WebsiteSales";
+import ActiveCheckouts from "@/components/admin/ActiveCheckouts";
 
 import CuponesTab, { type CouponActions } from "@/components/admin/CouponsTab";
 import OrdersList, { type OrderListFilter } from "@/components/admin/OrdersList";
@@ -855,6 +856,7 @@ function HoyTab({ orders, go, onOpen, onOpenOrder, preorderCount }: {
     <>
       <BackupStatus compact />
       <div className="card today-store"><span><strong>Tienda {abierta ? "abierta" : "cerrada"}</strong><small>Apertura, días disponibles y franjas de entrega.</small></span><button className="btn" onClick={() => go("disponibilidad")}>Ver calendario →</button></div>
+      <ActiveCheckouts />
       <div className={workspaceStyles.heading}><div><h2>Por atender</h2><p>Empieza por lo que necesita una respuesta.</p></div></div>
       <section className="today-actions" aria-label="Tareas pendientes">
         {pendingPayments.length > 0 && <button className="card" onClick={() => setQueue("payments")}><strong>{pendingPayments.length}</strong><span>Pagos por revisar<small>Zelle y facturas de clientes</small></span><span aria-hidden="true">→</span></button>}
