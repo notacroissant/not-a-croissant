@@ -209,7 +209,8 @@ it("clears an automatically geocoded prefill when changing accounts and signing 
     comprobada: true, precision: "exacta", line1: "10 A Resolved Street", city: "New York", zip: "10001", lat: 40.8, lng: -73.9,
   }))));
   expect(input("delivery.street").value).toBe("10 A Resolved Street");
-  expect(host.textContent).toContain(t("es", "delivery.locationConfirmed"));
+  expect(host.textContent).toContain("Ubicación encontrada en el mapa");
+  expect(host.textContent).not.toContain(t("es", "delivery.locationConfirmed"));
 
   mocks.uid = "buyer-b";
   await render();

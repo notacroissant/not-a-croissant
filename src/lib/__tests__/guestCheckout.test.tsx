@@ -79,6 +79,8 @@ async function fill(selector: string, value: string) {
   });
 }
 const submit = () => host.querySelector<HTMLButtonElement>("button.btn-terracotta")!;
+// Error headings now explain the action separately; the message remains exact.
+const checkoutErrorMessage = () => host.querySelector('.quick-dock [role="alert"] p')?.textContent;
 
 it.each(["es", "en"] as const)("lets a guest reach card payment with email updates and a logistical phone, without SMS consent (%s)", async locale => {
   mocks.locale = locale;
@@ -326,7 +328,10 @@ it("keeps an invalid manual delivery address on the form when server validation 
   await act(async () => root.render(createElement(CheckoutPage)));
   await fillManualDelivery();
   await act(async () => submit().click());
-  expect(host.querySelector('[role="alert"]')?.textContent).toBe("No pudimos confirmar esa dirección.");
+  expect(host.querySelector('.quick-dock [role="alert"] strong')?.textContent).toBe("Revisa tu dirección de entrega");
+  expect(checkoutErrorMessage()).toBe("Tu solicitud todavía no se ha enviado.");
+  expect(host.querySelector('#checkout-address-error')?.textContent).toContain("Revisa el número del edificio, la calle y el código postal.");
+  expect(submit().textContent).toBe("Revisar dirección");
   expect(mocks.push).not.toHaveBeenCalled();
   expect(mocks.clear).not.toHaveBeenCalled();
   expect(submit().disabled).toBe(false);
@@ -352,7 +357,7 @@ it("keeps the basket and allows retry when a successful order response lacks a v
   await fillManualDelivery();
   await act(async () => submit().click());
   expect(mocks.clear).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled();
-  expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("es", "checkout.createError"));
+  expect(checkoutErrorMessage()).toBe(t("es", "checkout.createError"));
   expect(submit().disabled).toBe(false);
 });
 
@@ -378,7 +383,8 @@ it.each(["es", "en"] as const)("localizes checkout rejections without exposing p
   await fill('input[type="email"]', "guest@example.com");
   await fill('input[type="tel"]', "2125551234");
   await act(async () => submit().click());
-  expect(host.querySelector('[role="alert"]')?.textContent).toBe(locale === "en" ? "That date is fully booked. Please choose another day." : "Ese día ya está completo. Prueba con otro.");
+  expect(host.querySelector('.quick-dock [role="alert"] strong')?.textContent).toBe(locale === "en" ? "We couldn't continue" : "No pudimos continuar");
+  expect(checkoutErrorMessage()).toBe(locale === "en" ? "That date is fully booked. Please choose another day." : "Ese día ya está completo. Prueba con otro.");
   expect(host.textContent).not.toContain("provider-internal-detail");
   expect(mocks.clear).not.toHaveBeenCalled();
   expect(mocks.push).not.toHaveBeenCalled();
@@ -837,7 +843,7 @@ it.each([undefined, null, "3000", -1, 2.5, Number.MAX_SAFE_INTEGER + 1])("keeps 
   expect(host.querySelector("[data-payment]")).toBeNull();
   expect(mocks.push).not.toHaveBeenCalled();
   expect(mocks.clear).not.toHaveBeenCalled();
-  expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("es", "checkout.createError"));
+  expect(checkoutErrorMessage()).toBe(t("es", "checkout.createError"));
   expect(submit().textContent).toBe(t("es", "checkout.checkPreviousAttempt"));
   expect(sessionStorage.getItem("nac_checkout_attempt_v1")).not.toBeNull();
 });
