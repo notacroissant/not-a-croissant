@@ -48,7 +48,10 @@ jobs:
               });
               const response=await page.goto(process.env.PREVIEW+'/complete-order?lang='+lang+'#qa-tracking.'+'a'.repeat(43),{waitUntil:'domcontentloaded'});
               assert.equal(response.status(),200);
-              await page.getByRole('heading',{name:lang==='es'?'Tu pedidoNOT-QA':'Your orderNOT-QA',exact:true}).waitFor({timeout:15000}).catch(async()=>{assert((await page.locator('h1').innerText()).includes('NOT-QA'));});
+              await page.locator('h1').filter({hasText:'NOT-QA'}).waitFor({timeout:15000});
+              // Dismiss the real consent prompt by explicitly rejecting optional analytics.
+              await page.locator('[data-cookie-choice="necessary"]').click();
+              await page.locator('.cookie-banner').waitFor({state:'detached'});
               await page.getByRole('button',{name:lang==='es'?'Editar mis datos':'Edit my details',exact:true}).click();
               await page.locator('input[autocomplete="name"]').fill('Unsaved Customer');
               order={...order,status:2};
@@ -58,20 +61,20 @@ jobs:
               await page.getByRole('button',{name:lang==='es'?'Guardar mis datos':'Save my details',exact:true}).click();
               await page.locator('form').waitFor({state:'hidden'});assert.equal(saves,1);
               await page.locator('summary').filter({hasText:lang==='es'?'¿Ya pagaste':'Already paid'}).click();
-              const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6BsIAAAAASUVORK5CYII=','base64');
-              await page.locator('input[type=file]').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:png});
+              const image=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=200;c.height=100;const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,200,100);x.fillStyle='black';x.fillText('Synthetic QA receipt',10,30);return c.toDataURL('image/png').split(',')[1]});
+              await page.locator('input[type=file]').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from(image,'base64')});
               await page.getByRole('button',{name:lang==='es'?'Enviar comprobante':'Send receipt',exact:true}).click();
               await page.locator('input[type=file]').waitFor({state:'detached'});assert.equal(uploads,1);
               order={...order,status:4,paymentStatus:'paid',canEditDetails:false};
               await page.getByRole('button',{name:lang==='es'?'Actualizar':'Refresh',exact:true}).click();
               await page.locator('[aria-label="'+(lang==='es'?'Estado del pedido':'Order status')+'"] h2').filter({hasText:lang==='es'?'Entregado':'Delivered'}).waitFor();
-              assert((await page.locator('[aria-label="'+(lang==='es'?'Pago':'Payment')+'"] b, [aria-label="'+(lang==='es'?'Pago':'Payment')+'"] strong').first().innerText()).includes(lang==='es'?'Pagado':'Paid'));
+              assert((await page.locator('[aria-label="'+(lang==='es'?'Pago':'Payment')+'"] strong').first().innerText()).includes(lang==='es'?'Pagado':'Paid'));
               assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'horizontal overflow');
               assert.equal(new URL(page.url()).hash,'');assert.equal(new URL(page.url()).searchParams.get('lang'),lang);
               denied=true;await page.getByRole('button',{name:lang==='es'?'Actualizar':'Refresh',exact:true}).click();
               await page.getByRole('alert').waitFor();assert(!(await page.locator('body').innerText()).includes('10 Synthetic Street'));
               assert.deepEqual(errors,[]);
-              console.log(JSON.stringify({width,lang,view:true,unsavedDraftPreserved:true,save:saves,receipt:uploads,statusRefresh:true,expiredAccessCleared:true,overflow:false,browserErrors:errors.length}));
+              console.log(JSON.stringify({width,lang,necessaryCookiesOnly:true,view:true,unsavedDraftPreserved:true,save:saves,receipt:uploads,statusRefresh:true,expiredAccessCleared:true,overflow:false,browserErrors:errors.length}));
               await context.close();
             }
             await browser.close();
