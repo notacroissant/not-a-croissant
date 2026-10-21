@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
-import { clearFunnelSession, pauseFunnel, trackFunnel } from "@/lib/funnelClient";
+import { clearFunnelSession, pauseFunnel, pulseCheckoutPresence, trackFunnel } from "@/lib/funnelClient";
 
 import { usePrivacy } from "@/lib/privacyClient";
 
@@ -25,6 +25,7 @@ export default function FunnelTracker() {
         if (cancelled || (user && !token)) return;
         const stage = hasItems ? (path === "/app/checkout" || path === "/app/order" ? "checkout" : "cart") : "visit";
         await trackFunnel(stage, token);
+        if (!cancelled && (path === "/app/checkout" || path === "/app/order")) await pulseCheckoutPresence(token);
       } catch { /* No impact on storefront auth or checkout. */ }
     }
     let lastActivity = Date.now();

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { FUNNEL_SOURCES, validFunnelId, type FunnelSource } from "@/lib/funnel";
-import { funnelDate, recordFunnelStage, revokeAnalyticsConsent } from "@/lib/funnelServer";
+import { funnelDate, recordFunnelStage, revokeAnalyticsConsent, touchCheckoutPresence } from "@/lib/funnelServer";
 import { validAnalyticsConsent } from "@/lib/analyticsConsent";
 import { clientIp, rateLimit } from "@/lib/rateLimit";
 import { siteBaseUrl } from "@/lib/site";
@@ -24,6 +24,18 @@ export async function POST(req: Request) {
       await revokeAnalyticsConsent(body.consentId); return empty();
     }
     if (req.headers.get("dnt") === "1" || req.headers.get("sec-gpc") === "1") return empty();
+    if (body?.action === "checkout_presence") {
+      if (!validFunnelId(body.id) || !validAnalyticsConsent(body.consent)) return empty();
+      if (req.headers.has("authorization")) {
+        const user = await verifyBearer(req.headers.get("authorization"));
+        if (!user) return new Response(null, { status: 401 });
+        if ((await adminDb().doc(`users/${user.uid}`).get()).data()?.role !== "customer") return empty();
+      }
+      const hash = createHash("sha256").update(`${funnelDate()}:${clientIp(req)}`).digest("hex");
+      if (!(await rateLimit(`funnel:${hash}`, 90, 60_000)).ok) return new Response(null, { status: 429 });
+      await touchCheckoutPresence(body.id, body.consent);
+      return empty();
+    }
     if (!body || !validFunnelId(body.id) || !["visit", "cart", "checkout"].includes(body.stage)
       || !FUNNEL_SOURCES.includes(body.source) || !["mobile", "desktop"].includes(body.device)) return new Response(null, { status: 400 });
     if (!validAnalyticsConsent(body.consent)) return empty();

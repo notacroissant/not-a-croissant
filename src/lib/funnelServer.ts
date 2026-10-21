@@ -59,6 +59,42 @@ export async function recordFunnelStage(id: string, stage: FunnelStage, meta?: {
   });
 }
 
+/** Presence is only attached to an existing consented anonymous funnel session.
+ * No cart contents, account details or payment state are stored here. */
+export async function touchCheckoutPresence(id: string, consent: AnalyticsConsent, now = Date.now()) {
+  if (!validFunnelId(id) || !validAnalyticsConsent(consent, now)) return;
+  const db = adminDb(), ref = db.doc(`websiteFunnelSessions/${id}`);
+  await db.runTransaction(async tx => {
+    const snap = await tx.get(ref), old = snap.data();
+    if (!old || old.stageIndex > 2 || old.consentId !== consent.id
+      || old.consentVersion !== CONSENT_VERSION || !Number.isFinite(old.createdAt)
+      || now - old.createdAt > ATTRIBUTION_DAYS * DAY || now < old.createdAt) return;
+    const receipt = (await tx.get(db.doc(`websiteAnalyticsConsents/${consent.id}`))).data();
+    if (!receipt || receipt.revokedAt || receipt.version !== CONSENT_VERSION
+      || now - receipt.chosenAt >= CONSENT_MAX_AGE) return;
+    tx.update(ref, { checkoutActiveAt: now });
+  });
+}
+
+/** Bounded estimate of recent active checkout sessions, never customer identities. */
+export async function readCheckoutPresence(now = Date.now()) {
+  const db = adminDb(), cutoff = now - 120_000;
+  const snap = await db.collection("websiteFunnelSessions")
+    .where("checkoutActiveAt", ">=", cutoff).limit(150).get();
+  const eligible = snap.docs.map(doc => doc.data()).filter(data =>
+    data.stageIndex <= 2 && validFunnelId(data.consentId)
+    && data.consentVersion === CONSENT_VERSION && data.checkoutActiveAt <= now);
+  const ids = [...new Set(eligible.map(data => data.consentId as string))];
+  const receipts = ids.length ? await db.getAll(...ids.map(id => db.doc(`websiteAnalyticsConsents/${id}`))) : [];
+  const active = new Set(receipts.filter(snap => {
+    const data = snap.data();
+    return data && !data.revokedAt && data.version === CONSENT_VERSION
+      && Number.isFinite(data.chosenAt) && now - data.chosenAt < CONSENT_MAX_AGE;
+  }).map(snap => snap.id));
+  return { count: eligible.filter(data => active.has(data.consentId)).length, sampledAt: now,
+    limited: snap.size === 150 };
+}
+
 /** Withdrawal covers every tab/session and wins against visits already in flight. */
 export async function revokeAnalyticsConsent(consentId: string, now = Date.now()) {
   if (!validFunnelId(consentId)) return;

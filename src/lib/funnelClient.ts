@@ -54,6 +54,23 @@ export async function trackFunnel(stage: "visit" | "cart" | "checkout", token: s
   } catch { /* Best effort: a blocked tracker must not prevent a purchase. */ }
   finally { pending.delete(key); }
 }
+// Short-lived, consented, anonymous indication that the checkout is being used.
+let lastCheckoutPulse: { id: string; at: number } | null = null;
+export async function pulseCheckoutPresence(token: string | null) {
+  const current = session(), consent = analyticsConsent();
+  if (!current || !consent) return;
+  const now = Date.now();
+  if (lastCheckoutPulse?.id === current.id && now - lastCheckoutPulse.at < 30_000) return;
+  lastCheckoutPulse = { id: current.id, at: now };
+  try {
+    await fetch("/api/analytics/funnel", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ action: "checkout_presence", id: current.id, consent }),
+      keepalive: true,
+    });
+  } catch { /* A failed activity signal must never prevent checkout. */ }
+}
 export function funnelHeaders(): Record<string, string> {
   const consent = analyticsConsent();
   if (!consent) { clearFunnelSession(); return {}; }

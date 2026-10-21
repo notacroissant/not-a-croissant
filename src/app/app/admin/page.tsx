@@ -7,6 +7,7 @@ import CustomersWorkspace from "@/components/admin/CustomersWorkspace";
 import WorkTabs from "@/components/admin/WorkTabs";
 import workspaceStyles from "@/components/admin/workspaceTools.module.css";
 import WebsiteSales from "@/components/admin/WebsiteSales";
+import ActiveCheckouts from "@/components/admin/ActiveCheckouts";
 
 import CuponesTab, { type CouponActions } from "@/components/admin/CouponsTab";
 import OrdersList, { type OrderListFilter } from "@/components/admin/OrdersList";
@@ -785,7 +786,7 @@ export default function AdminPage() {
                   <p>{orderFeed.hasMoreHistory || orderFeed.incompleteWork ? "Vista parcial: las cifras y el CSV incluyen únicamente los pedidos cargados. Amplía el historial para revisar ventas anteriores." : "Historial cargado completo. Las cifras corresponden a los pedidos gestionados en este panel."}</p>
                   {orderFeed.hasMoreHistory && <button className="btn" disabled={orderFeed.historyBusy} onClick={() => void orderFeed.loadHistory()}>{orderFeed.historyBusy ? "Cargando…" : "Cargar 100 pedidos anteriores"}</button>}
                 </div>
-                <WebsiteSales orders={realOrders} onOpen={order => openOrder(order, "pago")} />
+                <WebsiteSales orders={realOrders} onOpen={order => openOrder(order, "pago")} showActivity />
               </>
             ) : section === "pagos" ? (
               <PendingPayments orders={operationalOrders} onVerify={verifyPayment} onOpen={order => openOrder(order, "pago")} />
@@ -855,6 +856,7 @@ function HoyTab({ orders, go, onOpen, onOpenOrder, preorderCount }: {
     <>
       <BackupStatus compact />
       <div className="card today-store"><span><strong>Tienda {abierta ? "abierta" : "cerrada"}</strong><small>Apertura, días disponibles y franjas de entrega.</small></span><button className="btn" onClick={() => go("disponibilidad")}>Ver calendario →</button></div>
+      <ActiveCheckouts />
       <div className={workspaceStyles.heading}><div><h2>Por atender</h2><p>Empieza por lo que necesita una respuesta.</p></div></div>
       <section className="today-actions" aria-label="Tareas pendientes">
         {pendingPayments.length > 0 && <button className="card" onClick={() => setQueue("payments")}><strong>{pendingPayments.length}</strong><span>Pagos por revisar<small>Zelle y facturas de clientes</small></span><span aria-hidden="true">→</span></button>}
