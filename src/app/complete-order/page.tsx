@@ -1,164 +1,180 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import Link from "next/link";
 import { useI18n } from "@/context/I18nContext";
 import { compressImage, DOC_OPTS } from "@/lib/imageCompress";
 import { fmtCents } from "@/lib/format";
+import { customerOrderStatus, type CustomerOrderSummary } from "@/lib/customerOrderSummary";
+import { serviceDateLabel, timeSlotLabel } from "@/lib/serviceSchedule";
+import styles from "./tracking.module.css";
 
-type Address = { line1: string; line2: string | null; city: string; zip: string; instructions: string | null };
-type Summary = {
-  orderNum: string; customerName: string; customerEmail: string; customerPhone: string;
-  date: string | null; fulfillment: "delivery" | "pickup"; totalCents: number;
-  items: { name: string; qty: number; lineTotalCents: number }[];
-  paymentMethod: string; canUploadProof: boolean; proofReceived: boolean;
-  address: Address | null; detailsReceived: boolean;
+type Access = { orderId: string; token: string };
+const validAccess = (value: unknown): value is Access => {
+  const v = value as Access | null;
+  return !!v && typeof v.orderId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(v.orderId) && typeof v.token === "string" && /^[A-Za-z0-9_-]{43}$/.test(v.token);
 };
 const EMPTY = { line1: "", line2: "", city: "New York", zip: "", instructions: "" };
+const addressText = (value: CustomerOrderSummary["address"]) => value ? [value.line1, value.line2, value.city, value.zip].filter(Boolean).join(", ") : "";
+
 export default function CompleteOrderPage() {
   const { locale } = useI18n(), en = locale === "en";
-  const [link, setLink] = useState<{ orderId: string; token: string } | null>(null);
-  const [order, setOrder] = useState<Summary | null>(null);
-  const [loading, setLoading] = useState(true), [saving, setSaving] = useState(false), [uploading, setUploading] = useState(false);
+  const [access, setAccess] = useState<Access | null>(null);
+  const [order, setOrder] = useState<CustomerOrderSummary | null>(null);
+  const [loading, setLoading] = useState(true), [refreshing, setRefreshing] = useState(false);
+  const [saving, setSaving] = useState(false), [uploading, setUploading] = useState(false);
+  const [invalidLink, setInvalidLink] = useState(false), [readError, setReadError] = useState(false);
   const [error, setError] = useState(""), [message, setMessage] = useState("");
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null), [editOpen, setEditOpen] = useState(false);
   const [name, setName] = useState(""), [email, setEmail] = useState(""), [phone, setPhone] = useState(""), [note, setNote] = useState("");
   const [address, setAddress] = useState(EMPTY), [file, setFile] = useState<File | null>(null);
+  const dirty = useRef(false), writing = useRef(false), refresh = useRef<() => Promise<void>>(async () => {});
+  const revision = useRef(0), abortRead = useRef<AbortController | null>(null), mounted = useRef(true);
+  const nameInput = useRef<HTMLInputElement>(null);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+
   useEffect(() => {
-    const value = window.location.hash.slice(1);
-    const match = value.match(/^([A-Za-z0-9_-]{1,128})\.([A-Za-z0-9_-]{43})$/);
-    if (match) {
-      const key = { orderId: match[1], token: match[2] };
-      try { sessionStorage.setItem("nac_manual_complete", JSON.stringify(key)); } catch { /* Link remains usable without storage. */ }
-      window.history.replaceState(window.history.state, "", "/complete-order");
-      setLink(key);
-    } else {
-      try {
-        const stored = JSON.parse(sessionStorage.getItem("nac_manual_complete") || "null");
-        if (stored && /^[A-Za-z0-9_-]{1,128}$/.test(stored.orderId) && /^[A-Za-z0-9_-]{43}$/.test(stored.token)) setLink(stored);
-        else { setError("Abre el enlace privado que te enviamos para este pedido."); setLoading(false); }
-      } catch { setError("Abre el enlace privado que te enviamos para este pedido."); setLoading(false); }
+    function open() {
+      const match = window.location.hash.slice(1).match(/^([A-Za-z0-9_-]{1,128})\.([A-Za-z0-9_-]{43})$/);
+      let next: Access | null = match ? { orderId: match[1], token: match[2] } : null;
+      if (next) {
+        try {
+          sessionStorage.setItem("nac_manual_complete", JSON.stringify(next));
+          const url = new URL(window.location.href);
+          url.hash = ""; url.searchParams.set("order", next.orderId);
+          window.history.replaceState(window.history.state, "", url.pathname + url.search);
+        } catch { /* The fragment can remain for reload if browser storage is unavailable. */ }
+      } else {
+        try {
+          const stored: unknown = JSON.parse(sessionStorage.getItem("nac_manual_complete") || "null");
+          const requested = new URL(window.location.href).searchParams.get("order");
+          if (validAccess(stored) && (!requested || requested === stored.orderId)) next = stored;
+        } catch { /* Invalid storage does not authorize anything. */ }
+      }
+      setAccess(previous => previous?.orderId === next?.orderId && previous?.token === next?.token ? previous : next);
+      if (!next) { setInvalidLink(true); setLoading(false); }
     }
+    open(); window.addEventListener("hashchange", open);
+    return () => window.removeEventListener("hashchange", open);
   }, []);
 
   useEffect(() => {
-    if (!link) return;
-    let active = true;
-    void (async () => {
+    if (!access) return;
+    let active = true, inFlight = false, denied = false, lastAttempt = 0;
+    dirty.current = false; setOrder(null); setLoading(true); setInvalidLink(false); setReadError(false); setEditOpen(false); setMessage(""); setError("");
+    async function read(force = false) {
+      if (!active || denied || inFlight || writing.current || document.visibilityState === "hidden" && !force) return;
+      if (!force && Date.now() - lastAttempt < 5000) return;
+      inFlight = true; lastAttempt = Date.now(); setRefreshing(true);
+      const current = revision.current, controller = new AbortController(); abortRead.current = controller;
+      const timeout = window.setTimeout(() => controller.abort(), 15_000);
       try {
         const res = await fetch("/api/manual-order-complete", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "read", ...link }),
+          method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", signal: controller.signal,
+          body: JSON.stringify({ action: "read", ...access }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "No pudimos abrir el pedido.");
-        if (!active) return;
-        setOrder(data);
-        setName(data.customerName || ""); setEmail(data.customerEmail || ""); setPhone(data.customerPhone || "");
-        setAddress(data.address ? { line1: data.address.line1 || "", line2: data.address.line2 || "", city: data.address.city || "New York", zip: data.address.zip || "", instructions: data.address.instructions || "" } : EMPTY);
-      } catch (err) { if (active) setError(err instanceof Error ? err.message : "No pudimos abrir el pedido."); }
-      finally { if (active) setLoading(false); }
-    })();
-    return () => { active = false; };
-  }, [link]);
+        if (!active || current !== revision.current) return;
+        if (res.status === 403 || res.status === 404) {
+          denied = true; setOrder(null); setInvalidLink(true); return;
+        }
+        if (!res.ok) throw new Error("Read unavailable");
+        const value = await res.json() as CustomerOrderSummary;
+        if (!active || current !== revision.current) return;
+        setOrder(value); setUpdatedAt(Date.now()); setReadError(false);
+        if (!dirty.current) {
+          setName(value.customerName || ""); setEmail(value.customerEmail || ""); setPhone(value.customerPhone || ""); setNote(value.submittedNote || "");
+          const a = value.pendingAddress || value.address;
+          setAddress(a ? { line1: a.line1 || "", line2: a.line2 || "", city: a.city || "New York", zip: a.zip || "", instructions: a.instructions || "" } : EMPTY);
+        }
+      } catch { if (active && current === revision.current) setReadError(true); }
+      finally { window.clearTimeout(timeout); inFlight = false; if (active) { setLoading(false); setRefreshing(false); } }
+    }
+    refresh.current = () => read(true);
+    void read(true);
+    const interval = window.setInterval(() => { void read(); }, 60_000);
+    const onFocus = () => { void read(); };
+    window.addEventListener("focus", onFocus); document.addEventListener("visibilitychange", onFocus);
+    return () => { active = false; abortRead.current?.abort(); window.clearInterval(interval); window.removeEventListener("focus", onFocus); document.removeEventListener("visibilitychange", onFocus); refresh.current = async () => {}; };
+  }, [access]);
 
   async function save() {
-    if (!link || !order || saving) return;
-    setSaving(true); setError(""); setMessage("");
+    if (!access || !order?.canEditDetails || writing.current) return;
+    writing.current = true; revision.current++; abortRead.current?.abort(); setSaving(true); setError(""); setMessage("");
     try {
-      const res = await fetch("/api/manual-order-complete", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "save", ...link,
-          customerName: name, customerEmail: email, customerPhone: phone,
-          ...(order.fulfillment === "delivery" ? { address } : {}), note,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "No pudimos guardar tus datos.");
-      setMessage(en ? "Your details were saved. We will review any address updates." : "Tus datos se guardaron. Revisaremos cualquier cambio de dirección.");
-      setOrder(previous => previous ? { ...previous, detailsReceived: true } : previous);
-    } catch (err) { setError(err instanceof Error ? err.message : "No pudimos guardar los datos."); }
-    finally { setSaving(false); }
+      const res = await fetch("/api/manual-order-complete", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "save", ...access, customerName: name, customerEmail: email, customerPhone: phone, ...(order.fulfillment === "delivery" ? { address } : {}), note }) });
+      if (!res.ok) throw new Error(en ? "Your details could not be saved. Check the fields and try again." : "No se guardaron los datos. Revisa los campos e inténtalo de nuevo.");
+      if (!mounted.current) return;
+      dirty.current = false; setEditOpen(false);
+      setMessage(en ? "Details saved. Address changes require our approval." : "Datos guardados. Los cambios de dirección requieren nuestra aprobación.");
+    } catch (e) { if (mounted.current) setError(e instanceof Error ? e.message : "Error"); }
+    finally { writing.current = false; if (mounted.current) { setSaving(false); await refresh.current(); } }
   }
-
   async function upload() {
-    if (!link || !order || !file || uploading) return;
-    setError(""); setMessage(""); setUploading(true);
+    if (!access || !order?.canUploadProof || !file || writing.current) return;
+    writing.current = true; revision.current++; abortRead.current?.abort(); setUploading(true); setError(""); setMessage("");
     try {
-      if (!file.type.startsWith("image/")) throw new Error(en ? "Please select a photo or screenshot." : "Selecciona una foto o captura.");
+      if (!file.type.startsWith("image/")) throw new Error(en ? "Choose a photo or screenshot." : "Selecciona una foto o captura.");
       const small = await compressImage(file, DOC_OPTS);
-      const data = new FormData();
-      data.append("orderId", link.orderId); data.append("token", link.token); data.append("file", small);
-      const res = await fetch("/api/manual-order-proof", { method: "POST", body: data });
-      const result = await res.json();
-      if (!res.ok) throw new Error(result.error || "No se pudo subir el comprobante.");
-      setFile(null);
-      setOrder(previous => previous ? { ...previous, canUploadProof: false, proofReceived: true } : previous);
-      setMessage(en ? "Receipt received. We will verify the payment; please do not pay twice." : "Comprobante recibido. Revisaremos el pago; no vuelvas a pagar.");
-    } catch (err) { setError(err instanceof Error ? err.message : "No se pudo subir el comprobante."); }
-    finally { setUploading(false); }
+      const form = new FormData(); form.append("orderId", access.orderId); form.append("token", access.token); form.append("file", small);
+      const res = await fetch("/api/manual-order-proof", { method: "POST", body: form });
+      if (!res.ok) throw new Error(en ? "The receipt could not be submitted. Refresh the order before trying again." : "No se pudo adjuntar el comprobante. Actualiza el pedido antes de reintentar.");
+      if (!mounted.current) return;
+      setFile(null); setMessage(en ? "Receipt received. Payment is still pending bank verification. Do not pay again." : "Comprobante recibido. El pago sigue pendiente de verificación bancaria. No vuelvas a pagar.");
+    } catch (e) { if (mounted.current) setError(e instanceof Error ? e.message : "Error"); }
+    finally { writing.current = false; if (mounted.current) { setUploading(false); await refresh.current(); } }
   }
+  function edit() { setEditOpen(true); window.setTimeout(() => { nameInput.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }); nameInput.current?.focus({ preventScroll: true }); }, 0); }
+  const field = (title: string, value: string, set: (value: string) => void, extra: InputHTMLAttributes<HTMLInputElement> = {}) =>
+    <label className={styles.field}>{title}<input className="field" value={value} onChange={event => { dirty.current = true; set(event.target.value); }} {...extra} /></label>;
+  const changeAddress = (key: keyof typeof EMPTY, value: string) => setAddress(previous => ({ ...previous, [key]: value }));
+  const paymentLabels: Record<string, string> = en ? { paid: "Paid", pending: "Payment pending", failed: "Payment failed", refunded: "Refunded" } : { paid: "Pagado", pending: "Pago pendiente", failed: "Pago fallido", refunded: "Reembolsado" };
+  const methods: Record<string, string> = en ? { card: "Card", apple: "Apple Pay", google: "Google Pay", zelle: "Zelle", cash: "Cash", other: "Other" } : { card: "Tarjeta", apple: "Apple Pay", google: "Google Pay", zelle: "Zelle", cash: "Efectivo", other: "Otro" };
+  const stages = order?.fulfillment === "pickup" ? [0, 1, 2, 4] : [0, 1, 2, 3, 4];
 
-  const field = (title: string, value: string, change: (text: string) => void, extra: Record<string, string> = {}) =>
-    <label style={{ display: "grid", gap: 5, fontWeight: 600, fontSize: 13 }}>
-      {title}<input className="field" value={value} onChange={event => change(event.target.value)} {...extra} />
-    </label>;
-  const updateAddress = (key: keyof typeof EMPTY, value: string) => setAddress(a => ({ ...a, [key]: value }));
-
-  return <main style={{ maxWidth: 620, margin: "0 auto", padding: "28px 18px 64px", display: "grid", gap: 16 }}>
-    <div style={{ textAlign: "center" }}>
-      <h1 className="display" style={{ fontSize: 30 }}>{en ? "Complete your order" : "Completa tu pedido"}</h1>
-      <p style={{ color: "var(--text-faint)", fontSize: 14 }}>{en ? "Not a Croissant · Private customer link" : "Not a Croissant · Enlace privado para clientes"}</p>
-    </div>
-    {loading ? <p role="status">{en ? "Opening order…" : "Abriendo pedido…"}</p> : !order ? <>
-      <p role="alert">{error || (en ? "Link unavailable." : "Enlace no disponible.")}</p>
-      <Link href="/app">{en ? "Back to store" : "Volver a la tienda"}</Link>
-    </> : <>
-      <section className="card" style={{ padding: 18, display: "grid", gap: 6 }}>
-        <strong>{order.orderNum}</strong>
-        <span>{en ? "Total" : "Total"}: <b>{fmtCents(order.totalCents)}</b></span>
-        <span>{order.fulfillment === "delivery" ? "Delivery" : "Pickup"} · {order.date || "—"}</span>
-        <div style={{ borderTop: "1px solid var(--line-strong)", paddingTop: 8, display: "grid", gap: 6 }}>
-          {order.items.map((item, i) => <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13 }}>
-            <span>{item.qty} × {item.name}</span><strong>{fmtCents(item.lineTotalCents)}</strong>
-          </div>)}
-        </div>
-        <small style={{ color: "var(--text-faint)" }}>{en ? "The order and price are already set. This page is only for missing details and payment receipt." : "El pedido y el precio ya están establecidos. Aquí solo completas los datos que falten y el comprobante de pago."}</small>
+  return <main className={styles.page}>
+    <header className={styles.header}><Link href="/" className={styles.brand}>NOT A CROISSANT</Link><span>{en ? "Private order link" : "Enlace privado del pedido"}</span></header>
+    <h1>{en ? "Your order" : "Tu pedido"}{order && <small>{order.orderNum}</small>}</h1>
+    {loading ? <p role="status">{en ? "Loading your order…" : "Cargando tu pedido…"}</p> : !order ? <section className={styles.card}>
+      <p role="alert">{invalidLink ? (en ? "This link is invalid or expired. Ask us for a new order link." : "El enlace no es válido o ha caducado. Pídenos un nuevo enlace para tu pedido.") : (en ? "We could not load your order. Please try again." : "No pudimos cargar tu pedido. Inténtalo de nuevo.")}</p>
+      {!invalidLink && <button className="btn" disabled={refreshing} onClick={() => void refresh.current()}>{en ? "Retry" : "Reintentar"}</button>}
+    </section> : <>
+      <section className={`${styles.card} ${styles.status}`} aria-label={en ? "Order status" : "Estado del pedido"}>
+        <span className={styles.eyebrow}>{en ? "Order status" : "Estado del pedido"}</span>
+        <h2 aria-live="polite">{customerOrderStatus(order, locale)}</h2>
+        {!order.cancelled && <ol className={styles.steps} aria-label={en ? "Order progress" : "Progreso del pedido"}>
+          {stages.map(step => <li key={step} data-done={step <= order.status} aria-current={step === order.status ? "step" : undefined}>
+            <span aria-hidden="true">{step < order.status ? "✓" : "●"}</span>{customerOrderStatus({ ...order, status: step as CustomerOrderSummary["status"] }, locale)}
+          </li>)}
+        </ol>}
+        <div className={styles.refresh}><small>{readError ? (en ? "Could not refresh. Showing the last saved view." : "No se pudo actualizar. Mostramos la última consulta.") : updatedAt ? (en ? "Updated " : "Actualizado ") + new Date(updatedAt).toLocaleTimeString(en ? "en-US" : "es-US", { hour: "2-digit", minute: "2-digit" }) : ""}</small><button className="btn" disabled={refreshing || saving || uploading} onClick={() => void refresh.current()}>{refreshing ? (en ? "Updating…" : "Actualizando…") : (en ? "Refresh" : "Actualizar")}</button></div>
+        <small>{en ? "Refreshes every minute while this page is visible." : "Se actualiza cada minuto mientras esta página está visible."}</small>
       </section>
-      <section className="card" style={{ padding: 18, display: "grid", gap: 14 }}>
-        <h2 style={{ fontSize: 19, margin: 0 }}>{en ? "Your contact details" : "Tus datos"}</h2>
-        {field(en ? "Name" : "Nombre", name, setName, { autoComplete: "name", required: "true" })}
-        {field(en ? "Email (optional)" : "Correo electrónico (opcional)", email, setEmail, { type: "email", autoComplete: "email" })}
-        {field(en ? "Phone (optional)" : "Teléfono (opcional)", phone, setPhone, { type: "tel", autoComplete: "tel" })}
-        {order.fulfillment === "delivery" && <>
-          <h3 style={{ fontSize: 15, margin: 0 }}>{en ? "Delivery address" : "Dirección de entrega"}</h3>
-          {field(en ? "Street and number" : "Calle y número", address.line1, v => updateAddress("line1", v))}
-          {field(en ? "Apartment / floor" : "Apartamento / piso", address.line2, v => updateAddress("line2", v))}
-          {field(en ? "City" : "Ciudad", address.city, v => updateAddress("city", v))}
-          {field(en ? "ZIP code" : "Código postal", address.zip, v => updateAddress("zip", v))}
-          {field(en ? "Delivery instructions" : "Instrucciones de entrega", address.instructions, v => updateAddress("instructions", v))}
-          <small style={{ color: "var(--text-faint)" }}>{en ? "Any address change will be reviewed before affecting delivery." : "Cualquier cambio de dirección se revisará antes de afectar al reparto."}</small>
-        </>}
-        <label style={{ display: "grid", gap: 5, fontSize: 13, fontWeight: 600 }}>
-          {en ? "Anything else we need to know? (optional)" : "¿Algo más que debamos saber? (opcional)"}
-          <textarea className="field" rows={3} maxLength={600} value={note} onChange={event => setNote(event.target.value)} />
-        </label>
-        <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()} style={{ padding: 14 }}>
-          {saving ? (en ? "Saving…" : "Guardando…") : (en ? "Save my details" : "Guardar mis datos")}
-        </button>
+      {order.needsDetails && <section className={`${styles.card} ${styles.notice}`}><strong>{en ? "We need a few details" : "Nos faltan algunos datos"}</strong><p>{en ? "Review your contact and delivery details below." : "Revisa tus datos de contacto y entrega."}</p><button className="btn btn-terracotta" onClick={edit}>{en ? "Complete my details" : "Completar mis datos"}</button></section>}
+      <section className={styles.card} aria-label={en ? "Delivery or pickup" : "Entrega o retiro"}>
+        <h2>{order.fulfillment === "delivery" ? (en ? "Delivery" : "Entrega") : (en ? "Pickup" : "Retiro")}</h2>
+        <strong>{order.date ? serviceDateLabel(order.date, locale) : (en ? "Date to be arranged" : "Fecha por coordinar")}</strong>
+        <p className={styles.muted}>{order.confirmedDate ? (en ? "Confirmed date" : "Fecha confirmada") : (en ? "Requested date · awaiting confirmation" : "Fecha solicitada · pendiente de confirmación")} · {timeSlotLabel(order.timeSlot, locale)}</p>
+        {order.fulfillment === "delivery" && <><p>{addressText(order.address) || (en ? "Delivery address not yet confirmed." : "Dirección de entrega aún sin confirmar.")}</p>{order.address?.instructions && <p className={styles.muted}>{order.address.instructions}</p>}</>}
+        {order.pendingAddress && <div className={styles.notice}><strong>{en ? "Address change pending review" : "Cambio de dirección pendiente de revisión"}</strong><p>{addressText(order.pendingAddress)}</p><small>{en ? "The delivery address above has not changed yet." : "La dirección de entrega anterior todavía no ha cambiado."}</small></div>}
       </section>
-      {order.paymentMethod === "zelle" && <section className="card" style={{ padding: 18, display: "grid", gap: 12 }}>
-        <h2 style={{ fontSize: 19, margin: 0 }}>{en ? "Zelle receipt" : "Comprobante de Zelle"}</h2>
-        {order.proofReceived ? <p role="status">{en ? "We already received your receipt. We will check it." : "Ya recibimos tu comprobante. Vamos a revisarlo."}</p>
-          : order.canUploadProof ? <>
-            <p style={{ fontSize: 13, margin: 0 }}>{en ? "If you already transferred, add a screenshot with the amount, date and confirmation number. Uploading is not proof that the bank payment cleared." : "Si ya hiciste la transferencia, sube una captura donde se vea importe, fecha y número de confirmación. La verificación bancaria es posterior."}</p>
-            <input aria-label={en ? "Zelle receipt image" : "Foto del comprobante Zelle"} type="file" accept="image/*" onChange={event => setFile(event.target.files?.[0] || null)} />
-            <button type="button" className="btn btn-terracotta" disabled={!file || uploading} onClick={() => void upload()} style={{ padding: 14 }}>
-              {uploading ? (en ? "Uploading…" : "Subiendo…") : (en ? "Send receipt" : "Enviar comprobante")}
-            </button>
-          </> : <p>{en ? "Receipt submission is closed for this order." : "Ya no se admiten comprobantes para este pedido."}</p>}
-      </section>}
-      {message && <p role="status" style={{ fontWeight: 700, color: "var(--terracotta)" }}>{message}</p>}
-      {error && <p role="alert" style={{ color: "var(--terracotta)" }}>{error}</p>}
-      <p style={{ fontSize: 12, color: "var(--text-faint)" }}>{en ? "Only share this private link with the person who placed the order. You cannot change products, prices or payment status here." : "No compartas este enlace privado con otras personas. Aquí no se pueden cambiar productos, precios ni estados de pago."}</p>
+      <section className={styles.card} aria-label={en ? "Order details" : "Detalle del pedido"}><h2>{en ? "What you ordered" : "Lo que pediste"}</h2>
+        <ul className={styles.items}>{order.items.map((item, index) => <li key={index}><span><b>{item.name}</b><small>{item.qty} {item.unit === "dozen" ? (en ? "dozen(s)" : "docena(s)") : (en ? "piece(s)" : "unidad(es)")}{item.gift ? (en ? " · Gift" : " · Regalo") : ""}</small></span><strong>{fmtCents(item.lineTotalCents)}</strong></li>)}</ul>
+        <dl className={styles.totals}><div><dt>Subtotal</dt><dd>{fmtCents(order.subtotalCents)}</dd></div>{order.discountCents > 0 && <div><dt>{en ? "Discount" : "Descuento"}</dt><dd>−{fmtCents(order.discountCents)}</dd></div>}{order.fulfillment === "delivery" && <div><dt>{en ? "Delivery" : "Envío"}</dt><dd>{fmtCents(order.deliveryFeeCents)}</dd></div>}{order.cardFeeCents > 0 && <div><dt>{en ? "Card fee" : "Cargo por tarjeta"}</dt><dd>{fmtCents(order.cardFeeCents)}</dd></div>}<div className={styles.total}><dt>Total</dt><dd>{fmtCents(order.totalCents)}</dd></div>{order.tipCents > 0 && <div><dt>{en ? "Tip (separate)" : "Propina (aparte)"}</dt><dd>{fmtCents(order.tipCents)}</dd></div>}{order.refundedCents > 0 && <div><dt>{en ? "Refunded amount" : "Importe reembolsado"}</dt><dd>{fmtCents(order.refundedCents)}</dd></div>}</dl>
+      </section>
+      <section className={styles.card} aria-label={en ? "Payment" : "Pago"}><h2>{en ? "Payment" : "Pago"}</h2><p><strong>{paymentLabels[order.paymentStatus] || order.paymentStatus}</strong> · {methods[order.paymentMethod] || order.paymentMethod}</p>
+        {order.balanceDueCents > 0 && <p className={styles.notice}>{en ? "Additional balance due: " : "Diferencia pendiente: "}{fmtCents(order.balanceDueCents)}</p>}
+        {order.paymentStatus === "paid" ? <p>{en ? "Payment is confirmed. No further receipt is needed." : "El pago está confirmado. No necesitas enviar otro comprobante."}</p> : order.proofReceived && order.paymentStatus === "pending" ? <p>{en ? "Receipt received · awaiting bank verification. Do not pay again." : "Comprobante recibido · pendiente de verificación bancaria. No vuelvas a pagar."}</p> : null}
+        {order.canUploadProof && <details className={styles.disclosure}><summary>{en ? "Already paid with Zelle? Upload receipt" : "¿Ya pagaste por Zelle? Adjuntar comprobante"}</summary><p>{en ? "Attach your transfer screenshot. Uploading it does not mark the bank payment as verified." : "Adjunta la captura de tu transferencia. Subirla no marca el pago bancario como verificado."}</p><label className={styles.field}>{en ? "Receipt image" : "Foto del comprobante"}<input type="file" accept="image/*" disabled={uploading || saving} onChange={event => setFile(event.target.files?.[0] || null)} /></label><button className="btn btn-terracotta" disabled={!file || uploading || saving} onClick={() => void upload()}>{uploading ? (en ? "Uploading…" : "Subiendo…") : (en ? "Send receipt" : "Enviar comprobante")}</button></details>}
+      </section>
+      <section className={styles.card}><h2>{en ? "Your details" : "Tus datos"}</h2><p>{order.customerName || "—"}</p>{order.customerEmail && <p className={styles.wrap}>{order.customerEmail}</p>}{order.customerPhone && <p>{order.customerPhone}</p>}{order.customerNote && <p><strong>{en ? "Order note: " : "Nota del pedido: "}</strong>{order.customerNote}</p>}{order.submittedNote && <p><strong>{en ? "Your message: " : "Tu mensaje: "}</strong>{order.submittedNote}</p>}
+        {order.canEditDetails && <><button className="btn" onClick={() => editOpen ? setEditOpen(false) : edit()} aria-expanded={editOpen}>{editOpen ? (en ? "Close editing" : "Cerrar edición") : (en ? "Edit my details" : "Editar mis datos")}</button>{editOpen && <form className={styles.form} onSubmit={event => { event.preventDefault(); void save(); }}><label className={styles.field}>{en ? "Name" : "Nombre"}<input ref={nameInput} className="field" autoComplete="name" required minLength={2} maxLength={100} value={name} onChange={event => { dirty.current = true; setName(event.target.value); }} /></label>
+          {field(en ? "Email (optional)" : "Correo electrónico (opcional)", email, setEmail, { type: "email", autoComplete: "email", maxLength: 254 })}{field(en ? "Phone (optional)" : "Teléfono (opcional)", phone, setPhone, { type: "tel", autoComplete: "tel", maxLength: 40 })}
+          {order.fulfillment === "delivery" && <>{field(en ? "Street and number" : "Calle y número", address.line1, value => changeAddress("line1", value), { required: true, maxLength: 140 })}{field(en ? "Apartment / floor" : "Apartamento / piso", address.line2, value => changeAddress("line2", value), { maxLength: 80 })}{field(en ? "City" : "Ciudad", address.city, value => changeAddress("city", value), { required: true, maxLength: 80 })}{field(en ? "ZIP code" : "Código postal", address.zip, value => changeAddress("zip", value), { required: true, inputMode: "numeric", pattern: "[0-9]{5}(-[0-9]{4})?" })}{field(en ? "Delivery instructions" : "Instrucciones de entrega", address.instructions, value => changeAddress("instructions", value), { maxLength: 240 })}<small>{en ? "Address changes need our approval before affecting delivery." : "Los cambios de dirección necesitan nuestra aprobación antes de modificar la entrega."}</small></>}
+          <label className={styles.field}>{en ? "Message (optional)" : "Mensaje (opcional)"}<textarea className="field" rows={3} maxLength={600} value={note} onChange={event => { dirty.current = true; setNote(event.target.value); }} /></label><button type="submit" className="btn btn-terracotta" disabled={saving || uploading}>{saving ? (en ? "Saving…" : "Guardando…") : (en ? "Save my details" : "Guardar mis datos")}</button>
+        </form>}</>}
+      </section>
+      {message && <p role="status" className={styles.notice}>{message}</p>}{error && <p role="alert" className={styles.notice}>{error}</p>}
+      <p className={styles.muted}>{en ? "Keep this private link to check this same order again. Share it only with the person who placed the order." : "Guarda este enlace privado para volver a consultar este mismo pedido. Compártelo solo con la persona que lo hizo."}</p>
     </>}
   </main>;
 }
