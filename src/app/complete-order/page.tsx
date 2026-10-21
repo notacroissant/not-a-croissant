@@ -83,7 +83,7 @@ export default function CompleteOrderPage() {
     if (!link || !order || !file || uploading) return;
     setError(""); setMessage(""); setUploading(true);
     try {
-      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error(en ? "Use a JPG, PNG or WebP image." : "Usa una imagen JPG, PNG o WebP.");
+      if (!file.type.startsWith("image/")) throw new Error(en ? "Please select a photo or screenshot." : "Selecciona una foto o captura.");
       const small = await compressImage(file, DOC_OPTS);
       const data = new FormData();
       data.append("orderId", link.orderId); data.append("token", link.token); data.append("file", small);
@@ -150,7 +150,7 @@ export default function CompleteOrderPage() {
         {order.proofReceived ? <p role="status">{en ? "We already received your receipt. We will check it." : "Ya recibimos tu comprobante. Vamos a revisarlo."}</p>
           : order.canUploadProof ? <>
             <p style={{ fontSize: 13, margin: 0 }}>{en ? "If you already transferred, add a screenshot with the amount, date and confirmation number. Uploading is not proof that the bank payment cleared." : "Si ya hiciste la transferencia, sube una captura donde se vea importe, fecha y número de confirmación. La verificación bancaria es posterior."}</p>
-            <input aria-label={en ? "Zelle receipt image" : "Foto del comprobante Zelle"} type="file" accept="image/jpeg,image/png,image/webp" onChange={event => setFile(event.target.files?.[0] || null)} />
+            <input aria-label={en ? "Zelle receipt image" : "Foto del comprobante Zelle"} type="file" accept="image/*" onChange={event => setFile(event.target.files?.[0] || null)} />
             <button type="button" className="btn btn-terracotta" disabled={!file || uploading} onClick={() => void upload()} style={{ padding: 14 }}>
               {uploading ? (en ? "Uploading…" : "Subiendo…") : (en ? "Send receipt" : "Enviar comprobante")}
             </button>
