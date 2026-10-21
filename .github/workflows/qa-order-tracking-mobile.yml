@@ -49,7 +49,6 @@ jobs:
               const response=await page.goto(process.env.PREVIEW+'/complete-order?lang='+lang+'#qa-tracking.'+'a'.repeat(43),{waitUntil:'domcontentloaded'});
               assert.equal(response.status(),200);
               await page.locator('h1').filter({hasText:'NOT-QA'}).waitFor({timeout:15000});
-              // Dismiss the real consent prompt by explicitly rejecting optional analytics.
               await page.locator('[data-cookie-choice="necessary"]').click();
               await page.locator('.cookie-banner').waitFor({state:'detached'});
               await page.getByRole('button',{name:lang==='es'?'Editar mis datos':'Edit my details',exact:true}).click();
@@ -72,7 +71,9 @@ jobs:
               assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'horizontal overflow');
               assert.equal(new URL(page.url()).hash,'');assert.equal(new URL(page.url()).searchParams.get('lang'),lang);
               denied=true;await page.getByRole('button',{name:lang==='es'?'Actualizar':'Refresh',exact:true}).click();
-              await page.getByRole('alert').waitFor();assert(!(await page.locator('body').innerText()).includes('10 Synthetic Street'));
+              // Next.js also has a route-announcer alert. Wait for the actual order error instead.
+              await page.locator('main [role="alert"]').filter({hasText:lang==='es'?'caducado':'expired'}).waitFor();
+              assert(!(await page.locator('body').innerText()).includes('10 Synthetic Street'));
               assert.deepEqual(errors,[]);
               console.log(JSON.stringify({width,lang,necessaryCookiesOnly:true,view:true,unsavedDraftPreserved:true,save:saves,receipt:uploads,statusRefresh:true,expiredAccessCleared:true,overflow:false,browserErrors:errors.length}));
               await context.close();
