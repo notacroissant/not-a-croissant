@@ -4,6 +4,7 @@ import { manualOrderFromLink, manualOrderPublicSummary, ManualLinkError, safeMan
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import type { Order } from "@/lib/types";
 import { sendAdminPush } from "@/lib/push";
+import { normalizeWhatsappPhone } from "@/lib/whatsappWorkspace";
 
 export const runtime = "nodejs";
 const text = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max + 1) : "";
@@ -57,6 +58,7 @@ export async function POST(req: Request) {
         linkSnap.data()?.hash !== verified.link.hash || linkSnap.data()!.expiresAt < now) throw new ManualLinkError("El enlace ha caducado o el pedido está cerrado.");
       tx.update(orderRef, {
         customerName, customerEmail, customerPhone: customerPhone || null,
+        customerPhoneE164: normalizeWhatsappPhone(customerPhone),
         manualCustomerDetailsAt: now,
         ...(proposal ? { manualCustomerAddressPending: proposal, manualCustomerAddressSubmittedAt: now } : {}),
         manualCustomerNote: note || null,
