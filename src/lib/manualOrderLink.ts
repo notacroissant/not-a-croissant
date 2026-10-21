@@ -16,10 +16,8 @@ function digest(token: string) { return createHash("sha256").update(token).diges
 export function safeManualOrderLinkOrigin(req: Request) {
   const origin = req.headers.get("origin");
   if (!origin) return true; // Non-browser clients still need the unguessable capability.
-  try {
-    const url = new URL(origin);
-    return url.protocol === "https:" && ["notacroissant.com", "www.notacroissant.com"].includes(url.hostname);
-  } catch { return false; }
+  try { return new URL(origin).origin === new URL(req.url).origin && new URL(origin).protocol === "https:"; }
+  catch { return false; }
 }
 
 /** A new link invalidates the previous one. Never put the secret in an API URL or Firestore. */
