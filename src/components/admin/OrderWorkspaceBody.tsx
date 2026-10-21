@@ -146,13 +146,13 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
         </div>
 </div>
     {error && <p role="alert" style={{ color: "var(--terracotta)" }}>{error}</p>}
-    <ManualOrderCustomerLink key={o.id} order={o} />
+    <ManualOrderCustomerLink key={`customer-link:${o.id}`} order={o} />
     {o.manualCustomerDetailsAt && <div className="card" style={{ padding: 12, marginBottom: 12, fontSize: 12.5, lineHeight: 1.5 }}>
       <strong>✓ Cliente completó sus datos</strong>
       {o.manualCustomerNote && <p style={{ marginTop: 6 }}>Mensaje del cliente: {o.manualCustomerNote}</p>}
       {o.manualCustomerAddressPending && <p style={{ marginTop: 6 }}>El cliente también envió una dirección para revisión.</p>}
     </div>}
-    <ManualOrderAddressReview key={o.id} order={o} />
+    <ManualOrderAddressReview key={`address-review:${o.id}`} order={o} />
     <OrderResolutionActions order={o} actions={actions} disabled={!!actionBusy && actionBusy !== "resolution"} onBusy={busy => setActionBusy(busy ? "resolution" : null)} />
     <fieldset disabled={actionBusy === "resolution"} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
     <WorkTabs label="Gestionar pedido" activeKey={active} onSelect={setActive} disabled={!!actionBusy} items={[

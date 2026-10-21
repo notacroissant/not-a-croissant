@@ -132,3 +132,24 @@ it('opens the editor task directly when launched from WhatsApp', async () => {
   expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
   expect(document.body.textContent).toContain('Productos');
 });
+
+
+it('never duplicates customer links across live updates, address proposals and task tabs', async () => {
+  const warnings = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    await open();
+    for (let update = 0; update < 8; update++) {
+      await data({ ...sample, userId: 'manual', source: 'manual',
+        manualCustomerDetailsAt: update % 2 ? 123 : null,
+        manualCustomerAddressPending: update % 2 ? { line1: '10 Submitted St', line2: null, city: 'New York', zip: '10001', instructions: null } : null,
+        paymentStatus: update > 4 ? 'paid' : 'pending', totalCents: 3000 + update * 100,
+      });
+      expect(document.querySelectorAll('[aria-label="Enlace del pedido para el cliente"]')).toHaveLength(1);
+      expect([...document.querySelectorAll('button')].filter(b => b.textContent === 'Copiar enlace')).toHaveLength(1);
+      expect([...document.querySelectorAll('button')].filter(b => b.textContent === 'Enviar enlace')).toHaveLength(1);
+      expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Cliente de prueba');
+      await act(async () => tab(update % 2 ? 'Notas y avisos' : 'Pedido y entrega').click());
+    }
+    expect(warnings.mock.calls.filter(args => args.map(String).join(' ').includes('same key'))).toHaveLength(0);
+  } finally { warnings.mockRestore(); }
+});

@@ -37,7 +37,6 @@ export default function OrderCustomerLink({ order }: { order: Order }) {
   const uid = user?.uid ?? "";
   const identity = JSON.stringify([order.id, order.userId, order.customerEmail]);
   if (!uid) { links.clear(); cacheOwner = null; return null; }
-  if (order.userId === "manual" && (order.cancelledAt || order.paymentStatus === "refunded")) return null;
   return <LinkActions key={`${uid}:${identity}`} uid={uid} cacheKey={identity} order={order} getToken={getToken} />;
 }
 
@@ -92,8 +91,8 @@ function LinkActions({ uid, cacheKey, order, getToken }: { uid: string; cacheKey
     finally { if (alive.current) { inFlight.current = false; setBusy(false); } }
   }
   const message = link?.locale === "es"
-    ? `Hola, este es tu pedido ${order.orderNum} de Not a Croissant. ${link.kind === "manual" ? "Aquí puedes completar tus datos y subir el comprobante, si corresponde." : "Aquí puedes consultar tu pedido y completar los pasos pendientes."}\n${link.url}`
-    : `Hi! Here is your Not a Croissant order ${order.orderNum}. ${link?.kind === "manual" ? "Complete your details and upload your receipt here, when applicable." : "View your order and complete any pending steps here."}\n${link?.url ?? ""}`;
+    ? `Hola, este es tu pedido ${order.orderNum} de Not a Croissant. ${link.kind === "manual" ? "Aquí puedes ver los detalles, el estado, la entrega y el pago de tu pedido." : "Aquí puedes consultar tu pedido y completar los pasos pendientes."}\n${link.url}`
+    : `Hi! Here is your Not a Croissant order ${order.orderNum}. ${link?.kind === "manual" ? "See your order details, progress, delivery and payment status here." : "View your order and complete any pending steps here."}\n${link?.url ?? ""}`;
   const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(order.customerEmail || "") ? order.customerEmail : "";
 
   async function nativeShare() {
@@ -110,7 +109,7 @@ function LinkActions({ uid, cacheKey, order, getToken }: { uid: string; cacheKey
 
   return <section className="card" aria-label="Enlace del pedido para el cliente" style={{ padding: 14, marginBottom: 12, display: "grid", gap: 9 }}>
     <strong style={{ fontSize: 14 }}>Enlace del pedido</strong>
-    <small style={{ color: "var(--text-faint)", lineHeight: 1.5 }}>Abre este mismo pedido, no uno nuevo. Compártelo solo con su cliente.</small>
+    <small style={{ color: "var(--text-faint)", lineHeight: 1.5 }}>Comparte los detalles y el estado de este pedido con su cliente.</small>
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
       <button type="button" className="btn btn-terracotta" style={{ flex: 1, minHeight: 44 }} disabled={busy} onClick={() => void act("copy")}>{busy ? "Preparando…" : "Copiar enlace"}</button>
       <button type="button" className="btn" style={{ flex: 1, minHeight: 44 }} disabled={busy} aria-expanded={menu} aria-controls={menuId} onClick={() => menu ? setMenu(false) : void act("send")}>Enviar enlace</button>
@@ -124,7 +123,7 @@ function LinkActions({ uid, cacheKey, order, getToken }: { uid: string; cacheKey
       <small style={{ color: "var(--text-faint)" }}>Se prepara el mensaje; no se envía automáticamente.</small>
     </div>}
     {link?.kind === "account" && <small>El cliente debe entrar con la cuenta de este pedido.</small>}
-    {link?.kind === "manual" && <small>Enlace privado válido durante 14 días. Permite completar datos y adjuntar el comprobante cuando corresponda.</small>}
+    {link?.kind === "manual" && <small>Enlace privado de seguimiento válido durante 14 días. Los datos y el comprobante se pueden completar cuando corresponda.</small>}
     {link && <button type="button" className="btn" style={{ justifySelf: "start", fontSize: 12 }} onClick={() => setShowUrl(v => !v)}>{showUrl ? "Ocultar enlace" : "Ver enlace"}</button>}
     {showUrl && link && <label style={{ fontSize: 12 }}>Enlace privado<input ref={input} className="field" aria-label="Enlace privado del pedido" readOnly value={link.url} onFocus={event => event.target.select()} /></label>}
     {replaceNeeded && <button type="button" className="btn" disabled={busy} onClick={() => {

@@ -83,11 +83,11 @@ describe.skipIf(!enabled)("manual order completion link", () => {
     expect(applied.manualCustomerAddressPending).toBeNull();
     expect(applied.totalCents).toBe(3500);
   });
-  it("expires links and rejects completed or changed orders", async () => {
+  it("expires stale links and can issue read-only access to refunded orders", async () => {
     const { url } = await lib.issueManualOrderLink(id), token = new URL(url).hash.split(".")[1];
     await db.doc(`manualOrderLinks/${id}`).update({ expiresAt: Date.now() - 1 });
     expect((await route.POST(post({ orderId: id, token, action: "read" }))).status).toBe(403);
     await db.doc(`orders/${id}`).update({ paymentStatus: "refunded" });
-    expect((await admin.POST(post({ orderId: id }, "Bearer admin"))).status).toBe(409);
+    expect((await admin.POST(post({ orderId: id }, "Bearer admin"))).status).toBe(200);
   });
 });
