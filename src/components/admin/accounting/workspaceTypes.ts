@@ -13,7 +13,10 @@ export type Mutation = (
   body: Record<string, unknown>,
   onSaved?: (next: AccountingData, id?: string) => void,
 ) => Promise<boolean>;
-export type CorrectInvoice = (source: InvoiceRecordRef, duplicateDraftId?: string) => Promise<void>;
+export type CorrectInvoice = (
+  source: InvoiceRecordRef,
+  duplicateDraftId?: string,
+) => Promise<void>;
 export type Dialog =
   | { type: "ingredients" }
   | { type: "invoice"; draft?: InvoiceDraft }
@@ -25,3 +28,7 @@ export type Dialog =
   | { type: "detail"; entry: LedgerEntry }
   | { type: "import" }
   | { type: "close" };
+
+export type LedgerReport = ReturnType<
+  typeof import("@/lib/accounting").ledgerReport
+>;
