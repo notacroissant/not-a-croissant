@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { verifyBearer } from "@/lib/firebase/admin";
-import { clientIp, rateLimit } from "@/lib/rateLimit";
+import { rateLimit } from "@/lib/rateLimit";
 import { comprobacionActiva, comprobarDireccion, textoDeDireccion } from "@/lib/direccionServer";
 
 export const runtime = "nodejs";

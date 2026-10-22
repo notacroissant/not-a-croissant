@@ -30,7 +30,7 @@ export function receiptMatchesOrder(text: string, orderNum: string): boolean {
 /** Accept an exact contact or the full configured name after a recipient label. */
 export function receiptMatchesRecipient(text: string, recipient: string, name: string): boolean {
   const lines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-  const label = /^(?:(?:you\s+)?(?:sent|paid)\s+(?:\$[\d,.]+\s+)?to|to|recipient(?:\s+name)?|para|a|destinatario|beneficiario)\b\s*[:\-]?\s*/i;
+  const label = /^(?:(?:you\s+)?(?:sent|paid)\s+(?:\$[\d,.]+\s+)?to|to|recipient(?:\s+name)?|para|a|destinatario|beneficiario)\b\s*[:-]?\s*/i;
   const nextField = /^(?:from|de|amount|monto|importe|date|fecha|memo|note|concepto|confirmation|transaction|status)\b/i;
   const recipientLines: string[] = [];
   for (let i = 0; i < lines.length; i++) {
@@ -59,7 +59,7 @@ export function receiptMatchesRecipient(text: string, recipient: string, name: s
 }
 
 export function receiptReference(text: string): string | null {
-  const match = /(?:confirmation|transaction|confirmaci[oó]n|transacci[oó]n|referencia)\s*(?:number|n[uú]mero|no\.?|id|code|c[oó]digo|#)?\s*[:#\-]?\s*([a-z0-9][a-z0-9-]{5,63})\b/i.exec(text);
+  const match = /(?:confirmation|transaction|confirmaci[oó]n|transacci[oó]n|referencia)\s*(?:number|n[uú]mero|no\.?|id|code|c[oó]digo|#)?\s*[:#-]?\s*([a-z0-9][a-z0-9-]{5,63})\b/i.exec(text);
   const ref = match?.[1].replace(/-/g, "").toUpperCase() || "";
   return /\d/.test(ref) && ref.length >= 6 ? ref : null;
 }

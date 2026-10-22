@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, it, expect, vi } from "vitest";
 import InvoiceCapture, { InvoiceItems } from "@/components/admin/accounting/InvoiceCapture";
 import { DEFAULT_ACCOUNTS, defaultLedgerConfig, ledgerToday, type AccountingData } from "../accounting";
-import { blankInvoice, validatePurchaseInvoice, type InvoiceDraft, type PurchaseInvoice } from "../purchaseInvoice";
+import { blankInvoice, validatePurchaseInvoice, type InvoiceDraft } from "../purchaseInvoice";
 
 vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({ user: null }) }));
 vi.mock("@/lib/uploadImage", () => ({ uploadInvoice: vi.fn() }));

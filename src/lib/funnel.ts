@@ -44,6 +44,7 @@ export function campaignInput(value: unknown): Pick<FunnelCampaign, "name" | "so
   const v = value as Record<string, unknown>;
   if (typeof v.name !== "string" || !CAMPAIGN_SOURCES.includes(v.source as CampaignSource) || typeof v.landing !== "string" || !["/", "/app"].includes(v.landing)) return null;
   const name = v.name.trim();
+  // eslint-disable-next-line no-control-regex -- Reject control characters in untrusted input.
   if (name.length < 2 || name.length > 64 || /[\x00-\x1f\x7f<>@]|https?:\/\//i.test(name)) return null;
   return { name, source: v.source as CampaignSource, landing: v.landing as "/" | "/app" };
 }

@@ -21,3 +21,8 @@ serviceAccountKey.json
 
 .vercel
 .env*
+
+# Generated caches and local emulator output
+*.tsbuildinfo
+*-debug.log
+/coverage

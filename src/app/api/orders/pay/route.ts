@@ -24,8 +24,8 @@ export async function POST(req: Request) {
   const rl = await rateLimit(`pay:${decoded.uid}`, 30, 60 * 60 * 1000);
   if (!rl.ok) return tooManyRequests(rl.retryAfterSec);
 
-  let orderId = "";
-  let method = "";
+  let orderId: string;
+  let method: string;
   try {
     const body = await req.json();
     orderId = String(body.orderId ?? "").trim();

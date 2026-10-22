@@ -1,191 +1,62 @@
 "use client";
-import { paymentDate } from "@/lib/paymentDate";
-import { newYorkDateTime, parseNewYorkDateTime, validPaymentDate } from "@/lib/paymentDate";
-import { fourWeeklyDates, prepaidAmountError } from "@/lib/prepaidPlan";
-import PrepaidPlanFields from "@/components/admin/PrepaidPlanFields";
+
 import CustomersWorkspace from "@/components/admin/CustomersWorkspace";
-import WorkTabs from "@/components/admin/WorkTabs";
 import workspaceStyles from "@/components/admin/workspaceTools.module.css";
 import WebsiteSales from "@/components/admin/WebsiteSales";
-
-import CuponesTab, { type CouponActions } from "@/components/admin/CouponsTab";
 import OrdersList, { type OrderListFilter } from "@/components/admin/OrdersList";
-import ShareOrderLink from "@/components/admin/ShareOrderLink";
 import { useAdminOrders } from "@/components/admin/useAdminOrders";
-import { zelleOrderConfirmed } from "@/lib/zelleConfirmation";
-
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { collection, doc, onSnapshot, query } from "firebase/firestore";
+import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
-import { useCart } from "@/context/CartContext";
-import { CATALOG_BY_ID, STATUS_LABELS, buildCatalog, hasWholesalePrice, lineTotalCents, missingWholesale, priceLabel, reglaDeVenta, smallestStep, snapQtyAdmin, stockQty, wholesaleById, wholesaleView } from "@/lib/catalog";
-import { priceWarnings } from "@/lib/priceWarnings";
-import { describeItems, fmtCents, fmtQty, fmtQtyUnit, formatAddress, formatOrderDate, mapsUrl, parseQty, toDateInput } from "@/lib/format";
-import { uploadImage, uploadReceipt } from "@/lib/uploadImage";
 import { useWhatsappUnread } from "@/components/admin/useWhatsappUnread";
-import { waLink } from "@/lib/whatsapp";
-import { formatPhoneDisplay, formatPhoneInput, telHref } from "@/lib/phone";
 import { useInvoiceSync } from "@/components/portal/useInvoiceSync";
-import PushToggle from "@/components/portal/PushToggle";
-import SectionLabel from "@/components/ui/SectionLabel";
-import HelpTip from "@/components/ui/HelpTip";
-import Icon, { IconLabel, type IconName } from "@/components/ui/Icon";
+import Icon from "@/components/ui/Icon";
 import { usePanelNavigation } from "@/components/admin/usePanelNavigation";
-import { panelSearch } from "@/lib/panelSearch";
-import DeliveryScheduleSettings from '@/components/admin/DeliveryScheduleSettings';
-import TimeSlotPicker from '@/components/TimeSlotPicker';
-import { deliveryDateWarning, effectiveTimeSlot, timeSlotLabel, type TimeSlot } from '@/lib/serviceSchedule';
-import TodayProduction from "@/components/admin/TodayProduction";
-import { isTestOrder, kitchenDate } from "@/lib/kitchen";
-import { useKitchenToday } from "@/components/kitchen/useKitchenToday";
+import DeliveryScheduleSettings from "@/components/admin/DeliveryScheduleSettings";
+import { type TimeSlot } from "@/lib/serviceSchedule";
+import { isTestOrder } from "@/lib/kitchen";
 import AdminBar, { AdminSidebar } from "@/components/admin/AdminBar";
-import {
-  GROUP_OF,
-  navFor,
-  SECTION_INFO,
-  type Section,
-} from "@/lib/panelNav";
+import { GROUP_OF, navFor, SECTION_INFO, type Section } from "@/lib/panelNav";
 import PanelTour from "@/components/admin/PanelTour";
-import SiteMediaConfig from "@/components/admin/SiteMediaConfig";
-import TextosTab, { type TextActions } from "@/components/admin/TextosTab";
+import { type TextActions } from "@/components/admin/TextosTab";
 import CorreosTab, { type CorreosActions } from "@/components/admin/CorreosTab";
 import PreorderInbox from "@/components/admin/PreorderInbox";
-import PruebaCalendario, { type VeredictoUI } from "@/components/admin/PruebaCalendario";
-import DireccionAdmin from "@/components/admin/DireccionAdmin";
 import EquipoTab, { type TeamRole } from "@/components/admin/EquipoTab";
 import RegistroTab from "@/components/admin/RegistroTab";
-import { useStoreConfig } from "@/components/useStoreConfig";
-import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
-import { DEFAULT_INVOICE_DAYS, invoiceBlocker, invoiceDaysFrom } from "@/lib/invoice";
-import type { Coupon, CouponType, Fulfillment, Order, Product, ProductUnit } from "@/lib/types";
-import { AUTO_BADGE_IDS, autoBadgesFor, BUILTIN_BADGES, mergeBadges, slugifyBadge, type Badge } from "@/lib/badges";
+import type { Coupon, Order } from "@/lib/types";
+import { type Badge } from "@/lib/badges";
 import type { CustomerMeta } from "@/app/api/admin/customer-meta/route";
 import type { DeletableUser } from "@/app/api/admin/team/route";
-import DeleteAccountBlock, { type DeleteAccountActions } from "@/components/admin/DeleteAccountBlock";
+import { type DeleteAccountActions } from "@/components/admin/DeleteAccountBlock";
 import OrderWorkspace from "@/components/admin/OrderWorkspace";
 import type { OrderWorkspaceTab } from "@/components/admin/orderWorkspaceTypes";
 import { useNewAdminOrders } from "@/components/admin/useNewAdminOrders";
 import { sortAdminOrders } from "@/lib/adminOrderSort";
-import OrderSummaryRow from "@/components/admin/OrderSummaryRow";
-import QtyStepper from "@/components/ui/QtyStepper";
-import Sheet from "@/components/ui/Sheet";
-import { isAccountId, MANUAL_USER_ID } from "@/lib/userDelete";
-import { contactKeyOf, customerKeyOf, isManualKey } from "@/lib/customerKey";
-import { porCobrar } from "@/lib/porCobrar";
-import { ingresoDe } from "@/lib/ingresos";
-import BackupStatus from "@/components/admin/BackupStatus";
 import PendingPayments from "@/components/admin/PendingPayments";
 import LaSemana from "@/components/admin/LaSemana";
-import { useConfigTienda } from "@/components/admin/useConfigTienda";
-import type { BizConfig } from "@/lib/bizConfig";
-// El formulario de pedido manual lo usa directo: ahí el pedido todavía no
-// existe cuando se elige el archivo, así que sube después de crearlo.
-import { useZelleProofAdmin } from "@/components/admin/useZelleProofAdmin";
-import { fichasRapidas, buscarFichas, direccionCorta, type FichaRapida } from "@/lib/clienteConocido";
 import type { TeamMember } from "@/app/api/admin/team/route";
 import type { AuditRow } from "@/app/api/admin/audit/route";
 import type { InviteRow } from "@/app/api/admin/invites/route";
+import { GlobalSearchResults } from "@/components/admin/GlobalSearchResults";
+import { ProductionTab, HoyTab } from "@/components/admin/DashboardOverview";
+import { NuevoPedidoForm } from "@/components/admin/ManualOrderForm";
+import { ProductosTab } from "@/components/admin/ProductCatalog";
+import { NegocioTab, PaginaTab } from "@/components/admin/StoreSettings";
+import { PromosTab } from "@/components/admin/PromotionsWorkspace";
 
-const WhatsAppInbox = dynamic(() => import("@/components/admin/WhatsAppInbox"), { loading: () => <p>Cargando WhatsApp…</p> });
+const WhatsAppInbox = dynamic(() => import("@/components/admin/WhatsAppInbox"), {
+  loading: () => <p>Cargando WhatsApp…</p>,
+});
+const AccountingWorkspace = dynamic(
+  () => import("@/components/admin/accounting/AccountingWorkspace"),
+  { loading: () => <p>Cargando recetas y costos…</p> },
+);
 
-const AccountingWorkspace = dynamic(() => import("@/components/admin/accounting/AccountingWorkspace"), { loading: () => <p>Cargando recetas y costos…</p> });
-
-const PAY_LABEL: Record<string, string> = {
-  apple: "Apple Pay",
-  google: "Google Pay",
-  card: "Tarjeta",
-  zelle: "Zelle",
-  cash: "Efectivo",
-  other: "Otro",
-};
-
-
-/** Dropdown under the global search box: matching orders + customers. */
-function GlobalSearchResults({ orders, query: rawQ, onPickOrder, onPickCustomer, editor, onPickSection }: {
-  orders: Order[];
-  query: string;
-  editor: boolean;
-  onPickSection: (s: Section, hash?: string) => void;
-  onPickOrder: (o: Order) => void;
-  onPickCustomer: (nameOrEmail: string) => void;
-}) {
-  const q = rawQ.trim().toLowerCase();
-  const matchedOrders = orders
-    .filter(
-      (o) =>
-        o.orderNum.toLowerCase().includes(q) ||
-        (o.customerName || "").toLowerCase().includes(q) ||
-        (o.customerEmail || "").toLowerCase().includes(q)
-    )
-    .slice(0, 5);
-  // Distinct customers (by email or name) among the matches.
-  const customerKeys = new Map<string, string>();
-  for (const o of orders) {
-    const label = o.customerName || o.customerEmail;
-    if (!label) continue;
-    if ((o.customerName || "").toLowerCase().includes(q) || (o.customerEmail || "").toLowerCase().includes(q)) {
-      const key = (o.customerEmail || o.customerName).toLowerCase();
-      if (!customerKeys.has(key)) customerKeys.set(key, label);
-      if (customerKeys.size >= 4) break;
-    }
-  }
-  const customers = [...customerKeys.values()];
-  const destinations = panelSearch(rawQ, editor);
-  const empty = matchedOrders.length === 0 && customers.length === 0 && destinations.length === 0;
-
-  const rowStyle: React.CSSProperties = {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 10,
-    width: "100%",
-    textAlign: "left",
-    padding: "12px",
-    minHeight: 48,
-    fontSize: 12.5,
-    background: "transparent",
-    border: 0,
-    borderTop: "1px solid rgb(var(--ink-rgb) / .07)",
-    cursor: "pointer",
-  };
-
-  return (
-    <div
-      className="card"
-      style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: 50, padding: "4px 0", maxHeight: 300, overflowY: "auto", boxShadow: "0 10px 34px rgb(var(--ink-rgb) / .18)" }}
-    >
-      {empty ? (
-        <div style={{ padding: "10px 12px", fontSize: 12.5, color: "var(--text-faint)" }}>Sin resultados para “{rawQ.trim()}”.</div>
-      ) : (
-        <>
-          {destinations.map(d => <button key={d.section} onClick={() => onPickSection(d.section, d.hash)} style={rowStyle}>
-            <span><strong>{d.label}</strong><small style={{ display: "block", color: "var(--text-faint)", marginTop: 3 }}>{d.description}</small></span><span aria-hidden="true">→</span>
-          </button>)}
-          {matchedOrders.map((o) => (
-            <button key={o.id} onClick={() => onPickOrder(o)} style={{ ...rowStyle, borderTop: "none" }}>
-              <span style={{ fontWeight: 700 }}>
-                {o.orderNum} · {o.customerName || "—"}
-              </span>
-              <span style={{ color: "var(--text-faint)", flex: "none" }}>
-                {o.cancelledAt ? "cancelado" : STATUS_LABELS[o.status].toLowerCase()} · {fmtCents(o.totalCents)}
-              </span>
-            </button>
-          ))}
-          {customers.map((c) => (
-            <button key={c} onClick={() => onPickCustomer(c)} style={rowStyle}>
-              <IconLabel name="user" size={13}><span style={{ fontWeight: 700 }}>{c}</span></IconLabel>
-              <span style={{ color: "var(--text-faint)", flex: "none" }}>ver ficha →</span>
-            </button>
-          ))}
-        </>
-      )}
-    </div>
-  );
-}
+type StatusFilter = OrderListFilter;
 
 export default function AdminPage() {
   const { user, profile, loading, isAdmin, isEditor, isStaff, getToken } = useAuth();
@@ -196,26 +67,48 @@ export default function AdminPage() {
   const [notas, setNotas] = useState<Record<string, string>>({});
   const ready = orderFeed.ready;
   const [preorderCount, setPreorderCount] = useState(0);
-  const [error, setError] = useState("");
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [selectedOrderTab, setSelectedOrderTab] = useState<OrderWorkspaceTab>("pedido");
-  const openOrderId = (id: string, tab: OrderWorkspaceTab = "pedido") => { setSelectedOrderTab(tab); setSelectedOrderId(id); };
+  const openOrderId = (id: string, tab: OrderWorkspaceTab = "pedido") => {
+    setSelectedOrderTab(tab);
+    setSelectedOrderId(id);
+  };
   const openOrder = (order: Order, tab: OrderWorkspaceTab = "pedido") => openOrderId(order.id, tab);
   // Editors land on the only domain they have: the catalog.
-  const [section, setSection, navigationReady] = usePanelNavigation(isEditor, profile ? user?.uid : undefined);
+  const [section, setSection, navigationReady] = usePanelNavigation(
+    isEditor,
+    profile ? user?.uid : undefined,
+  );
   const contentRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (contentRef.current && !window.location.hash) contentRef.current.scrollTop = 0; }, [section]);
-  const invoiceSync = useInvoiceSync(ordersRaw, isAdmin && !selectedOrderId && ["hoy", "pedidos", "pagos", "ventas"].includes(section));
+  useEffect(() => {
+    if (contentRef.current && !window.location.hash) contentRef.current.scrollTop = 0;
+  }, [section]);
+  const invoiceSync = useInvoiceSync(
+    ordersRaw,
+    isAdmin && !selectedOrderId && ["hoy", "pedidos", "pagos", "ventas"].includes(section),
+  );
   // Global search (jump to an order/customer from anywhere) + seeds that pre-fill
   // the per-tab search boxes when a result is picked. `n` is a nonce so picking
   // the same result twice still re-triggers the effect.
   const [gq, setGq] = useState("");
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
-  useEffect(() => { setGlobalSearchOpen(false); setGq(""); }, [section]);
-  const [orderSeed, setOrderSeed] = useState<{ q: string; n: number; filter?: StatusFilter } | null>(null);
   useEffect(() => {
-    const url = new URL(window.location.href), q = url.searchParams.get("q");
-    if (q && url.searchParams.get("s") === "pedidos") { setOrderSeed({ q: q.slice(0, 120), n: Date.now() }); url.searchParams.delete("q"); window.history.replaceState(null, "", url); }
+    setGlobalSearchOpen(false);
+    setGq("");
+  }, [section]);
+  const [orderSeed, setOrderSeed] = useState<{
+    q: string;
+    n: number;
+    filter?: StatusFilter;
+  } | null>(null);
+  useEffect(() => {
+    const url = new URL(window.location.href),
+      q = url.searchParams.get("q");
+    if (q && url.searchParams.get("s") === "pedidos") {
+      setOrderSeed({ q: q.slice(0, 120), n: Date.now() });
+      url.searchParams.delete("q");
+      window.history.replaceState(null, "", url);
+    }
   }, []);
   const [customerSeed, setCustomerSeed] = useState<{ q: string; n: number } | null>(null);
   // Bumped by the floating "＋" button to jump to Pedidos with the manual form open.
@@ -245,7 +138,7 @@ export default function AdminPage() {
         });
         setNotas(next);
       },
-      () => setNotas({})
+      () => setNotas({}),
     );
     return unsub;
   }, [user, isAdmin]);
@@ -253,14 +146,24 @@ export default function AdminPage() {
   const orders = useMemo(
     // La nota privada manda sobre la que quedara en el documento viejo.
     () => ordersRaw.map((o) => (notas[o.id] ? { ...o, adminNote: notas[o.id] } : o)),
-    [ordersRaw, notas]
+    [ordersRaw, notas],
   );
 
-  const newOrderState = useNewAdminOrders(orders, isAdmin ? user?.uid : undefined, ready && !orderFeed.error);
-  const unreadOrders = sortAdminOrders(orders.filter(order => newOrderState.unread.includes(order.id)));
+  const newOrderState = useNewAdminOrders(
+    orders,
+    isAdmin ? user?.uid : undefined,
+    ready && !orderFeed.error,
+  );
+  const unreadOrders = sortAdminOrders(
+    orders.filter((order) => newOrderState.unread.includes(order.id)),
+  );
 
   if (loading || (profile && (!isStaff || !navigationReady))) {
-    return <div style={{ flex: 1, display: "grid", placeItems: "center" }}><div className="spinner" /></div>;
+    return (
+      <div style={{ flex: 1, display: "grid", placeItems: "center" }}>
+        <div className="spinner" />
+      </div>
+    );
   }
 
   async function verifyPayment(o: Order) {
@@ -269,7 +172,12 @@ export default function AdminPage() {
     const response = await fetch("/api/orders/verify-payment", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ orderId: o.id, bankConfirmed: true, expectedTotalCents: o.totalCents, proofRevision: o.zelleProofRevision ?? null }),
+      body: JSON.stringify({
+        orderId: o.id,
+        bankConfirmed: true,
+        expectedTotalCents: o.totalCents,
+        proofRevision: o.zelleProofRevision ?? null,
+      }),
     });
     if (!response.ok) {
       const result = await response.json().catch(() => ({}));
@@ -308,7 +216,6 @@ export default function AdminPage() {
   }
   const productActions = { save: saveProduct, remove: deleteProduct, saveConfig };
 
-
   /**
    * Crea el pedido manual y devuelve su id, o null si no salió.
    *
@@ -329,7 +236,10 @@ export default function AdminPage() {
     return d.orderId ?? null;
   }
 
-  async function sendBroadcast(subject: string, message: string): Promise<{ sent: number; total: number } | null> {
+  async function sendBroadcast(
+    subject: string,
+    message: string,
+  ): Promise<{ sent: number; total: number } | null> {
     const token = await getToken();
     if (!token) return null;
     const res = await fetch("/api/admin/broadcast", {
@@ -345,7 +255,9 @@ export default function AdminPage() {
   async function listCoupons(): Promise<Coupon[]> {
     const token = await getToken();
     if (!token) throw new Error("Recarga la página para verificar tu sesión.");
-    const res = await fetch("/api/admin/coupons", { headers: { Authorization: `Bearer ${token}` } });
+    const res = await fetch("/api/admin/coupons", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
     if (!res.ok) throw new Error("No se pudieron cargar los cupones.");
     return (await res.json()).coupons as Coupon[];
   }
@@ -370,7 +282,12 @@ export default function AdminPage() {
     if (!res.ok) throw new Error((await res.json()).error || "No se pudo guardar el cambio.");
     return true;
   }
-  const couponActions = { list: listCoupons, save: saveCoupon, remove: deleteCoupon, metrics: true };
+  const couponActions = {
+    list: listCoupons,
+    save: saveCoupon,
+    remove: deleteCoupon,
+    metrics: true,
+  };
 
   // Customer badges (custom, on top of the builtin set) + per-customer meta.
   async function listBadges(): Promise<Badge[]> {
@@ -404,7 +321,9 @@ export default function AdminPage() {
   async function listCustomerMeta(): Promise<CustomerMeta[]> {
     const token = await getToken();
     if (!token) throw new Error("Sesión no disponible");
-    const res = await fetch("/api/admin/customer-meta", { headers: { Authorization: `Bearer ${token}` } });
+    const res = await fetch("/api/admin/customer-meta", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
     if (!res.ok) throw new Error("No se pudieron cargar las fichas");
     return (await res.json()).metas as CustomerMeta[];
   }
@@ -430,8 +349,14 @@ export default function AdminPage() {
     const url = q ? `/api/admin/team?q=${encodeURIComponent(q)}` : "/api/admin/team";
     const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(typeof data.error === "string" && data.error ? data.error : "No se pudo cargar el equipo.");
-    return { team: (data.team ?? []) as TeamMember[], results: (data.results ?? []) as TeamMember[] };
+    if (!res.ok)
+      throw new Error(
+        typeof data.error === "string" && data.error ? data.error : "No se pudo cargar el equipo.",
+      );
+    return {
+      team: (data.team ?? []) as TeamMember[],
+      results: (data.results ?? []) as TeamMember[],
+    };
   }
   async function setTeamRole(uid: string, role: TeamRole): Promise<string | null> {
     const token = await getToken();
@@ -454,9 +379,16 @@ export default function AdminPage() {
     list: async () => {
       const token = await getToken();
       if (!token) throw new Error("No pudimos verificar tu sesión. Recarga la página.");
-      const res = await fetch("/api/admin/emails", { headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch("/api/admin/emails", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(typeof data.error === "string" && data.error ? data.error : "No se pudieron cargar los correos.");
+      if (!res.ok)
+        throw new Error(
+          typeof data.error === "string" && data.error
+            ? data.error
+            : "No se pudieron cargar los correos.",
+        );
       return { apagados: data.apagados ?? [], avisosInternos: data.avisosInternos ?? [] };
     },
     save: async (cambios) => {
@@ -469,17 +401,24 @@ export default function AdminPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) return null;
-      return typeof data.error === "string" && data.error ? data.error : "No se pudieron guardar los correos.";
+      return typeof data.error === "string" && data.error
+        ? data.error
+        : "No se pudieron guardar los correos.";
     },
     preview: async (correo, idioma) => {
       const token = await getToken();
       if (!token) return null;
-      const res = await fetch(`/api/admin/emails/preview?correo=${encodeURIComponent(correo)}&idioma=${encodeURIComponent(idioma)}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await fetch(
+        `/api/admin/emails/preview?correo=${encodeURIComponent(correo)}&idioma=${encodeURIComponent(idioma)}`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
       if (!res.ok) return null;
       const data = await res.json().catch(() => null);
-      return data && typeof data.html === "string" ? { asunto: String(data.asunto ?? ""), html: data.html } : null;
+      return data && typeof data.html === "string"
+        ? { asunto: String(data.asunto ?? ""), html: data.html }
+        : null;
     },
   };
 
@@ -489,9 +428,16 @@ export default function AdminPage() {
     list: async () => {
       const token = await getToken();
       if (!token) throw new Error("No pudimos verificar tu sesión. Recarga la página.");
-      const res = await fetch("/api/admin/texts", { headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch("/api/admin/texts", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(typeof data.error === "string" && data.error ? data.error : "No se pudieron cargar los textos.");
+      if (!res.ok)
+        throw new Error(
+          typeof data.error === "string" && data.error
+            ? data.error
+            : "No se pudieron cargar los textos.",
+        );
       return data.overrides ?? {};
     },
     save: async (changes) => {
@@ -504,15 +450,22 @@ export default function AdminPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) return null;
-      return typeof data.error === "string" && data.error ? data.error : "No se pudieron guardar los textos.";
+      return typeof data.error === "string" && data.error
+        ? data.error
+        : "No se pudieron guardar los textos.";
     },
     reset: async () => {
       const token = await getToken();
       if (!token) return "No pudimos verificar tu sesión. Recarga la página y prueba de nuevo.";
-      const res = await fetch("/api/admin/texts", { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch("/api/admin/texts", {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
       const data = await res.json().catch(() => ({}));
       if (res.ok) return null;
-      return typeof data.error === "string" && data.error ? data.error : "No se pudieron restaurar los textos.";
+      return typeof data.error === "string" && data.error
+        ? data.error
+        : "No se pudieron restaurar los textos.";
     },
   };
 
@@ -520,9 +473,16 @@ export default function AdminPage() {
     list: async () => {
       const token = await getToken();
       if (!token) throw new Error("No pudimos verificar tu sesión. Recarga la página.");
-      const res = await fetch("/api/admin/invites", { headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch("/api/admin/invites", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(typeof data.error === "string" && data.error ? data.error : "No se pudieron cargar las invitaciones.");
+      if (!res.ok)
+        throw new Error(
+          typeof data.error === "string" && data.error
+            ? data.error
+            : "No se pudieron cargar las invitaciones.",
+        );
       return (data.invites ?? []) as InviteRow[];
     },
     send: async (email: string, role: TeamRole, locale: "es" | "en"): Promise<string | null> => {
@@ -541,7 +501,9 @@ export default function AdminPage() {
           ? "La invitación quedó creada, pero el email no salió (revisa la configuración de Resend)."
           : null;
       }
-      return typeof data.error === "string" && data.error ? data.error : "No se pudo enviar la invitación.";
+      return typeof data.error === "string" && data.error
+        ? data.error
+        : "No se pudo enviar la invitación.";
     },
     revoke: async (inviteToken: string) => {
       const token = await getToken();
@@ -580,20 +542,31 @@ export default function AdminPage() {
       return null;
     },
   };
-  const teamActions = { list: listTeam, setRole: setTeamRole, account: accountActions, invites: inviteActions };
+  const teamActions = {
+    list: listTeam,
+    setRole: setTeamRole,
+    account: accountActions,
+    invites: inviteActions,
+  };
 
-  async function listAudit(onlyFlagged: boolean): Promise<{ entries: AuditRow[]; truncated: boolean }> {
+  async function listAudit(
+    onlyFlagged: boolean,
+  ): Promise<{ entries: AuditRow[]; truncated: boolean }> {
     const token = await getToken();
     if (!token) throw new Error("No pudimos verificar tu sesión. Recarga la página.");
     const res = await fetch(`/api/admin/audit?limit=150${onlyFlagged ? "&flagged=1" : ""}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(typeof data.error === "string" && data.error ? data.error : "No se pudo cargar el registro.");
+    if (!res.ok)
+      throw new Error(
+        typeof data.error === "string" && data.error
+          ? data.error
+          : "No se pudo cargar el registro.",
+      );
     return { entries: (data.entries ?? []) as AuditRow[], truncated: data.truncated === true };
   }
   const auditActions = { list: listAudit };
-
 
   /**
    * Como orderAction, pero devuelve el MENSAJE de error en vez de un booleano.
@@ -611,7 +584,8 @@ export default function AdminPage() {
       body: JSON.stringify(payload),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) return typeof data.error === "string" && data.error ? data.error : "No se pudo guardar.";
+    if (!res.ok)
+      return typeof data.error === "string" && data.error ? data.error : "No se pudo guardar.";
     return null;
   }
 
@@ -632,9 +606,15 @@ export default function AdminPage() {
   }
   const orderActions = {
     saveNote: (o: Order, note: string) => orderAction("/api/orders/note", o.id, { note }),
-    cancel: (o: Order) => resolutionAction("/api/orders/cancel", o.id, { expectedRefundedCents: o.refundedCents ?? 0 }),
-    refund: (o: Order, amountCents?: number) => resolutionAction("/api/orders/refund", o.id, { expectedRefundedCents: o.refundedCents ?? 0, ...(amountCents != null ? { amountCents } : {}) }),
-    confirmDate: (o: Order, date: string, timeSlot: TimeSlot | null) => orderAction("/api/orders/confirm-date", o.id, { date, timeSlot }),
+    cancel: (o: Order) =>
+      resolutionAction("/api/orders/cancel", o.id, { expectedRefundedCents: o.refundedCents ?? 0 }),
+    refund: (o: Order, amountCents?: number) =>
+      resolutionAction("/api/orders/refund", o.id, {
+        expectedRefundedCents: o.refundedCents ?? 0,
+        ...(amountCents != null ? { amountCents } : {}),
+      }),
+    confirmDate: (o: Order, date: string, timeSlot: TimeSlot | null) =>
+      orderAction("/api/orders/confirm-date", o.id, { date, timeSlot }),
     invoice: async (o: Order) => {
       const token = await getToken();
       if (!token) return "No pudimos verificar tu sesión. Recarga la página.";
@@ -644,11 +624,15 @@ export default function AdminPage() {
         body: JSON.stringify({ orderId: o.id }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) return typeof data.error === "string" && data.error ? data.error : "Stripe no pudo mandar la factura.";
+      if (!res.ok)
+        return typeof data.error === "string" && data.error
+          ? data.error
+          : "Stripe no pudo mandar la factura.";
       return null;
     },
     payment: (payload: Record<string, unknown>) => postAdmin("/api/admin/orders/payment", payload),
-    setStatus: (o: Order, status: number) => postAdmin("/api/admin/orders/status", { orderId: o.id, status }),
+    setStatus: (o: Order, status: number) =>
+      postAdmin("/api/admin/orders/status", { orderId: o.id, status }),
     edit: async (payload: Record<string, unknown>) => {
       const token = await getToken();
       if (!token) return "No pudimos verificar tu sesión. Recarga la página.";
@@ -658,19 +642,42 @@ export default function AdminPage() {
         body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) return typeof data.error === "string" && data.error ? data.error : "No se pudo guardar el pedido.";
+      if (!res.ok)
+        return typeof data.error === "string" && data.error
+          ? data.error
+          : "No se pudo guardar el pedido.";
       return null;
     },
   };
 
   // Keep task badges aligned with the operational lists, excluding test orders.
-  const realOrders = orders.filter(o => !isTestOrder(o, o.adminNote || ""));
-  const operationalOrders = realOrders.filter(o => !o.cancelledAt && o.paymentStatus !== "refunded");
-  const zellePendingCount = operationalOrders.filter((o) => o.paymentMethod === "zelle" && o.paymentStatus === "pending" && !o.cancelledAt).length;
-  const toCoordinateCount = operationalOrders.filter((o) => o.status < 4 && !o.cancelledAt && !o.confirmedDate).length;
+  const realOrders = orders.filter((o) => !isTestOrder(o, o.adminNote || ""));
+  const operationalOrders = realOrders.filter(
+    (o) => !o.cancelledAt && o.paymentStatus !== "refunded",
+  );
+  const zellePendingCount = operationalOrders.filter(
+    (o) => o.paymentMethod === "zelle" && o.paymentStatus === "pending" && !o.cancelledAt,
+  ).length;
+  const toCoordinateCount = operationalOrders.filter(
+    (o) => o.status < 4 && !o.cancelledAt && !o.confirmedDate,
+  ).length;
 
-  const invoicePendingCount = operationalOrders.filter(o => o.stripeInvoiceId && o.stripeInvoiceStatus !== "void" && (o.paymentStatus !== "paid" || o.stripeInvoiceSyncReview)).length;
-  const sectionBadge = (s: Section) => s === "whatsapp" ? whatsappUnread : s === "pedidos" ? toCoordinateCount : s === "solicitudes" ? preorderCount : s === "pagos" ? zellePendingCount + invoicePendingCount : 0;
+  const invoicePendingCount = operationalOrders.filter(
+    (o) =>
+      o.stripeInvoiceId &&
+      o.stripeInvoiceStatus !== "void" &&
+      (o.paymentStatus !== "paid" || o.stripeInvoiceSyncReview),
+  ).length;
+  const sectionBadge = (s: Section) =>
+    s === "whatsapp"
+      ? whatsappUnread
+      : s === "pedidos"
+        ? toCoordinateCount
+        : s === "solicitudes"
+          ? preorderCount
+          : s === "pagos"
+            ? zellePendingCount + invoicePendingCount
+            : 0;
   // The bar an editor sees is a different shape, so every lookup goes through it.
   const nav = navFor(isEditor);
   const groupBadge = (key: string) =>
@@ -682,1569 +689,385 @@ export default function AdminPage() {
     <>
       {user && <PanelTour role={isEditor ? "editor" : "admin"} uid={user.uid} />}
       <div className="admin-workspace">
-      <AdminSidebar nav={nav} section={section} badgeOf={sectionBadge} onPick={setSection} />
-      <div className={`admin-main ${workspaceStyles.main}`}>
-      <header className="admin-header">
-        <div>
-          <span className="admin-eyebrow">NOT. / {groupMeta.label}</span>
-          <h1 className="admin-title">
-            {SECTION_INFO[section].title}
-          </h1>
-        </div>
-        <div className="admin-header-actions">
-          {isAdmin && <button className={`btn btn-terracotta ${workspaceStyles.newOrder}`} aria-label="Crear pedido" onClick={() => setManualOpenNonce(Date.now())}><Icon name="plus" size={16} /><span>Pedido</span></button>}
-          <details key={section} className="admin-utilities" onKeyDown={e => { if (e.key === "Escape") { e.currentTarget.open = false; e.currentTarget.querySelector("summary")?.focus(); } }}>
-            <summary aria-label={`Más opciones de ${SECTION_INFO[section].title.toLowerCase()}`}><Icon name="dots" size={20} /></summary>
+        <AdminSidebar nav={nav} section={section} badgeOf={sectionBadge} onPick={setSection} />
+        <div className={`admin-main ${workspaceStyles.main}`}>
+          <header className="admin-header">
             <div>
-              <button className={workspaceStyles.utilityAction} onClick={e => { setGlobalSearchOpen(true); e.currentTarget.closest("details")!.open = false; }}>Buscar en todo el panel</button>
-              {groupMeta.sections.filter(s => s.key !== section).map(s => <button key={s.key} className={workspaceStyles.utilityAction} onClick={e => { e.currentTarget.closest("details")!.open = false; setSection(s.key); }}>{s.label}{sectionBadge(s.key) ? ` · ${sectionBadge(s.key)}` : ""}</button>)}
-              {isAdmin && section === "produccion" && <Link href="/app/obrador"><Icon name="flame" size={16} /> Abrir obrador</Link>}
-              <details className={workspaceStyles.sectionHelp}><summary>Ayuda de esta sección</summary><p>{SECTION_INFO[section].desc}</p><p>{SECTION_INFO[section].help}</p></details>
-              <Link href="/app/ayuda"><Icon name="chat" size={16} /> Ayuda del panel</Link>
-              <Link href="/app"><Icon name="store" size={16} /> Ver tienda</Link>
+              <span className="admin-eyebrow">NOT. / {groupMeta.label}</span>
+              <h1 className="admin-title">{SECTION_INFO[section].title}</h1>
             </div>
-          </details>
-        </div>
-      </header>
-
-      {/* Find a task or a record; each role sees only its allowed destinations. */}
-      {globalSearchOpen && <div className="admin-search">
-        <Icon name="search" size={18} />
-        <input
-          className="field"
-          type="search"
-          aria-label="Buscar en el panel"
-          autoFocus
-          placeholder={isEditor ? "Buscar productos, fotos, contenido…" : "Buscar pedidos, clientes o una tarea…"}
-          onKeyDown={(e) => { if (e.key === "Escape") { setGq(""); setGlobalSearchOpen(false); } }}
-          value={gq}
-          onChange={(e) => setGq(e.target.value)}
-          style={{ width: "100%", fontSize: 13 }}
-        />
-        {gq.trim().length >= 2 && (
-          <GlobalSearchResults
-            orders={isEditor ? [] : orders}
-            editor={isEditor}
-            onPickSection={(s, hash) => { setSection(s, hash); setGq(""); }}
-            query={gq}
-            onPickOrder={(o) => {
-              openOrder(o);
-              setGq("");
-            }}
-            onPickCustomer={(c) => {
-              setSection("clientes");
-              setCustomerSeed({ q: c, n: Date.now() });
-              setGq("");
-            }}
-          />
-        )}
-        <button className="btn" aria-label="Cerrar búsqueda global" onClick={() => { setGq(""); setGlobalSearchOpen(false); }}><Icon name="x" size={16} /></button>
-      </div>}
-
-      {isAdmin && unreadOrders.length > 0 && <div className="card" role="status" style={{ margin: "0 16px 10px", padding: 12, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", borderLeft: "4px solid var(--terracotta)" }}>
-        <span style={{ flex: 1 }}><strong>{unreadOrders.length} {unreadOrders.length === 1 ? "pedido nuevo" : "pedidos nuevos"}</strong><small style={{ display: "block" }}>Sin abrir en este dispositivo</small></span>
-        <button className="btn btn-primary" onClick={() => openOrder(unreadOrders[0])}>Abrir el más reciente →</button>
-        {unreadOrders.length > 1 && <button className="btn" onClick={() => { setSection("pedidos"); setOrderSeed({ q: "", filter: "new", n: Date.now() }); }}>Ver nuevos</button>}
-      </div>}
-
-      <div className="admin-scroll" ref={contentRef}>
-        {isAdmin && orderFeed.error && <p className="card" role="alert" style={{ padding: 16 }}>{orderFeed.error}</p>}
-        {isAdmin && orderFeed.incompleteWork && <div className="card" role="status" style={{ padding: 16 }}><p>Hay más pedidos activos o por cobrar pendientes de cargar. Los contadores y las listas todavía son parciales.</p><button className="btn" onClick={orderFeed.loadMoreWork}>Cargar más pedidos pendientes</button></div>}
-        <PreorderInbox
-          visible={section === "solicitudes"}
-          expanded={section === "solicitudes"}
-          onCountChange={setPreorderCount}
-          onNewOrder={() => setManualOpenNonce((n) => n + 1)}
-        />
-        {error && (
-          <div className="card" style={{ padding: "12px 16px", flex: "none", background: "var(--cream-alt)", fontSize: 13, color: "var(--terracotta)" }}>
-            <IconLabel name="alert" size={13}>{error}</IconLabel>
-          </div>
-        )}
-        {invoiceSync.failed && <div className="card" role="status" style={{ padding: "12px 16px", flex: "none", fontSize: 13, color: "var(--terracotta)" }}>
-          No pudimos actualizar algunas facturas desde Stripe. Volveremos a intentarlo automáticamente.
-        </div>}
-        {!ready ? (
-          <div style={{ display: "grid", placeItems: "center", padding: 30 }}><div className="spinner" /></div>
-        ) : (
-          <>
-            {section === "hoy" ? (
-              <HoyTab orders={orders} go={setSection} preorderCount={preorderCount} onOpen={openOrder} onOpenOrder={openOrderId} />
-            ) : section === "pedidos" ? (
-              <>
-                <OrdersList orders={orders} unread={newOrderState.unread} onOpen={openOrder} seed={orderSeed} />
-                <div className="card" style={{ padding: 16 }}><p>Los pedidos activos y por cobrar se consultan sin límite de antigüedad. El historial cerrado se carga por páginas.</p>{orderFeed.hasMoreHistory ? <button className="btn" disabled={orderFeed.historyBusy} onClick={() => void orderFeed.loadHistory()}>{orderFeed.historyBusy ? "Cargando…" : "Cargar 100 pedidos anteriores"}</button> : <small>Fin del historial cargado.</small>}</div>
-              </>
-            ) : section === "produccion" ? (
-              <ProductionTab onOpenOrder={openOrderId} />
-            ) : section === "costos" ? (
-              <AccountingWorkspace costsOnly />
-            ) : section === "solicitudes" ? null : section === "ventas" ? (
-              <>
-                <div className="card" role="status" style={{ padding: 16 }}>
-                  <p>{orderFeed.hasMoreHistory || orderFeed.incompleteWork ? "Vista parcial: las cifras y el CSV incluyen únicamente los pedidos cargados. Amplía el historial para revisar ventas anteriores." : "Historial cargado completo. Las cifras corresponden a los pedidos gestionados en este panel."}</p>
-                  {orderFeed.hasMoreHistory && <button className="btn" disabled={orderFeed.historyBusy} onClick={() => void orderFeed.loadHistory()}>{orderFeed.historyBusy ? "Cargando…" : "Cargar 100 pedidos anteriores"}</button>}
-                </div>
-                <WebsiteSales orders={realOrders} onOpen={order => openOrder(order, "pago")} />
-              </>
-            ) : section === "pagos" ? (
-              <PendingPayments orders={operationalOrders} onVerify={verifyPayment} onOpen={order => openOrder(order, "pago")} />
-            ) : section === "disponibilidad" ? (
-              <>
-                <div id="disponibilidad" className="today-availability"><LaSemana orders={orders} onSave={saveConfig} /></div>
-                <DeliveryScheduleSettings onSave={saveConfig} />
-              </>
-            ) : section === "productos" ? (
-              <ProductosTab actions={productActions} canPrice={isAdmin} />
-            ) : section === "pagina" ? (
-              <PaginaTab textActions={textActions} onSaveConfig={productActions.saveConfig} />
-            ) : section === "promos" ? (
-              <PromosTab couponActions={couponActions} onSend={sendBroadcast} canPrice={isAdmin} />
-            ) : section === "negocio" ? (
-              <NegocioTab onSave={productActions.saveConfig} />
-            ) : section === "equipo" ? (
-              <EquipoTab actions={teamActions} meUid={user?.uid ?? ""} />
-            ) : section === "whatsapp" ? (
-              <WhatsAppInbox orders={orders} onOpenOrder={openOrderId} orderWorkspaceOpen={!!selectedOrderId} />
-            ) : section === "correos" ? (
-              <CorreosTab actions={correosActions} />
-            ) : section === "registro" ? (
-              <RegistroTab actions={auditActions} />
-            ) : (
-              <>{orderFeed.hasMoreHistory && <div className="card" style={{ padding: 16 }}><p>Las fichas y sus importes reflejan los pedidos cargados. Amplía el historial para incluir compras anteriores.</p><button className="btn" disabled={orderFeed.historyBusy} onClick={() => void orderFeed.loadHistory()}>{orderFeed.historyBusy ? "Cargando…" : "Cargar más historial de clientes"}</button></div>}<CustomersWorkspace onOpen={openOrder} orders={orders} badgeActions={badgeActions} metaActions={customerMetaActions} accountActions={accountActions} seed={customerSeed} /></>
-            )}
-          </>
-        )}
-      </div>
-
-      {isAdmin && <NuevoPedidoForm showTrigger={false} onCreate={createManualOrder} autoOpen={manualOpenNonce} orders={orders} onCreated={openOrderId} />}
-      {isAdmin && selectedOrderId && <OrderWorkspace key={`${user?.uid}:${selectedOrderId}`} orderId={selectedOrderId} initialTab={selectedOrderTab} onReturnToConversation={section === "whatsapp" ? () => setSelectedOrderId(null) : undefined} onViewed={newOrderState.markSeen} actions={orderActions} onVerify={verifyPayment} onClose={() => setSelectedOrderId(null)} />}
-      <AdminBar nav={nav} section={section} activeGroup={activeGroup} badgeOf={groupBadge} onPick={setSection} />
-      </div>
-      </div>
-    </>
-  );
-}
-
-// ── Hoy (dashboard) ──────────────────────────────────────────────────
-function ProductionTab({ onOpenOrder }: { onOpenOrder: (id: string) => void }) {
-  const today = useKitchenToday();
-  const [selected, setSelected] = useState("");
-  const date = selected || today;
-  if (!date) return <p role="status">Cargando fecha…</p>;
-  return <><label className="card" style={{ padding: 16 }}>Fecha de producción <input type="date" value={date} onChange={event => setSelected(event.target.value)} /></label><TodayProduction date={date} title="Producción del día" onOpenOrder={onOpenOrder} /><Link className="btn" href={`/app/obrador?date=${encodeURIComponent(date)}&view=production`}>Abrir planificación completa →</Link></>;
-}
-
-function HoyTab({ orders, go, onOpen, onOpenOrder, preorderCount }: {
-  orders: Order[];
-  go: (s: Section) => void;
-  onOpen: (order: Order, tab?: "pedido" | "pago") => void;
-  onOpenOrder: (id: string) => void;
-  preorderCount: number;
-}) {
-  const today = useKitchenToday();
-  const { abierta } = useConfigTienda();
-  const [queue, setQueue] = useState<"payments" | "coordinate" | null>(null);
-  const live = orders.filter(o => !o.cancelledAt && o.paymentStatus !== "refunded" && !isTestOrder(o, o.adminNote || ""));
-  const pendingPayments = live.filter(o => (o.paymentMethod === "zelle" && o.paymentStatus === "pending") || (o.stripeInvoiceId && o.stripeInvoiceStatus !== "void" && (o.paymentStatus !== "paid" || o.stripeInvoiceSyncReview)));
-  const toCoordinate = live.filter(o => o.status < 4 && !o.confirmedDate);
-  const todayRevenue = live.filter(o => o.paymentStatus === "paid" && !!paymentDate(o) && kitchenDate(new Date(paymentDate(o)!)) === today)
-    .reduce((a, o) => a + ingresoDe(o), 0);
-
-  return (
-    <>
-      <BackupStatus compact />
-      <div className="card today-store"><span><strong>Tienda {abierta ? "abierta" : "cerrada"}</strong><small>Apertura, días disponibles y franjas de entrega.</small></span><button className="btn" onClick={() => go("disponibilidad")}>Ver calendario →</button></div>
-      <div className={workspaceStyles.heading}><div><h2>Por atender</h2><p>Empieza por lo que necesita una respuesta.</p></div></div>
-      <section className="today-actions" aria-label="Tareas pendientes">
-        {pendingPayments.length > 0 && <button className="card" onClick={() => setQueue("payments")}><strong>{pendingPayments.length}</strong><span>Pagos por revisar<small>Zelle y facturas de clientes</small></span><span aria-hidden="true">→</span></button>}
-        {toCoordinate.length > 0 && <button className="card" onClick={() => setQueue("coordinate")}><strong>{toCoordinate.length}</strong><span>Fechas por confirmar<small>Pedidos que necesitan coordinación</small></span><span aria-hidden="true">→</span></button>}
-        {preorderCount > 0 && <button className="card" onClick={() => go("solicitudes")}><strong>{preorderCount}</strong><span>Solicitudes web<small>Personas que esperan una respuesta</small></span><span aria-hidden="true">→</span></button>}
-      </section>
-      {!pendingPayments.length && !toCoordinate.length && !preorderCount && <p className="card" style={{ padding: 16 }}>Todo al día en los pedidos cargados. Puedes continuar con la producción.</p>}
-      {queue && <section aria-label="Pedidos por atender" style={{ display: "grid", gap: 10 }}>
-        <div className={workspaceStyles.heading}><h2>{queue === "payments" ? "Pagos por revisar" : "Fechas por confirmar"}</h2><button className="btn" onClick={() => setQueue(null)}>Ocultar</button></div>
-        {(queue === "payments" ? pendingPayments : toCoordinate).map(order => <OrderSummaryRow key={order.id} order={order} onOpen={o => onOpen(o, queue === "payments" ? "pago" : "pedido")} />)}
-        {!(queue === "payments" ? pendingPayments : toCoordinate).length && <p>Ya no quedan pedidos pendientes en esta lista.</p>}
-      </section>}
-      <TodayProduction date={today} onOpenOrder={onOpenOrder} />
-      <div className={workspaceStyles.heading}><h2>Accesos rápidos</h2></div>
-      <div className={workspaceStyles.quickLinks}>
-        <button onClick={() => go("pedidos")}><Icon name="box" size={20} />Ver pedidos</button>
-        <button onClick={() => go("productos")}><Icon name="store" size={20} />Precios y productos</button>
-      </div>
-      <details className="card today-more">
-        <summary>Ingresos y avisos</summary>
-        <p>Cobrado hoy en los pedidos cargados: <strong>{fmtCents(todayRevenue)}</strong></p>
-        <button className="btn" onClick={() => go("ventas")}>Ver ventas →</button>
-        <PushToggle />
-      </details>
-    </>
-  );
-}
-
-// Actions the obrador can run on an order.
-
-type StatusFilter = OrderListFilter;
-
-// ── Manual order (IG / word of mouth), created by the obrador ─────────
-const MANUAL_PAY = [
-  { v: "cash", l: "Efectivo" },
-  { v: "zelle", l: "Zelle" },
-  { v: "card", l: "Tarjeta" },
-  { v: "other", l: "Otro" },
-];
-
-/**
- * El interruptor de la lista de precios de un pedido.
- *
- * Se enciende solo al elegir un cliente cuyo último pedido fue mayorista, así
- * que en la práctica se toca una vez por cliente. Y dice en voz alta lo que
- * casi provoca un error caro: qué productos NO tienen precio mayorista puesto
- * y por lo tanto se le van a cobrar al precio de siempre.
- */
-function ListaDePrecios({ wholesale, onChange, sinMayorista }: { wholesale: boolean; onChange: (v: boolean) => void; sinMayorista: Product[] }) {
-  return (
-    <div
-      style={{
-        background: wholesale ? "rgb(var(--accent-rgb) / .1)" : "var(--cream-alt)",
-        border: `1px solid ${wholesale ? "rgb(var(--accent-rgb) / .35)" : "rgb(var(--ink-rgb) / .1)"}`,
-        borderRadius: 12,
-        padding: "10px 12px",
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-        <div style={{ fontSize: 12.5, minWidth: 0 }}>
-          <span style={{ fontWeight: 700, color: wholesale ? "var(--terracotta)" : "var(--ink)" }}>
-            {wholesale ? "Precios mayoristas" : "Precios de siempre"}
-          </span>
-          <HelpTip align="left" text="Los mayoristas (un café, un negocio) pagan la lista mayorista que pones en cada producto, dentro de Tienda › Productos. Al elegir un cliente que ya te compró al por mayor, esto se enciende solo." />
-        </div>
-        <button
-          type="button"
-          onClick={() => onChange(!wholesale)}
-          className="btn"
-          aria-pressed={wholesale}
-          style={{
-            flex: "none",
-            padding: "7px 13px",
-            fontSize: 12,
-            fontWeight: 700,
-            background: wholesale ? "var(--terracotta)" : "#fff",
-            color: wholesale ? "#fff" : "rgb(var(--ink-rgb) / .7)",
-            border: "1px solid var(--line-strong)",
-          }}
-        >
-          <IconLabel name="store" size={13}>{wholesale ? "Mayorista" : "Poner mayorista"}</IconLabel>
-        </button>
-      </div>
-      {wholesale && sinMayorista.length > 0 && (
-        <div style={{ marginTop: 7, fontSize: 11.5, lineHeight: 1.45, color: "var(--terracotta)", fontWeight: 600 }}>
-          <IconLabel name="alert" size={12}>
-            Sin precio mayorista, van al precio de siempre: {sinMayorista.map((p) => p.nameEs).join(", ")}. Se pone en Tienda › Productos.
-          </IconLabel>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, onCreated }: { showTrigger?: boolean; onCreated?: (id: string) => void; onCreate: (payload: Record<string, unknown>) => Promise<string | null>; autoOpen?: number; orders?: Order[] }) {
-  const { catalog } = useCart();
-  const store = useStoreConfig();
-  // A precio mayorista, el catálogo entero se cuenta con la otra lista. No hay
-  // una segunda aritmética: es el MISMO producto con otros precios, así que
-  // los totales, los escalones y el resumen de abajo siguen siendo el mismo
-  // código que en un pedido normal.
-  const [wholesale, setWholesale] = useState(false);
-  const activos = catalog.filter((p) => p.active !== false);
-  const products = wholesale ? activos.map(wholesaleView) : activos;
-  const sinMayorista = wholesale ? missingWholesale(activos) : [];
-  const today = toDateInput(new Date());
-
-  const [open, setOpen] = useState(false);
-  // The floating "＋" bumps `autoOpen` to land here with the form expanded.
-  useEffect(() => {
-    if (autoOpen) setOpen(true);
-  }, [autoOpen]);
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-
-  // Existing-customer quick fill: typing a name, phone or email that matches a
-  // known customer (from recent orders) offers to auto-complete the contact.
-  const [custQ, setCustQ] = useState("");
-  // Todo lo que ya sabemos de quien pidió antes: contacto, lista de precios y
-  // dirección. Sale de los pedidos que esta pantalla ya tiene cargados, así que
-  // no cuesta una consulta más. La lógica vive en clienteConocido.ts, aparte,
-  // para poder probarla.
-  const fichas = useMemo(() => fichasRapidas(orders), [orders]);
-  const custMatches = useMemo(() => buscarFichas(fichas, custQ), [custQ, fichas]);
-  const [autorrellenado, setAutorrellenado] = useState("");
-
-  /**
-   * Elegir a un cliente conocido trae TODO lo suyo, no sólo el nombre.
-   *
-   * Su lista de precios: si su último pedido fue mayorista, éste arranca
-   * mayorista, y así la marca hay que ponerla una vez y no en cada pedido.
-   *
-   * Y su dirección, que es lo que de verdad se escribía una y otra vez. Viene
-   * de la última vez que pidió a domicilio, aunque desde entonces haya venido a
-   * recoger. Se rellena siempre, incluso si este pedido arranca como retiro:
-   * así, si acaba siendo delivery, ya está puesta. Y se puede corregir a mano,
-   * porque la gente se muda.
-   */
-  function pickCustomer(c: FichaRapida) {
-    setName(c.name);
-    setPhone(c.phone);
-    setEmail(c.email);
-    setCustQ("");
-    setWholesale(c.wholesale);
-    setFulfillment(c.fulfillment);
-    // Lo que se le cobró la última vez de envío: para un mayorista, el viaje a
-    // su local cuesta lo mismo esta semana que la pasada.
-    setEnvio(c.deliveryFeeCents !== null ? String(c.deliveryFeeCents / 100) : "");
-    if (c.address) {
-      setAddr({
-        line1: c.address.line1 ?? "",
-        line2: c.address.line2 ?? "",
-        city: c.address.city ?? "",
-        zip: c.address.zip ?? "",
-        instructions: c.address.instructions ?? "",
-      });
-    }
-    // Que se sepa que lo puso la aplicación y no tú: una dirección que aparece
-    // sola sin decir de dónde salió es una dirección que nadie se cree.
-    setAutorrellenado(c.address ? "Traído de su último pedido, dirección incluida." : "Traído de su último pedido.");
-  }
-
-  const [qty, setQty] = useState<Record<string, number>>({});
-  const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
-  const [addr, setAddr] = useState({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
-  // El envío de un mayorista se escribe: depende de dónde esté. En dólares,
-  // como se teclea; a centavos sólo al mandarlo.
-  const [envio, setEnvio] = useState("");
-  // El comprobante de Zelle, en espera. No se puede subir todavía: va a una
-  // carpeta con el número del pedido, y el pedido aún no existe. Se sube en
-  // cuanto se crea, justo abajo en submit().
-  const [comprobante, setComprobante] = useState<File | null>(null);
-  const { adjuntar } = useZelleProofAdmin();
-  const [date, setDate] = useState(today);
-  const [timeSlot, setTimeSlot] = useState<TimeSlot | null>(null);
-  const [paid, setPaid] = useState(false);
-  const [method, setMethod] = useState("cash");
-  const [notes, setNotes] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
-  const [weeklyPlan, setWeeklyPlan] = useState(false);
-  const [weeks, setWeeks] = useState(4);
-  const [received, setReceived] = useState("");
-  const [planPaidAt, setPlanPaidAt] = useState(() => newYorkDateTime(Date.now()));
-  const submitLock = useRef(false);
-  const planAttempt = useRef<string | null>(null);
-
-  const itemsCents = products.reduce((a, p) => a + lineTotalCents(p, qty[p.id] || 0), 0);
-  // El envío que se va a cobrar. A un mayorista a domicilio, el que se escriba
-  // —la tarifa plana de la casa es para el cliente del barrio, no para alguien
-  // que puede estar en otro condado—. Vacío cuenta como cero, que es lo que se
-  // ve en el total mientras se decide.
-  const envioAMano = wholesale && fulfillment === "delivery";
-  const envioCents = Math.max(0, Math.round((Number(envio.replace(",", ".")) || 0) * 100));
-  const fee = fulfillment === "delivery" ? (envioAMano ? envioCents : store.deliveryFeeCents) : 0;
-  const total = itemsCents + fee;
-  const hasItems = itemsCents > 0;
-
-
-  function reset() {
-    setWeeklyPlan(false); setWeeks(4); setReceived(""); setPlanPaidAt(newYorkDateTime(Date.now())); planAttempt.current = null;
-    setName(""); setPhone(""); setEmail(""); setQty({}); setFulfillment("pickup");
-    setAddr({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
-    setDate(today); setTimeSlot(null); setPaid(false); setMethod("cash"); setNotes(""); setWholesale(false); setAutorrellenado(""); setEnvio(""); setComprobante(null);
-  }
-
-  async function submit() {
-    if (submitLock.current) return;
-    setMsg("");
-    if (!name.trim()) { setMsg("Falta el nombre."); return; }
-    if (!hasItems) { setMsg("Agrega al menos un producto."); return; }
-    if (fulfillment === "delivery" && (!addr.line1.trim() || !addr.city.trim() || !addr.zip.trim())) {
-      setMsg("Para delivery: calle, ciudad y código postal."); return;
-    }
-    const receivedCents = /^\d+(?:[.,]\d{1,2})?$/.test(received.trim()) ? Math.round(Number(received.replace(",", ".")) * 100) : NaN;
-    const collectedAt = parseNewYorkDateTime(planPaidAt);
-    if (weeklyPlan) {
-      try { fourWeeklyDates(date, weeks); } catch (error) { setMsg((error as Error).message); return; }
-      const error = prepaidAmountError(receivedCents, total, weeks);
-      if (error) { setMsg(error); return; }
-      if (!paid) { setMsg("Confirma que recibiste el pago completo de las entregas seleccionadas."); return; }
-      if (!validPaymentDate(collectedAt)) { setMsg("Revisa la fecha del cobro recibido."); return; }
-      planAttempt.current ||= crypto.randomUUID();
-    }
-    submitLock.current = true;
-    setBusy(true);
-    try {
-      const nuevoId = await onCreate({
-        customerName: name.trim(),
-        customerPhone: phone.trim() || null,
-        customerEmail: email.trim() || null,
-        items: products.filter((p) => (qty[p.id] || 0) > 0).map((p) => ({ productId: p.id, qty: qty[p.id] })),
-        fulfillment,
-        date,
-        timeSlot,
-        address: fulfillment === "delivery" ? addr : null,
-        paid,
-        paymentMethod: method,
-        wholesale,
-        ...(envioAMano ? { deliveryFeeCents: envioCents } : {}),
-        notes: notes.trim() || null,
-        ...(weeklyPlan ? { prepaid: { deliveries: weeks, requestId: planAttempt.current, amountCents: receivedCents, paidAt: collectedAt } } : {}),
-      });
-      if (!nuevoId) {
-        setMsg("No se pudo crear. Prueba de nuevo.");
-        return;
-      }
-      // El comprobante, ya con el pedido creado. Si falla la subida el pedido
-      // NO se deshace: ya está cargado y es lo que importa. Se avisa para que
-      // se pueda reintentar desde la tarjeta del pedido.
-      if (comprobante && method === "zelle") {
-        try {
-          await adjuntar(nuevoId, comprobante);
-        } catch (e) {
-          setMsg(`${weeklyPlan ? `Las ${weeks} entregas están creadas` : "Pedido creado"}, pero el comprobante no subió. No vuelvas a crearlas; abre el primer pedido para adjuntarlo: ${(e as Error).message}`);
-          reset();
-          return;
-        }
-      }
-      setMsg(weeklyPlan ? `✓ ${weeks} entregas creadas y pagadas · sin propina` : "✓ Pedido creado");
-      reset();
-      setTimeout(() => { setMsg(""); setOpen(false); onCreated?.(nuevoId); }, 1200);
-    } catch (error) {
-      setMsg(error instanceof Error ? error.message : "No se pudo confirmar el resultado. Reintenta sin cambiar los datos.");
-    } finally {
-      submitLock.current = false;
-      setBusy(false);
-    }
-  }
-
-  /**
-   * El formulario vive en un pop-up y no desplegado dentro de la pestaña.
-   *
-   * Desplegado empujaba la lista de pedidos hacia abajo, así que cargar uno
-   * nuevo te hacía perder de vista los que ya tenías; y en un teléfono el botón
-   * de crear quedaba a un scroll largo del primer campo. Dentro del Sheet, el
-   * formulario ocupa la pantalla, el botón de crear vive fijo en la barra de
-   * abajo y al cerrar la lista sigue donde estaba.
-   */
-  return (
-    <>
-      {showTrigger && <><ShareOrderLink />
-      <button onClick={() => setOpen(true)} className="btn btn-terracotta" style={{ flex: "none", padding: 13, fontSize: 14 }}>
-        <IconLabel name="plus" size={15}>Pedido manual (IG / boca)</IconLabel>
-      </button></>}
-
-      <Sheet
-        open={open}
-        onClose={() => { if (!submitLock.current) setOpen(false); }}
-        title="Pedido manual"
-        subtitle="Los que llegan por fuera de la app: Instagram, WhatsApp, boca a boca."
-        footer={
-          <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontWeight: 700, fontSize: 15 }}>
-              <span>{weeklyPlan ? `Total · ${Number.isInteger(weeks) ? weeks : "—"} entregas` : "Total"}{fee > 0 ? " (con envío)" : ""}</span>
-              <span style={{ color: "var(--terracotta)" }}>{fmtCents(total * (weeklyPlan ? (Number.isInteger(weeks) ? weeks : 0) : 1))}</span>
-            </div>
-            {msg && <div style={{ fontSize: 13, color: msg.startsWith("✓") ? "#2e7d32" : "var(--terracotta)", fontWeight: 700 }}>{msg}</div>}
-            <div style={{ display: "flex", gap: 8 }}>
-              <button disabled={busy} onClick={() => setOpen(false)} className="btn" style={{ flex: 1, padding: 13, fontSize: 13, background: "#fff", border: "1px solid var(--line-strong)", color: "var(--text-faint)", fontWeight: 700 }}>
-                Cancelar
-              </button>
-              <button onClick={submit} className="btn btn-terracotta" disabled={busy || !name.trim() || !hasItems} style={{ flex: 2, padding: 13, fontSize: 14, opacity: busy || !name.trim() || !hasItems ? 0.5 : 1 }}>
-                {busy ? "Creando…" : weeklyPlan ? `Crear ${Number.isInteger(weeks) ? weeks : "—"} entregas pagadas` : "Crear pedido"}
-              </button>
-            </div>
-          </div>
-        }
-      >
-    <fieldset disabled={busy} style={{ display: "flex", flexDirection: "column", gap: 11, border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-
-      <input className="field" value={name} onChange={(e) => { setName(e.target.value); setCustQ(e.target.value); setAutorrellenado(""); }} placeholder="Nombre del cliente *" />
-      {/* type="tel" saca el teclado numérico en el móvil, y formatPhoneInput
-          pone los paréntesis solo — pero deja en paz un @usuario de Instagram,
-          que en este campo es un contacto tan válido como un número. */}
-      <input
-        className="field"
-        type="tel"
-        inputMode="tel"
-        autoComplete="tel"
-        value={phone}
-        onChange={(e) => { const v = formatPhoneInput(e.target.value); setPhone(v); setCustQ(v); setAutorrellenado(""); }}
-        placeholder="Teléfono / @IG (opcional)"
-      />
-      <input className="field" type="email" value={email} onChange={(e) => { setEmail(e.target.value); setCustQ(e.target.value); setAutorrellenado(""); }} placeholder="Email (opcional — recibe avisos)" />
-      {custMatches.length > 0 && (
-        <div className="card" style={{ padding: "6px 0", border: "1px solid rgb(var(--accent-rgb) / .3)" }}>
-          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--terracotta)", padding: "3px 12px 5px" }}>
-            ¿Cliente existente?
-          </div>
-          {custMatches.map((c, i) => (
-            <button
-              key={`${c.email || c.phone || c.name}-${i}`}
-              onClick={() => pickCustomer(c)}
-              style={{ display: "block", width: "100%", textAlign: "left", padding: "8px 12px", fontSize: 12.5, background: "transparent", border: 0, borderTop: "1px solid rgb(var(--ink-rgb) / .06)", cursor: "pointer" }}
-            >
-              <span style={{ fontWeight: 700 }}>{c.name || "—"}</span>
-              <span style={{ color: "var(--text-faint)" }}>
-                {c.email ? ` · ${c.email}` : ""}{c.phone ? ` · ${formatPhoneDisplay(c.phone)}` : ""}
-              </span>
-              {/* La dirección, a la vista antes de tocar: es lo que más se
-                  agradece que se rellene solo y lo que peor sienta si se
-                  rellena mal. */}
-              {c.address && (
-                <span style={{ display: "block", marginTop: 2, fontSize: 11.5, color: "var(--terracotta)", fontWeight: 600 }}>
-                  <IconLabel name="pin" size={11}>{direccionCorta(c.address)}</IconLabel>
-                </span>
+            <div className="admin-header-actions">
+              {isAdmin && (
+                <button
+                  className={`btn btn-terracotta ${workspaceStyles.newOrder}`}
+                  aria-label="Crear pedido"
+                  onClick={() => setManualOpenNonce(Date.now())}
+                >
+                  <Icon name="plus" size={16} />
+                  <span>Pedido</span>
+                </button>
               )}
-            </button>
-          ))}
-        </div>
-      )}
+              <details
+                key={section}
+                className="admin-utilities"
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.currentTarget.open = false;
+                    e.currentTarget.querySelector("summary")?.focus();
+                  }
+                }}
+              >
+                <summary
+                  aria-label={`Más opciones de ${SECTION_INFO[section].title.toLowerCase()}`}
+                >
+                  <Icon name="dots" size={20} />
+                </summary>
+                <div>
+                  <button
+                    className={workspaceStyles.utilityAction}
+                    onClick={(e) => {
+                      setGlobalSearchOpen(true);
+                      e.currentTarget.closest("details")!.open = false;
+                    }}
+                  >
+                    Buscar en todo el panel
+                  </button>
+                  {groupMeta.sections
+                    .filter((s) => s.key !== section)
+                    .map((s) => (
+                      <button
+                        key={s.key}
+                        className={workspaceStyles.utilityAction}
+                        onClick={(e) => {
+                          e.currentTarget.closest("details")!.open = false;
+                          setSection(s.key);
+                        }}
+                      >
+                        {s.label}
+                        {sectionBadge(s.key) ? ` · ${sectionBadge(s.key)}` : ""}
+                      </button>
+                    ))}
+                  {isAdmin && section === "produccion" && (
+                    <Link href="/app/obrador">
+                      <Icon name="flame" size={16} /> Abrir obrador
+                    </Link>
+                  )}
+                  <details className={workspaceStyles.sectionHelp}>
+                    <summary>Ayuda de esta sección</summary>
+                    <p>{SECTION_INFO[section].desc}</p>
+                    <p>{SECTION_INFO[section].help}</p>
+                  </details>
+                  <Link href="/app/ayuda">
+                    <Icon name="chat" size={16} /> Ayuda del panel
+                  </Link>
+                  <Link href="/app">
+                    <Icon name="store" size={16} /> Ver tienda
+                  </Link>
+                </div>
+              </details>
+            </div>
+          </header>
 
-      {autorrellenado && (
-        <div style={{ fontSize: 12, color: "var(--terracotta)", fontWeight: 600, marginTop: -3 }}>
-          <IconLabel name="check" size={12}>{autorrellenado}</IconLabel>
-        </div>
-      )}
-
-      {/* La lista de precios de ESTE pedido. Va arriba de los productos y no
-          escondida abajo porque cambia todos los números que hay debajo: verla
-          después de haber cargado el pedido es verla tarde. */}
-      <ListaDePrecios wholesale={wholesale} onChange={setWholesale} sinMayorista={sinMayorista} />
-
-      <SectionLabel>Productos</SectionLabel>
-      {products.map((p) => (
-        <div key={p.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-          <div style={{ fontSize: 13.5, flex: 1, minWidth: 0 }}>{p.emoji} {p.nameEs} <span style={{ color: "var(--text-faint)", fontSize: 12 }}>· {fmtCents(p.priceCents)}</span></div>
-          {/* Tocando el número sale el teclado: treinta docenas son treinta
-              toques con los botones, y eso en un pedido mayorista es absurdo. */}
-          <QtyStepper
-            qty={qty[p.id] || 0}
-            onChange={(n) => { setQty((q) => ({ ...q, [p.id]: n })); }}
-            step={smallestStep(p)}
-            snap={(n) => snapQtyAdmin(p, n)}
-            stepDown={(q, st) => snapQtyAdmin(p, Math.max(0, q - st))}
-            name={p.nameEs}
-          />
-        </div>
-      ))}
-
-      <div style={{ display: "flex", gap: 8 }}>
-        {(["pickup", "delivery"] as const).map((f) => (
-          <button key={f} onClick={() => setFulfillment(f)} className="btn" style={{ flex: 1, padding: 10, fontSize: 12.5, fontWeight: 700, background: fulfillment === f ? "var(--ink)" : "#fff", color: fulfillment === f ? "var(--cream)" : "rgb(var(--ink-rgb) / .7)", border: "1px solid var(--line-strong)" }}>
-            <IconLabel name={f === "pickup" ? "pin" : "truck"} size={14}>{f === "pickup" ? "Pickup" : "Delivery"}</IconLabel>
-          </button>
-        ))}
-      </div>
-
-      <TimeSlotPicker value={timeSlot} onChange={setTimeSlot} confirmed />
-      {deliveryDateWarning(date, fulfillment, store) && <p role="status" style={{ fontSize: 12, color: "var(--terracotta)" }}>Fuera del calendario habitual. Al crear el pedido quedará acordado como una excepción de reparto para este cliente.</p>}
-
-      {fulfillment === "delivery" && (
-        <>
-          {/* Los mismos campos de antes, más el autocompletado de Google y el
-              veredicto antes de guardar. Es el sitio donde se cargan los
-              pedidos que dictó alguien por teléfono, y era el único donde la
-              dirección no pasaba por ningún lado. */}
-          <DireccionAdmin addr={addr} setAddr={setAddr} />
-
-          {/* A un mayorista el envío se le pone a mano: la tarifa plana de la
-              casa es para el cliente del barrio, y un mayorista puede estar a
-              diez cuadras o en otro condado. */}
-          {envioAMano ? (
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-faint)", flex: "none" }}>Envío $</span>
+          {/* Find a task or a record; each role sees only its allowed destinations. */}
+          {globalSearchOpen && (
+            <div className="admin-search">
+              <Icon name="search" size={18} />
               <input
                 className="field"
-                type="text"
-                inputMode="decimal"
-                value={envio}
-                onChange={(e) => setEnvio(e.target.value)}
-                placeholder="0.00"
-                style={{ flex: 1 }}
-                aria-label="Costo del envío para este mayorista"
+                type="search"
+                aria-label="Buscar en el panel"
+                autoFocus
+                placeholder={
+                  isEditor
+                    ? "Buscar productos, fotos, contenido…"
+                    : "Buscar pedidos, clientes o una tarea…"
+                }
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setGq("");
+                    setGlobalSearchOpen(false);
+                  }
+                }}
+                value={gq}
+                onChange={(e) => setGq(e.target.value)}
+                style={{ width: "100%", fontSize: 13 }}
               />
-              <HelpTip align="right" text="El envío de un mayorista depende de dónde esté, así que lo pones tú. Si eliges un cliente que ya pidió antes, viene puesto lo que le cobraste la última vez. Déjalo en 0 si no le cobras el viaje." />
-            </div>
-          ) : (
-            <div style={{ fontSize: 12, color: "var(--text-faint)" }}>
-              Envío: {fmtCents(store.deliveryFeeCents)} (la tarifa de la casa)
+              {gq.trim().length >= 2 && (
+                <GlobalSearchResults
+                  orders={isEditor ? [] : orders}
+                  editor={isEditor}
+                  onPickSection={(s, hash) => {
+                    setSection(s, hash);
+                    setGq("");
+                  }}
+                  query={gq}
+                  onPickOrder={(o) => {
+                    openOrder(o);
+                    setGq("");
+                  }}
+                  onPickCustomer={(c) => {
+                    setSection("clientes");
+                    setCustomerSeed({ q: c, n: Date.now() });
+                    setGq("");
+                  }}
+                />
+              )}
+              <button
+                className="btn"
+                aria-label="Cerrar búsqueda global"
+                onClick={() => {
+                  setGq("");
+                  setGlobalSearchOpen(false);
+                }}
+              >
+                <Icon name="x" size={16} />
+              </button>
             </div>
           )}
-        </>
-      )}
 
-      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-faint)" }}>Fecha</span>
-        <input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} style={{ flex: 1 }} />
-      </div>
-
-      <PrepaidPlanFields weeks={weeks} onWeeks={value => { setWeeks(value); setPaid(false); }} active={weeklyPlan} onToggle={value => { setWeeklyPlan(value); setPaid(false); if (value && !["cash", "zelle"].includes(method)) setMethod("zelle"); }} date={date} total={total} amount={received} onAmount={setReceived} paidAt={planPaidAt} onPaidAt={setPlanPaidAt} />
-
-      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <button onClick={() => setPaid((v) => !v)} className="btn" style={{ padding: "10px 14px", fontSize: 12.5, fontWeight: 700, background: paid ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .1)", color: paid ? "#fff" : "var(--text-faint)" }}>
-          {paid ? method === "zelle" ? "Ingreso visto en el banco" : "✓ Cobrado" : "A cobrar"}
-        </button>
-        <select className="field" value={method} onChange={(e) => setMethod(e.target.value)} style={{ flex: 1 }}>
-          {MANUAL_PAY.filter(m => !weeklyPlan || ["cash", "zelle"].includes(m.v)).map((m) => <option key={m.v} value={m.v}>{m.l}</option>)}
-        </select>
-        <HelpTip align="right" text="Marca “✓ Cobrado” solo si ya te pagaron. Si no, déjalo en “A cobrar” y lo cobras después. El método (efectivo/Zelle/tarjeta/otro) es cómo te pagaron o van a pagar." />
-      </div>
-
-      {/* El comprobante del Zelle, aquí y no después: quien carga un pedido de
-          Instagram tiene la captura delante en ese momento. Si se deja para
-          luego, la prueba de que te pagaron se queda en un chat. */}
-      {method === "zelle" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <p style={{ fontSize: 12.5, margin: 0 }}>Adjuntar una captura no confirma el pago. Marca el ingreso sólo después de verlo en tu banco.</p>
-          <label
-            className="btn"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 8,
-              minHeight: 44,
-              padding: "11px 14px",
-              fontSize: 13,
-              fontWeight: 700,
-              background: "#fff",
-              border: "1px solid var(--line-strong)",
-              color: comprobante ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .7)",
-              cursor: "pointer",
-            }}
-          >
-            <input
-              type="file"
-              accept="image/*"
-              style={{ display: "none" }}
-              onChange={(e) => setComprobante(e.target.files?.[0] ?? null)}
-            />
-            <IconLabel name={comprobante ? "check" : "paperclip"} size={15}>
-              {comprobante ? comprobante.name.slice(0, 28) : "Adjuntar comprobante del Zelle"}
-            </IconLabel>
-          </label>
-          {comprobante && (
-            <button
-              type="button"
-              onClick={() => setComprobante(null)}
-              style={{ background: "none", border: 0, padding: "6px 0", fontSize: 12, color: "var(--text-faint)", textAlign: "left", cursor: "pointer" }}
+          {isAdmin && unreadOrders.length > 0 && (
+            <div
+              className="card"
+              role="status"
+              style={{
+                margin: "0 16px 10px",
+                padding: 12,
+                display: "flex",
+                flexWrap: "wrap",
+                gap: 10,
+                alignItems: "center",
+                borderLeft: "4px solid var(--terracotta)",
+              }}
             >
-              Quitar el comprobante
-            </button>
-          )}
-        </div>
-      )}
-
-      <input className="field" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Nota (ej. pedido por IG @...)" />
-
-    </fieldset>
-      </Sheet>
-    </>
-  );
-}
-
-// Build a CSV of every order for accounting/export.
-
-function AnuncioTab({ onSend }: { onSend: (subject: string, message: string) => Promise<{ sent: number; total: number } | null> }) {
-  const [subject, setSubject] = useState("");
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<string | null>(null);
-  const [error, setError] = useState("");
-
-  const canSend = subject.trim() !== "" && message.trim() !== "" && !busy;
-
-  async function send() {
-    setError("");
-    setResult(null);
-    if (!subject.trim() || !message.trim()) return;
-    if (!confirm("¿Enviar este anuncio a todos los suscriptores?")) return;
-    setBusy(true);
-    try {
-      const r = await onSend(subject.trim(), message.trim());
-      if (!r) {
-        setError("No se pudo enviar. Revisa que el email esté configurado (Resend).");
-        return;
-      }
-      setResult(r.total === 0 ? "No hay suscriptores todavía." : `✓ Enviado a ${r.sent} de ${r.total} suscriptores.`);
-      if (r.sent > 0) {
-        setSubject("");
-        setMessage("");
-      }
-    } catch {
-      setError("No se pudo enviar. Intenta de nuevo.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <>
-      <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
-        <div style={{ fontWeight: 700, fontSize: 14 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="megaphone" size={14} />Anuncio a clientes <HelpTip align="left" text="Manda un email a TODOS los suscriptores de la lista de una sola vez (por ejemplo, para avisar una horneada nueva). Te pide confirmación antes de enviar." /></span></div>
-        <div style={{ fontSize: 12, color: "var(--text-faint)", marginTop: -4 }}>
-          Se envía por email a todos los suscriptores de la lista.
-        </div>
-        <label style={{ display: "block" }}>
-          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>Asunto</div>
-          <input className="field" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={140} placeholder="Nueva horneada este viernes 🥐" />
-        </label>
-        <label style={{ display: "block" }}>
-          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>Mensaje</div>
-          <textarea className="field" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={4000} rows={6} placeholder="Cuenta la novedad… (los saltos de línea se respetan)" style={{ width: "100%", resize: "vertical" }} />
-        </label>
-        {error && <div style={{ fontSize: 12.5, color: "var(--terracotta)" }}><IconLabel name="alert" size={12}>{error}</IconLabel></div>}
-        {result && <div style={{ fontSize: 12.5, color: "var(--ink)", fontWeight: 600 }}>{result}</div>}
-        <button onClick={send} className="btn btn-terracotta" disabled={!canSend} style={{ padding: 13, fontSize: 13.5 }}>
-          {busy ? "Enviando…" : "Enviar anuncio"}
-        </button>
-      </div>
-    </>
-  );
-}
-
-// ── Productos (edit price / availability) ────────────────────────────
-interface ProductActions {
-  save: (patch: Record<string, unknown>) => Promise<boolean>;
-  remove: (id: string) => Promise<boolean>;
-  saveConfig: (patch: Record<string, unknown>) => Promise<boolean>;
-}
-
-function BusinessConfig({ config, onSave, extras }: { config: BizConfig; extras: React.ReactNode; onSave: (patch: Record<string, unknown>) => Promise<boolean> }) {
-  const [recipient, setRecipient] = useState(config.zelleRecipient);
-  const [name, setName] = useState(config.zelleName);
-  const [pickups, setPickups] = useState(config.pickupPoints.join("\n"));
-  const [maxDozens, setMaxDozens] = useState(config.maxDozensPerDay ? String(config.maxDozensPerDay) : "");
-  const [deliveryFee, setDeliveryFee] = useState(String((config.deliveryFeeCents ?? DEFAULT_DELIVERY_FEE_CENTS) / 100));
-  const [cardFee, setCardFee] = useState(config.cardFeePct ? String(config.cardFeePct) : "");
-  const [invoiceDays, setInvoiceDays] = useState(String(config.invoiceDaysUntilDue ?? DEFAULT_INVOICE_DAYS));
-  const [closedMessage, setClosedMessage] = useState(config.closedMessage);
-  const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
-
-  const joined = config.pickupPoints.join("|");
-  useEffect(() => {
-    setRecipient(config.zelleRecipient);
-    setName(config.zelleName);
-    setPickups(config.pickupPoints.join("\n"));
-    setMaxDozens(config.maxDozensPerDay ? String(config.maxDozensPerDay) : "");
-    setDeliveryFee(String((config.deliveryFeeCents ?? DEFAULT_DELIVERY_FEE_CENTS) / 100));
-    setCardFee(config.cardFeePct ? String(config.cardFeePct) : "");
-    setInvoiceDays(String(config.invoiceDaysUntilDue ?? DEFAULT_INVOICE_DAYS));
-    setClosedMessage(config.closedMessage);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config.zelleRecipient, config.zelleName, joined, config.maxDozensPerDay, config.deliveryFeeCents, config.invoiceDaysUntilDue, config.closedMessage]);
-
-  async function save() {
-    setBusy(true);
-    setSaved(false);
-    try {
-      const ok = await onSave({
-        zelleRecipient: recipient.trim(),
-        zelleName: name.trim(),
-        pickupPoints: pickups.split(/[\n,]/).map((s) => s.trim()).filter(Boolean),
-        maxDozensPerDay: Math.max(0, Math.floor(Number(maxDozens)) || 0),
-        deliveryFeeCents: Math.max(0, Math.round((Number(deliveryFee) || 0) * 100)),
-        cardFeePct: Math.max(0, Math.min(10, Number(cardFee) || 0)),
-        invoiceDaysUntilDue: invoiceDaysFrom(invoiceDays),
-        closedMessage: closedMessage.trim(),
-      });
-      if (ok) {
-        setSaved(true);
-        setTimeout(() => setSaved(false), 2000);
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="card" style={{ padding: 16, display: "grid", gap: 16 }}>
-      <WorkTabs label="Ajustes del negocio" initial={typeof window !== "undefined" && window.location.hash === "#copias" ? "soporte" : undefined} items={[
-        { key: "cobros", label: "Cobros", content: (<>      {/* Cobros */}
-      <CfgGroup label={<IconLabel name="card" size={14}>Cobros</IconLabel>} hint="Datos que ve el cliente al pagar por Zelle.">
-        <CfgField label="Zelle · correo o teléfono">
-          <input className="field" value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="pagos@notacroissant.com" />
-        </CfgField>
-        <CfgField label="Zelle · titular">
-          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Not a Croissant" />
-        </CfgField>
-        <CfgField
-          label={
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              Recargo por tarjeta (%, 0 = sin recargo)
-              <HelpTip align="left" text="Se suma este % al total SOLO cuando pagan con tarjeta/Apple/Google (Zelle nunca lo paga) y se muestra como línea aparte antes de pagar. Ojo: las reglas de Visa/Mastercard no permiten recargos en tarjetas de DÉBITO y NY exige mostrarlo claro — muchos negocios prefieren dejarlo en 0 e incentivar Zelle." />
-            </span>
-          }
-        >
-          <input className="field" inputMode="decimal" value={cardFee} onChange={(e) => setCardFee(e.target.value)} placeholder="0" style={{ maxWidth: 110 }} />
-        </CfgField>
-
-        <CfgField
-          label={
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              Plazo de las facturas (días)
-              <HelpTip align="left" text="Cuántos días tiene un cliente para pagar una factura que le mandas por Stripe desde un pedido. 0 = vence el mismo día. Los métodos de pago que verá (tarjeta, transferencia) NO se ponen aquí: son los que tengas configurados en tu cuenta de Stripe." />
-            </span>
-          }
-        >
-          <input className="field" inputMode="numeric" value={invoiceDays} onChange={(e) => setInvoiceDays(e.target.value)} placeholder={String(DEFAULT_INVOICE_DAYS)} style={{ maxWidth: 110 }} />
-        </CfgField>
-      </CfgGroup>
-
-</>) },
-        { key: "entrega", label: "Entrega", content: (<>      {/* Entrega */}
-      <CfgGroup label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="truck" size={14} />Entrega <HelpTip align="left" text="Los puntos de retiro que ve el cliente (uno por línea) y el costo de envío que se suma a los pedidos de delivery. Costo 0 = envío gratis." /></span>} hint="Puntos de retiro y costo de envío.">
-        <CfgField label="Puntos de retiro (uno por línea)">
-          <textarea className="field" value={pickups} onChange={(e) => setPickups(e.target.value)} rows={2} placeholder="Williamsburg&#10;Astoria" style={{ width: "100%", resize: "vertical" }} />
-        </CfgField>
-        <CfgField label="Costo de delivery (USD, 0 = gratis)">
-          <div style={{ display: "flex", alignItems: "center", gap: 6, maxWidth: 140 }}>
-            <span style={{ fontWeight: 700, color: "var(--text-faint)" }}>$</span>
-            <input className="field" inputMode="decimal" value={deliveryFee} onChange={(e) => setDeliveryFee(e.target.value)} placeholder="10" />
-          </div>
-        </CfgField>
-      </CfgGroup>
-
-</>) },
-        { key: "capacidad", label: "Capacidad y cierre", content: (<>      {/* Producción */}
-      <CfgGroup label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="flame" size={14} />Producción <HelpTip align="left" text="Tope de docenas que aceptas por día. Cuando se llega al tope, la tienda deja de tomar pedidos para ese día. 0 = sin límite." /></span>} hint="Tope de docenas que puedes hornear por día.">
-        <CfgField label="Máx. docenas por día (0 = sin límite)">
-          <input className="field" inputMode="numeric" value={maxDozens} onChange={(e) => setMaxDozens(e.target.value)} placeholder="0" style={{ maxWidth: 120 }} />
-        </CfgField>
-      </CfgGroup>
-
-      {/* Tienda cerrada */}
-      <CfgGroup label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="moon" size={14} />Tienda cerrada <HelpTip align="left" text="Este mensaje se le muestra al cliente cuando cierras la tienda (por vacaciones, etc.). Para cerrarla, abre Operaciones › Calendario y reparto." /></span>} hint="Se muestra a los clientes cuando cierras la tienda desde Calendario y reparto.">
-        <CfgField label="Mensaje">
-          <textarea className="field" value={closedMessage} onChange={(e) => setClosedMessage(e.target.value)} rows={2} placeholder="Estamos cerrados por vacaciones. Volvemos el 15." style={{ width: "100%", resize: "vertical" }} />
-        </CfgField>
-      </CfgGroup>
-
-</>) },
-        { key: "soporte", label: "Integraciones y copias", content: extras },
-      ]} />
-      <button onClick={save} className="btn btn-terracotta" disabled={busy} style={{ padding: 13, fontSize: 14 }}>
-        {busy ? "Guardando…" : saved ? "✓ Guardado" : "Guardar ajustes del negocio"}
-      </button>
-    </div>
-  );
-}
-
-function CfgGroup({ label, hint, children }: { label: React.ReactNode; hint?: string; children: React.ReactNode }) {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 9, paddingTop: 12, borderTop: "1px solid rgb(var(--ink-rgb) / .08)" }}>
-      <div>
-        <div style={{ fontSize: 12.5, fontWeight: 700, color: "var(--ink)" }}>{label}</div>
-        {hint && <div style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 2 }}>{hint}</div>}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function CfgField({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <label style={{ display: "block" }}>
-      <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".05em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>{label}</div>
-      {children}
-    </label>
-  );
-}
-
-/**
- * Productos: precios, fotos, stock y disponibilidad.
- *
- * Antes esta sección se llamaba Catálogo y además de los productos guardaba el
- * interruptor de la tienda, la agenda de la semana, los ajustes del negocio y
- * las fotos de la portada — cinco cosas bajo un nombre que promete una. Cada
- * una se fue a donde se busca: la tienda y la semana a Hoy, los ajustes a
- * Ajustes › Negocio, y las fotos con los textos en Tienda › Página.
- */
-function ProductosTab({ actions, canPrice }: { actions: ProductActions; canPrice: boolean }) {
-  const [docs, setDocs] = useState<Record<string, Record<string, unknown>>>({});
-
-  useEffect(() => {
-    const unsub = onSnapshot(
-      collection(db, "products"),
-      (snap) => {
-        const next: Record<string, Record<string, unknown>> = {};
-        snap.forEach((d) => (next[d.id] = d.data()));
-        setDocs(next);
-      },
-      () => setDocs({})
-    );
-    return unsub;
-  }, []);
-
-  const products = buildCatalog(docs);
-
-  return (
-    <>
-      {/* Las fichas de producto también en dos columnas en un monitor: son
-          largas —nombre, precios, mayorista, stock, mínimo— y una debajo de
-          otra a 1200px de ancho es medio metro de scroll por cambiar un precio. */}
-      <div className="admin-2col">
-        {products.map((p) => (
-          <ProductRow key={p.id} product={p} actions={actions} isCore={!!CATALOG_BY_ID[p.id]} canPrice={canPrice} />
-        ))}
-      </div>
-
-      {canPrice && <AddProductForm onSave={actions.save} />}
-    </>
-  );
-}
-
-/** Ajustes › Negocio: lo que se toca una vez y se olvida. */
-function NegocioTab({ onSave }: { onSave: (patch: Record<string, unknown>) => Promise<boolean> }) {
-  const { cfg } = useConfigTienda();
-  const { getToken } = useAuth();
-
-  async function probar(fecha: string): Promise<VeredictoUI | null> {
-    const token = await getToken();
-    if (!token) return null;
-    const res = await fetch("/api/admin/calendar/test", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ fecha }),
-    });
-    if (!res.ok) return null;
-    return (await res.json().catch(() => null)) as VeredictoUI | null;
-  }
-
-  async function quitar(): Promise<string | null> {
-    const token = await getToken();
-    if (!token) return "No pudimos verificar tu sesión. Recarga la página.";
-    const res = await fetch("/api/admin/calendar/test", { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
-    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-    if (res.ok && data.ok) return null;
-    return data.error || "No se pudo quitar el evento de prueba.";
-  }
-
-  return <BusinessConfig config={cfg} onSave={onSave} extras={<><PruebaCalendario probar={probar} quitar={quitar} /><BackupStatus /></>} />;
-}
-
-/**
- * Tienda › Página: lo que ve quien entra y todavía no compró.
- *
- * Los textos y las fotos, juntos. Estaban en dos secciones distintas —los
- * textos en la suya, las fotos enterradas dentro de Catálogo— editando las dos
- * la misma portada.
- */
-function PaginaTab({ textActions, onSaveConfig }: { textActions: TextActions; onSaveConfig: (patch: Record<string, unknown>) => Promise<boolean> }) {
-  return <WorkTabs label="Editar contenido web" items={[
-    { key: "textos", label: "Textos e idiomas", content: <TextosTab actions={textActions} /> },
-    { key: "fotos", label: "Fotos y galería", content: <SiteMediaConfig onSave={onSaveConfig} /> },
-  ]} />;
-}
-
-/**
- * Tienda › Promos: cupones y anuncios.
- *
- * Juntos porque se piensan juntos: lo normal es crear el cupón y anunciarlo en
- * el mismo rato. Los cupones son sólo del dueño —mueven el precio de una venta—
- * mientras que el anuncio lo puede escribir quien cuida la página.
- */
-function PromosTab({ couponActions, onSend, canPrice }: {
-  couponActions: CouponActions;
-  onSend: (subject: string, message: string) => Promise<{ sent: number; total: number } | null>;
-  canPrice: boolean;
-}) {
-  const { catalog } = useCart();
-  return (
-    canPrice ? <CuponesTab actions={couponActions} catalog={catalog} announcement={<AnuncioTab onSend={onSend} />} />
-      : <AnuncioTab onSend={onSend} />
-  );
-}
-
-/**
- * One price, with a label that names its unit.
- *
- * The whole point: the same box used to say only "$" and mean the price of a
- * DOZEN on clásicas and the price of ONE medialuna on rellenas.
- */
-function PriceField({ label, help, value, onChange, valid, placeholder, optional }: {
-  label: string;
-  help: string;
-  value: string;
-  onChange: (v: string) => void;
-  valid: boolean;
-  placeholder?: string;
-  optional?: boolean;
-}) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-      <span style={{ flex: 1, fontSize: 12.5, color: "rgb(var(--ink-rgb) / .7)", display: "inline-flex", alignItems: "center", gap: 5 }}>
-        {label}
-        <HelpTip align="left" text={help} />
-      </span>
-      <span style={{ fontSize: 14, fontWeight: 700, color: valid ? "var(--ink)" : "var(--terracotta)" }}>$</span>
-      <input
-        className="field"
-        inputMode="decimal"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        aria-label={label}
-        style={{
-          maxWidth: 92,
-          padding: "8px 10px",
-          fontSize: 13.5,
-          textAlign: "right",
-          borderColor: valid ? undefined : "var(--terracotta)",
-        }}
-      />
-      {optional && <span style={{ fontSize: 10.5, color: "var(--text-faint)", width: 46 }}>opcional</span>}
-      {!optional && <span style={{ width: 46 }} />}
-    </div>
-  );
-}
-
-function ProductRow({ product, actions, isCore, canPrice }: { product: Product; actions: ProductActions; isCore: boolean; canPrice: boolean }) {
-  const [dollars, setDollars] = useState((product.priceCents / 100).toString());
-  const [active, setActive] = useState(product.active);
-  // Stock as text: "" = unlimited, "0" = sold out.
-  const [stockStr, setStockStr] = useState(typeof product.stock === "number" ? String(product.stock) : "");
-  // Per-dozen price for unit products ("" = no dozen deal).
-  const [dzStr, setDzStr] = useState(typeof product.dozenPriceCents === "number" ? (product.dozenPriceCents / 100).toString() : "");
-  // Per-HALF-dozen price for dozen products ("" = only whole dozens in the shop).
-  const [hdStr, setHdStr] = useState(typeof product.halfDozenPriceCents === "number" ? (product.halfDozenPriceCents / 100).toString() : "");
-  // La segunda lista de precios: lo que paga un mayorista ("" = no tiene, y al
-  // por mayor se le cobra el de siempre).
-  const [wsStr, setWsStr] = useState(typeof product.wholesalePriceCents === "number" ? (product.wholesalePriceCents / 100).toString() : "");
-  const [wsDzStr, setWsDzStr] = useState(typeof product.wholesaleDozenPriceCents === "number" ? (product.wholesaleDozenPriceCents / 100).toString() : "");
-  // Smallest amount a customer may order ("" or 1 = no minimum).
-  const [minStr, setMinStr] = useState(
-    typeof product.minQty === "number" && product.minQty > 0 ? fmtQty(product.minQty) : ""
-  );
-  // What the product is CALLED. The API always accepted these; the form just
-  // never showed them, so the catalog was effectively read-only except photos.
-  const [nameEs, setNameEs] = useState(product.nameEs);
-  const [nameEn, setNameEn] = useState(product.nameEn);
-  // Kept only so the "this is covering your price" warning disappears the
-  // moment you clear it. There is no input for it any more: it replaces the
-  // whole price line in the shop while the cart keeps charging the numbers,
-  // which is a way to advertise one price and charge another.
-  const [sub, setSub] = useState(product.sub ?? "");
-  const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [imgBusy, setImgBusy] = useState(false);
-  const [imgErr, setImgErr] = useState("");
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    setDollars((product.priceCents / 100).toString());
-    setActive(product.active);
-    setStockStr(typeof product.stock === "number" ? String(product.stock) : "");
-    setDzStr(typeof product.dozenPriceCents === "number" ? (product.dozenPriceCents / 100).toString() : "");
-    setHdStr(typeof product.halfDozenPriceCents === "number" ? (product.halfDozenPriceCents / 100).toString() : "");
-    setWsStr(typeof product.wholesalePriceCents === "number" ? (product.wholesalePriceCents / 100).toString() : "");
-    setWsDzStr(typeof product.wholesaleDozenPriceCents === "number" ? (product.wholesaleDozenPriceCents / 100).toString() : "");
-    setNameEs(product.nameEs);
-    setNameEn(product.nameEn);
-    setSub(product.sub ?? "");
-  }, [product.priceCents, product.active, product.stock, product.dozenPriceCents, product.halfDozenPriceCents, product.wholesalePriceCents, product.wholesaleDozenPriceCents, product.nameEs, product.nameEn, product.sub]);
-
-  const stockVal: number | null = stockStr.trim() === "" ? null : Math.max(0, stockQty(product.unit, Number(stockStr)));
-  const stockDirty = stockVal !== (typeof product.stock === "number" ? product.stock : null);
-  const validStock = stockStr.trim() === "" || (Number.isFinite(Number(stockStr)) && Number(stockStr) >= 0);
-  const dzVal: number | null = dzStr.trim() === "" ? null : Math.round(parseFloat(dzStr) * 100);
-  const dzDirty = dzVal !== (typeof product.dozenPriceCents === "number" ? product.dozenPriceCents : null);
-  const validDz = dzStr.trim() === "" || (Number.isFinite(parseFloat(dzStr)) && parseFloat(dzStr) > 0);
-  // "½" is the whole point for a dozen product, so accept it as typed as well
-  // as "0.5" or ",5" — the owner shouldn't have to know which one we parse.
-  const minEmpty = minStr.trim() === "";
-  const minNum = parseQty(minStr);
-  const minVal: number | null = minEmpty ? null : Math.max(0, minNum);
-  const validMin = minEmpty || (Number.isFinite(minNum) && minNum >= 0);
-  const minDirty = minVal !== (typeof product.minQty === "number" && product.minQty > 0 ? product.minQty : null);
-  const hdVal: number | null = hdStr.trim() === "" ? null : Math.round(parseFloat(hdStr) * 100);
-  const hdDirty = hdVal !== (typeof product.halfDozenPriceCents === "number" ? product.halfDozenPriceCents : null);
-  const validHd = hdStr.trim() === "" || (Number.isFinite(parseFloat(hdStr)) && parseFloat(hdStr) > 0);
-  const wsVal: number | null = wsStr.trim() === "" ? null : Math.round(parseFloat(wsStr) * 100);
-  const wsDirty = wsVal !== (typeof product.wholesalePriceCents === "number" ? product.wholesalePriceCents : null);
-  const validWs = wsStr.trim() === "" || (Number.isFinite(parseFloat(wsStr)) && parseFloat(wsStr) > 0);
-  const wsDzVal: number | null = wsDzStr.trim() === "" ? null : Math.round(parseFloat(wsDzStr) * 100);
-  const wsDzDirty = wsDzVal !== (typeof product.wholesaleDozenPriceCents === "number" ? product.wholesaleDozenPriceCents : null);
-  const validWsDz = wsDzStr.trim() === "" || (Number.isFinite(parseFloat(wsDzStr)) && parseFloat(wsDzStr) > 0);
-  const textDirty = nameEs.trim() !== product.nameEs || nameEn.trim() !== product.nameEn;
-  const dirty = Math.round(parseFloat(dollars) * 100) !== product.priceCents || active !== product.active || stockDirty || dzDirty || hdDirty || minDirty || textDirty || wsDirty || wsDzDirty;
-  const validPrice = Number.isFinite(parseFloat(dollars)) && parseFloat(dollars) > 0;
-
-  const validName = nameEs.trim() !== "";
-
-  // What the shop would print if you saved right now — built with the very
-  // same priceLabel() the shop calls, so the two can't drift apart.
-  const typed: Product = {
-    ...product,
-    sub: "",
-    priceCents: validPrice ? Math.round(parseFloat(dollars) * 100) : product.priceCents,
-    halfDozenPriceCents: validHd ? hdVal : (product.halfDozenPriceCents ?? null),
-    dozenPriceCents: validDz ? dzVal : (product.dozenPriceCents ?? null),
-  };
-  const preview = priceLabel(typed);
-  const warnings = priceWarnings(typed);
-  // La misma vista previa, pero de la lista mayorista — construida con la
-  // MISMA wholesaleView() que usa el pedido, para que lo que se lee aquí sea
-  // lo que se va a cobrar.
-  const typedWs: Product = { ...typed, wholesalePriceCents: validWs ? wsVal : null, wholesaleDozenPriceCents: validWsDz ? wsDzVal : null };
-  const wsPreview = hasWholesalePrice(typedWs) ? priceLabel(wholesaleView(typedWs)) : "";
-
-  async function save() {
-    if (!validPrice || !validStock || !validDz || !validHd || !validMin || !validName || !validWs || !validWsDz) return;
-    setBusy(true);
-    setSaved(false);
-    try {
-      if (
-        await actions.save({
-          id: product.id,
-          priceCents: Math.round(parseFloat(dollars) * 100),
-          active,
-          ...(stockDirty ? { stock: stockVal } : {}),
-          dozenPriceCents: dzVal,
-          halfDozenPriceCents: hdVal,
-          wholesalePriceCents: wsVal,
-          wholesaleDozenPriceCents: wsDzVal,
-          minQty: minVal,
-          nameEs: nameEs.trim(),
-          // Falls back to the Spanish name so an English customer never sees a
-          // blank where a product should be.
-          nameEn: nameEn.trim() || nameEs.trim(),
-        })
-      ) {
-        setSaved(true);
-        setTimeout(() => setSaved(false), 2000);
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  /** Drop the free-text line that's covering this product's real price. */
-  async function clearSub() {
-    setBusy(true);
-    try {
-      if (await actions.save({ id: product.id, sub: "" })) {
-        setSub("");
-        setSaved(true);
-        setTimeout(() => setSaved(false), 2000);
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onImage(f: File | null) {
-    if (!f) return;
-    setImgBusy(true);
-    setImgErr("");
-    try {
-      const ext = (f.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
-      const url = await uploadImage(`product-images/${product.id}/photo.${ext}`, f);
-      await actions.save({ id: product.id, imageUrl: url });
-    } catch (e) {
-      setImgErr((e as Error).message);
-    } finally {
-      setImgBusy(false);
-    }
-  }
-
-  async function remove() {
-    if (!confirm(`¿Borrar "${product.nameEs}"?`)) return;
-    await actions.remove(product.id);
-  }
-
-  return (
-    <div className="card" style={{ padding: "14px 16px", flex: "none", opacity: active ? 1 : 0.6 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <button
-          onClick={() => fileRef.current?.click()}
-          title="Cambiar imagen"
-          style={{ width: 44, height: 44, borderRadius: 10, border: "1px solid rgb(var(--ink-rgb) / .15)", background: "var(--cream-alt)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, overflow: "hidden", flex: "none", cursor: "pointer" }}
-        >
-          {imgBusy ? "…" : product.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={product.imageUrl} alt={product.nameEs} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-          ) : (
-            product.emoji
-          )}
-        </button>
-        <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => onImage(e.target.files?.[0] ?? null)} />
-        <div style={{ flex: 1 }}>
-          <div style={{ fontWeight: 700, fontSize: 14 }}>{nameEs.trim() || product.nameEs}</div>
-          <div style={{ fontSize: 11.5, color: "var(--text-faint)" }}>Toca la foto para cambiarla</div>
-        </div>
-        <button
-          onClick={() => setActive((a) => !a)}
-          className="btn"
-          style={{ background: active ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .12)", color: active ? "#fff" : "var(--text-faint)", padding: "6px 12px", fontSize: 12, fontWeight: 700 }}
-        >
-          {active ? "Activo" : "Oculto"}
-        </button>
-        <HelpTip align="right" text="“Oculto” saca el producto de la tienda sin borrarlo. Útil cuando se agota algo por un tiempo." />
-      </div>
-      {imgErr && <div style={{ fontSize: 11, color: "var(--terracotta)", marginTop: 6 }}>{imgErr}</div>}
-
-      {/* What it's called. Editors change how the shop reads; only the owner
-          changes what it costs — the price fields below are gated separately. */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 7, marginTop: 12 }}>
-        <span style={{ fontSize: 11.5, color: "var(--text-faint)", display: "inline-flex", alignItems: "center", gap: 5 }}>
-          Nombre
-          <HelpTip text="Como se llama el producto en la tienda, en el checkout, en la lista de horneada y en los mails. Cambialo cuando quieras: los pedidos viejos conservan el nombre que tenían cuando se hicieron." />
-        </span>
-        <input
-          className="field"
-          value={nameEs}
-          onChange={(e) => setNameEs(e.target.value)}
-          placeholder="Clásicas fresh"
-          aria-label="Nombre del producto"
-          style={{ padding: "9px 12px", fontSize: 13 }}
-        />
-        {!validName && (
-          <span style={{ fontSize: 11, color: "var(--terracotta)" }}>El nombre no puede quedar vacío.</span>
-        )}
-
-        <span style={{ fontSize: 11.5, color: "var(--text-faint)", display: "inline-flex", alignItems: "center", gap: 5 }}>
-          Nombre en inglés
-          <HelpTip text="Lo que ve quien tiene la app en inglés. Si lo dejas vacío se usa el nombre en español, así nunca queda un producto sin nombre." />
-        </span>
-        <input
-          className="field"
-          value={nameEn}
-          onChange={(e) => setNameEn(e.target.value)}
-          placeholder={nameEs.trim() || "Fresh classic"}
-          aria-label="Nombre en inglés"
-          style={{ padding: "9px 12px", fontSize: 13 }}
-        />
-
-      </div>
-
-      {/* A price the owner can't see is a price they can't fix. `sub` overrides
-          the whole price line, so when one is set it gets said out loud with a
-          one-tap way out — the input that used to write it is gone. */}
-      {sub ? (
-        <div
-          style={{
-            marginTop: 12,
-            color: "var(--terracotta)",
-            background: "rgb(var(--accent-rgb) / .08)",
-            border: "1px solid rgb(var(--accent-rgb) / .28)",
-            borderRadius: 10,
-            padding: "10px 12px",
-            fontSize: 12.5,
-            lineHeight: 1.5,
-          }}
-        >
-          <b><IconLabel name="alert" size={13}>Este producto tiene un texto propio que tapa el precio.</IconLabel></b>
-          <div style={{ marginTop: 3 }}>
-            En la tienda el cliente ve «{sub}» en vez de tus precios.
-          </div>
-          {canPrice ? (
-            <button
-              onClick={clearSub}
-              className="btn"
-              disabled={busy}
-              style={{ marginTop: 8, padding: "7px 12px", fontSize: 12, background: "#fff", border: "1px solid var(--terracotta)", color: "var(--terracotta)", fontWeight: 700 }}
-            >
-              {busy ? "..." : "Quitarlo y mostrar el precio"}
-            </button>
-          ) : (
-            <div style={{ marginTop: 5, fontStyle: "italic" }}>Pídele a una admin que lo saque.</div>
-          )}
-        </div>
-      ) : null}
-
-      {/* ── Precios ──────────────────────────────────────────────────────
-          One labelled row per field, each naming its unit. The old layout had
-          a bare "$" that meant the price of a DOZEN on clásicas and the price
-          of ONE medialuna on rellenas, with nothing on screen saying which —
-          and typing into the wrong one silently mispriced the product. */}
-      {canPrice && (
-        <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 9 }}>
-          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)" }}>
-            Precios
-          </div>
-
-          <PriceField
-            label={product.unit === "dozen" ? "Precio de la docena" : "Precio de una unidad"}
-            help={
-              product.unit === "dozen"
-                ? "Este producto se vende POR DOCENA, así que aquí va lo que sale la docena entera (12 medialunas), no lo que sale una."
-                : "Este producto se vende POR UNIDAD, así que aquí va lo que sale UNA medialuna, no la docena. El precio de la docena, si le haces precio especial, va en el campo de abajo."
-            }
-            value={dollars}
-            onChange={setDollars}
-            valid={validPrice}
-          />
-
-          {product.unit === "dozen" && (
-            <PriceField
-              label="Precio de la ½ docena"
-              help="Lo que sale media docena (6 medialunas). Ponerlo es lo que habilita la opción “½ doc” en la tienda; déjalo vacío y solo se venden docenas enteras. No se calcula solo: el precio lo eliges tú."
-              value={hdStr}
-              onChange={setHdStr}
-              valid={validHd}
-              placeholder="—"
-              optional
-            />
-          )}
-
-          {product.unit === "unit" && (
-            <PriceField
-              label="Precio de la docena (12 unidades)"
-              help="Precio especial por llevar 12. Ej.: la unidad $4.75 pero la docena $50 — el cliente paga $50 por cada 12 y el precio de unidad por las sueltas. Vacío = sin precio especial, se cobran 12 × el precio de unidad."
-              value={dzStr}
-              onChange={setDzStr}
-              valid={validDz}
-              placeholder="—"
-              optional
-            />
-          )}
-
-          {/* The one thing that makes the fields above unambiguous: the exact
-              line the shop will print, built with the same priceLabel() the
-              shop uses, updating as you type. */}
-          <div style={{ background: "var(--cream-alt)", borderRadius: 12, padding: "9px 12px" }}>
-            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)" }}>
-              Así lo ve el cliente
-            </div>
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: "var(--terracotta)", marginTop: 3 }}>
-              {preview || "—"}
-            </div>
-          </div>
-
-          {/* Warn, never block: the owner may have a reason. */}
-          {warnings.map((w) => (
-            <div key={w} style={{ fontSize: 12, color: "var(--terracotta)", lineHeight: 1.45 }}>
-              <IconLabel name="alert" size={12}>{w}</IconLabel>
-            </div>
-          ))}
-
-          {/* ── Precio mayorista ───────────────────────────────────────
-              La segunda lista. Va aquí y no en una pantalla aparte porque es
-              el mismo precio contado para otro cliente, y es donde uno lo
-              busca cuando piensa "¿cuánto le cobro al café?". */}
-          <div style={{ marginTop: 6, paddingTop: 12, borderTop: "1px dashed rgb(var(--ink-rgb) / .18)", display: "flex", flexDirection: "column", gap: 9 }}>
-            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)" }}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                Precio mayorista
-                <HelpTip align="left" text="Lo que paga un cliente al por mayor (un café, un negocio). No sale en la tienda: sólo se usa cuando marcas un pedido manual como “Mayorista”. Si lo dejas vacío, a los mayoristas se les cobra el precio de siempre por este producto." />
+              <span style={{ flex: 1 }}>
+                <strong>
+                  {unreadOrders.length}{" "}
+                  {unreadOrders.length === 1 ? "pedido nuevo" : "pedidos nuevos"}
+                </strong>
+                <small style={{ display: "block" }}>Sin abrir en este dispositivo</small>
               </span>
+              <button className="btn btn-primary" onClick={() => openOrder(unreadOrders[0])}>
+                Abrir el más reciente →
+              </button>
+              {unreadOrders.length > 1 && (
+                <button
+                  className="btn"
+                  onClick={() => {
+                    setSection("pedidos");
+                    setOrderSeed({ q: "", filter: "new", n: Date.now() });
+                  }}
+                >
+                  Ver nuevos
+                </button>
+              )}
             </div>
+          )}
 
-            <PriceField
-              label={product.unit === "dozen" ? "Mayorista · la docena" : "Mayorista · una unidad"}
-              help={
-                product.unit === "dozen"
-                  ? "Lo que le sale la docena entera a un mayorista. Vacío = le cobras el precio normal."
-                  : "Lo que le sale UNA medialuna a un mayorista. Vacío = le cobras el precio normal."
-              }
-              value={wsStr}
-              onChange={setWsStr}
-              valid={validWs}
-              placeholder="—"
-              optional
-            />
-
-            {product.unit === "unit" && (
-              <PriceField
-                label="Mayorista · la docena (12 unidades)"
-                help="Precio mayorista por llevar 12. Vacío = se cobran 12 × el precio mayorista de unidad."
-                value={wsDzStr}
-                onChange={setWsDzStr}
-                valid={validWsDz}
-                placeholder="—"
-                optional
-              />
+          <div className="admin-scroll" ref={contentRef}>
+            {isAdmin && orderFeed.error && (
+              <p className="card" role="alert" style={{ padding: 16 }}>
+                {orderFeed.error}
+              </p>
             )}
-
-            {wsPreview ? (
-              <div style={{ background: "var(--cream-alt)", borderRadius: 12, padding: "9px 12px" }}>
-                <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)" }}>
-                  Así lo paga un mayorista
-                </div>
-                <div style={{ fontSize: 13.5, fontWeight: 700, color: "var(--terracotta)", marginTop: 3 }}>{wsPreview}</div>
-                {product.unit === "dozen" && validHd && (hdVal ?? product.halfDozenPriceCents ?? 0) > 0 && (
-                  <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 3 }}>
-                    La ½ docena mayorista sale a la mitad de la docena mayorista.
-                  </div>
-                )}
+            {isAdmin && orderFeed.incompleteWork && (
+              <div className="card" role="status" style={{ padding: 16 }}>
+                <p>
+                  Hay más pedidos activos o por cobrar pendientes de cargar. Los contadores y las
+                  listas todavía son parciales.
+                </p>
+                <button className="btn" onClick={orderFeed.loadMoreWork}>
+                  Cargar más pedidos pendientes
+                </button>
+              </div>
+            )}
+            <PreorderInbox
+              visible={section === "solicitudes"}
+              expanded={section === "solicitudes"}
+              onCountChange={setPreorderCount}
+              onNewOrder={() => setManualOpenNonce((n) => n + 1)}
+            />
+            {invoiceSync.failed && (
+              <div
+                className="card"
+                role="status"
+                style={{
+                  padding: "12px 16px",
+                  flex: "none",
+                  fontSize: 13,
+                  color: "var(--terracotta)",
+                }}
+              >
+                No pudimos actualizar algunas facturas desde Stripe. Volveremos a intentarlo
+                automáticamente.
+              </div>
+            )}
+            {!ready ? (
+              <div style={{ display: "grid", placeItems: "center", padding: 30 }}>
+                <div className="spinner" />
               </div>
             ) : (
-              <div style={{ fontSize: 11.5, color: "var(--text-faint)", lineHeight: 1.45 }}>
-                Sin precio mayorista: a un pedido mayorista se le cobra {fmtCents(typed.priceCents)} igual que a todos.
-              </div>
+              <>
+                {section === "hoy" ? (
+                  <HoyTab
+                    orders={orders}
+                    go={setSection}
+                    preorderCount={preorderCount}
+                    onOpen={openOrder}
+                    onOpenOrder={openOrderId}
+                  />
+                ) : section === "pedidos" ? (
+                  <>
+                    <OrdersList
+                      orders={orders}
+                      unread={newOrderState.unread}
+                      onOpen={openOrder}
+                      seed={orderSeed}
+                    />
+                    <div className="card" style={{ padding: 16 }}>
+                      <p>
+                        Los pedidos activos y por cobrar se consultan sin límite de antigüedad. El
+                        historial cerrado se carga por páginas.
+                      </p>
+                      {orderFeed.hasMoreHistory ? (
+                        <button
+                          className="btn"
+                          disabled={orderFeed.historyBusy}
+                          onClick={() => void orderFeed.loadHistory()}
+                        >
+                          {orderFeed.historyBusy ? "Cargando…" : "Cargar 100 pedidos anteriores"}
+                        </button>
+                      ) : (
+                        <small>Fin del historial cargado.</small>
+                      )}
+                    </div>
+                  </>
+                ) : section === "produccion" ? (
+                  <ProductionTab onOpenOrder={openOrderId} />
+                ) : section === "costos" ? (
+                  <AccountingWorkspace costsOnly />
+                ) : section === "solicitudes" ? null : section === "ventas" ? (
+                  <>
+                    <div className="card" role="status" style={{ padding: 16 }}>
+                      <p>
+                        {orderFeed.hasMoreHistory || orderFeed.incompleteWork
+                          ? "Vista parcial: las cifras y el CSV incluyen únicamente los pedidos cargados. Amplía el historial para revisar ventas anteriores."
+                          : "Historial cargado completo. Las cifras corresponden a los pedidos gestionados en este panel."}
+                      </p>
+                      {orderFeed.hasMoreHistory && (
+                        <button
+                          className="btn"
+                          disabled={orderFeed.historyBusy}
+                          onClick={() => void orderFeed.loadHistory()}
+                        >
+                          {orderFeed.historyBusy ? "Cargando…" : "Cargar 100 pedidos anteriores"}
+                        </button>
+                      )}
+                    </div>
+                    <WebsiteSales
+                      orders={realOrders}
+                      onOpen={(order) => openOrder(order, "pago")}
+                    />
+                  </>
+                ) : section === "pagos" ? (
+                  <PendingPayments
+                    orders={operationalOrders}
+                    onVerify={verifyPayment}
+                    onOpen={(order) => openOrder(order, "pago")}
+                  />
+                ) : section === "disponibilidad" ? (
+                  <>
+                    <div id="disponibilidad" className="today-availability">
+                      <LaSemana orders={orders} onSave={saveConfig} />
+                    </div>
+                    <DeliveryScheduleSettings onSave={saveConfig} />
+                  </>
+                ) : section === "productos" ? (
+                  <ProductosTab actions={productActions} canPrice={isAdmin} />
+                ) : section === "pagina" ? (
+                  <PaginaTab textActions={textActions} onSaveConfig={productActions.saveConfig} />
+                ) : section === "promos" ? (
+                  <PromosTab
+                    couponActions={couponActions}
+                    onSend={sendBroadcast}
+                    canPrice={isAdmin}
+                  />
+                ) : section === "negocio" ? (
+                  <NegocioTab onSave={productActions.saveConfig} />
+                ) : section === "equipo" ? (
+                  <EquipoTab actions={teamActions} meUid={user?.uid ?? ""} />
+                ) : section === "whatsapp" ? (
+                  <WhatsAppInbox
+                    orders={orders}
+                    onOpenOrder={openOrderId}
+                    orderWorkspaceOpen={!!selectedOrderId}
+                  />
+                ) : section === "correos" ? (
+                  <CorreosTab actions={correosActions} />
+                ) : section === "registro" ? (
+                  <RegistroTab actions={auditActions} />
+                ) : (
+                  <>
+                    {orderFeed.hasMoreHistory && (
+                      <div className="card" style={{ padding: 16 }}>
+                        <p>
+                          Las fichas y sus importes reflejan los pedidos cargados. Amplía el
+                          historial para incluir compras anteriores.
+                        </p>
+                        <button
+                          className="btn"
+                          disabled={orderFeed.historyBusy}
+                          onClick={() => void orderFeed.loadHistory()}
+                        >
+                          {orderFeed.historyBusy ? "Cargando…" : "Cargar más historial de clientes"}
+                        </button>
+                      </div>
+                    )}
+                    <CustomersWorkspace
+                      onOpen={openOrder}
+                      orders={orders}
+                      badgeActions={badgeActions}
+                      metaActions={customerMetaActions}
+                      accountActions={accountActions}
+                      seed={customerSeed}
+                    />
+                  </>
+                )}
+              </>
             )}
           </div>
-        </div>
-      )}
 
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
-        <span style={{ fontSize: 11.5, color: "var(--text-faint)", display: "inline-flex", alignItems: "center", gap: 5 }}>
-          Stock
-          <HelpTip text="Cuántas unidades quedan a la venta. Al llegar a 0 la tienda muestra “Agotado”. Vacío = sin límite. Se descuenta solo con cada pedido." />
-        </span>
-        <input
-          className="field"
-          inputMode="decimal"
-          placeholder="∞"
-          value={stockStr}
-          onChange={(e) => setStockStr(e.target.value)}
-          style={{ maxWidth: 64 }}
-        />
-        <span style={{ fontSize: 11.5, color: "var(--text-faint)", display: "inline-flex", alignItems: "center", gap: 5 }}>
-          {product.unit === "dozen" ? "Mínimo (doc)" : "Mínimo (u)"}
-          <HelpTip
-            text={
-              product.unit === "dozen"
-                ? "La cantidad más chica que un cliente puede pedir, en docenas. Escribe “½” y la media docena se puede vender sola, sin tener que completar la docena con otro producto. Escribe “1” y solo se venden docenas enteras (desaparece la opción ½ de la tienda). Vacío = como hasta ahora: se puede elegir ½, pero el pedido tiene que sumar una docena entre productos. Desde “Pedido manual” tú cargas lo que quieras igual."
-                : "La cantidad más chica que un cliente puede pedir, en unidades. Sirve para lo que no rinde hacer de a uno — la crema pastelera va de a 3 porque la crema la hacen ustedes. La tienda no lo deja pedir por debajo y se lo explica. Vacío = sin mínimo. Desde “Pedido manual” tú cargas lo que quieras igual."
-            }
+          {isAdmin && (
+            <NuevoPedidoForm
+              showTrigger={false}
+              onCreate={createManualOrder}
+              autoOpen={manualOpenNonce}
+              orders={orders}
+              onCreated={openOrderId}
+            />
+          )}
+          {isAdmin && selectedOrderId && (
+            <OrderWorkspace
+              key={`${user?.uid}:${selectedOrderId}`}
+              orderId={selectedOrderId}
+              initialTab={selectedOrderTab}
+              onReturnToConversation={
+                section === "whatsapp" ? () => setSelectedOrderId(null) : undefined
+              }
+              onViewed={newOrderState.markSeen}
+              actions={orderActions}
+              onVerify={verifyPayment}
+              onClose={() => setSelectedOrderId(null)}
+            />
+          )}
+          <AdminBar
+            nav={nav}
+            section={section}
+            activeGroup={activeGroup}
+            badgeOf={groupBadge}
+            onPick={setSection}
           />
-        </span>
-        <input
-          className="field"
-          inputMode="decimal"
-          // Vacío tiene que PARECER vacío: con un "½" gris dentro, el campo sin
-          // poner se leía igual que el campo puesto — y son dos reglas de venta
-          // distintas. La frase de debajo dice cuál rige.
-          placeholder="—"
-          value={minStr}
-          onChange={(e) => setMinStr(e.target.value)}
-          style={{ maxWidth: 64 }}
-        />
-        <button onClick={save} className="btn btn-primary" disabled={busy || !dirty || !validPrice || !validStock || !validDz || !validHd || !validMin || !validName} style={{ padding: "9px 14px", fontSize: 12.5 }}>
-          {busy ? "..." : saved ? "✓" : "Guardar"}
-        </button>
-        {!isCore && canPrice && (
-          <button onClick={remove} className="btn" style={{ marginLeft: "auto", padding: "9px 12px", fontSize: 12, background: "#fff", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "rgb(var(--ink-rgb) / .7)" }}>
-            Borrar
-          </button>
-        )}
+        </div>
       </div>
-
-      {/* Lo que la tienda hace HOY con este producto, en una frase. El número
-          de al lado decide una política de venta, y un número no se explica
-          solo: "vacío" y "½" se leían igual y significan cosas distintas. */}
-      <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginTop: 6, lineHeight: 1.45 }}>
-        <IconLabel name="store" size={12}>{reglaDeVenta({ ...typed, minQty: minVal })}</IconLabel>
-      </div>
-    </div>
+    </>
   );
 }
-
-function AddProductForm({ onSave }: { onSave: (patch: Record<string, unknown>) => Promise<boolean> }) {
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [emoji, setEmoji] = useState("🥐");
-  const [dollars, setDollars] = useState("");
-  const [unit, setUnit] = useState<"dozen" | "unit">("dozen");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-
-  const validPrice = Number.isFinite(parseFloat(dollars)) && parseFloat(dollars) > 0;
-
-  async function add() {
-    if (!name.trim() || !validPrice) {
-      setErr("Pon nombre y un precio válido.");
-      return;
-    }
-    setBusy(true);
-    setErr("");
-    try {
-      const ok = await onSave({ nameEs: name.trim(), emoji: emoji.trim() || "🥐", priceCents: Math.round(parseFloat(dollars) * 100), unit, active: true });
-      if (ok) {
-        setName("");
-        setDollars("");
-        setEmoji("🥐");
-        setOpen(false);
-      } else setErr("No se pudo agregar.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (!open) {
-    return (
-      <button onClick={() => setOpen(true)} className="btn" style={{ flex: "none", border: "2px dashed rgb(var(--ink-rgb) / .3)", background: "transparent", color: "var(--terracotta)", borderRadius: 14, padding: 14, fontSize: 13.5, fontWeight: 700 }}>
-        + Agregar producto
-      </button>
-    );
-  }
-
-  return (
-    <div className="card" style={{ padding: 16, flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
-      <div style={{ fontWeight: 700, fontSize: 14 }}>Nuevo producto</div>
-      <div style={{ display: "flex", gap: 8 }}>
-        <input className="field" value={emoji} onChange={(e) => setEmoji(e.target.value)} placeholder="🥐" style={{ maxWidth: 60, textAlign: "center" }} />
-        <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre (ej. Rellenas de crema)" style={{ flex: 1 }} />
-      </div>
-      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <span style={{ fontSize: 15, fontWeight: 700 }}>$</span>
-        <input className="field" inputMode="decimal" value={dollars} onChange={(e) => setDollars(e.target.value)} placeholder="25" style={{ maxWidth: 90 }} />
-        <select className="field" value={unit} onChange={(e) => setUnit(e.target.value as "dozen" | "unit")} style={{ flex: 1 }}>
-          <option value="dozen">por docena</option>
-          <option value="unit">por unidad</option>
-        </select>
-      </div>
-      {err && <div style={{ fontSize: 12, color: "var(--terracotta)" }}>{err}</div>}
-      <div style={{ display: "flex", gap: 8 }}>
-        <button onClick={add} className="btn btn-terracotta" disabled={busy} style={{ flex: 1, padding: 12, fontSize: 13 }}>
-          {busy ? "Agregando…" : "Agregar"}
-        </button>
-        <button onClick={() => setOpen(false)} className="btn" style={{ padding: 12, fontSize: 13, background: "transparent", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "rgb(var(--ink-rgb) / .7)" }}>
-          Cancelar
-        </button>
-      </div>
-      <div style={{ fontSize: 11, color: "var(--text-faint)" }}>Después de crearlo podrás subirle una foto tocando su imagen.</div>
-    </div>
-  );
-}
-
-function Stat({ value, label, dark }: { value: string; label: string; dark?: boolean }) {
-  return (
-    <div
-      className={dark ? undefined : "card"}
-      style={{
-        flex: 1,
-        borderRadius: 16,
-        padding: "16px 14px",
-        textAlign: "center",
-        background: dark ? "var(--ink)" : "#fff",
-        color: dark ? "var(--cream)" : undefined,
-        border: dark ? "1px solid var(--ink)" : undefined,
-        boxShadow: dark ? "var(--shadow-md)" : undefined,
-      }}
-    >
-      <div className="display" style={{ fontSize: 27, lineHeight: 1, color: dark ? "var(--gold)" : "var(--terracotta)" }}>
-        {value}
-      </div>
-      <div
-        style={{
-          fontSize: 10.5,
-          fontWeight: 700,
-          letterSpacing: ".08em",
-          textTransform: "uppercase",
-          color: dark ? undefined : "var(--text-faint)",
-          opacity: dark ? 0.8 : 1,
-          marginTop: 2,
-        }}
-      >
-        {label}
-      </div>
-    </div>
-  );
-}
-
-
-
-

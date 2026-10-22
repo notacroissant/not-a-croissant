@@ -5,7 +5,6 @@ import { deliveryDaysLabel, validServiceDate } from "@/lib/serviceSchedule";
 
 export default function DeliveryScheduleSettings({ onSave }: { onSave: (patch: Record<string, unknown>) => Promise<boolean> }) {
   const store = useStoreConfig();
-  const signature = JSON.stringify([store.deliveryDays, store.deliveryExceptions]);
   const [days, setDays] = useState<number[]>([0, 6]);
   const [exceptions, setExceptions] = useState<Record<string, boolean>>({});
   const [date, setDate] = useState("");
@@ -15,7 +14,7 @@ export default function DeliveryScheduleSettings({ onSave }: { onSave: (patch: R
   const [message, setMessage] = useState("");
   useEffect(() => {
     if (!dirty && !store.loading && !store.error) { setDays(store.deliveryDays); setExceptions(store.deliveryExceptions); }
-  }, [signature, store.loading, store.error, dirty]);
+  }, [store.deliveryDays, store.deliveryExceptions, store.loading, store.error, dirty]);
   const changed = () => { setDirty(true); setMessage(""); };
   async function save() {
     setBusy(true); setMessage("");

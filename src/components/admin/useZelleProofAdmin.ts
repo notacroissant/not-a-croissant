@@ -54,7 +54,8 @@ export function useZelleProofAdmin() {
           ? "No se pudo subir: revisa las reglas de Storage."
           : code
             ? `No se pudo subir el comprobante (${code}).`
-            : "No se pudo subir el comprobante. Intenta de nuevo."
+            : "No se pudo subir el comprobante. Intenta de nuevo.",
+        { cause: e }
       );
     }
 

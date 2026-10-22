@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   const decoded = await verifyAdmin(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
 
-  let token = "";
+  let token: string;
   try {
     ({ token } = await req.json());
   } catch {

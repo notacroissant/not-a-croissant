@@ -55,8 +55,9 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
   const [invoiceMsg, setInvoiceMsg] = useState("");
   const [dateVal, setDateVal] = useState(o.confirmedDate ?? o.pickupDate ?? "");
   const [dateSaved, setDateSaved] = useState(false);
-  const [slotVal, setSlotVal] = useState<TimeSlot | null>(effectiveTimeSlot(o));
-  useEffect(() => setSlotVal(effectiveTimeSlot(o)), [o.timeSlot, o.confirmedTimeSlot]);
+  const effectiveSlot = effectiveTimeSlot(o);
+  const [slotVal, setSlotVal] = useState<TimeSlot | null>(effectiveSlot);
+  useEffect(() => setSlotVal(effectiveSlot), [effectiveSlot]);
 
   useEffect(() => setNote(o.adminNote ?? ""), [o.adminNote]);
   useEffect(() => setDateVal(o.confirmedDate ?? o.pickupDate ?? ""), [o.confirmedDate, o.pickupDate]);

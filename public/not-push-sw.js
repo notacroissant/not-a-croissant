@@ -3,7 +3,7 @@ self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
 self.addEventListener("push", event => {
   let payload = {};
-  try { payload = event.data ? event.data.json() : {}; } catch {}
+  try { payload = event.data ? event.data.json() : {}; } catch { /* An invalid push payload falls back to the generic notification. */ }
   const path = typeof payload.url === "string" && /^\/app\/admin(?:[?#]|$)/.test(payload.url) && !/[\\\r\n]/.test(payload.url) ? payload.url : "/app/admin";
   event.waitUntil(self.registration.showNotification(payload.title || "Not a Croissant", {
     body: payload.body || "Tienes una actualización en NOT.", icon: "/icon-192.png", badge: "/icon-192.png", tag: payload.tag, data: { url: path },

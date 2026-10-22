@@ -3,7 +3,6 @@ import { customerErrorMessage } from "@/lib/i18n/customerError";
 
 import "./quick-order.css";
 
-import GuestOrderNotice from "@/components/portal/GuestOrderNotice";
 import SmsConsent from "@/components/portal/SmsConsent";
 import WhatsappConsent from "@/components/portal/WhatsappConsent";
 import { WHATSAPP_CONSENT_VERSION } from "@/lib/whatsappConsent";
@@ -32,9 +31,9 @@ import { usePickupDateLimit } from "@/components/usePickupDateLimit";
 import type { CouponType, DeliveryAddress, Order } from "@/lib/types";
 import { discountFor, normalizeCode } from "@/lib/coupon";
 import DeliveryFields, { EMPTY_ADDR, type AddrState } from "@/components/portal/DeliveryFields";
-import { useZelleUpload } from "@/components/portal/useZelleUpload";
 import Icon, { IconLabel } from "@/components/ui/Icon";
-import ZelleInstructions from "@/components/portal/ZelleInstructions";
+import { ZelleProof } from "@/components/portal/checkout/ZelleProof";
+import { FulfillmentButton, PaymentRow } from "@/components/portal/checkout/CheckoutChoices";
 import { checkoutRequestId, clearCheckoutAttempt, hasRecoverableCheckoutAttempt, markCheckoutAttemptSent, recoverableCheckoutRequestId, rememberedSentPickupDate } from "@/lib/checkoutAttempt";
 import { checkoutCartIdentity, consumeCheckoutOrder, rememberCheckoutOrder } from "@/lib/checkoutCart";
 import { checkoutResumeTarget, rememberCheckoutLocation } from "@/lib/checkoutResume";
@@ -267,7 +266,7 @@ export default function CheckoutPage() {
   const avisoFecha = !dateOk ? t("ordering.dateLeadError", { date: minDate }) : scheduleWarning;
   const otrosDias = useMemo(
     () => (avisoFecha ? primerosLibres(agendaDias.filter(d => fulfillment !== 'delivery' || isDeliveryDate(d.fecha, store)), docenasPedidas, 3, minDate) : []),
-    [avisoFecha, agendaDias, docenasPedidas, minDate, fulfillment, store.deliveryDays, store.deliveryExceptions]
+    [avisoFecha, agendaDias, docenasPedidas, minDate, fulfillment, store]
   );
 
   function chooseFulfillment(next: "pickup" | "delivery") {
@@ -381,7 +380,7 @@ export default function CheckoutPage() {
       if ((fulfillment !== "delivery" || isDeliveryDate(date, store)) && !avisoDeFecha(agendaDias, date, docenasPedidas, locale)) choices.push(date);
     }
     return choices;
-  }, [minDate, fulfillment, store.deliveryDays, store.deliveryExceptions, agendaDias, docenasPedidas, locale]);
+  }, [minDate, fulfillment, store, agendaDias, docenasPedidas, locale]);
 
 
   async function applyCoupon() {
@@ -738,104 +737,3 @@ export default function CheckoutPage() {
     </div>
   );
 }
-
-function FulfillmentButton({ active, onClick, title, sub }: { active: boolean; onClick: () => void; title: React.ReactNode; sub: string }) {
-  return (
-    <button
-      onClick={onClick}
-      // No background of its own: the sliding thumb behind it is the selection,
-      // and an opaque one here would simply cover it up.
-      className="nac-seg-item"
-      aria-pressed={active}
-      style={{
-        borderRadius: 12,
-        padding: 13,
-        textAlign: "center",
-        fontSize: 12.5,
-        fontWeight: 700,
-        color: active ? "var(--cream)" : "rgb(var(--ink-rgb) / .7)",
-      }}
-    >
-      {title}
-      <div style={{ fontWeight: 400, fontSize: 10.5, opacity: 0.75, marginTop: 2 }}>{sub}</div>
-    </button>
-  );
-}
-
-function ZelleProof({ orderId, orderNum, totalCents, onDone }: { orderId: string; orderNum: string; totalCents: number; onDone: () => void }) {
-  const uploadProof = useZelleUpload();
-  const { t, locale } = useI18n();
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
-  const uploading = useRef(false);
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
-  function pick(f: File | null) {
-    if (!f || uploading.current) return;
-    if (!f.type.startsWith("image/")) { setError(t("checkout.zelleImageOnly")); return; }
-    setError(""); setFile(f); setPreview(URL.createObjectURL(f));
-  }
-  async function upload() {
-    if (!file || uploading.current) return;
-    uploading.current = true; setBusy(true); setError("");
-    try { await uploadProof(orderId, file); onDone(); }
-    catch (e) { setError((e as Error).message); }
-    finally { uploading.current = false; setBusy(false); }
-  }
-  return <div className="quick-receipt">
-    <div className="quick-receipt-scroll">
-      <p className="quick-order-number">{locale === "en" ? "Order" : "Pedido"} {orderNum}</p>
-      <ZelleInstructions orderNum={orderNum} totalCents={totalCents} />
-      <section className="quick-section">
-        <h2 className="quick-receipt-title"><span aria-hidden="true">2</span>{locale === "en" ? "Upload your receipt" : "Sube el comprobante"}</h2>
-        <p>{locale === "en" ? "Show the recipient, amount, date and confirmation number." : "Debe verse el destinatario, importe, fecha y número de confirmación."}</p>
-        <input ref={inputRef} type="file" accept="image/*" disabled={busy} style={{ display: "none" }} onChange={e => pick(e.target.files?.[0] ?? null)} />
-        {preview ? <div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={preview} alt={t("common.proofAlt")} className="quick-receipt-image" />
-          <p className="quick-receipt-ready" role="status">{locale === "en" ? "Photo ready. Tap Send proof below to finish." : "Foto lista. Pulsa Enviar comprobante abajo para terminar."}</p>
-          <button type="button" disabled={busy} onClick={() => inputRef.current?.click()} className="quick-secondary">{t("checkout.changeImage")}</button>
-        </div> : <button type="button" className="quick-upload" onClick={() => inputRef.current?.click()}><Icon name="paperclip" size={24} /><strong>{t("checkout.pickPhoto")}</strong></button>}
-      </section>
-      <GuestOrderNotice orderId={orderId} />
-      <button type="button" disabled={busy} onClick={onDone} className="quick-secondary">{t("checkout.uploadLater")}</button>
-    </div>
-    <footer className="quick-dock"><div className="quick-dock-inner">
-      {error && <p role="alert" className="quick-field-error">{error}</p>}
-      {!file && <small>{locale === "en" ? "After transferring, choose the receipt photo." : "Después de transferir, elige la foto del comprobante."}</small>}
-      <button type="button" onClick={upload} className="btn btn-terracotta quick-send" disabled={busy || !file}>{busy ? t("orders.uploading") : t("common.sendProof")}</button>
-    </div></footer>
-  </div>;
-}
-
-function PaymentRow({ active, onClick, icon, label, hint }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string; hint: string }) {
-  return (
-    <button
-      onClick={onClick}
-      type="button"
-      aria-pressed={active}
-      className="btn quick-payment-choice"
-      style={{
-        background: "#fff",
-        border: `2px solid ${active ? "var(--terracotta)" : "var(--line)"}`,
-        borderRadius: 14,
-        padding: "13px 16px",
-        display: "flex",
-        alignItems: "center",
-        gap: 12,
-        fontSize: 13.5,
-        flex: "none",
-        color: active ? "var(--terracotta)" : "var(--ink)",
-      }}
-    >
-      <span style={{ display: "flex" }}>{icon}</span>
-      <span style={{ flex: 1, fontWeight: 600, textAlign: "left", color: "var(--ink)" }}>{label}</span>
-      <span style={{ fontSize: 11.5, color: "var(--text-faint)" }}>{hint}</span>
-    </button>
-  );
-}
-
-
-

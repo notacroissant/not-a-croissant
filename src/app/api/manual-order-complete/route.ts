@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   if (Number(req.headers.get("content-length") || 0) > 4096) return json({ error: "Datos demasiado largos" }, 413);
   const raw = await req.text();
   if (Buffer.byteLength(raw, "utf8") > 4096) return json({ error: "Datos demasiado largos" }, 413);
-  let body: Record<string, unknown> | null = null;
+  let body: Record<string, unknown> | null;
   try { body = JSON.parse(raw); } catch { return json({ error: "Solicitud inválida" }, 400); }
   const readOnly = body?.action === "read";
   if (!readOnly && body?.action !== "save") return json({ error: "Acción inválida." }, 400);

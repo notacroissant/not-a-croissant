@@ -6,6 +6,7 @@ import type { SlotFilter } from "@/lib/serviceSchedule";
 
 export function useKitchen(date: string, demo = false, focusOrderId = "") {
   const { user, profile, getToken } = useAuth();
+  const userId = user?.uid;
   const permitted = profile?.role === "admin" || profile?.role === "kitchen";
   const tokenRef = useRef(getToken); tokenRef.current = getToken;
   const [data, setData] = useState<KitchenData | null>(null);
@@ -25,7 +26,7 @@ export function useKitchen(date: string, demo = false, focusOrderId = "") {
   const acknowledge = () => setNewOrders([]);
   const refresh = useCallback(() => setGeneration(n => n + 1), []);
 
-  useEffect(() => { setData(null); setError(""); setActionError(""); setNewOrders([]); seen.current = null; readAfterWrite.current = null; mutation.current = false; setBusy(null); }, [user?.uid]);
+  useEffect(() => { setData(null); setError(""); setActionError(""); setNewOrders([]); seen.current = null; readAfterWrite.current = null; mutation.current = false; setBusy(null); }, [userId]);
 
   useEffect(() => {
     const update = () => { setOnline(navigator.onLine); if (navigator.onLine) refresh(); };
@@ -36,7 +37,7 @@ export function useKitchen(date: string, demo = false, focusOrderId = "") {
   }, [refresh]);
 
   useEffect(() => {
-    if (demo || !user || !permitted || !date) { setData(null); seen.current = null; return; }
+    if (demo || !userId || !permitted || !date) { setData(null); seen.current = null; return; }
     let alive = true;
     async function load(foreground = false) {
       if (inFlight.current || document.visibilityState !== "visible" || !navigator.onLine) return;
@@ -79,7 +80,7 @@ export function useKitchen(date: string, demo = false, focusOrderId = "") {
     const visibility = () => { if (document.visibilityState === "visible") void load(); };
     document.addEventListener("visibilitychange", visibility);
     return () => { alive = false; clearInterval(interval); document.removeEventListener("visibilitychange", visibility); inFlight.current?.abort(); inFlight.current = null; };
-  }, [date, demo, user?.uid, permitted, generation, focusOrderId]);
+  }, [date, demo, userId, permitted, generation, focusOrderId]);
 
   const stale = !online || !!error || !data || data.date !== date || now - data.syncedAt > 45000 || !data.complete;
   async function write(method: "POST" | "PUT", body: object, id: string) {

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyStaff } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
-import { LOCALES, type Locale, type MessageKey } from "@/lib/i18n";
+import { LOCALES, type Locale } from "@/lib/i18n";
 import {
   applyEdits,
   cleanOverrides,

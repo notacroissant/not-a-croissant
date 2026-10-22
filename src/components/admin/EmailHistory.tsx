@@ -16,7 +16,8 @@ export default function EmailHistory({ orderId }: { orderId?: string }) {
       const data = await r.json(); if (!r.ok) throw new Error(data.error); if (version === generation.current) setRows(data.rows);
     } catch { if (version === generation.current) setError("No se pudo cargar el historial de correos."); }
   }, [user, orderId]);
-  useEffect(() => { setRows(null); setError(""); void load(); return () => { generation.current++; }; }, [load]);
+  const invalidate = useCallback(() => { generation.current++; }, []);
+  useEffect(() => { setRows(null); setError(""); void load(); return invalidate; }, [load, invalidate]);
   async function action(id: string, action: "retry" | "check") {
     if (!user || busy) return; setBusy(id); setError("");
     try { const r = await fetch("/api/admin/email-deliveries", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${await user.getIdToken()}` }, body: JSON.stringify({ id, action }) }); const data = await r.json(); if (!r.ok) setError(data.error); await load(); }

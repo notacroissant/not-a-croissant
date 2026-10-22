@@ -5,7 +5,6 @@ import {
   MAX_AVISOS_INTERNOS,
   avisosInternos,
   correosApagados,
-  esCorreoId,
   estaApagado,
 } from "../correos";
 

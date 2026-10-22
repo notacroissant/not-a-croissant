@@ -56,7 +56,7 @@ export default function Shop({ heroUrl }: { heroUrl: string }) {
 
   const availableGroups = groups.map(g => g.id).join(",");
   useEffect(() => {
-    if (category !== "all" && !groups.some(g => g.id === category)) setCategory("all");
+    if (category !== "all" && !availableGroups.split(",").includes(category)) setCategory("all");
   }, [category, availableGroups]);
 
 

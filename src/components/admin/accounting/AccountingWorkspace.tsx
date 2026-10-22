@@ -1,236 +1,1075 @@
 "use client";
+
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/context/AuthContext";
 import Sheet from "@/components/ui/Sheet";
 import { fmtCents } from "@/lib/format";
-import { uploadReceipt } from "@/lib/uploadImage";
-import { ACCOUNT_TYPES, KIND_LABEL, entryAmount, entryMovement, ledgerCsv, ledgerReport, ledgerToday, moneyCents, parseStatementCsv, statementCandidates, validLedgerDate, type AccountingData, type Bill, type EntryKind, type LedgerAccount, type LedgerEntry, type StatementRow } from "@/lib/accounting";
+import {
+  ACCOUNT_TYPES,
+  entryAmount,
+  entryMovement,
+  ledgerCsv,
+  ledgerReport,
+  ledgerToday,
+  validLedgerDate,
+  type AccountingData,
+} from "@/lib/accounting";
 import styles from "./accounting.module.css";
 import IngredientCosts from "./IngredientCosts";
-import InvoiceCapture, { InvoiceItems } from "./InvoiceCapture";
-import type { InvoiceDraft, InvoiceRecordRef } from "@/lib/purchaseInvoice";
-import { canCorrectInvoice } from "@/lib/invoiceCorrections";
+import InvoiceCapture from "./InvoiceCapture";
+import type { AccountingView, Mutation, CorrectInvoice, Dialog } from "./workspaceTypes";
+import { dateLabel, normalized, originLabel } from "./workspaceFormat";
+import { Metric, MoneyRow, Empty, AccountSelect } from "./WorkspaceFields";
+import { Bills } from "./Bills";
+import { Reconciliation } from "./Reconciliation";
+import { DialogContent } from "./AccountingDialog";
 
-export type AccountingView = "summary" | "movements" | "pending" | "reports";
-type Mutation = (body: Record<string, unknown>, onSaved?: (next: AccountingData, id?: string) => void) => Promise<boolean>;
-type CorrectInvoice = (source: InvoiceRecordRef, duplicateDraftId?: string) => Promise<void>;
-type Dialog = { type: "ingredients" } | { type: "invoice"; draft?: InvoiceDraft } | { type: "entry"; seed?: StatementRow; kind?: EntryKind } | { type: "account" } | { type: "opening"; account: LedgerAccount } | { type: "bill" } | { type: "settle"; bill: Bill } | { type: "detail"; entry: LedgerEntry } | { type: "import" } | { type: "close" };
-const views: { id: AccountingView; title: string }[] = [{ id: "summary", title: "Resumen" }, { id: "movements", title: "Movimientos" }, { id: "pending", title: "Por cobrar y pagar" }, { id: "reports", title: "Informes" }];
-const dateLabel = (s: string) => new Date(`${s}T12:00:00Z`).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const normalized = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const originLabel = { manual: "Manual", order: "Pedido", expense: "Gasto importado", stripe: "Stripe", bill: "Cuenta pendiente", system: "Corrección" };
-function download(name: string, content: string) { const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" })); const a = document.createElement("a"); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
+export type { AccountingView } from "./workspaceTypes";
+const views: { id: AccountingView; title: string }[] = [
+  { id: "summary", title: "Resumen" },
+  { id: "movements", title: "Movimientos" },
+  { id: "pending", title: "Por cobrar y pagar" },
+  { id: "reports", title: "Informes" },
+];
 
-export default function AccountingWorkspace({ view = "summary", onView, paymentQueue, salesAnalytics, legacyExpenses, demoData, costsOnly = false }: { view?: AccountingView; onView?: (v: AccountingView) => void; paymentQueue?: ReactNode; salesAnalytics?: ReactNode; legacyExpenses?: (onChanged: () => void) => ReactNode; demoData?: AccountingData; costsOnly?: boolean }) {
+function download(name: string, content: string) {
+  const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export default function AccountingWorkspace({
+  view = "summary",
+  onView,
+  paymentQueue,
+  salesAnalytics,
+  legacyExpenses,
+  demoData,
+  costsOnly = false,
+}: {
+  view?: AccountingView;
+  onView?: (v: AccountingView) => void;
+  paymentQueue?: ReactNode;
+  salesAnalytics?: ReactNode;
+  legacyExpenses?: (onChanged: () => void) => ReactNode;
+  demoData?: AccountingData;
+  costsOnly?: boolean;
+}) {
   const { user } = useAuth();
-  const [data, setData] = useState<AccountingData | null>(demoData || null), [localView, setLocalView] = useState(view), [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
-  const [from, setFrom] = useState(`${ledgerToday().slice(0, 7)}-01`), [to, setTo] = useState(ledgerToday()), [query, setQuery] = useState(""), [accountId, setAccountId] = useState(""), [origin, setOrigin] = useState(""), [reconcile, setReconcile] = useState(false), [page, setPage] = useState(1), [dialog, setDialog] = useState<Dialog | null>(null);
-  const lock = useRef(false), attempt = useRef<{ serialized: string; id: string } | null>(null);
-  const active = onView ? view : localView, go = (v: AccountingView) => { if (onView) onView(v); else setLocalView(v); };
-  const api = useCallback(async (body?: Record<string, unknown>) => {
-    if (!user) throw new Error("Inicia sesión para ver la contabilidad.");
-    const res = await fetch("/api/admin/accounting", { method: body ? "POST" : "GET", headers: { Authorization: `Bearer ${await user.getIdToken()}`, ...(body ? { "Content-Type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-    const result = await res.json(); if (!res.ok) throw new Error(result.error || "No se pudo completar la operación."); return result;
-  }, [user]);
-  const load = useCallback(async (sync = false) => {
-    if (demoData || lock.current) return;
-    lock.current = true; setBusy(true);
-    try { const next: AccountingData = await api(sync ? { action: "sync" } : undefined); setData(next); setError(""); }
-    catch (e) { setError(e instanceof Error ? e.message : "No se pudo actualizar."); }
-    finally { lock.current = false; setBusy(false); }
-  }, [api, demoData]);
-  useEffect(() => { if (user && !demoData) void load(); }, [user, load, demoData]);
+  const [data, setData] = useState<AccountingData | null>(demoData || null),
+    [localView, setLocalView] = useState(view),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(""),
+    [notice, setNotice] = useState("");
+  const [from, setFrom] = useState(`${ledgerToday().slice(0, 7)}-01`),
+    [to, setTo] = useState(ledgerToday()),
+    [query, setQuery] = useState(""),
+    [accountId, setAccountId] = useState(""),
+    [origin, setOrigin] = useState(""),
+    [reconcile, setReconcile] = useState(false),
+    [page, setPage] = useState(1),
+    [dialog, setDialog] = useState<Dialog | null>(null);
+  const lock = useRef(false),
+    attempt = useRef<{ serialized: string; id: string } | null>(null);
+  const active = onView ? view : localView,
+    go = (v: AccountingView) => {
+      if (onView) onView(v);
+      else setLocalView(v);
+    };
+  const api = useCallback(
+    async (body?: Record<string, unknown>) => {
+      if (!user) throw new Error("Inicia sesión para ver la contabilidad.");
+      const res = await fetch("/api/admin/accounting", {
+        method: body ? "POST" : "GET",
+        headers: {
+          Authorization: `Bearer ${await user.getIdToken()}`,
+          ...(body ? { "Content-Type": "application/json" } : {}),
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error || "No se pudo completar la operación.");
+      return result;
+    },
+    [user],
+  );
+  const load = useCallback(
+    async (sync = false) => {
+      if (demoData || lock.current) return;
+      lock.current = true;
+      setBusy(true);
+      try {
+        const next: AccountingData = await api(sync ? { action: "sync" } : undefined);
+        setData(next);
+        setError("");
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "No se pudo actualizar.");
+      } finally {
+        lock.current = false;
+        setBusy(false);
+      }
+    },
+    [api, demoData],
+  );
+  useEffect(() => {
+    if (user && !demoData) void load();
+  }, [user, load, demoData]);
   const initialized = !!data?.config.lastSyncAt;
   useEffect(() => {
     if (!initialized || demoData || costsOnly) return;
-    const timer = setInterval(() => { if (document.visibilityState === "visible") void load(true); }, 120_000);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void load(true);
+    }, 120_000);
     return () => clearInterval(timer);
   }, [initialized, load, demoData, costsOnly]);
-  useEffect(() => { setPage(1); }, [query, accountId, origin, from, to]);
-  useEffect(() => { if (active === "movements" && location.hash === "#conciliacion") setReconcile(true); }, [active]);
+  useEffect(() => {
+    setPage(1);
+  }, [query, accountId, origin, from, to]);
+  useEffect(() => {
+    if (active === "movements" && location.hash === "#conciliacion") setReconcile(true);
+  }, [active]);
   const run: Mutation = async (body, onSaved) => {
-    if (demoData) { setError("Esta vista usa datos ficticios. Registra movimientos desde tu panel privado."); return false; }
+    if (demoData) {
+      setError("Esta vista usa datos ficticios. Registra movimientos desde tu panel privado.");
+      return false;
+    }
     if (lock.current) return false;
-    lock.current = true; setBusy(true); setError(""); setNotice("");
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    setNotice("");
     const serialized = JSON.stringify(body);
-    if (attempt.current?.serialized !== serialized) attempt.current = { serialized, id: crypto.randomUUID() };
+    if (attempt.current?.serialized !== serialized)
+      attempt.current = { serialized, id: crypto.randomUUID() };
     try {
-      const saved = await api({ ...body, requestId: attempt.current.id }); attempt.current = null;
-      setNotice(body.action === "correct-invoice" ? "Borrador de corrección preparado. Revisa los datos antes de guardarlo." : saved.preservedCostLinks !== undefined ? `Factura corregida. Se conservaron ${saved.preservedCostLinks} vínculos de costos.${saved.costLinksToReview ? ` Revisa ${saved.costLinksToReview} vínculos de ingredientes o envases que cambiaron.` : ""}` : "Guardado en el libro.");
-      try { const next: AccountingData = await api(); setData(next); onSaved?.(next, saved.id); } catch { setError("El movimiento se guardó. Pulsa Actualizar para leer el saldo más reciente."); }
+      const saved = await api({ ...body, requestId: attempt.current.id });
+      attempt.current = null;
+      setNotice(
+        body.action === "correct-invoice"
+          ? "Borrador de corrección preparado. Revisa los datos antes de guardarlo."
+          : saved.preservedCostLinks !== undefined
+            ? `Factura corregida. Se conservaron ${saved.preservedCostLinks} vínculos de costos.${saved.costLinksToReview ? ` Revisa ${saved.costLinksToReview} vínculos de ingredientes o envases que cambiaron.` : ""}`
+            : "Guardado en el libro.",
+      );
+      try {
+        const next: AccountingData = await api();
+        setData(next);
+        onSaved?.(next, saved.id);
+      } catch {
+        setError("El movimiento se guardó. Pulsa Actualizar para leer el saldo más reciente.");
+      }
       return true;
-    } catch (e) { setError(e instanceof Error ? e.message : "No se pudo guardar."); return false; }
-    finally { lock.current = false; setBusy(false); }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo guardar.");
+      return false;
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
   };
   const correctInvoice: CorrectInvoice = async (source, duplicateDraftId) => {
-    await run({ action: "correct-invoice", sourceType: source.sourceType, id: source.sourceId, ...(duplicateDraftId ? { duplicateDraftId } : {}) }, (next, id) => {
-      const draft = next.invoiceDrafts?.find(d => d.id === id);
-      if (draft) setDialog({ type: "invoice", draft });
-      else setError("La corrección está preparada. Actualiza para abrir su borrador.");
-    });
+    await run(
+      {
+        action: "correct-invoice",
+        sourceType: source.sourceType,
+        id: source.sourceId,
+        ...(duplicateDraftId ? { duplicateDraftId } : {}),
+      },
+      (next, id) => {
+        const draft = next.invoiceDrafts?.find((d) => d.id === id);
+        if (draft) setDialog({ type: "invoice", draft });
+        else setError("La corrección está preparada. Actualiza para abrir su borrador.");
+      },
+    );
   };
-  const report = useMemo(() => data ? ledgerReport(data.accounts, data.entries, from, to) : null, [data, from, to]);
-  const movements = useMemo(() => report?.period.filter(e => (!accountId || e.lines.some(l => l.accountId === accountId)) && (!origin || e.origin === origin) && normalized(`${e.description} ${e.reference || ""} ${e.contact || ""}`).includes(normalized(query))) || [], [report, accountId, origin, query]);
-  if (!data || !report) return <div className={styles.workspace}><p role="status">{error || (costsOnly ? "Cargando recetas y costos…" : "Cargando tu contabilidad…")}</p>{error && <button className="btn" onClick={() => void load()}>Volver a intentar</button>}</div>;
-  if (costsOnly) return <div className={styles.workspace}>
-    <div className={styles.actions}>
-      <button className="btn" disabled={busy} onClick={() => void load()}>Actualizar compras</button>
-      <button className="btn" onClick={() => setDialog({ type: "invoice" })}>Añadir compra de materiales</button>
-    </div>
-    <p className={styles.caption}>Las compras sirven para calcular el costo de tus productos. Se mantienen separadas del informe de ventas de la tienda.</p>
-    {error && <p role="alert" className={styles.warning}>{error}</p>}
-    {notice && <p role="status" className={styles.success}>{notice}</p>}
-    {!!data.invoiceDrafts?.length && <details className={styles.details}><summary>Compras pendientes de revisar · {data.invoiceDrafts.length}</summary>{data.invoiceDrafts.map(d => <div className={styles.issue} key={d.id}><span>{d.invoice.supplier || "Compra subida"} · {d.invoice.number || "Sin número"}</span><button className="btn" onClick={() => setDialog({ type: "invoice", draft: d })}>Revisar compra</button></div>)}</details>}
-    <IngredientCosts data={data} demo={!!demoData} />
-    <Sheet open={dialog?.type === "invoice"} onClose={() => { if (!busy) setDialog(null); }} title="Compra para calcular costos">
-      {dialog?.type === "invoice" && <InvoiceCapture key={dialog.draft?.id || "new"} data={data} initialDraft={dialog.draft} demo={!!demoData} run={run} onCorrect={correctInvoice} onDone={() => { setDialog(null); void load(); }} onRefresh={() => void load()} />}
-    </Sheet>
-  </div>;
-  const pendingBills = data.bills.filter(b => !b.cancelledAt && b.paidCents < b.amountCents), due = pendingBills.filter(b => b.direction === "payable").reduce((s, b) => s + b.amountCents - b.paidCents, 0), receivable = data.receivables.reduce((s, r) => s + r.amountCents, 0) + pendingBills.filter(b => b.direction === "receivable").reduce((s, b) => s + b.amountCents - b.paidCents, 0);
-  const exportBook = () => download(`NOT-libro-${from}-${to}.csv`, ledgerCsv(data.accounts, movements));
-  return <div className={styles.workspace}>
-    {demoData && <div className={styles.demo}>DEMOSTRACIÓN · Datos ficticios, sin conexión a las cuentas del negocio.</div>}
-    {!onView && <nav className={styles.tabs} aria-label="Contabilidad">{views.map(v => <button key={v.id} aria-pressed={active === v.id} onClick={() => setLocalView(v.id)}>{v.title}</button>)}</nav>}
-    <div className={styles.toolbar}><div><span className={styles.eyebrow}>LIBRO EN USD · NUEVA YORK</span><p className={styles.caption}>Base de caja · ingresos y gastos al cobrar o pagar</p></div><button className="btn" disabled={busy || !!demoData} onClick={() => void load(true)}>{busy ? "Actualizando…" : initialized ? "Actualizar cobros" : "Importar cobros y gastos"}</button></div>
-    <div role="status" className={styles.caption}>{initialized ? `Última sincronización: ${new Date(data.config.lastSyncAt!).toLocaleString("es", { timeZone: "America/New_York", dateStyle: "short", timeStyle: "short" })}.` : "Configura la fecha de inicio y los saldos de apertura en Cuentas. Después importa los cobros y gastos existentes."} {data.config.closedThrough && `Cerrado hasta ${dateLabel(data.config.closedThrough)}.`}</div>
-    {(!data.complete || data.config.lastSyncError) && <div className={styles.warning}>{data.config.lastSyncError || (initialized ? "La lectura está incompleta. Actualiza antes de usar estos totales para cerrar tus cuentas." : "El libro todavía no ha importado los cobros de la tienda.")}</div>}
-    {data.issues.length > 0 && <div className={styles.warning}>Hay {data.issues.length} movimientos por revisar. Los saldos necesitan comprobación. <button className={styles.link} onClick={() => go("summary")}>Ver avisos →</button></div>}
-    <button className="btn" onClick={() => setDialog({ type: "ingredients" })}>Ingredientes y costos</button>
-    <section className={styles.invoiceBanner}><div><strong>Facturas de proveedores</strong><p className={styles.caption}>Sube una foto o PDF y revisa los datos detectados antes de registrarlo.</p></div><button className="btn btn-primary" onClick={() => setDialog({ type: "invoice" })}>Subir factura</button></section>
-    {!!data.invoiceDrafts?.length && <details className={styles.details} open><summary>Facturas pendientes de revisar · {data.invoiceDrafts.length}{data.invoiceDrafts.length === 100 ? " o más" : ""}</summary>{data.invoiceDrafts.map(d => <div className={styles.issue} key={d.id}><div><strong>{d.invoice.supplier || "Factura subida"}</strong><small>{d.invoice.number || "Sin número"} · {d.status === "reading" ? "Lectura en curso" : d.status === "failed" ? "Necesita revisión" : "Lista para revisar"}</small></div><button className="btn" onClick={() => setDialog({ type: "invoice", draft: d })}>Revisar factura</button></div>)}</details>}
-    {error && <div role="alert" className={styles.warning}>{error}</div>}{notice && <div role="status" className={styles.success}>{notice}</div>}
-    {(active === "summary" || active === "movements" || active === "reports") && <div className={styles.period}><label>Desde<input type="date" value={from} max={to} onChange={e => { if (validLedgerDate(e.target.value)) setFrom(e.target.value); }} /></label><label>Hasta<input type="date" value={to} min={from} max={ledgerToday()} onChange={e => { if (validLedgerDate(e.target.value)) setTo(e.target.value); }} /></label><button className="btn" onClick={() => { setFrom(`${ledgerToday().slice(0, 7)}-01`); setTo(ledgerToday()); }}>Este mes</button><button className="btn" onClick={() => { setFrom(data.config.startDate); setTo(ledgerToday()); }}>Desde el inicio</button></div>}
-    {from > to && <p role="alert" className={styles.warning}>La fecha inicial debe ser anterior a la final.</p>}
-    {active === "summary" && <>
-      <div className={styles.metrics}><Metric title="Ingresos netos" value={report.income} detail="Cobros + propinas − devoluciones" /><Metric title="Gastos registrados" value={report.expenses} detail="Incluye comisiones reales de Stripe" /><Metric title="Resultado registrado" value={report.result} detail="Ingresos menos gastos del período" dark /></div>
-      <p className={styles.caption}>El resultado incluye lo registrado desde {dateLabel(from)} hasta {dateLabel(to)}. Los aportes, retiros, préstamos y transferencias no son ingresos ni gastos.</p>
-      <div className={styles.split}><section className={styles.card}><div className={styles.cardTitle}><h3>Lo pendiente</h3><button className={styles.link} onClick={() => go("pending")}>Ver detalle →</button></div><div className={styles.moneyRow}><span>Por cobrar</span><strong>{fmtCents(receivable)}</strong></div><div className={styles.moneyRow}><span>Por pagar a proveedores y otros</span><strong>{fmtCents(due)}</strong></div><p className={styles.caption}>Saldos abiertos actuales. Se incorporan al resultado cuando registras el cobro o pago.</p></section><section className={styles.card}><h3>Registrar movimiento</h3><div className={styles.quick}><button onClick={() => setDialog({ type: "entry", kind: "expense" })}>− Gasto</button><button onClick={() => setDialog({ type: "entry", kind: "income" })}>+ Ingreso</button><button onClick={() => setDialog({ type: "entry", kind: "transfer" })}>↔ Transferencia</button><button onClick={() => setDialog({ type: "bill" })}>Cuenta pendiente</button></div><p className={styles.caption}>Los pedidos y cobros de Stripe se importan. Registra aquí los demás movimientos.</p></section></div>
-      <section className={styles.card}><div className={styles.cardTitle}><h3>Cuentas</h3><button className={styles.link} onClick={() => setDialog({ type: "account" })}>+ Añadir cuenta</button></div><p className={styles.caption}>Saldo del libro al {dateLabel(to)}. La conciliación con tu extracto permite comprobarlo frente al banco.</p><div className={styles.accountGrid}>{report.balances.filter(a => a.money).map(a => <div className={styles.accountCard} key={a.id}><span>{a.name}</span><strong>{fmtCents(a.balance)}</strong>{!a.openingRecorded ? <button className={styles.link} onClick={() => setDialog({ type: "opening", account: a })}>Registrar saldo inicial →</button> : <small>Saldo inicial registrado</small>}</div>)}</div>
-        <details className={styles.details}><summary>Plan de cuentas y fecha de inicio</summary><p className={styles.caption}>Los saldos iniciales representan lo que había al comenzar el día {dateLabel(data.config.startDate)}. Una corrección posterior se registra mediante un asiento manual.</p><form className={styles.period} onSubmit={async e => { e.preventDefault(); const fields = new FormData(e.currentTarget); await run({ action: "config", startDate: fields.get("startDate") }); }}><label>Inicio del libro<input name="startDate" type="date" defaultValue={data.config.startDate} disabled={busy || data.entries.length > 0} /></label><button className="btn" disabled={busy || data.entries.length > 0}>Guardar inicio</button></form><div className={styles.tableWrap}><table><thead><tr><th>Código</th><th>Cuenta</th><th>Tipo</th><th>Saldo</th><th>Apertura</th></tr></thead><tbody>{report.balances.map(a => <tr key={a.id}><td>{a.code}</td><td>{a.name}</td><td>{ACCOUNT_TYPES[a.type]}</td><td className={styles.number}>{fmtCents(a.balance)}</td><td>{["asset", "liability"].includes(a.type) && !a.openingRecorded && <button className={styles.link} onClick={() => setDialog({ type: "opening", account: a })}>Registrar</button>}</td></tr>)}</tbody></table></div></details>
+  const report = useMemo(
+    () => (data ? ledgerReport(data.accounts, data.entries, from, to) : null),
+    [data, from, to],
+  );
+  const movements = useMemo(
+    () =>
+      report?.period.filter(
+        (e) =>
+          (!accountId || e.lines.some((l) => l.accountId === accountId)) &&
+          (!origin || e.origin === origin) &&
+          normalized(`${e.description} ${e.reference || ""} ${e.contact || ""}`).includes(
+            normalized(query),
+          ),
+      ) || [],
+    [report, accountId, origin, query],
+  );
+  if (!data || !report)
+    return (
+      <div className={styles.workspace}>
+        <p role="status">
+          {error || (costsOnly ? "Cargando recetas y costos…" : "Cargando tu contabilidad…")}
+        </p>
+        {error && (
+          <button className="btn" onClick={() => void load()}>
+            Volver a intentar
+          </button>
+        )}
+      </div>
+    );
+  if (costsOnly)
+    return (
+      <div className={styles.workspace}>
+        <div className={styles.actions}>
+          <button className="btn" disabled={busy} onClick={() => void load()}>
+            Actualizar compras
+          </button>
+          <button className="btn" onClick={() => setDialog({ type: "invoice" })}>
+            Añadir compra de materiales
+          </button>
+        </div>
+        <p className={styles.caption}>
+          Las compras sirven para calcular el costo de tus productos. Se mantienen separadas del
+          informe de ventas de la tienda.
+        </p>
+        {error && (
+          <p role="alert" className={styles.warning}>
+            {error}
+          </p>
+        )}
+        {notice && (
+          <p role="status" className={styles.success}>
+            {notice}
+          </p>
+        )}
+        {!!data.invoiceDrafts?.length && (
+          <details className={styles.details}>
+            <summary>Compras pendientes de revisar · {data.invoiceDrafts.length}</summary>
+            {data.invoiceDrafts.map((d) => (
+              <div className={styles.issue} key={d.id}>
+                <span>
+                  {d.invoice.supplier || "Compra subida"} · {d.invoice.number || "Sin número"}
+                </span>
+                <button className="btn" onClick={() => setDialog({ type: "invoice", draft: d })}>
+                  Revisar compra
+                </button>
+              </div>
+            ))}
+          </details>
+        )}
+        <IngredientCosts data={data} demo={!!demoData} />
+        <Sheet
+          open={dialog?.type === "invoice"}
+          onClose={() => {
+            if (!busy) setDialog(null);
+          }}
+          title="Compra para calcular costos"
+        >
+          {dialog?.type === "invoice" && (
+            <InvoiceCapture
+              key={dialog.draft?.id || "new"}
+              data={data}
+              initialDraft={dialog.draft}
+              demo={!!demoData}
+              run={run}
+              onCorrect={correctInvoice}
+              onDone={() => {
+                setDialog(null);
+                void load();
+              }}
+              onRefresh={() => void load()}
+            />
+          )}
+        </Sheet>
+      </div>
+    );
+  const pendingBills = data.bills.filter((b) => !b.cancelledAt && b.paidCents < b.amountCents),
+    due = pendingBills
+      .filter((b) => b.direction === "payable")
+      .reduce((s, b) => s + b.amountCents - b.paidCents, 0),
+    receivable =
+      data.receivables.reduce((s, r) => s + r.amountCents, 0) +
+      pendingBills
+        .filter((b) => b.direction === "receivable")
+        .reduce((s, b) => s + b.amountCents - b.paidCents, 0);
+  const exportBook = () =>
+    download(`NOT-libro-${from}-${to}.csv`, ledgerCsv(data.accounts, movements));
+  return (
+    <div className={styles.workspace}>
+      {demoData && (
+        <div className={styles.demo}>
+          DEMOSTRACIÓN · Datos ficticios, sin conexión a las cuentas del negocio.
+        </div>
+      )}
+      {!onView && (
+        <nav className={styles.tabs} aria-label="Contabilidad">
+          {views.map((v) => (
+            <button key={v.id} aria-pressed={active === v.id} onClick={() => setLocalView(v.id)}>
+              {v.title}
+            </button>
+          ))}
+        </nav>
+      )}
+      <div className={styles.toolbar}>
+        <div>
+          <span className={styles.eyebrow}>LIBRO EN USD · NUEVA YORK</span>
+          <p className={styles.caption}>Base de caja · ingresos y gastos al cobrar o pagar</p>
+        </div>
+        <button className="btn" disabled={busy || !!demoData} onClick={() => void load(true)}>
+          {busy ? "Actualizando…" : initialized ? "Actualizar cobros" : "Importar cobros y gastos"}
+        </button>
+      </div>
+      <div role="status" className={styles.caption}>
+        {initialized
+          ? `Última sincronización: ${new Date(data.config.lastSyncAt!).toLocaleString("es", { timeZone: "America/New_York", dateStyle: "short", timeStyle: "short" })}.`
+          : "Configura la fecha de inicio y los saldos de apertura en Cuentas. Después importa los cobros y gastos existentes."}{" "}
+        {data.config.closedThrough && `Cerrado hasta ${dateLabel(data.config.closedThrough)}.`}
+      </div>
+      {(!data.complete || data.config.lastSyncError) && (
+        <div className={styles.warning}>
+          {data.config.lastSyncError ||
+            (initialized
+              ? "La lectura está incompleta. Actualiza antes de usar estos totales para cerrar tus cuentas."
+              : "El libro todavía no ha importado los cobros de la tienda.")}
+        </div>
+      )}
+      {data.issues.length > 0 && (
+        <div className={styles.warning}>
+          Hay {data.issues.length} movimientos por revisar. Los saldos necesitan comprobación.{" "}
+          <button className={styles.link} onClick={() => go("summary")}>
+            Ver avisos →
+          </button>
+        </div>
+      )}
+      <button className="btn" onClick={() => setDialog({ type: "ingredients" })}>
+        Ingredientes y costos
+      </button>
+      <section className={styles.invoiceBanner}>
+        <div>
+          <strong>Facturas de proveedores</strong>
+          <p className={styles.caption}>
+            Sube una foto o PDF y revisa los datos detectados antes de registrarlo.
+          </p>
+        </div>
+        <button className="btn btn-primary" onClick={() => setDialog({ type: "invoice" })}>
+          Subir factura
+        </button>
       </section>
-      {!!data.issues.length && <section className={styles.card}><h3>Necesita revisión · {data.issues.length}</h3><p className={styles.caption}>Estos avisos impiden cerrar períodos para no dar por completos saldos que faltan comprobar.</p>{data.issues.slice(0, 12).map(i => <div className={styles.issue} key={i.id}><span>{i.message}</span>{i.orderId ? <a href={`/app/admin?s=pedidos&q=${encodeURIComponent(i.orderId)}`}>Ver pedidos →</a> : <button className={styles.link} onClick={() => { go("movements"); setQuery(""); setAccountId("unassigned"); setFrom(data.config.startDate); setTo(ledgerToday()); }}>Revisar movimientos →</button>}</div>)}{data.issues.length > 12 && <p>{data.issues.length - 12} avisos más. Los movimientos por clasificar están en el libro.</p>}</section>}
-    </>}
-    {active === "movements" && <>
-      <div className={styles.toolbar}><div className={styles.tabs}><button aria-pressed={!reconcile} onClick={() => setReconcile(false)}>Libro de movimientos</button><button aria-pressed={reconcile} onClick={() => setReconcile(true)}>Conciliar con el banco {data.statements.filter(r => r.status === "pending").length || ""}</button></div><button className="btn btn-primary" onClick={() => setDialog({ type: "entry", kind: "expense" })}>+ Registrar movimiento</button></div>
-      {!reconcile ? <section className={styles.card}><div className={styles.filters}><label>Buscar<input type="search" value={query} placeholder="Concepto, referencia o contacto" onChange={e => setQuery(e.target.value)} /></label><AccountSelect accounts={data.accounts} value={accountId} onChange={setAccountId} label="Cuenta" all /><label>Origen<select value={origin} onChange={e => setOrigin(e.target.value)}><option value="">Todos</option>{Object.entries(originLabel).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label></div><div className={styles.cardTitle}><p>{movements.length} asientos · importes en USD</p><button className={styles.link} disabled={!movements.length} onClick={exportBook}>Descargar CSV</button></div><div className={styles.tableWrap}><table><thead><tr><th>Fecha</th><th>Movimiento</th><th>Origen</th><th>{accountId ? "Movimiento en cuenta" : "Importe del asiento"}</th><th>Detalle</th></tr></thead><tbody>{movements.slice((page - 1) * 30, page * 30).map(e => <tr key={e.id} className={e.reversedBy || e.reversalOf ? styles.mutedRow : undefined}><td>{dateLabel(e.date)}</td><td><strong>{e.description}</strong><small>{e.contact}{e.reference ? ` · ${e.reference}` : ""}{e.reversedBy ? " · Anulado" : e.reversalOf ? " · Anulación" : ""}</small></td><td><span className={styles.badge}>{originLabel[e.origin]}</span></td><td className={styles.number}>{fmtCents(accountId ? entryMovement(e, accountId) : entryAmount(e))}</td><td><button className={styles.link} onClick={() => setDialog({ type: "detail", entry: e })}>Abrir →</button></td></tr>)}</tbody></table></div>{!movements.length && <Empty title="No hay movimientos en esta vista" text="Prueba otro período o registra tu primer movimiento." />}<div className={styles.toolbar}><button className="btn" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Anterior</button><span className={styles.caption}>Página {page} de {Math.max(1, Math.ceil(movements.length / 30))}</span><button className="btn" disabled={page * 30 >= movements.length} onClick={() => setPage(p => p + 1)}>Siguiente</button></div></section> : <Reconciliation data={data} run={run} busy={busy} onImport={() => setDialog({ type: "import" })} onCreate={seed => setDialog({ type: "entry", seed, kind: seed.amountCents > 0 ? "income" : "expense" })} />}
-      {legacyExpenses && <details className={styles.details}><summary>Gastos cargados antes del libro contable</summary><p className={styles.caption}>Revisa aquí los comprobantes y corrige gastos antiguos. Los nuevos gastos se registran en el libro de movimientos.</p><div className={styles.queue}>{legacyExpenses(() => void load(true))}</div></details>}
-    </>}
-    {active === "pending" && <>
-      <div className={styles.metrics}><Metric title="Por cobrar" value={receivable} detail="Pedidos + otras cuentas abiertas" /><Metric title="Por pagar" value={due} detail="Facturas y compromisos registrados" /><Metric title="Vencido por pagar" value={pendingBills.filter(b => b.direction === "payable" && b.dueDate < ledgerToday()).reduce((s, b) => s + b.amountCents - b.paidCents, 0)} detail="Vencimientos anteriores a hoy" /></div>
-      <section className={styles.card}><div className={styles.cardTitle}><h3>Proveedores y otras cuentas</h3><button className="btn btn-primary" onClick={() => setDialog({ type: "bill" })}>+ Cuenta pendiente</button></div><p className={styles.caption}>Usa esta lista para facturas de proveedores y cobros que no sean pedidos de la tienda. Permite registrar pagos parciales. Para corregir una factura, anúlala y ábrela desde el filtro Anuladas.</p>{!data.bills.length ? <Empty title="Todo despejado" text="Añade una factura o un compromiso para seguir su vencimiento." /> : <Bills data={data} onCorrect={correctInvoice} onSettle={bill => setDialog({ type: "settle", bill })} run={run} busy={busy} />}</section>
-      <section className={styles.card}><h3>Pedidos por cobrar · {data.receivables.length}</h3><p className={styles.caption}>Una diferencia de un pedido pagado se cuenta una sola vez.</p>{data.receivables.length ? <div className={styles.tableWrap}><table><thead><tr><th>Pedido</th><th>Cliente</th><th>Estado</th><th>Pendiente</th></tr></thead><tbody>{data.receivables.map(r => <tr key={r.id}><td><a href={`/app/admin?s=pedidos&q=${encodeURIComponent(r.orderNum)}`}>{r.orderNum}</a></td><td>{r.customer}</td><td>{r.status}</td><td className={styles.number}>{fmtCents(r.amountCents)}</td></tr>)}</tbody></table></div> : <p>No hay pedidos pendientes de cobro.</p>}</section>
-      {paymentQueue && <details className={styles.details}><summary>Revisar comprobantes Zelle y facturas de Stripe</summary><div className={styles.queue}>{paymentQueue}</div></details>}
-    </>}
-    {active === "reports" && <>
-      <div className={styles.toolbar}><p className={styles.caption}>Informes del libro registrado · {dateLabel(from)} a {dateLabel(to)}</p><button className="btn" onClick={() => download(`NOT-diario-${from}-${to}.csv`, ledgerCsv(data.accounts, report.period))}>Exportar libro para contaduría</button></div>
-      <div className={styles.split}><section className={styles.card}><h3>Ingresos y gastos</h3>{report.balances.filter(a => a.type === "income" && a.movement).map(a => <MoneyRow key={a.id} name={a.name} value={-a.movement} />)}<MoneyRow name="Ingresos netos" value={report.income} total />{report.balances.filter(a => a.type === "expense" && a.movement).map(a => <MoneyRow key={a.id} name={a.name} value={a.movement} />)}<MoneyRow name="Gastos registrados" value={report.expenses} total /><div className={styles.result}><span>Resultado del período</span><strong>{fmtCents(report.result)}</strong></div></section><section className={styles.card}><h3>Balance al {dateLabel(to)}</h3><MoneyRow name="Activos" value={report.assets} total /><MoneyRow name="Deudas / pasivos" value={report.liabilities} total /><MoneyRow name="Capital y resultados acumulados" value={report.equity} total /><p className={report.balanced ? styles.success : styles.warning}>{report.balanced ? "El balance cuadra: activos = deudas + capital." : "Hay una diferencia en el balance. Revisa los asientos."}</p><h3>Movimiento de efectivo</h3><MoneyRow name="Entradas a caja, bancos y Stripe" value={report.cashIn} /><MoneyRow name="Salidas de caja, bancos y Stripe" value={report.cashOut} /><MoneyRow name="Cambio neto" value={report.cashIn - report.cashOut} total /><p className={styles.caption}>Excluye saldos iniciales y transferencias entre esas cuentas. Incluye aportes, retiros y préstamos.</p></section></div>
-      <section className={styles.card}><h3>Balance de comprobación y mayor</h3><div className={styles.tableWrap}><table><thead><tr><th>Cuenta</th><th>Debe del período</th><th>Haber del período</th><th>Saldo acumulado</th></tr></thead><tbody>{report.balances.filter(a => a.debit || a.credit || a.balance).map(a => <tr key={a.id}><td><button className={styles.link} onClick={() => { go("movements"); setAccountId(a.id); setQuery(""); setReconcile(false); }}>{a.code} · {a.name} →</button></td><td className={styles.number}>{fmtCents(a.debit)}</td><td className={styles.number}>{fmtCents(a.credit)}</td><td className={styles.number}>{fmtCents(a.balance)}<small>{ACCOUNT_TYPES[a.type]}</small></td></tr>)}</tbody><tfoot><tr><th>Totales del período</th><th className={styles.number}>{fmtCents(report.balances.reduce((s, a) => s + a.debit, 0))}</th><th className={styles.number}>{fmtCents(report.balances.reduce((s, a) => s + a.credit, 0))}</th><th /></tr></tfoot></table></div></section>
-      {salesAnalytics && <details className={styles.details}><summary>Análisis de pedidos y depósitos de Stripe</summary><p className={styles.caption}>Estadísticas de la tienda y seguimiento de depósitos. Los informes contables de arriba incluyen también los demás movimientos registrados.</p><div className={styles.queue}>{salesAnalytics}</div></details>}
-      <section className={styles.card}><div className={styles.cardTitle}><h3>Cierre de períodos</h3><button className="btn" onClick={() => setDialog({ type: "close" })}>{data.config.closedThrough ? "Gestionar cierre" : "Cerrar un período"}</button></div><p className={styles.caption}>Un período cerrado bloquea cambios en sus asientos. Si después cambia un cobro de ese período, aparecerá un aviso para revisarlo. El libro registra movimientos; no calcula declaraciones fiscales, depreciaciones ni nóminas.</p></section>
-    </>}
-    <Sheet open={!!dialog} onClose={() => { if (!busy) { setDialog(null); setError(""); } }} title={dialog?.type === "ingredients" ? "Ingredientes y costos" : dialog?.type === "invoice" ? "Leer y registrar factura" : dialog?.type === "detail" ? "Detalle del movimiento" : dialog?.type === "entry" ? "Registrar movimiento" : dialog?.type === "import" ? "Importar extracto CSV" : dialog?.type === "bill" ? "Nueva cuenta pendiente" : dialog?.type === "settle" ? "Registrar pago o cobro" : dialog?.type === "opening" ? "Saldo inicial" : dialog?.type === "close" ? "Cerrar o reabrir períodos" : "Añadir cuenta"}>
-      <div className={styles.workspace}>{error && <p role="alert" className={styles.warning}>{error}</p>}{dialog && <DialogContent key={dialog.type + ("draft" in dialog ? dialog.draft?.id || "new" : "entry" in dialog ? dialog.entry.id : "bill" in dialog ? dialog.bill.id : "account" in dialog ? dialog.account.id : "")} dialog={dialog} data={data} run={run} onCorrect={correctInvoice} busy={busy} demo={!!demoData} onRefresh={() => void load()} onDone={() => setDialog(null)} />}</div>
-    </Sheet>
-  </div>;
-}
-
-function Metric({ title, value, detail, dark = false }: { title: string; value: number; detail: string; dark?: boolean }) { return <div className={`${styles.metric} ${dark ? styles.metricDark : ""}`}><span>{title}</span><strong>{fmtCents(value)}</strong><small>{detail}</small></div>; }
-function MoneyRow({ name, value, total = false }: { name: string; value: number; total?: boolean }) { return <div className={`${styles.moneyRow} ${total ? styles.total : ""}`}><span>{name}</span><strong>{fmtCents(value)}</strong></div>; }
-function Empty({ title, text }: { title: string; text: string }) { return <div className={styles.empty}><strong>{title}</strong><p>{text}</p></div>; }
-function AccountSelect({ accounts, value, onChange, label = "Cuenta", all = false }: { accounts: LedgerAccount[]; value: string; onChange: (v: string) => void; label?: string; all?: boolean }) { return <label>{label}<select value={value} onChange={e => onChange(e.target.value)} required={!all}><option value="">{all ? "Todas las cuentas" : "Selecciona una cuenta"}</option>{accounts.filter(a => !a.archived).map(a => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</select></label>; }
-
-function Bills({ data, onSettle, onCorrect, run, busy }: { data: AccountingData; onCorrect: CorrectInvoice; onSettle: (bill: Bill) => void; run: Mutation; busy: boolean }) {
-  const [filter, setFilter] = useState("open"), [q, setQ] = useState("");
-  const bills = data.bills.filter(b => (filter === "all" || (filter === "cancelled" ? !!b.cancelledAt : !b.cancelledAt && b.paidCents < b.amountCents)) && normalized(`${b.contact} ${b.reference} ${b.description}`).includes(normalized(q))).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  return <><div className={styles.filters}><label>Buscar cuenta<input value={q} onChange={e => setQ(e.target.value)} placeholder="Proveedor, cliente o referencia" /></label><label>Estado<select value={filter} onChange={e => setFilter(e.target.value)}><option value="open">Pendientes</option><option value="cancelled">Anuladas</option><option value="all">Todas, incluidas pagadas y anuladas</option></select></label></div><div className={styles.tableWrap}><table><thead><tr><th>Contacto y concepto</th><th>Vencimiento</th><th>Importe</th><th>Saldo</th><th>Acción</th></tr></thead><tbody>{bills.map(b => <tr key={b.id}><td><strong>{b.contact}</strong><small>{b.description} · {b.reference}</small><span className={styles.badge}>{b.direction === "payable" ? "Por pagar" : "Por cobrar"}</span></td><td>{dateLabel(b.dueDate)}{!b.cancelledAt && b.amountCents > b.paidCents && b.dueDate < ledgerToday() && <small className={styles.overdue}>Vencido</small>}</td><td className={styles.number}>{fmtCents(b.amountCents)}</td><td className={styles.number}>{fmtCents(b.cancelledAt ? 0 : b.amountCents - b.paidCents)}<small>{b.cancelledAt ? "Anulada" : b.paidCents === b.amountCents ? "Saldada" : b.paidCents ? "Pago parcial" : "Pendiente"}</small></td><td>{!b.cancelledAt && b.paidCents < b.amountCents && <button className="btn" disabled={busy} onClick={() => onSettle(b)}>Registrar {b.direction === "payable" ? "pago" : "cobro"}</button>}{!b.paidCents && !b.cancelledAt && <button className={styles.link} disabled={busy} onClick={async () => { const reason = prompt("Motivo para anular esta cuenta pendiente:"); if (reason) await run({ action: "cancel-bill", id: b.id, reason }); }}>Anular</button>}{canCorrectInvoice("bill", b) && <button className="btn" disabled={busy} onClick={() => void onCorrect({ sourceType: "bill", sourceId: b.id })}>Registrar factura corregida</button>}{b.replacedBy && <small>Factura corregida registrada. El original anulado se conserva.</small>}{b.replacementOf && <small>Corrección de una factura anulada.</small>}{b.invoice && <InvoiceItems invoice={b.invoice} />}{b.receiptUrl && <a href={b.receiptUrl} target="_blank" rel="noopener noreferrer">Comprobante ↗</a>}</td></tr>)}</tbody></table></div>{!bills.length && <p>No hay cuentas con estos filtros.</p>}</>;
-}
-
-function Reconciliation({ data, run, busy, onImport, onCreate }: { data: AccountingData; run: Mutation; busy: boolean; onImport: () => void; onCreate: (r: StatementRow) => void }) {
-  const [accountId, setAccountId] = useState("bank"), [status, setStatus] = useState("pending"), [limit, setLimit] = useState(30);
-  const rows = data.statements.filter(r => r.accountId === accountId && (status === "all" || r.status === status)), matchedIds = new Set(data.statements.filter(r => r.accountId === accountId && r.status === "matched").map(r => r.entryId));
-  return <section className={styles.card} id="conciliacion"><div className={styles.cardTitle}><h3>Conciliar con el extracto</h3><button className="btn" onClick={onImport}>Importar CSV</button></div><p className={styles.caption}>Compara los movimientos que exportaste de tu banco con los ya registrados. Una coincidencia de importe es una sugerencia: revisa la fecha y el concepto antes de conciliar. Importar no crea ingresos ni confirma pagos Zelle.</p><div className={styles.filters}><AccountSelect accounts={data.accounts.filter(a => a.money)} value={accountId} onChange={v => { setAccountId(v); setLimit(30); }} /><label>Mostrar<select value={status} onChange={e => { setStatus(e.target.value); setLimit(30); }}><option value="pending">Por conciliar</option><option value="matched">Conciliados</option><option value="all">Todos</option></select></label></div>{!rows.length ? <Empty title="No hay filas en esta vista" text="Importa un extracto CSV o cambia el filtro para ver lo conciliado." /> : <>{rows.slice(0, limit).map(row => <Statement key={row.id} row={row} candidates={statementCandidates(row, data.entries).filter(e => !matchedIds.has(e.id))} run={run} busy={busy} onCreate={() => onCreate(row)} />)}{limit < rows.length && <button className="btn" onClick={() => setLimit(n => n + 30)}>Mostrar 30 más</button>}</>}</section>;
-}
-function Statement({ row, candidates, run, busy, onCreate }: { row: StatementRow; candidates: LedgerEntry[]; run: Mutation; busy: boolean; onCreate: () => void }) {
-  const [selected, setSelected] = useState("");
-  return <div className={styles.statement}><div className={styles.cardTitle}><div><strong>{row.description}</strong><small>{dateLabel(row.date)} · {row.reference}</small></div><strong className={styles.number}>{fmtCents(row.amountCents)}</strong></div>{row.duplicate && <p className={styles.warning}>Posible fila repetida en otro extracto. Comprueba si es el mismo movimiento antes de usarla.</p>}{row.status === "pending" ? <><label>Asiento con el mismo importe<select value={selected} onChange={e => setSelected(e.target.value)}><option value="">Selecciona tras revisar el concepto</option>{candidates.map(e => <option key={e.id} value={e.id}>{dateLabel(e.date)} · {e.description}</option>)}</select></label>{!candidates.length && <p className={styles.caption}>No hay coincidencias en esta cuenta a 7 días de la fecha del extracto. Comprueba primero si falta sincronizar un cobro.</p>}<div className={styles.actions}><button className="btn btn-primary" disabled={busy || !selected} onClick={() => void run({ action: "match", id: row.id, entryId: selected })}>Conciliar</button><button className="btn" disabled={busy} onClick={onCreate}>Registrar movimiento faltante</button><button className={styles.link} disabled={busy} onClick={async () => { const reason = prompt("¿Por qué se excluye esta fila? Por ejemplo: duplicada o fuera del negocio."); if (reason) await run({ action: "ignore", id: row.id, reason }); }}>Excluir fila</button></div></> : <div className={styles.actions}><span className={styles.badge}>{row.status === "matched" ? "Conciliado" : "Excluido"}</span><button className={styles.link} disabled={busy} onClick={() => void run({ action: "unmatch", id: row.id })}>Volver a revisar</button></div>}</div>;
-}
-
-function DialogContent({ dialog, data, run, onCorrect, busy, demo, onDone, onRefresh }: { dialog: Dialog; onCorrect: CorrectInvoice; data: AccountingData; run: Mutation; busy: boolean; demo: boolean; onDone: () => void; onRefresh: () => void }) {
-  if (dialog.type === "ingredients") return <IngredientCosts data={data} demo={demo} />;
-  if (dialog.type === "invoice") return <InvoiceCapture key={dialog.draft?.id || "new"} data={data} initialDraft={dialog.draft} demo={demo} run={run} onCorrect={onCorrect} onDone={onDone} onRefresh={onRefresh} />;
-  if (dialog.type === "entry") return <EntryForm data={data} run={run} busy={busy} demo={demo} onDone={onDone} seed={dialog.seed} initialKind={dialog.kind || "expense"} />;
-  if (dialog.type === "bill" || dialog.type === "settle") return <BillForm data={data} run={run} busy={busy} demo={demo} onDone={onDone} bill={dialog.type === "settle" ? dialog.bill : undefined} />;
-  if (dialog.type === "import") return <ImportForm data={data} run={run} busy={busy} onDone={onDone} />;
-  if (dialog.type === "detail") return <EntryDetail entry={data.entries.find(e => e.id === dialog.entry.id) || dialog.entry} data={data} onCorrect={onCorrect} run={run} busy={busy} onDone={onDone} />;
-  return <UtilityForm dialog={dialog} data={data} run={run} busy={busy} onDone={onDone} />;
-}
-function ReceiptField({ value, setValue, demo, setError, onUploading }: { value: string; setValue: (s: string) => void; demo: boolean; setError: (s: string) => void; onUploading: (busy: boolean) => void }) {
-  const [busy, setBusy] = useState(false);
-  return <label>Comprobante · opcional<input type="file" accept="image/*,application/pdf" disabled={busy || demo} onChange={async e => { const file = e.target.files?.[0]; if (!file) return; setBusy(true); onUploading(true); setValue(""); try { const ext = file.type === "application/pdf" ? "pdf" : "jpg"; setValue(await uploadReceipt(`expense-receipts/accounting-${crypto.randomUUID()}.${ext}`, file)); setError(""); } catch (e) { setError(e instanceof Error ? e.message : "No se pudo subir el archivo."); } finally { setBusy(false); onUploading(false); } }} /><small>{busy ? "Subiendo comprobante…" : value ? "Comprobante adjunto" : "Foto o PDF"}</small></label>;
-}
-function EntryForm({ data, run, busy, demo, onDone, seed, initialKind }: { data: AccountingData; run: Mutation; busy: boolean; demo: boolean; onDone: () => void; seed?: StatementRow; initialKind: EntryKind }) {
-  const [kind, setKind] = useState<EntryKind>(initialKind), [accountId, setAccountId] = useState(seed?.accountId || "bank"), [categoryId, setCategoryId] = useState(initialKind === "income" ? "other-income" : "ingredients"), [other, setOther] = useState("cash"), [value, setValue] = useState(seed ? (Math.abs(seed.amountCents) / 100).toFixed(2) : ""), [date, setDate] = useState(seed?.date || ledgerToday()), [description, setDescription] = useState(seed?.description || ""), [reference, setReference] = useState(seed?.reference || ""), [contact, setContact] = useState(""), [receiptUrl, setReceipt] = useState(""), [error, setError] = useState("");
-  const [lines, setLines] = useState([{ accountId: "bank", debit: "", credit: "" }, { accountId: "other-income", debit: "", credit: "" }]);
-  const [uploading, setUploading] = useState(false);
-  const advanced = kind === "journal", kinds: EntryKind[] = ["expense", "income", "transfer", "contribution", "withdrawal", "loan", "repayment", "asset", "journal"];
-  const parsed = lines.map(l => ({ accountId: l.accountId, debit: l.debit ? moneyCents(l.debit) ?? -1 : 0, credit: l.credit ? moneyCents(l.credit) ?? -1 : 0 }));
-  return <form className={styles.form} onSubmit={async e => { e.preventDefault(); if (uploading) return; setError(""); const n = moneyCents(value); if (!advanced && (!n || n < 0)) { setError("Indica un importe mayor que cero en USD."); return; } if (await run({ action: "entry", kind, accountId, categoryId, otherAccountId: other, amountCents: n, date, description, reference, contact, receiptUrl, ...(advanced ? { lines: parsed } : {}), ...(seed ? { statementId: seed.id } : {}) })) onDone(); }}><fieldset disabled={busy || uploading}>
-    {seed && <p className={styles.warning}>Este movimiento se registrará y conciliará con la fila importada. Antes comprueba que no sea un pedido pendiente de sincronizar.</p>}
-    <label>Tipo de movimiento<select value={kind} onChange={e => { const k = e.target.value as EntryKind; setKind(k); setCategoryId(k === "income" ? "other-income" : "ingredients"); }}>{kinds.map(k => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select></label>
-    <label>Concepto<input value={description} onChange={e => setDescription(e.target.value)} required maxLength={300} placeholder="Ej.: compra de harina de la semana" /></label>
-    <div className={styles.twoFields}><label>Fecha del movimiento<input type="date" value={date} min={data.config.startDate} max={ledgerToday()} onChange={e => setDate(e.target.value)} required /></label>{!advanced && <label>Importe · USD<input inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} placeholder="0.00" required /></label>}</div>
-    {advanced ? <><p className={styles.caption}>Asiento de partida doble: el total del debe y del haber debe coincidir. Úsalo para ajustes, impuestos o movimientos entre cuentas del plan.</p>{lines.map((line, i) => <div className={styles.journalLine} key={i}><AccountSelect accounts={data.accounts} value={line.accountId} onChange={v => setLines(prev => prev.map((l, n) => n === i ? { ...l, accountId: v } : l))} /><div className={styles.twoFields}>{(["debit", "credit"] as const).map(side => <label key={side}>{side === "debit" ? "Debe USD" : "Haber USD"}<input inputMode="decimal" value={line[side]} onChange={e => setLines(prev => prev.map((l, n) => n === i ? { ...l, [side]: e.target.value } : l))} /></label>)}</div>{lines.length > 2 && <button type="button" className={styles.link} onClick={() => setLines(prev => prev.filter((_, n) => n !== i))}>Quitar línea</button>}</div>)}<button type="button" className="btn" disabled={lines.length >= 30} onClick={() => setLines(prev => [...prev, { accountId: "", debit: "", credit: "" }])}>+ Línea</button><p>Debe: {fmtCents(parsed.reduce((s, l) => s + Math.max(0, l.debit), 0))} · Haber: {fmtCents(parsed.reduce((s, l) => s + Math.max(0, l.credit), 0))}</p></> : <><AccountSelect accounts={data.accounts.filter(a => a.money)} value={accountId} onChange={setAccountId} label={kind === "transfer" ? "Desde la cuenta" : ["income", "contribution", "loan"].includes(kind) ? "Cuenta que recibe" : "Cuenta desde la que se paga"} />{kind === "transfer" ? <AccountSelect accounts={data.accounts.filter(a => a.money && a.id !== accountId)} value={other} onChange={setOther} label="Hacia la cuenta" /> : ["income", "expense"].includes(kind) ? <AccountSelect accounts={data.accounts.filter(a => a.type === kind)} value={categoryId} onChange={setCategoryId} label="Categoría" /> : <p className={styles.caption}>{kind === "repayment" ? "Registra aquí solo el capital devuelto. Los intereses se registran como un gasto aparte." : kind === "asset" ? "Se registra en Equipos y mobiliario; no se descuenta entero del resultado como gasto." : "Este movimiento modifica el dinero y el capital o la deuda, sin aumentar las ventas."}</p>}</>}
-    <div className={styles.twoFields}><label>Contacto · opcional<input value={contact} onChange={e => setContact(e.target.value)} maxLength={120} /></label><label>Referencia · opcional<input value={reference} onChange={e => setReference(e.target.value)} maxLength={100} /></label></div><ReceiptField value={receiptUrl} setValue={setReceipt} demo={demo} setError={setError} onUploading={setUploading} />
-    {error && <p role="alert" className={styles.warning}>{error}</p>}<p className={styles.caption}>Registra un movimiento ya realizado. Guardar aquí no cobra ni transfiere dinero.</p><button className="btn btn-primary" disabled={busy || uploading}>{uploading ? "Subiendo comprobante…" : busy ? "Guardando…" : seed ? "Registrar y conciliar" : "Guardar movimiento"}</button>
-  </fieldset></form>;
-}
-
-function BillForm({ data, run, busy, demo, onDone, bill }: { data: AccountingData; run: Mutation; busy: boolean; demo: boolean; onDone: () => void; bill?: Bill }) {
-  const [direction, setDirection] = useState<Bill["direction"]>(bill?.direction || "payable"), [category, setCategory] = useState(bill?.categoryId || "ingredients"), [account, setAccount] = useState("bank"), [value, setValue] = useState(bill ? ((bill.amountCents - bill.paidCents) / 100).toFixed(2) : ""), [receiptUrl, setReceipt] = useState(""), [error, setError] = useState("");
-  const [uploading, setUploading] = useState(false);
-  return <form className={styles.form} onSubmit={async e => { e.preventDefault(); if (uploading) return; const fields = new FormData(e.currentTarget), n = moneyCents(value); if (!n || n < 0) { setError("Indica un importe válido en USD."); return; } const body = bill ? { action: "settle", id: bill.id, accountId: account, amountCents: n, date: fields.get("date") } : { action: "bill", direction, categoryId: category, amountCents: n, contact: fields.get("contact"), description: fields.get("description"), reference: fields.get("reference"), date: fields.get("date"), dueDate: fields.get("dueDate"), receiptUrl }; if (await run(body)) onDone(); }}><fieldset disabled={busy || uploading}>
-    {bill ? <p><strong>{bill.contact} · {bill.description}</strong><br />Saldo pendiente: {fmtCents(bill.amountCents - bill.paidCents)}. Puedes registrar un pago parcial.</p> : <><label>Qué necesitas seguir<select value={direction} onChange={e => { const v = e.target.value as Bill["direction"]; setDirection(v); setCategory(v === "payable" ? "ingredients" : "other-income"); }}><option value="payable">Una factura por pagar</option><option value="receivable">Un importe por cobrar</option></select></label><label>{direction === "payable" ? "Proveedor o destinatario" : "Cliente o deudor"}<input name="contact" required maxLength={120} /></label><label>Concepto<input name="description" required maxLength={300} /></label><label>Número de factura o referencia<input name="reference" maxLength={100} /></label></>}
-    <div className={styles.twoFields}><label>{bill ? "Fecha del pago / cobro" : "Fecha del documento"}<input name="date" type="date" defaultValue={ledgerToday()} max={bill ? ledgerToday() : undefined} required /></label><label>Importe · USD<input inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} required /></label></div>
-    {bill ? <AccountSelect accounts={data.accounts.filter(a => a.money)} value={account} onChange={setAccount} label="Cuenta del pago / cobro" /> : <><label>Vencimiento<input name="dueDate" type="date" defaultValue={ledgerToday()} required /></label><AccountSelect accounts={data.accounts.filter(a => a.type === (direction === "payable" ? "expense" : "income"))} value={category} onChange={setCategory} label="Categoría" /><ReceiptField value={receiptUrl} setValue={setReceipt} demo={demo} setError={setError} onUploading={setUploading} /></>}
-    {error && <p role="alert" className={styles.warning}>{error}</p>}<p className={styles.caption}>{bill ? "Confirma solo dinero que ya pagaste o recibiste. Se actualizarán el saldo pendiente y el libro juntos." : "Crear esta cuenta no registra un pago. Los pedidos de la tienda ya aparecen automáticamente en Por cobrar."}</p><button className="btn btn-primary" disabled={busy || uploading}>{uploading ? "Subiendo comprobante…" : busy ? "Guardando…" : bill ? `Registrar ${direction === "payable" ? "pago" : "cobro"}` : "Guardar cuenta pendiente"}</button>
-  </fieldset></form>;
-}
-
-function UtilityForm({ dialog, data, run, busy, onDone }: { dialog: Extract<Dialog, { type: "account" | "opening" | "close" }>; data: AccountingData; run: Mutation; busy: boolean; onDone: () => void }) {
-  const [type, setType] = useState<LedgerAccount["type"]>("asset"), [value, setValue] = useState(""), [error, setError] = useState("");
-  return <form className={styles.form} onSubmit={async e => { e.preventDefault(); const fields = new FormData(e.currentTarget); let body: Record<string, unknown>; if (dialog.type === "account") body = { action: "account", name: fields.get("name"), code: fields.get("code"), type, money: fields.get("money") === "on" }; else if (dialog.type === "opening") { const n = moneyCents(value); if (n === null) { setError("Indica el saldo en USD; puede ser cero."); return; } body = { action: "opening", accountId: dialog.account.id, amountCents: n }; } else body = fields.get("mode") === "reopen" ? { action: "reopen", reason: fields.get("reason") } : { action: "close", date: fields.get("date") }; if (await run(body)) onDone(); }}><fieldset disabled={busy}>
-    {dialog.type === "account" ? <><label>Nombre<input name="name" required maxLength={70} placeholder="Ej.: Chase · cuenta del negocio" /></label><label>Código único<input name="code" required maxLength={12} placeholder="Ej.: 1011" /></label><label>Tipo<select value={type} onChange={e => setType(e.target.value as LedgerAccount["type"])}>{Object.entries(ACCOUNT_TYPES).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>{["asset", "liability"].includes(type) && <label className={styles.check}><input type="checkbox" name="money" />Usar para cobros, pagos y extractos</label>}<p className={styles.caption}>Una cuenta de banco es un activo. Una tarjeta de crédito o un préstamo es una deuda. Las categorías de ingreso y gasto sirven para analizar el resultado.</p></> : dialog.type === "opening" ? <><p><strong>{dialog.account.name}</strong><br />Saldo al empezar el día {dateLabel(data.config.startDate)}, antes de los movimientos que se importarán.</p><label>{dialog.account.type === "liability" ? "Deuda inicial · USD" : "Saldo inicial · USD"}<input inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} placeholder="0.00" required /></label><p className={styles.caption}>Consulta el extracto correspondiente a esa fecha. Usa cero solo si comprobaste que no había saldo. La apertura se registra contra el capital de apertura y no aumenta los ingresos.</p></> : <><p>Actualiza primero los cobros y resuelve todos los avisos. El cierre bloquea asientos de ese período.</p><label>Acción<select name="mode"><option value="close">Cerrar hasta la fecha indicada</option>{data.config.closedThrough && <option value="reopen">Reabrir todos los períodos cerrados</option>}</select></label><label>Último día a cerrar<input type="date" name="date" max={ledgerToday()} /></label><label>Motivo para reabrir<textarea name="reason" maxLength={300} /></label>{data.config.closedThrough && <p>Cerrado actualmente hasta {dateLabel(data.config.closedThrough)}.</p>}</>}
-    {error && <p role="alert" className={styles.warning}>{error}</p>}<button className="btn btn-primary" disabled={busy}>{busy ? "Guardando…" : "Guardar"}</button>
-  </fieldset></form>;
-}
-
-function EntryDetail({ entry, data, run, onCorrect, busy, onDone }: { entry: LedgerEntry; onCorrect: CorrectInvoice; data: AccountingData; run: Mutation; busy: boolean; onDone: () => void }) {
-  const [accountId, setAccountId] = useState("");
-  const [date, setDate] = useState(entry.date), [reason, setReason] = useState("");
-  return <div className={styles.form}><h3>{entry.description}</h3><p>{dateLabel(entry.date)} · {KIND_LABEL[entry.kind]} · {originLabel[entry.origin]}</p><p>{entry.contact} {entry.reference}</p><div className={styles.tableWrap}><table><thead><tr><th>Cuenta</th><th>Debe</th><th>Haber</th></tr></thead><tbody>{entry.lines.map((l, i) => <tr key={i}><td>{data.accounts.find(a => a.id === l.accountId)?.name || l.accountId}</td><td>{fmtCents(l.debit)}</td><td>{fmtCents(l.credit)}</td></tr>)}</tbody></table></div><p className={styles.caption}>Registrado por {entry.createdBy === "sync" ? "sincronización automática" : entry.createdBy} · {new Date(entry.createdAt).toLocaleString("es", { timeZone: "America/New_York" })}</p>{entry.receiptUrl && <a href={entry.receiptUrl} target="_blank" rel="noopener noreferrer">Abrir comprobante ↗</a>}
-    {entry.invoice && <InvoiceItems invoice={entry.invoice} />}
-    {entry.replacementOf && <p className={styles.caption}>Este registro corrige una factura anulada. El documento original se conserva en el historial.</p>}
-    {entry.replacedBy && <p className={styles.success}>La factura corregida ya está registrada en {entry.replacedBy.sourceType === "entry" ? "Movimientos" : "Por cobrar y pagar"}.</p>}
-    {canCorrectInvoice("entry", entry) && <button className="btn btn-primary" disabled={busy} onClick={() => void onCorrect({ sourceType: "entry", sourceId: entry.id })}>Registrar factura corregida</button>}
-    {entry.reversedBy || entry.reversalOf ? <p className={styles.warning}>Este asiento forma parte de una corrección. El original y su anulación se conservan en el libro.</p> : <>
-      {entry.sourceKey && entry.lines.some(l => l.accountId === "unassigned") && <form className={styles.form} onSubmit={async e => { e.preventDefault(); if (await run({ action: "classify", sourceKey: entry.sourceKey, accountId })) onDone(); }}><AccountSelect accounts={data.accounts.filter(a => a.id !== "unassigned" && (!["expense", "order"].includes(entry.origin) || a.money))} value={accountId} onChange={setAccountId} label="Reemplazar Movimientos por clasificar por" /><button className="btn" disabled={busy || !accountId}>Guardar clasificación</button></form>}
-      {["manual", "bill"].includes(entry.origin) && entry.kind !== "opening" ? <details className={styles.details}><summary>Corregir un movimiento equivocado</summary><p className={styles.caption}>La anulación agrega el movimiento contrario y conserva el original. Luego puedes registrar el correcto.{entry.invoice && entry.origin === "manual" ? " Para corregir esta factura, abre el original anulado y selecciona Registrar factura corregida." : ""} Si está conciliado, primero vuelve a revisar esa fila del extracto.</p><form className={styles.form} onSubmit={async e => { e.preventDefault(); if (await run({ action: "reverse", id: entry.id, date, reason })) onDone(); }}><label>Fecha de la anulación<input type="date" value={date} onChange={e => setDate(e.target.value)} min={entry.date} max={ledgerToday()} required /></label><label>Motivo<textarea value={reason} onChange={e => setReason(e.target.value)} maxLength={300} required /></label><button className="btn" disabled={busy}>Registrar anulación</button></form></details> : <p className={styles.caption}>{entry.kind === "opening" ? "Para corregir el saldo inicial, registra un asiento manual contra Saldos de apertura por la diferencia. La apertura original se conserva." : "Los movimientos automáticos se corrigen en el pedido, gasto o Stripe de origen. La siguiente sincronización conserva el original y registra su corrección."}</p>}
-    </>}
-  </div>;
-}
-
-function ImportForm({ data, run, busy, onDone }: { data: AccountingData; run: Mutation; busy: boolean; onDone: () => void }) {
-  const [accountId, setAccountId] = useState("bank"), [cells, setCells] = useState<string[][]>([]), [fileHash, setFileHash] = useState(""), [error, setError] = useState(""), [progress, setProgress] = useState(""), [importing, setImporting] = useState(false), [dateCol, setDateCol] = useState(0), [descCol, setDescCol] = useState(1), [amountCol, setAmountCol] = useState(2), [refCol, setRefCol] = useState(-1), [dateFormat, setDateFormat] = useState("iso"), [decimal, setDecimal] = useState("dot");
-  const mapped = cells.slice(1).map((row, i) => {
-    const parts = (row[dateCol] || "").split(/[\/.-]/), date = dateFormat === "iso" ? row[dateCol] : parts.length === 3 ? `${parts[2]}-${(dateFormat === "us" ? parts[0] : parts[1]).padStart(2, "0")}-${(dateFormat === "us" ? parts[1] : parts[0]).padStart(2, "0")}` : "";
-    const raw = (row[amountCol] || "").replace(/^\((.*)\)$/, "-$1"), amountCents = moneyCents(decimal === "comma" ? raw.replace(/\./g, "").replace(",", ".") : raw);
-    return { date, description: row[descCol] || "", amountCents, reference: refCol < 0 ? "" : row[refCol] || "", importKey: `${fileHash}-${i}` };
-  });
-  const valid = mapped.length > 0 && mapped.every(r => validLedgerDate(r.date) && r.amountCents !== null && r.amountCents !== 0 && r.description.trim());
-  return <form className={styles.form} onSubmit={async e => { e.preventDefault(); if (!valid || !fileHash || importing) return; setImporting(true); try { for (let i = 0; i < mapped.length; i += 100) { setProgress(`Importando ${i + 1}–${Math.min(i + 100, mapped.length)} de ${mapped.length}…`); if (!await run({ action: "import", accountId, rows: mapped.slice(i, i + 100) })) { setError("La importación no terminó. Puedes reintentar el mismo archivo: las filas ya guardadas no se duplican."); return; } } onDone(); } finally { setImporting(false); } }}><fieldset disabled={busy || importing}>
-    <p>Exporta el extracto de tu banco en CSV con una fila de encabezados. Necesitas fecha, concepto y un importe firmado: ingresos positivos y salidas negativas. Máximo 500 filas por archivo.</p><AccountSelect accounts={data.accounts.filter(a => a.money)} value={accountId} onChange={setAccountId} />
-    <label>Archivo CSV<input type="file" accept=".csv,text/csv" onChange={async e => { const file = e.target.files?.[0]; if (!file) return; setError(""); setCells([]); setFileHash(""); try { if (file.size > 2_000_000) throw new Error("El archivo supera 2 MB."); const text = await file.text(), parsed = parseStatementCsv(text); const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)); setFileHash(Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("")); setCells(parsed); } catch (e) { setError(e instanceof Error ? e.message : "No se pudo leer el CSV."); } }} /></label>
-    {!!cells.length && <><p>{mapped.length} movimientos · revisa la vista previa antes de importar.</p>{[{ label: "Columna de fecha", value: dateCol, set: setDateCol }, { label: "Columna de concepto", value: descCol, set: setDescCol }, { label: "Columna del importe", value: amountCol, set: setAmountCol }, { label: "Referencia · opcional", value: refCol, set: setRefCol }].map(f => <label key={f.label}>{f.label}<select value={f.value} onChange={e => f.set(Number(e.target.value))}>{f.label.startsWith("Referencia") && <option value={-1}>Sin referencia</option>}{cells[0].map((head, i) => <option key={i} value={i}>{head || `Columna ${i + 1}`}</option>)}</select></label>)}<div className={styles.twoFields}><label>Formato de fecha<select value={dateFormat} onChange={e => setDateFormat(e.target.value)}><option value="iso">AAAA-MM-DD</option><option value="us">MM/DD/AAAA</option><option value="eu">DD/MM/AAAA</option></select></label><label>Decimales<select value={decimal} onChange={e => setDecimal(e.target.value)}><option value="dot">Punto · 1,234.56</option><option value="comma">Coma · 1.234,56</option></select></label></div><div className={styles.tableWrap}><table><thead><tr><th>Fecha</th><th>Concepto</th><th>Importe</th></tr></thead><tbody>{mapped.slice(0, 6).map((r, i) => <tr key={i}><td>{validLedgerDate(r.date) ? r.date : "Fecha inválida"}</td><td>{r.description}</td><td>{r.amountCents === null ? "Importe inválido" : fmtCents(r.amountCents)}</td></tr>)}</tbody></table></div>{!valid && <p className={styles.warning}>Hay filas con fecha, concepto o importe inválidos. Corrige la selección de columnas o el archivo antes de importarlo.</p>}<p className={styles.caption}>Importar conserva las filas para compararlas con el libro. No crea pagos. Si dos extractos se solapan, las posibles repeticiones quedan señaladas para revisar.</p></>}
-    {error && <p role="alert" className={styles.warning}>{error}</p>}{progress && <p role="status">{progress}</p>}<button className="btn btn-primary" disabled={busy || importing || !valid || !fileHash}>Importar para conciliar</button>
-  </fieldset></form>;
+      {!!data.invoiceDrafts?.length && (
+        <details className={styles.details} open>
+          <summary>
+            Facturas pendientes de revisar · {data.invoiceDrafts.length}
+            {data.invoiceDrafts.length === 100 ? " o más" : ""}
+          </summary>
+          {data.invoiceDrafts.map((d) => (
+            <div className={styles.issue} key={d.id}>
+              <div>
+                <strong>{d.invoice.supplier || "Factura subida"}</strong>
+                <small>
+                  {d.invoice.number || "Sin número"} ·{" "}
+                  {d.status === "reading"
+                    ? "Lectura en curso"
+                    : d.status === "failed"
+                      ? "Necesita revisión"
+                      : "Lista para revisar"}
+                </small>
+              </div>
+              <button className="btn" onClick={() => setDialog({ type: "invoice", draft: d })}>
+                Revisar factura
+              </button>
+            </div>
+          ))}
+        </details>
+      )}
+      {error && (
+        <div role="alert" className={styles.warning}>
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div role="status" className={styles.success}>
+          {notice}
+        </div>
+      )}
+      {(active === "summary" || active === "movements" || active === "reports") && (
+        <div className={styles.period}>
+          <label>
+            Desde
+            <input
+              type="date"
+              value={from}
+              max={to}
+              onChange={(e) => {
+                if (validLedgerDate(e.target.value)) setFrom(e.target.value);
+              }}
+            />
+          </label>
+          <label>
+            Hasta
+            <input
+              type="date"
+              value={to}
+              min={from}
+              max={ledgerToday()}
+              onChange={(e) => {
+                if (validLedgerDate(e.target.value)) setTo(e.target.value);
+              }}
+            />
+          </label>
+          <button
+            className="btn"
+            onClick={() => {
+              setFrom(`${ledgerToday().slice(0, 7)}-01`);
+              setTo(ledgerToday());
+            }}
+          >
+            Este mes
+          </button>
+          <button
+            className="btn"
+            onClick={() => {
+              setFrom(data.config.startDate);
+              setTo(ledgerToday());
+            }}
+          >
+            Desde el inicio
+          </button>
+        </div>
+      )}
+      {from > to && (
+        <p role="alert" className={styles.warning}>
+          La fecha inicial debe ser anterior a la final.
+        </p>
+      )}
+      {active === "summary" && (
+        <>
+          <div className={styles.metrics}>
+            <Metric
+              title="Ingresos netos"
+              value={report.income}
+              detail="Cobros + propinas − devoluciones"
+            />
+            <Metric
+              title="Gastos registrados"
+              value={report.expenses}
+              detail="Incluye comisiones reales de Stripe"
+            />
+            <Metric
+              title="Resultado registrado"
+              value={report.result}
+              detail="Ingresos menos gastos del período"
+              dark
+            />
+          </div>
+          <p className={styles.caption}>
+            El resultado incluye lo registrado desde {dateLabel(from)} hasta {dateLabel(to)}. Los
+            aportes, retiros, préstamos y transferencias no son ingresos ni gastos.
+          </p>
+          <div className={styles.split}>
+            <section className={styles.card}>
+              <div className={styles.cardTitle}>
+                <h3>Lo pendiente</h3>
+                <button className={styles.link} onClick={() => go("pending")}>
+                  Ver detalle →
+                </button>
+              </div>
+              <div className={styles.moneyRow}>
+                <span>Por cobrar</span>
+                <strong>{fmtCents(receivable)}</strong>
+              </div>
+              <div className={styles.moneyRow}>
+                <span>Por pagar a proveedores y otros</span>
+                <strong>{fmtCents(due)}</strong>
+              </div>
+              <p className={styles.caption}>
+                Saldos abiertos actuales. Se incorporan al resultado cuando registras el cobro o
+                pago.
+              </p>
+            </section>
+            <section className={styles.card}>
+              <h3>Registrar movimiento</h3>
+              <div className={styles.quick}>
+                <button onClick={() => setDialog({ type: "entry", kind: "expense" })}>
+                  − Gasto
+                </button>
+                <button onClick={() => setDialog({ type: "entry", kind: "income" })}>
+                  + Ingreso
+                </button>
+                <button onClick={() => setDialog({ type: "entry", kind: "transfer" })}>
+                  ↔ Transferencia
+                </button>
+                <button onClick={() => setDialog({ type: "bill" })}>Cuenta pendiente</button>
+              </div>
+              <p className={styles.caption}>
+                Los pedidos y cobros de Stripe se importan. Registra aquí los demás movimientos.
+              </p>
+            </section>
+          </div>
+          <section className={styles.card}>
+            <div className={styles.cardTitle}>
+              <h3>Cuentas</h3>
+              <button className={styles.link} onClick={() => setDialog({ type: "account" })}>
+                + Añadir cuenta
+              </button>
+            </div>
+            <p className={styles.caption}>
+              Saldo del libro al {dateLabel(to)}. La conciliación con tu extracto permite
+              comprobarlo frente al banco.
+            </p>
+            <div className={styles.accountGrid}>
+              {report.balances
+                .filter((a) => a.money)
+                .map((a) => (
+                  <div className={styles.accountCard} key={a.id}>
+                    <span>{a.name}</span>
+                    <strong>{fmtCents(a.balance)}</strong>
+                    {!a.openingRecorded ? (
+                      <button
+                        className={styles.link}
+                        onClick={() => setDialog({ type: "opening", account: a })}
+                      >
+                        Registrar saldo inicial →
+                      </button>
+                    ) : (
+                      <small>Saldo inicial registrado</small>
+                    )}
+                  </div>
+                ))}
+            </div>
+            <details className={styles.details}>
+              <summary>Plan de cuentas y fecha de inicio</summary>
+              <p className={styles.caption}>
+                Los saldos iniciales representan lo que había al comenzar el día{" "}
+                {dateLabel(data.config.startDate)}. Una corrección posterior se registra mediante un
+                asiento manual.
+              </p>
+              <form
+                className={styles.period}
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const fields = new FormData(e.currentTarget);
+                  await run({ action: "config", startDate: fields.get("startDate") });
+                }}
+              >
+                <label>
+                  Inicio del libro
+                  <input
+                    name="startDate"
+                    type="date"
+                    defaultValue={data.config.startDate}
+                    disabled={busy || data.entries.length > 0}
+                  />
+                </label>
+                <button className="btn" disabled={busy || data.entries.length > 0}>
+                  Guardar inicio
+                </button>
+              </form>
+              <div className={styles.tableWrap}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Código</th>
+                      <th>Cuenta</th>
+                      <th>Tipo</th>
+                      <th>Saldo</th>
+                      <th>Apertura</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.balances.map((a) => (
+                      <tr key={a.id}>
+                        <td>{a.code}</td>
+                        <td>{a.name}</td>
+                        <td>{ACCOUNT_TYPES[a.type]}</td>
+                        <td className={styles.number}>{fmtCents(a.balance)}</td>
+                        <td>
+                          {["asset", "liability"].includes(a.type) && !a.openingRecorded && (
+                            <button
+                              className={styles.link}
+                              onClick={() => setDialog({ type: "opening", account: a })}
+                            >
+                              Registrar
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          </section>
+          {!!data.issues.length && (
+            <section className={styles.card}>
+              <h3>Necesita revisión · {data.issues.length}</h3>
+              <p className={styles.caption}>
+                Estos avisos impiden cerrar períodos para no dar por completos saldos que faltan
+                comprobar.
+              </p>
+              {data.issues.slice(0, 12).map((i) => (
+                <div className={styles.issue} key={i.id}>
+                  <span>{i.message}</span>
+                  {i.orderId ? (
+                    <a href={`/app/admin?s=pedidos&q=${encodeURIComponent(i.orderId)}`}>
+                      Ver pedidos →
+                    </a>
+                  ) : (
+                    <button
+                      className={styles.link}
+                      onClick={() => {
+                        go("movements");
+                        setQuery("");
+                        setAccountId("unassigned");
+                        setFrom(data.config.startDate);
+                        setTo(ledgerToday());
+                      }}
+                    >
+                      Revisar movimientos →
+                    </button>
+                  )}
+                </div>
+              ))}
+              {data.issues.length > 12 && (
+                <p>
+                  {data.issues.length - 12} avisos más. Los movimientos por clasificar están en el
+                  libro.
+                </p>
+              )}
+            </section>
+          )}
+        </>
+      )}
+      {active === "movements" && (
+        <>
+          <div className={styles.toolbar}>
+            <div className={styles.tabs}>
+              <button aria-pressed={!reconcile} onClick={() => setReconcile(false)}>
+                Libro de movimientos
+              </button>
+              <button aria-pressed={reconcile} onClick={() => setReconcile(true)}>
+                Conciliar con el banco{" "}
+                {data.statements.filter((r) => r.status === "pending").length || ""}
+              </button>
+            </div>
+            <button
+              className="btn btn-primary"
+              onClick={() => setDialog({ type: "entry", kind: "expense" })}
+            >
+              + Registrar movimiento
+            </button>
+          </div>
+          {!reconcile ? (
+            <section className={styles.card}>
+              <div className={styles.filters}>
+                <label>
+                  Buscar
+                  <input
+                    type="search"
+                    value={query}
+                    placeholder="Concepto, referencia o contacto"
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </label>
+                <AccountSelect
+                  accounts={data.accounts}
+                  value={accountId}
+                  onChange={setAccountId}
+                  label="Cuenta"
+                  all
+                />
+                <label>
+                  Origen
+                  <select value={origin} onChange={(e) => setOrigin(e.target.value)}>
+                    <option value="">Todos</option>
+                    {Object.entries(originLabel).map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className={styles.cardTitle}>
+                <p>{movements.length} asientos · importes en USD</p>
+                <button className={styles.link} disabled={!movements.length} onClick={exportBook}>
+                  Descargar CSV
+                </button>
+              </div>
+              <div className={styles.tableWrap}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Fecha</th>
+                      <th>Movimiento</th>
+                      <th>Origen</th>
+                      <th>{accountId ? "Movimiento en cuenta" : "Importe del asiento"}</th>
+                      <th>Detalle</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {movements.slice((page - 1) * 30, page * 30).map((e) => (
+                      <tr
+                        key={e.id}
+                        className={e.reversedBy || e.reversalOf ? styles.mutedRow : undefined}
+                      >
+                        <td>{dateLabel(e.date)}</td>
+                        <td>
+                          <strong>{e.description}</strong>
+                          <small>
+                            {e.contact}
+                            {e.reference ? ` · ${e.reference}` : ""}
+                            {e.reversedBy ? " · Anulado" : e.reversalOf ? " · Anulación" : ""}
+                          </small>
+                        </td>
+                        <td>
+                          <span className={styles.badge}>{originLabel[e.origin]}</span>
+                        </td>
+                        <td className={styles.number}>
+                          {fmtCents(accountId ? entryMovement(e, accountId) : entryAmount(e))}
+                        </td>
+                        <td>
+                          <button
+                            className={styles.link}
+                            onClick={() => setDialog({ type: "detail", entry: e })}
+                          >
+                            Abrir →
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {!movements.length && (
+                <Empty
+                  title="No hay movimientos en esta vista"
+                  text="Prueba otro período o registra tu primer movimiento."
+                />
+              )}
+              <div className={styles.toolbar}>
+                <button className="btn" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+                  Anterior
+                </button>
+                <span className={styles.caption}>
+                  Página {page} de {Math.max(1, Math.ceil(movements.length / 30))}
+                </span>
+                <button
+                  className="btn"
+                  disabled={page * 30 >= movements.length}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  Siguiente
+                </button>
+              </div>
+            </section>
+          ) : (
+            <Reconciliation
+              data={data}
+              run={run}
+              busy={busy}
+              onImport={() => setDialog({ type: "import" })}
+              onCreate={(seed) =>
+                setDialog({
+                  type: "entry",
+                  seed,
+                  kind: seed.amountCents > 0 ? "income" : "expense",
+                })
+              }
+            />
+          )}
+          {legacyExpenses && (
+            <details className={styles.details}>
+              <summary>Gastos cargados antes del libro contable</summary>
+              <p className={styles.caption}>
+                Revisa aquí los comprobantes y corrige gastos antiguos. Los nuevos gastos se
+                registran en el libro de movimientos.
+              </p>
+              <div className={styles.queue}>{legacyExpenses(() => void load(true))}</div>
+            </details>
+          )}
+        </>
+      )}
+      {active === "pending" && (
+        <>
+          <div className={styles.metrics}>
+            <Metric
+              title="Por cobrar"
+              value={receivable}
+              detail="Pedidos + otras cuentas abiertas"
+            />
+            <Metric title="Por pagar" value={due} detail="Facturas y compromisos registrados" />
+            <Metric
+              title="Vencido por pagar"
+              value={pendingBills
+                .filter((b) => b.direction === "payable" && b.dueDate < ledgerToday())
+                .reduce((s, b) => s + b.amountCents - b.paidCents, 0)}
+              detail="Vencimientos anteriores a hoy"
+            />
+          </div>
+          <section className={styles.card}>
+            <div className={styles.cardTitle}>
+              <h3>Proveedores y otras cuentas</h3>
+              <button className="btn btn-primary" onClick={() => setDialog({ type: "bill" })}>
+                + Cuenta pendiente
+              </button>
+            </div>
+            <p className={styles.caption}>
+              Usa esta lista para facturas de proveedores y cobros que no sean pedidos de la tienda.
+              Permite registrar pagos parciales. Para corregir una factura, anúlala y ábrela desde
+              el filtro Anuladas.
+            </p>
+            {!data.bills.length ? (
+              <Empty
+                title="Todo despejado"
+                text="Añade una factura o un compromiso para seguir su vencimiento."
+              />
+            ) : (
+              <Bills
+                data={data}
+                onCorrect={correctInvoice}
+                onSettle={(bill) => setDialog({ type: "settle", bill })}
+                run={run}
+                busy={busy}
+              />
+            )}
+          </section>
+          <section className={styles.card}>
+            <h3>Pedidos por cobrar · {data.receivables.length}</h3>
+            <p className={styles.caption}>
+              Una diferencia de un pedido pagado se cuenta una sola vez.
+            </p>
+            {data.receivables.length ? (
+              <div className={styles.tableWrap}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Pedido</th>
+                      <th>Cliente</th>
+                      <th>Estado</th>
+                      <th>Pendiente</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.receivables.map((r) => (
+                      <tr key={r.id}>
+                        <td>
+                          <a href={`/app/admin?s=pedidos&q=${encodeURIComponent(r.orderNum)}`}>
+                            {r.orderNum}
+                          </a>
+                        </td>
+                        <td>{r.customer}</td>
+                        <td>{r.status}</td>
+                        <td className={styles.number}>{fmtCents(r.amountCents)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p>No hay pedidos pendientes de cobro.</p>
+            )}
+          </section>
+          {paymentQueue && (
+            <details className={styles.details}>
+              <summary>Revisar comprobantes Zelle y facturas de Stripe</summary>
+              <div className={styles.queue}>{paymentQueue}</div>
+            </details>
+          )}
+        </>
+      )}
+      {active === "reports" && (
+        <>
+          <div className={styles.toolbar}>
+            <p className={styles.caption}>
+              Informes del libro registrado · {dateLabel(from)} a {dateLabel(to)}
+            </p>
+            <button
+              className="btn"
+              onClick={() =>
+                download(`NOT-diario-${from}-${to}.csv`, ledgerCsv(data.accounts, report.period))
+              }
+            >
+              Exportar libro para contaduría
+            </button>
+          </div>
+          <div className={styles.split}>
+            <section className={styles.card}>
+              <h3>Ingresos y gastos</h3>
+              {report.balances
+                .filter((a) => a.type === "income" && a.movement)
+                .map((a) => (
+                  <MoneyRow key={a.id} name={a.name} value={-a.movement} />
+                ))}
+              <MoneyRow name="Ingresos netos" value={report.income} total />
+              {report.balances
+                .filter((a) => a.type === "expense" && a.movement)
+                .map((a) => (
+                  <MoneyRow key={a.id} name={a.name} value={a.movement} />
+                ))}
+              <MoneyRow name="Gastos registrados" value={report.expenses} total />
+              <div className={styles.result}>
+                <span>Resultado del período</span>
+                <strong>{fmtCents(report.result)}</strong>
+              </div>
+            </section>
+            <section className={styles.card}>
+              <h3>Balance al {dateLabel(to)}</h3>
+              <MoneyRow name="Activos" value={report.assets} total />
+              <MoneyRow name="Deudas / pasivos" value={report.liabilities} total />
+              <MoneyRow name="Capital y resultados acumulados" value={report.equity} total />
+              <p className={report.balanced ? styles.success : styles.warning}>
+                {report.balanced
+                  ? "El balance cuadra: activos = deudas + capital."
+                  : "Hay una diferencia en el balance. Revisa los asientos."}
+              </p>
+              <h3>Movimiento de efectivo</h3>
+              <MoneyRow name="Entradas a caja, bancos y Stripe" value={report.cashIn} />
+              <MoneyRow name="Salidas de caja, bancos y Stripe" value={report.cashOut} />
+              <MoneyRow name="Cambio neto" value={report.cashIn - report.cashOut} total />
+              <p className={styles.caption}>
+                Excluye saldos iniciales y transferencias entre esas cuentas. Incluye aportes,
+                retiros y préstamos.
+              </p>
+            </section>
+          </div>
+          <section className={styles.card}>
+            <h3>Balance de comprobación y mayor</h3>
+            <div className={styles.tableWrap}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Cuenta</th>
+                    <th>Debe del período</th>
+                    <th>Haber del período</th>
+                    <th>Saldo acumulado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.balances
+                    .filter((a) => a.debit || a.credit || a.balance)
+                    .map((a) => (
+                      <tr key={a.id}>
+                        <td>
+                          <button
+                            className={styles.link}
+                            onClick={() => {
+                              go("movements");
+                              setAccountId(a.id);
+                              setQuery("");
+                              setReconcile(false);
+                            }}
+                          >
+                            {a.code} · {a.name} →
+                          </button>
+                        </td>
+                        <td className={styles.number}>{fmtCents(a.debit)}</td>
+                        <td className={styles.number}>{fmtCents(a.credit)}</td>
+                        <td className={styles.number}>
+                          {fmtCents(a.balance)}
+                          <small>{ACCOUNT_TYPES[a.type]}</small>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th>Totales del período</th>
+                    <th className={styles.number}>
+                      {fmtCents(report.balances.reduce((s, a) => s + a.debit, 0))}
+                    </th>
+                    <th className={styles.number}>
+                      {fmtCents(report.balances.reduce((s, a) => s + a.credit, 0))}
+                    </th>
+                    <th />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </section>
+          {salesAnalytics && (
+            <details className={styles.details}>
+              <summary>Análisis de pedidos y depósitos de Stripe</summary>
+              <p className={styles.caption}>
+                Estadísticas de la tienda y seguimiento de depósitos. Los informes contables de
+                arriba incluyen también los demás movimientos registrados.
+              </p>
+              <div className={styles.queue}>{salesAnalytics}</div>
+            </details>
+          )}
+          <section className={styles.card}>
+            <div className={styles.cardTitle}>
+              <h3>Cierre de períodos</h3>
+              <button className="btn" onClick={() => setDialog({ type: "close" })}>
+                {data.config.closedThrough ? "Gestionar cierre" : "Cerrar un período"}
+              </button>
+            </div>
+            <p className={styles.caption}>
+              Un período cerrado bloquea cambios en sus asientos. Si después cambia un cobro de ese
+              período, aparecerá un aviso para revisarlo. El libro registra movimientos; no calcula
+              declaraciones fiscales, depreciaciones ni nóminas.
+            </p>
+          </section>
+        </>
+      )}
+      <Sheet
+        open={!!dialog}
+        onClose={() => {
+          if (!busy) {
+            setDialog(null);
+            setError("");
+          }
+        }}
+        title={
+          dialog?.type === "ingredients"
+            ? "Ingredientes y costos"
+            : dialog?.type === "invoice"
+              ? "Leer y registrar factura"
+              : dialog?.type === "detail"
+                ? "Detalle del movimiento"
+                : dialog?.type === "entry"
+                  ? "Registrar movimiento"
+                  : dialog?.type === "import"
+                    ? "Importar extracto CSV"
+                    : dialog?.type === "bill"
+                      ? "Nueva cuenta pendiente"
+                      : dialog?.type === "settle"
+                        ? "Registrar pago o cobro"
+                        : dialog?.type === "opening"
+                          ? "Saldo inicial"
+                          : dialog?.type === "close"
+                            ? "Cerrar o reabrir períodos"
+                            : "Añadir cuenta"
+        }
+      >
+        <div className={styles.workspace}>
+          {error && (
+            <p role="alert" className={styles.warning}>
+              {error}
+            </p>
+          )}
+          {dialog && (
+            <DialogContent
+              key={
+                dialog.type +
+                ("draft" in dialog
+                  ? dialog.draft?.id || "new"
+                  : "entry" in dialog
+                    ? dialog.entry.id
+                    : "bill" in dialog
+                      ? dialog.bill.id
+                      : "account" in dialog
+                        ? dialog.account.id
+                        : "")
+              }
+              dialog={dialog}
+              data={data}
+              run={run}
+              onCorrect={correctInvoice}
+              busy={busy}
+              demo={!!demoData}
+              onRefresh={() => void load()}
+              onDone={() => setDialog(null)}
+            />
+          )}
+        </div>
+      </Sheet>
+    </div>
+  );
 }

@@ -17,7 +17,7 @@
 // Se mantiene en UNA sola imagen y el resto del correo sigue siendo texto: un
 // correo hecho todo de imágenes es justo lo que Gmail manda a Promociones.
 
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";

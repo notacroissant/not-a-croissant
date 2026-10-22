@@ -25,7 +25,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
   }
 
-  let orderId = "";
+  let orderId: string;
   try {
     ({ orderId } = await req.json());
   } catch {
