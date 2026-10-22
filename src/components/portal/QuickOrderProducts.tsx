@@ -1,4 +1,6 @@
 "use client";
+import Image from "next/image";
+import { canOptimize } from "@/lib/imageHost";
 
 import { useCart } from "@/context/CartContext";
 import { useI18n } from "@/context/I18nContext";
@@ -24,7 +26,7 @@ export default function QuickOrderProducts() {
         const canAdd = next <= ceiling && (typeof p.stock !== "number" || next <= p.stock);
         const name = en ? p.nameEn || p.nameEs : p.nameEs;
         return <article key={p.id} className={`quick-product${value ? " is-selected" : ""}`}>
-          <div className="quick-product-name">{p.imageUrl && <img src={p.imageUrl} alt="" loading="lazy" width={60} height={60} />}<div><h3>{name}</h3><p>{fmtCents(p.priceCents)} / {p.unit === "dozen" ? (en ? "dozen" : "docena") : (en ? "each" : "unidad")}{min > step && ` · ${en ? "Min." : "Mín."} ${min}`}</p></div></div>
+          <div className="quick-product-name">{p.imageUrl && <Image unoptimized={!canOptimize(p.imageUrl)} src={p.imageUrl} alt="" loading="lazy" width={60} height={60} />}<div><h3>{name}</h3><p>{fmtCents(p.priceCents)} / {p.unit === "dozen" ? (en ? "dozen" : "docena") : (en ? "each" : "unidad")}{min > step && ` · ${en ? "Min." : "Mín."} ${min}`}</p></div></div>
           <div className="quick-quantity" role="group" aria-label={name}>
             <button type="button" aria-label={`${en ? "Remove" : "Quitar"} ${name}`} disabled={!value} onClick={() => setQty(p.id, stepDown(p, value, step))}>−</button>
             <output aria-live="polite" aria-label={`${en ? "Quantity" : "Cantidad"} ${name}`}>{value ? fmtQtyUnit(p.unit, value, locale) : "0"}</output>

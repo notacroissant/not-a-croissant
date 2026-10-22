@@ -32,7 +32,8 @@ export default function useWhatsappCustomer(thread: WhatsappThread | null, order
     } catch (e) { if (!controller.signal.aborted && run === generation.current && current.current === scope) setError((e as Error).message); }
     finally { if (run === generation.current && current.current === scope) setLoading(false); }
   }, [getToken, id, known, scope]);
-  useEffect(() => { setData(null); setError(""); setLoading(false); setSaving(false); return () => { ++generation.current; request.current?.abort(); }; }, [scope]);
+  const cancel = useCallback(() => { ++generation.current; request.current?.abort(); }, []);
+  useEffect(() => { setData(null); setError(""); setLoading(false); setSaving(false); return cancel; }, [scope, cancel]);
   useEffect(() => {
     void refresh();
     const timer = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 60000);

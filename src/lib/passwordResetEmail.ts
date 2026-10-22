@@ -9,6 +9,7 @@ const ADDRESS = /^[^\s@<>,;:]+@[^\s@<>,;:]+\.[^\s@<>,;:]+$/;
 
 /** One mailbox only; never accept injected headers or recipient lists. */
 function mailbox(raw: string): string | null {
+  // eslint-disable-next-line no-control-regex -- Reject control characters in untrusted input.
   if (!raw || raw.length > 512 || /[\x00-\x1f\x7f]/.test(raw)) return null;
   const match = raw.trim().match(/^(?:[^<>]*<([^<>]+)>|([^<>]+))$/);
   const address = (match?.[1] ?? match?.[2] ?? "").trim();
@@ -19,6 +20,7 @@ function mailConfiguration() {
   const key = process.env.RESEND_API_KEY?.trim() ?? "";
   const rawFrom = process.env.RESEND_FROM?.trim() ?? "";
   const replyTo = process.env.RESEND_REPLY_TO?.trim() || (process.env.ADMIN_EMAILS ?? "").split(",")[0]?.trim() || "";
+  // eslint-disable-next-line no-control-regex -- Reject control characters in untrusted input.
   if (!key || /[\s\x00-\x1f\x7f]/.test(key) || !mailbox(rawFrom) || (replyTo && !mailbox(replyTo))) return null;
   return { key, from: fromHeader(rawFrom), replyTo };
 }

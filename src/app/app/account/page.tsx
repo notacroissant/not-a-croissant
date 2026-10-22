@@ -157,7 +157,7 @@ function AddressCard({ uid, initial }: { uid: string; initial: DeliveryAddress |
         instructions: initial?.instructions || "",
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [initial, editing]);
 
   const canSave = a.line1.trim() !== "" && a.city.trim() !== "" && a.zip.trim() !== "";

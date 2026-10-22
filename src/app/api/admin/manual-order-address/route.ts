@@ -35,7 +35,7 @@ export async function POST(req: Request) {
       lng: google?.precision === "exacta" ? google.lng : null,
     };
   }
-  let saved: Order | null = null;
+  let saved: Order | null;
   try {
     saved = await db.runTransaction(async tx => {
       const snap = await tx.get(ref);

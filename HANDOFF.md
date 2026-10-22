@@ -1,123 +1,104 @@
-# Not a Croissant™ — Handoff para implementación (Vercel)
+# Entrega técnica — Not a Croissant
 
-Paquete para que un desarrollador (o Claude Code) convierta los prototipos en una
-app real desplegada en Vercel, con pagos, cuentas y base de datos.
+Revisado el **22 de octubre de 2026**. Este documento describe la aplicación
+existente y cómo mantenerla. Sustituye al antiguo encargo de convertir prototipos
+en una web.
 
-## Qué hay en este proyecto
+## Primera lectura
 
-| Archivo | Qué es |
-|---|---|
-| `Not a Croissant Website.dc.html` | Web pública recreada (hero, historia, proceso, cómo ordenar, precios, FAQ, footer). ES/EN. |
-| `Not a Croissant (standalone).html` | La versión anterior de la landing, en un solo archivo offline. |
-| `Portal Cliente.dc.html` | **Prototipo funcional del portal** — login, tienda + carrito, checkout, confirmación, estado del pedido, cuenta, y panel Admin del obrador. Toda la lógica de estados vive aquí. |
-| `Not a Croissant.dc.html` | Lienzo de exploración con las 3 direcciones visuales (turno 2 = portal; 2a es la elegida). |
-| `assets/logo.png` | Logo. |
+1. Lee el [README](README.md) para identificar stack, rutas y reglas.
+2. Prepara un entorno aislado siguiendo [Desarrollo y publicación](docs/development.md).
+3. Revisa [Arquitectura y reglas](docs/architecture.md) antes de modificar pedidos,
+   permisos, pagos o comunicaciones.
+4. Reproduce el flujo afectado y ejecuta sus pruebas antes de cambiarlo.
 
-> Los `.dc.html` son componentes autocontenidos: se abren en el navegador tal cual.
-> Son la **fuente de verdad de UI, copy, colores y flujos**. No hay que adivinar nada de diseño.
+El historial de Git conserva decisiones y versiones anteriores. Para localizar
+un cambio, consulta el historial del archivo y la PR correspondiente; no tomes un
+prototipo o una instrucción antigua como regla del negocio.
 
-## Stack recomendado
+## Dónde editar cada cosa
 
-- **Next.js (App Router) en Vercel** — el sitio actual ya es Next.js.
-- **Pagos: Stripe** — Checkout o Payment Element. Soporta tarjeta + Apple Pay + Google Pay con un solo integrado.
-- **Auth: Firebase Auth** (elegido por el cliente) — email/password + Apple + Google, tal como asume el prototipo. Alternativas: Clerk, Supabase Auth.
-- **Base de datos: Firebase Firestore** (elegido) — colecciones `users`, `orders`, `products`. Alternativas: Supabase/Vercel Postgres (esquema SQL abajo como referencia del modelo).
-- Con Firebase, el estado del pedido se actualiza en tiempo real en el cliente vía `onSnapshot` — exactamente el comportamiento prototipado (admin avanza estado → cliente lo ve en vivo).
-- **Notificaciones a clientes: Resend** (email). Desde el 11 de octubre de 2026, los avisos del pedido se mantienen solo por correo; la opción y la captura de consentimiento SMS quedan retiradas hasta que se decida reactivar este canal.
+Las rutas de esta tabla son relativas a la raíz del repositorio.
 
-## Sistema de diseño (tokens exactos del prototipo)
+| Necesidad | Punto de entrada y módulos principales |
+| --- | --- |
+| Portada pública | `src/app/page.tsx`, componentes de marketing, `src/lib/i18n/` |
+| Identidad visual | `src/app/globals.css`, `src/app/app/storefront.css`, `src/app/app/workspace.css`, `public/` |
+| Tienda y carrito | `src/app/app/page.tsx`, `src/context/CartContext.tsx`, `src/lib/catalog.ts` |
+| Checkout | `src/app/app/checkout/page.tsx`, `src/components/portal/checkout/`, `src/lib/checkoutAttempt.ts`, `src/lib/checkoutCart.ts` |
+| Crear/reservar pedidos | `src/app/api/orders/route.ts`, `src/lib/orderRequest.ts`, `src/lib/orderReservation.ts` |
+| Fechas y disponibilidad | `src/lib/format.ts`, `src/lib/serviceSchedule.ts`, `src/lib/serviceScheduleServer.ts`, `src/lib/agenda.ts` |
+| Navegación del panel | `src/app/app/admin/page.tsx`, `src/lib/panelNav.ts`, `src/lib/panelSearch.ts` |
+| Resumen y producción del día | `src/components/admin/DashboardOverview.tsx`, `TodayProduction.tsx` |
+| Pedido manual / mayorista | `src/components/admin/ManualOrderForm.tsx`, `src/app/api/admin/manual-order/route.ts` |
+| Lista y edición de pedidos | `src/components/admin/OrdersList.tsx`, `OrderWorkspace.tsx`, `EditarPedido.tsx`, `src/app/api/admin/orders/` |
+| Productos, precios y fotos | `src/components/admin/ProductCatalog.tsx`, `src/app/api/admin/products/route.ts`, `src/lib/catalog.ts` |
+| Ajustes y contenido web | `src/components/admin/StoreSettings.tsx`, `src/lib/bizConfig.ts`, `src/app/api/admin/config/route.ts` |
+| Promociones | `src/components/admin/PromotionsWorkspace.tsx`, `CouponsTab.tsx`, `src/lib/coupon.ts`, `src/lib/promotionUsage.ts` |
+| Cuenta por rol | `src/app/app/account/page.tsx`, `src/lib/accountWorkspace.ts`, `src/components/portal/TabBar.tsx` |
+| Suscripción semanal | `src/app/api/subscription/route.ts`, `src/app/api/cron/weekly-summary/route.ts`, `src/lib/subscriptionRules.ts`, `src/lib/subscriptionSchedule.ts` |
+| Tarjeta e invoices | `src/lib/orderPayment.ts`, `src/lib/stripeInvoiceSync.ts`, `src/app/api/stripe-webhook/route.ts` |
+| Zelle | `src/components/portal/checkout/ZelleProof.tsx`, `src/lib/zelleProofServer.ts`, `src/lib/zelleConfirmation.ts`, endpoints `orders/zelle-proof` y `admin/orders/payment` |
+| WhatsApp | `src/components/admin/WhatsAppInbox.tsx`, `WhatsAppPanel.tsx`, `src/lib/whatsappInbox.ts`, `src/app/api/whatsapp/` |
+| Perfil y pedidos del chat | `src/lib/whatsappCustomerServer.ts`, `src/components/admin/WhatsAppCustomerCard.tsx`, `src/app/api/admin/whatsapp/customer/route.ts` |
+| Respuestas rápidas | `src/lib/whatsappQuickReplies.ts`, `src/components/admin/WhatsAppQuickReplies.tsx` |
+| Emails y avisos de pedidos | `src/lib/email.ts`, `src/lib/orderEmailEvents.ts`, `src/lib/orderNotifications.ts`, `src/lib/orderWhatsapp.ts`, `src/lib/orderSms.ts` |
+| Libro contable | `src/components/admin/accounting/AccountingWorkspace.tsx`, `src/lib/accounting.ts`, `src/lib/accountingServer.ts` |
+| Formularios del libro | `AccountingDialog.tsx`, `EntryForm.tsx`, `BillForm.tsx`, `LedgerTools.tsx`, `Reconciliation.tsx` en `src/components/admin/accounting/` |
+| Recetas, ingredientes y envases | `src/components/admin/accounting/IngredientCosts.tsx`, `CostRecipes.tsx`, `PackagingCosts.tsx`, `src/lib/*Costs*.ts` |
+| Lectura de facturas | `src/components/admin/accounting/InvoiceCapture.tsx`, `src/lib/invoiceCaptureServer.ts`, `src/lib/documentInvoiceServer.ts` |
+| Recuperación | `src/lib/backupServer.ts`, `src/lib/recoveryBackupServer.ts`, [guía de recuperación](docs/operational-recovery.md) |
 
-```
-Fondo crema        #F6EFE4
-Fondo crema alt    #F1E4D3
-Superficie app     #F0EEE9
-Tinta / marrón     #3B0A0A   (texto, botones primarios)
-Terracota          #B4532A   (acento, precios, activos)
-Dorado             #E0A374   (acento sobre fondos oscuros)
-Granate oscuro     #2E0808
-Blanco tarjeta     #FFFFFF
-```
-Tipografías (Google Fonts): **Archivo** (400–700) para UI, **Archivo Black** para titulares
-en mayúsculas, **Instrument Serif** *itálica* para acentos editoriales.
-Radios: tarjetas 16–20px, botones 999px (píldora). Sombra tarjeta: `0 1px 4px rgba(59,10,10,.08)`.
+## Accesos que debe recibir el responsable técnico
 
-## Catálogo y precios (del prototipo)
+El propietario debe conceder acceso individual al repositorio y a los proyectos
+correspondientes de Vercel y Firebase/Google Cloud. Para mantener integraciones,
+también necesitará acceso adecuado a Stripe, Twilio/Meta, Resend y al proveedor DNS.
+Los valores secretos se configuran en los gestores del entorno; no forman parte de
+esta entrega ni deben copiarse al código.
 
-| id | Producto | Precio |
-|---|---|---|
-| `cf` | Clásicas fresh | $30 / docena · ½ docena $15 |
-| `cz` | Clásicas frozen | $30 / docena · ½ docena $15 |
-| `dl` | Rellenas dulce de leche | $4.75 / unidad · $50 / docena |
-| `jq` | Rellenas jamón & queso | $4.75 / unidad · $50 / docena |
-| `cp` | Rellenas crema pastelera | $4.75 / unidad · $50 / docena · mínimo 3 |
+La cuenta de administrador de la web y el acceso a esas consolas son permisos
+distintos. Tener un botón visible en la web no concede acceso a la infraestructura.
 
-Los precios viven **solo** en `src/lib/catalog.ts` (y se pueden pisar por producto desde el panel).
-La landing, el FAQ y el form de pre-pedido los leen de ahí: no los escribas a mano en ningún lado.
+## Convenciones de mantenimiento
 
-Regla de negocio clave: **mínimo 72 horas de anticipación** para cualquier pedido.
-Entrega: Pickup NYC (por defecto) o Delivery (a coordinar según fecha y cantidad).
+- Mantener los tipos del dominio en `src/lib/types.ts` o en el módulo específico.
+- Importar directamente el módulo necesario; evitar archivos que reexporten todo
+  el panel y mezclen dependencias de navegador y servidor.
+- Las páginas coordinan sesión, navegación y datos. Los componentes de cada área
+  contienen su formulario o vista. Las reglas compartidas se mantienen en `src/lib/`.
+- Los helpers que usan Admin SDK, credenciales o proveedores externos son de servidor.
+- Importes monetarios en centavos enteros; fechas de servicio como `YYYY-MM-DD`
+  interpretadas con la zona horaria del negocio.
+- El proyecto conserva nombres históricos en español e inglés. No renombrar campos
+  de Firestore ni valores de estados solo para uniformar nombres.
+- Actualizar ES y EN juntos. Mantener las traducciones y las personalizaciones del
+  panel; evitar nuevos textos duplicados en distintas pantallas.
+- Añadir pruebas cuando cambie una regla o una interacción relevante; conservar las
+  existentes al mover componentes.
+- La extracción de un componente debe conservar props, claves de React, efectos,
+  callbacks y condiciones de permisos. No mezclarla con cambios de negocio.
+- Mantener esta guía y los documentos del área en la misma PR que cambie su funcionamiento.
 
-## Modelo de datos (mínimo)
+## Organización realizada y límites actuales
 
-```sql
-users        (id, name, email, phone, default_pickup, notify_batches bool, created_at)
-products     (id, slug, name_es, name_en, price_cents, unit 'dozen'|'unit', active bool)
-orders       (id, order_num, user_id, status, fulfillment 'pickup'|'delivery',
-              pickup_date, total_cents, payment_method, payment_status,
-              stripe_payment_intent, notes, created_at)
-order_items  (id, order_id, product_id, qty, unit_price_cents)
-```
+El panel separa ahora búsqueda global, resumen, pedido manual, catálogo, ajustes y
+promociones. La contabilidad separa formularios, conciliación, cuentas pendientes,
+campos comunes y tipos. El checkout separa el comprobante Zelle y los selectores.
 
-### Estados del pedido (enum `status`) — igual que el prototipo
-`0 received` → `1 baking` → `2 ready` → `3 delivered`
-- Cliente ve barra de progreso Recibido → Horneando → Listo.
-- Admin avanza el estado con un botón por pedido (ver panel Admin en `Portal Cliente.dc.html`).
-- Los avisos de cambios de estado se envían al cliente por email.
+Las páginas de administración y checkout todavía coordinan bastante estado. El
+siguiente corte razonable, si se trabaja en esas áreas, es extraer acciones del
+panel y secciones del checkout con sus pruebas de interacción. También conviene
+separar plantillas de email y operaciones contables de servidor por responsabilidad
+cuando se modifiquen. No es necesario renombrar datos ni migrar la base para hacerlo.
 
-## Flujos a implementar (todos ya prototipados)
+## Documentación de áreas
 
-1. **Auth** — signup/login email+password, Apple, Google. Ruta protegida `/app/*`.
-2. **Tienda** — lista de productos con stepper de cantidad; carrito en estado + persistido.
-3. **Checkout**
-   - Elegir fulfillment (pickup date con validación de +72h) y método de pago.
-   - **Stripe**: crear PaymentIntent en un route handler; Payment Element muestra
-     tarjeta + Apple/Google Pay automáticamente. Venmo/Zelle = pedido `payment_status=pending`,
-     se coordina por DM (no se cobra online).
-   - Al confirmar: crear `order` + `order_items`, status `received`, vaciar carrito.
-4. **Confirmación** — pantalla de éxito con nº de pedido y total.
-5. **Mis pedidos** — activos (con progreso en vivo) + anteriores con "Repetir pedido"
-   (recarga el carrito con los items del pedido pasado).
-6. **Cuenta** — datos, pickup favorito, método de pago, avisos de horneada, teaser de suscripción semanal.
-7. **Admin / Obrador** (rol admin) — stats (pedidos activos, docenas a hornear, ingresos semana)
-   y avance de estado por pedido. Proteger por rol.
+- [Promociones y beneficios](docs/promotion-benefits.md), [enlaces](docs/promotion-links.md) y [métricas](docs/promotion-metrics.md).
+- [WhatsApp: pedidos](docs/whatsapp-order-notifications.md), [contexto del cliente](docs/whatsapp-customer-context.md), [móvil](docs/whatsapp-mobile-workspace.md) y [respuestas rápidas](docs/whatsapp-quick-replies.md).
+- [Costos de ingredientes](docs/ingredient-costs.md) y [lectura de facturas](docs/invoice-reader.md).
+- [Recuperación operativa](docs/operational-recovery.md) y [verificación de copias](scripts/README-backup-verification.md).
+- [SEO](docs/seo.md), [embudo de ventas](docs/website-funnel.md) y [asistente del negocio](docs/business-assistant.md).
 
-## Integración Stripe — pasos
-
-1. `npm i stripe @stripe/stripe-js @stripe/react-stripe-js`
-2. Env: `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`.
-3. Route `POST /api/payment-intent` → crea PaymentIntent con el total del carrito (en centavos).
-4. Front: `<Elements>` + `<PaymentElement>` → confirma el pago.
-5. Webhook `POST /api/stripe-webhook` → en `payment_intent.succeeded` marcar `order.payment_status=paid`.
-6. Apple/Google Pay: se habilitan solos en Payment Element tras verificar el dominio en el dashboard de Stripe.
-
-## Notificaciones (opcional pero recomendado)
-
-- Al crear pedido → email de confirmación.
-- Al pasar a `ready` → email "Tu pedido #00XX está listo para pickup".
-- Newsletter "Regular orders coming soon" → capturar email en tabla `subscribers`.
-
-## Despliegue en Vercel
-
-1. Subir el repo Next.js a GitHub → importar en Vercel.
-2. Configurar env vars (Stripe, DB, auth, Resend).
-3. Añadir dominio `notacroissant.com`.
-4. Verificar el dominio en Stripe para Apple Pay.
-
-## Notas de paridad con el sitio en vivo (notacroissant.com)
-
-El sitio actual tiene, además de lo recreado: video en el hero, campo **teléfono** y botón
-**"+ Add another product"** en el formulario, y una FAQ extra de **precios**. Incorporarlos si
-se quiere paridad total (pendiente, marcado en el plan).
-
----
-*Generado como paquete de handoff. UI/flujos = archivos `.dc.html`; este documento = arquitectura e integración.*
+Los documentos de configuración de proveedores describen procedimientos y requisitos;
+no certifican por sí solos que una cuenta externa esté aprobada o activa.

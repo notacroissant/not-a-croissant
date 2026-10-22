@@ -99,6 +99,8 @@ async function production(phase) {
     if (runId) await db.runTransaction(async tx => {
       if ((await tx.get(health)).data()?.runId === runId) tx.set(health, { state: "error", leaseUntil: 0, failedAt: Date.now(), error: "La comprobación aislada de cuentas y archivos no terminó. Revisa el workflow de verificación." }, { merge: true });
     }).catch(() => {});
+    // Do not retain a provider error that could expose identities or credentials.
+    // eslint-disable-next-line preserve-caught-error
     throw new Error("verification-failed");
   } finally { await db.terminate(); await deleteApp(app); }
 }

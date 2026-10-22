@@ -64,7 +64,7 @@ export default function OrdersPage() {
       }
     );
     return unsub;
-  }, [user]);
+  }, [user, t]);
 
   useEffect(() => {
     // The reservation link can arrive before Firestore renders its order card.

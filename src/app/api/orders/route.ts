@@ -205,7 +205,7 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
 
   // Validate delivery details: a full address + phone are required to deliver.
   let address: DeliveryAddress | null = null;
-  let customerPhone: string | null = cleanStr(body.customerPhone) || null;
+  const customerPhone: string | null = cleanStr(body.customerPhone) || null;
   let smsConsent, whatsappConsent, notificationChannel;
   try {
     smsConsent = orderSmsConsent(body.smsConsent, customerPhone, body.smsConsentLocale, body.checkoutMode === "zelle-link" ? "/app/order" : "/app/checkout", Date.now(), body.smsConsentVersion);

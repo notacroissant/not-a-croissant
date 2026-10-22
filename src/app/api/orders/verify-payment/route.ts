@@ -26,9 +26,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
   }
 
-  let orderId = "";
+  let orderId: string;
   let paid = true;
-  let bankConfirmed = false;
+  let bankConfirmed: boolean;
   let expectedTotalCents: unknown;
   let proofRevision: unknown;
   try {

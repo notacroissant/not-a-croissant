@@ -16,6 +16,7 @@ export function passwordResetRequest(body: unknown): PasswordResetRequest | null
   const value = body as Record<string, unknown>;
   if (typeof value.email !== "string") return null;
   const email = value.email.trim().toLowerCase();
+  // eslint-disable-next-line no-control-regex -- Reject control characters in untrusted input.
   if (email.length > 254 || /[\x00-\x1f\x7f]/.test(email) || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)) return null;
   const next = typeof value.next === "string" && value.next.length <= 2048 ? safeNext(value.next) : "/app";
   return { email, locale: value.locale === "en" ? "en" : "es", next };

@@ -5,7 +5,7 @@ import PaymentDateField from "./PaymentDateField";
 import { useMemo, useState } from "react";
 import Sheet from "@/components/ui/Sheet";
 import QtyStepper from "@/components/ui/QtyStepper";
-import Icon, { IconLabel } from "@/components/ui/Icon";
+import { IconLabel } from "@/components/ui/Icon";
 import SectionLabel from "@/components/ui/SectionLabel";
 import HelpTip from "@/components/ui/HelpTip";
 import { useCart } from "@/context/CartContext";

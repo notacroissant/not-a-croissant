@@ -27,7 +27,6 @@ const MAROON = "#3b0a0a";
 /** --cream from globals.css. */
 const CREAM = "#f6efe4";
 /** The single colour logo-cream.svg is drawn in. */
-const ARTWORK_CREAM = "#f6ddbe";
 
 /**
  * The lockup, cut down to just the medialuna.

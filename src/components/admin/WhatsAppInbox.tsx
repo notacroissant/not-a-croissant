@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, Fragment, type CSSProperties } from "react";
 import { useAuth } from "@/context/AuthContext";
@@ -104,16 +105,18 @@ export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen 
     void api(`?thread=${selected}`).then(data => { if (!cancelled) { setThread(data.thread); setMessages(data.messages); setMoreMessages(data.hasMore); setOrderId(data.thread.orderId || (normalizeWhatsappPhone(new URL(window.location.href).searchParams.get("phone")) === data.thread.phone ? new URL(window.location.href).searchParams.get("order") || "" : "")); } }).catch(e => { if (!cancelled) setError(e.message); });
     return () => { cancelled = true; };
   }, [selected, api]);
+  const lastMessageId = messages.at(-1)?.id;
   useLayoutEffect(() => {
     // Scroll only the message log: scrollIntoView also moved the admin page.
     const list = messageList.current;
     if (list && followLatest.current && !panel && !orderWorkspaceOpen) list.scrollTop = list.scrollHeight;
-  }, [selected, messages.at(-1)?.id, viewport?.height, editorFocused, mobile, panel, orderWorkspaceOpen]);
+  }, [selected, lastMessageId, viewport?.height, editorFocused, mobile, panel, orderWorkspaceOpen]);
+  const refreshCustomer = customer.refresh;
   const wasManagingOrder = useRef(false);
   useEffect(() => {
-    if (wasManagingOrder.current && !orderWorkspaceOpen) { void customer.refresh(); void refresh(); }
+    if (wasManagingOrder.current && !orderWorkspaceOpen) { void refreshCustomer(); void refresh(); }
     wasManagingOrder.current = orderWorkspaceOpen;
-  }, [orderWorkspaceOpen, customer.refresh, refresh]);
+  }, [orderWorkspaceOpen, refreshCustomer, refresh]);
   async function action(value: string, extra: Record<string, unknown> = {}) {
     if (!thread || busy) return false;
     setBusy(true); setError("");
@@ -183,12 +186,12 @@ export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen 
   const viewportStyle = viewport ? { "--wa-viewport-height": `${viewport.height}px`, "--wa-viewport-top": `${viewport.top}px` } as CSSProperties : undefined;
   const conversations = <aside className={styles.list} aria-label="Conversaciones de WhatsApp">
         <div className={styles.listHead}><strong>WhatsApp de NOT</strong><span>{config?.phone || "Número pendiente"}</span><input aria-label="Buscar conversaciones" placeholder="Cliente, teléfono, pedido o mensaje" value={search} onChange={e => setSearch(e.target.value)} /><div className={styles.filters}>{[["open", "Pendientes"], ["unread", "No leídas"], ["mine", "Mías"], ["unassigned", "Sin asignar"], ["resolved", "Resueltas"], ["all", "Todas"]].map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</div></div>
-        {!loaded ? <p className={styles.empty}>Cargando conversaciones…</p> : filtered.length === 0 ? <div className={styles.empty}><img src="/mascot.svg" alt="" width="72" height="72" /><p>{config?.ready ? "No hay conversaciones en esta vista." : "El primer mensaje aparecerá aquí cuando conectemos WhatsApp."}</p></div> : filtered.map(t => <button className={`${styles.row} ${selected === t.id ? styles.current : ""}`} key={t.id} disabled={busy} onClick={() => { if (selectedRef.current === t.id) return; followLatest.current = true; setThread(null); setMessages([]); setSelected(t.id); selectedRef.current = t.id; setError(""); setEntryMessage(""); setOrderSearch(""); }}><strong>{t.name}{t.unread > 0 && <span className={styles.badge}>{t.unread}</span>}</strong><span>{t.preview}</span>{t.orderNum && <span className={styles.orderTag}>{t.orderNum}</span>}<small>{clock(t.updatedAt)} · {t.assignedName ? `Atiende ${t.assignedName}` : "Sin asignar"}</small></button>)}
+        {!loaded ? <p className={styles.empty}>Cargando conversaciones…</p> : filtered.length === 0 ? <div className={styles.empty}><Image src="/mascot.svg" alt="" width={72} height={72} /><p>{config?.ready ? "No hay conversaciones en esta vista." : "El primer mensaje aparecerá aquí cuando conectemos WhatsApp."}</p></div> : filtered.map(t => <button className={`${styles.row} ${selected === t.id ? styles.current : ""}`} key={t.id} disabled={busy} onClick={() => { if (selectedRef.current === t.id) return; followLatest.current = true; setThread(null); setMessages([]); setSelected(t.id); selectedRef.current = t.id; setError(""); setEntryMessage(""); setOrderSearch(""); }}><strong>{t.name}{t.unread > 0 && <span className={styles.badge}>{t.unread}</span>}</strong><span>{t.preview}</span>{t.orderNum && <span className={styles.orderTag}>{t.orderNum}</span>}<small>{clock(t.updatedAt)} · {t.assignedName ? `Atiende ${t.assignedName}` : "Sin asignar"}</small></button>)}
         {moreThreads && <button className="btn" disabled={busy} onClick={() => void older("threads")}>Cargar más conversaciones</button>}
       </aside>;
   const conversation = <section className={styles.chat} aria-label="Conversación seleccionada">
     {selected && error && <div className={styles.error} role="alert">{error}<button onClick={() => { setError(""); void refresh(); }}>Actualizar</button></div>}
-        {!selected ? <div className={styles.empty}><img src="/mascot.svg" alt="" width="100" height="100" /><h3>Un número. Todo el equipo.</h3><p>Elige una conversación y pulsa «Atender». Los demás verán quién está respondiendo.</p></div> : !thread ? <><header className={styles.chatHead}><button className={styles.iconButton} aria-label="Volver a conversaciones" onClick={closeConversation}><Icon name="arrowLeft" /></button><strong>Cargando conversación…</strong></header><p className={styles.empty}>Preparando el historial</p></> : <>
+        {!selected ? <div className={styles.empty}><Image src="/mascot.svg" alt="" width={100} height={100} /><h3>Un número. Todo el equipo.</h3><p>Elige una conversación y pulsa «Atender». Los demás verán quién está respondiendo.</p></div> : !thread ? <><header className={styles.chatHead}><button className={styles.iconButton} aria-label="Volver a conversaciones" onClick={closeConversation}><Icon name="arrowLeft" /></button><strong>Cargando conversación…</strong></header><p className={styles.empty}>Preparando el historial</p></> : <>
           <header className={styles.chatHead}>
             <button className={`${styles.iconButton} ${styles.back}`} aria-label="Volver a conversaciones" title="Conversaciones" disabled={busy} onClick={closeConversation}><Icon name="arrowLeft" /></button>
             <button type="button" className={`${styles.identity} ${styles.customerNameButton}`} aria-label="Ver ficha del cliente" onClick={() => openPanel("customer")}><strong title={customer.data?.profile?.name || thread.name}>{customer.data?.profile?.name || thread.name}</strong><span>{thread.assignedName ? `${thread.assignedName}${mine ? " (tú)" : ""} · ${thread.status === "resolved" ? "Resuelta" : "Atendiendo"}` : "Sin asignar"}</span></button>
@@ -278,7 +281,7 @@ export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen 
     {config && <p className={styles.automationNotice}>{config.orderAutomationEnabled ? "Avisos de pedidos habilitados; cada envío requiere consentimiento y aprobación vigente de todas las plantillas." : "Avisos automáticos de pedidos desactivados. La atención manual sigue disponible."}</p>}
     {entryMessage && <div className={styles.notice} role="status">{entryMessage}{config?.phone && <p>Número de NOT: <strong>{config.phone}</strong></p>}</div>}
     {config && !config.ready && <div className={styles.setup}>
-      <img src="/mascot.svg" alt="" width="52" height="52" />
+      <Image src="/mascot.svg" alt="" width={52} height={52} />
       <div><strong>La bandeja está preparada. Falta conectar el número.</strong><p>Registra el número de NOT en WhatsApp desde Twilio y vincula la cuenta de Meta. Cuando se complete, aquí llegarán las conversaciones de los tres dispositivos.</p>
       <ol><li>{config.credentials ? "Conexión con Twilio configurada." : "Conectar la cuenta de Twilio."}</li><li>{config.sender ? `Número seleccionado: ${config.phone}.` : "Registrar el número como remitente de WhatsApp."}</li><li>{config.enabled ? "WhatsApp habilitado." : "Completar la activación y comprobar un mensaje real."}</li></ol>
       <a href="https://www.twilio.com/docs/whatsapp/self-sign-up" target="_blank" rel="noreferrer">Abrir guía de activación</a>

@@ -33,7 +33,7 @@ export async function POST(req: Request) {
   const rl = await rateLimit(`confirm-payment:${decoded.uid}`, 60, 60 * 60 * 1000);
   if (!rl.ok) return tooManyRequests(rl.retryAfterSec);
 
-  let orderId = "";
+  let orderId: string;
   try {
     const body = await req.json();
     orderId = String(body.orderId ?? "").trim();
@@ -67,7 +67,7 @@ export async function POST(req: Request) {
   // Nothing to reconcile (Zelle, or a delivery reservation not yet paid).
   if (!order.stripePaymentIntentId) return NextResponse.json({ ok: true, paid: false });
 
-  let succeeded = false;
+  let succeeded: boolean;
   let recibido = 0;
   let confirmedCents = 0;
   let paidAt: number | null = null;

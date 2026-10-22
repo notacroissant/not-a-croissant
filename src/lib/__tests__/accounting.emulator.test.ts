@@ -2,7 +2,7 @@ import { initializeApp, getApps } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { randomUUID } from "node:crypto";
 import { beforeAll, beforeEach, afterAll, describe, expect, it, vi } from "vitest";
-import { entryMovement, ledgerReport, type LedgerEntry } from "../accounting";
+import { entryMovement, ledgerReport } from "../accounting";
 import { blankInvoice, type PurchaseInvoice } from "../purchaseInvoice";
 vi.mock("server-only", () => ({}));
 const enabled = !!process.env.FIRESTORE_EMULATOR_HOST;

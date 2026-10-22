@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   const rl = await rateLimit(`newsletter:${clientIp(req)}`, 10, 10 * 60 * 1000);
   if (!rl.ok) return tooManyRequests(rl.retryAfterSec);
 
-  let email = "";
+  let email: string;
   let requestedLocale: unknown;
   try {
     ({ email, locale: requestedLocale } = await req.json());

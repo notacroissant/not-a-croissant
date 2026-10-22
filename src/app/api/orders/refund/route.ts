@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   const decoded = await verifyAdmin(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
 
-  let orderId = "";
+  let orderId: string;
   let rawAmount: unknown;
   let expectedRefundedCents: unknown;
   try {
