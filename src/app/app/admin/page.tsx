@@ -1,8 +1,6 @@
 "use client";
 
-import CustomersWorkspace from "@/components/admin/CustomersWorkspace";
 import workspaceStyles from "@/components/admin/workspaceTools.module.css";
-import WebsiteSales from "@/components/admin/WebsiteSales";
 import OrdersList, {
   type OrderListFilter,
 } from "@/components/admin/OrdersList";
@@ -23,10 +21,6 @@ import { isTestOrder } from "@/lib/kitchen";
 import AdminBar, { AdminSidebar } from "@/components/admin/AdminBar";
 import { GROUP_OF, navFor, SECTION_INFO, type Section } from "@/lib/panelNav";
 import PanelTour from "@/components/admin/PanelTour";
-import CorreosTab from "@/components/admin/CorreosTab";
-import PreorderInbox from "@/components/admin/PreorderInbox";
-import EquipoTab from "@/components/admin/EquipoTab";
-import RegistroTab from "@/components/admin/RegistroTab";
 import type { Order } from "@/lib/types";
 import OrderWorkspace from "@/components/admin/OrderWorkspace";
 import type { OrderWorkspaceTab } from "@/components/admin/orderWorkspaceTypes";
@@ -36,16 +30,25 @@ import PendingPayments from "@/components/admin/PendingPayments";
 import LaSemana from "@/components/admin/LaSemana";
 import { GlobalSearchResults } from "@/components/admin/GlobalSearchResults";
 import { ProductionTab, HoyTab } from "@/components/admin/DashboardOverview";
-import { NuevoPedidoForm } from "@/components/admin/ManualOrderForm";
-import { ProductosTab } from "@/components/admin/ProductCatalog";
-import { NegocioTab, PaginaTab } from "@/components/admin/StoreSettings";
-import { PromosTab } from "@/components/admin/PromotionsWorkspace";
 
 import { createCatalogActions } from "@/components/admin/actions/catalog";
 import { createOrderActions } from "@/components/admin/actions/orders";
 import { createCommunicationActions } from "@/components/admin/actions/communications";
 import { createCustomerActions } from "@/components/admin/actions/customers";
 import { createTeamActions } from "@/components/admin/actions/team";
+
+function PanelLoading() { return <p role="status">Cargando sección…</p>; }
+const CustomersWorkspace = dynamic(() => import("@/components/admin/CustomersWorkspace"), { loading: PanelLoading });
+const CorreosTab = dynamic(() => import("@/components/admin/CorreosTab"), { loading: PanelLoading });
+const EquipoTab = dynamic(() => import("@/components/admin/EquipoTab"), { loading: PanelLoading });
+const RegistroTab = dynamic(() => import("@/components/admin/RegistroTab"), { loading: PanelLoading });
+const PreorderInbox = dynamic(() => import("@/components/admin/PreorderInbox"), { loading: PanelLoading });
+const WebsiteSales = dynamic(() => import("@/components/admin/WebsiteSales"), { loading: PanelLoading });
+const NuevoPedidoForm = dynamic(() => import("@/components/admin/ManualOrderForm").then(m => m.NuevoPedidoForm), { loading: PanelLoading });
+const ProductosTab = dynamic(() => import("@/components/admin/ProductCatalog").then(m => m.ProductosTab), { loading: PanelLoading });
+const NegocioTab = dynamic(() => import("@/components/admin/StoreSettings").then(m => m.NegocioTab), { loading: PanelLoading });
+const PaginaTab = dynamic(() => import("@/components/admin/StoreSettings").then(m => m.PaginaTab), { loading: PanelLoading });
+const PromosTab = dynamic(() => import("@/components/admin/PromotionsWorkspace").then(m => m.PromosTab), { loading: PanelLoading });
 
 const WhatsAppInbox = dynamic(
   () => import("@/components/admin/WhatsAppInbox"),

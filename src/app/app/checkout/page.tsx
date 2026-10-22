@@ -481,6 +481,7 @@ export default function CheckoutPage() {
       setOrderAttempt({ ...attempt, recoverable: true });
       const res = await fetch("/api/orders", {
         method: "POST",
+        signal: AbortSignal.timeout(30000),
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...funnelHeaders() },
         body: JSON.stringify({ ...orderPayload, requestId: attempt.requestId }),
       });
@@ -538,7 +539,9 @@ export default function CheckoutPage() {
         router.push(`/app/confirm?order=${data.orderId}`);
       }
     } catch (e) {
-      setError((e as Error).message);
+      setError((e as Error).name === "TimeoutError" || e instanceof TypeError
+        ? (locale === "en" ? "We could not confirm the response. Check your connection and try again to check this same order." : "No pudimos confirmar la respuesta. Revisa tu conexión y reintenta para comprobar este mismo pedido.")
+        : (e as Error).message);
     } finally {
       submitting.current = false;
       setBusy(false);

@@ -929,3 +929,28 @@ it("opens the real optional SMS form through its public direct link without choo
     expect(fetch).not.toHaveBeenCalled();
   } finally { window.history.replaceState(null, "", "/"); }
 });
+
+
+it("releases a stalled submission after its timeout and retries the same order", async () => {
+  const controller = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+  vi.mocked(fetch).mockImplementationOnce((_url, options) => new Promise((_resolve, reject) => {
+    options?.signal?.addEventListener("abort", () => reject(new DOMException("Timed out", "TimeoutError")), { once: true });
+  }));
+  await act(async () => root.render(createElement(CheckoutPage)));
+  await fill('input[autocomplete="name"]', "Guest customer");
+  await fill('input[type="email"]', "guest@example.com");
+  await fill('input[type="tel"]', "2125551234");
+  await act(async () => submit().click());
+  expect(submit().disabled).toBe(true);
+  expect(timeout).toHaveBeenCalledWith(30000);
+  const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+  await act(async () => controller.abort());
+  expect(submit().disabled).toBe(false);
+  expect(host.textContent).toContain("comprobar este mismo pedido");
+  expect(host.querySelector<HTMLInputElement>('input[type="email"]')?.value).toBe("guest@example.com");
+  timeout.mockRestore();
+  await act(async () => submit().click());
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body)).requestId).toBe(first.requestId);
+  expect(host.querySelector('[data-payment]')).not.toBeNull();
+});
