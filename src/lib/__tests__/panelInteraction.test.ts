@@ -51,7 +51,7 @@ it("opens requests and calendar directly from the full menu and keeps editor bou
 it("does not treat an exact receipt as a confirmed payment and displays a failed confirmation", async () => {
   const order = { id: "one", orderNum: "TEST-1", customerName: "Example", customerEmail: "", totalCents: 3000, paymentMethod: "zelle", paymentStatus: "pending", zelleProofUrl: "https://example.com/test.jpg", zelleProofAmountCents: 3000, zelleProofCheck: "coincide", createdAt: Date.now() } as Order;
   const onVerify = vi.fn(async () => { throw new Error("El importe cambió. Revisa el pedido."); });
-  await act(async () => { root.render(createElement(ZelleVerifyCard, { order, onVerify: () => onVerify(order) })); });
+  await act(async () => { root.render(createElement(ZelleVerifyCard, { order, onVerify })); });
   expect(host.textContent).toContain("Pendiente de confirmar en el banco");
   expect(host.textContent).toContain("no demuestra que el dinero haya llegado");
   expect(host.textContent).toContain("Comprobación incompleta");
@@ -71,7 +71,12 @@ it("does not treat an exact receipt as a confirmed payment and displays a failed
 
 
 it("opens a payment workspace instead of confirming money from a queue", async () => {
-  const order = { id: "balance", orderNum: "NOT-2", customerName: "Saldo pendiente", items: [], totalCents: 3500, balanceDueCents: 500, status: 4, paymentStatus: "paid", paymentMethod: "zelle", createdAt: 1 } as Order;
+  const order: Order = {
+    id: "balance", orderNum: "NOT-2", userId: "manual", customerName: "Saldo pendiente", customerEmail: "", customerPhone: null,
+    items: [], dozens: 0, totalCents: 3500, deliveryFeeCents: 0, balanceDueCents: 500, status: 4, paymentStatus: "paid", paymentMethod: "zelle", createdAt: 1,
+    fulfillment: "pickup", pickupDate: null, confirmedDate: null, dateConfirmedAt: null, address: null,
+    stripePaymentIntentId: null, zelleProofUrl: null, zelleMarkedSentAt: null, adminNote: null, cancelledAt: null, notes: null,
+  };
   const onVerify = vi.fn(), onOpen = vi.fn();
   await act(async () => root.render(createElement(PendingPayments, { orders: [order], onVerify, onOpen })));
   expect(host.textContent).toContain("Por cobrar $5.00");
