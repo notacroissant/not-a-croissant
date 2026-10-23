@@ -7,12 +7,10 @@ import { fmtCents } from "@/lib/format";
 import { customerOrderStatus, type CustomerOrderSummary } from "@/lib/customerOrderSummary";
 import { serviceDateLabel, timeSlotLabel } from "@/lib/serviceSchedule";
 import styles from "./tracking.module.css";
+import { customerOrderNextStep } from "@/lib/customerOrderNextStep";
+import { ORDER_SUPPORT_EMAIL } from "@/lib/orderSupport";
+import { readManualOrderAccess, rememberManualOrderAccess, forgetManualOrderAccess, manualOrderPrivateUrl, type ManualOrderAccess as Access } from "@/lib/manualOrderAccessClient";
 
-type Access = { orderId: string; token: string };
-const validAccess = (value: unknown): value is Access => {
-  const v = value as Access | null;
-  return !!v && typeof v.orderId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(v.orderId) && typeof v.token === "string" && /^[A-Za-z0-9_-]{43}$/.test(v.token);
-};
 const EMPTY = { line1: "", line2: "", city: "New York", zip: "", instructions: "" };
 const addressText = (value: CustomerOrderSummary["address"]) => value ? [value.line1, value.line2, value.city, value.zip].filter(Boolean).join(", ") : "";
 
@@ -25,6 +23,7 @@ export default function CompleteOrderPage() {
   const [invalidLink, setInvalidLink] = useState(false), [readError, setReadError] = useState(false);
   const [error, setError] = useState(""), [message, setMessage] = useState("");
   const [updatedAt, setUpdatedAt] = useState<number | null>(null), [editOpen, setEditOpen] = useState(false);
+  const [copyStatus, setCopyStatus] = useState("");
   const [name, setName] = useState(""), [email, setEmail] = useState(""), [phone, setPhone] = useState(""), [note, setNote] = useState("");
   const [address, setAddress] = useState(EMPTY), [file, setFile] = useState<File | null>(null);
   const dirty = useRef(false), writing = useRef(false), refresh = useRef<() => Promise<void>>(async () => {});
@@ -34,24 +33,24 @@ export default function CompleteOrderPage() {
 
   useEffect(() => {
     function open() {
-      const match = window.location.hash.slice(1).match(/^([A-Za-z0-9_-]{1,128})\.([A-Za-z0-9_-]{43})$/);
-      let next: Access | null = match ? { orderId: match[1], token: match[2] } : null;
+      const url = new URL(window.location.href);
+      // Accessing sessionStorage itself can throw in restricted browsers.
+      let next: Access | null = null;
+      try { next = readManualOrderAccess(url, window.sessionStorage); }
+      catch {
+        const match = url.hash.slice(1).match(/^([A-Za-z0-9_-]{1,128})\.([A-Za-z0-9_-]{43})$/);
+        if (match) next = { orderId: match[1], token: match[2] };
+      }
       if (next) {
         try {
-          sessionStorage.setItem("nac_manual_complete", JSON.stringify(next));
-          const url = new URL(window.location.href);
+          rememberManualOrderAccess(next, sessionStorage);
           url.hash = ""; url.searchParams.set("order", next.orderId);
           window.history.replaceState(window.history.state, "", url.pathname + url.search);
         } catch { /* The fragment can remain for reload if browser storage is unavailable. */ }
-      } else {
-        try {
-          const stored: unknown = JSON.parse(sessionStorage.getItem("nac_manual_complete") || "null");
-          const requested = new URL(window.location.href).searchParams.get("order");
-          if (validAccess(stored) && (!requested || requested === stored.orderId)) next = stored;
-        } catch { /* Invalid storage does not authorize anything. */ }
       }
+      setCopyStatus("");
       setAccess(previous => previous?.orderId === next?.orderId && previous?.token === next?.token ? previous : next);
-      if (!next) { setInvalidLink(true); setLoading(false); }
+      if (!next) { setOrder(null); setInvalidLink(true); setLoading(false); }
     }
     open(); window.addEventListener("hashchange", open);
     return () => window.removeEventListener("hashchange", open);
@@ -74,6 +73,7 @@ export default function CompleteOrderPage() {
         });
         if (!active || current !== revision.current) return;
         if (res.status === 403 || res.status === 404) {
+          try { forgetManualOrderAccess(access!, sessionStorage); } catch { /* Restricted storage. */ }
           denied = true; setOrder(null); setInvalidLink(true); return;
         }
         if (!res.ok) throw new Error("Read unavailable");
@@ -130,17 +130,36 @@ export default function CompleteOrderPage() {
   const paymentLabels: Record<string, string> = en ? { paid: "Paid", pending: "Payment pending", failed: "Payment failed", refunded: "Refunded" } : { paid: "Pagado", pending: "Pago pendiente", failed: "Pago fallido", refunded: "Reembolsado" };
   const methods: Record<string, string> = en ? { card: "Card", apple: "Apple Pay", google: "Google Pay", zelle: "Zelle", cash: "Cash", other: "Other" } : { card: "Tarjeta", apple: "Apple Pay", google: "Google Pay", zelle: "Zelle", cash: "Efectivo", other: "Otro" };
   const stages = order?.fulfillment === "pickup" ? [0, 1, 2, 4] : [0, 1, 2, 3, 4];
+  const nextStep = order ? customerOrderNextStep(order, locale) : null;
+  const supportHref = `mailto:${ORDER_SUPPORT_EMAIL}?subject=${encodeURIComponent(en ? "Help with my order" : "Ayuda con mi pedido")}`;
+  async function copyPrivateLink() {
+    if (!access || !order || invalidLink) return;
+    try {
+      await navigator.clipboard.writeText(manualOrderPrivateUrl(access, window.location.origin, locale));
+      setCopyStatus(en ? "Private link copied. Keep it somewhere safe; it grants access to your order." : "Enlace privado copiado. Guárdalo en un lugar seguro: permite acceder a tu pedido.");
+    } catch {
+      setCopyStatus(en ? "Could not copy. Keep the original link you received by message or email; the address bar does not contain your full access link." : "No pudimos copiarlo. Conserva el enlace original del mensaje o correo; la barra del navegador no contiene el enlace completo de acceso.");
+    }
+  }
 
   return <main className={styles.page}>
     <header className={styles.header}><Link href="/" className={styles.brand}>NOT A CROISSANT</Link><span>{en ? "Private order link" : "Enlace privado del pedido"}</span></header>
     <h1>{en ? "Your order" : "Tu pedido"}{order && <small>{order.orderNum}</small>}</h1>
     {loading ? <p role="status">{en ? "Loading your order…" : "Cargando tu pedido…"}</p> : !order ? <section className={styles.card}>
-      <p role="alert">{invalidLink ? (en ? "This link is invalid or expired. Ask us for a new order link." : "El enlace no es válido o ha caducado. Pídenos un nuevo enlace para tu pedido.") : (en ? "We could not load your order. Please try again." : "No pudimos cargar tu pedido. Inténtalo de nuevo.")}</p>
+      <h2>{en ? "Let's help you access your order" : "Vamos a ayudarte a ver tu pedido"}</h2>
+      <p role="alert">{invalidLink ? (en ? "We cannot open your order with this access. It may be incomplete, replaced or expired." : "No podemos abrir tu pedido con este acceso. Puede estar incompleto, reemplazado o caducado.") : (en ? "We could not load your order. Please try again." : "No pudimos cargar tu pedido. Inténtalo de nuevo.")}</p>
+      <p>{en ? "This message does not mean your order was cancelled. Do not place another order or pay again to regain access." : "Este mensaje no significa que tu pedido se haya cancelado. No hagas otro pedido ni vuelvas a pagar para recuperar el acceso."}</p>
+      {invalidLink && <><p>{en ? "First, reopen the original link from your message or email. If it still does not work, contact us so we can verify your details and help you regain access." : "Primero, abre el enlace original del mensaje o correo. Si sigue sin funcionar, escríbenos para verificar tus datos y ayudarte a recuperar el acceso."}</p><a className="btn btn-terracotta" href={supportHref}>{en ? "Get help with access" : "Pedir ayuda con el acceso"}</a></>}
       {!invalidLink && <button className="btn" disabled={refreshing} onClick={() => void refresh.current()}>{en ? "Retry" : "Reintentar"}</button>}
     </section> : <>
       <section className={`${styles.card} ${styles.status}`} aria-label={en ? "Order status" : "Estado del pedido"}>
         <span className={styles.eyebrow}>{en ? "Order status" : "Estado del pedido"}</span>
         <h2 aria-live="polite">{customerOrderStatus(order, locale)}</h2>
+        {nextStep && !readError && <div className={styles.notice} aria-label={en ? "Next step" : "Siguiente paso"}>
+          <p>{nextStep.message}</p>
+          {nextStep.action === "details" && <button className="btn btn-terracotta" onClick={edit}>{en ? "Complete my details" : "Completar mis datos"}</button>}
+          {nextStep.action === "payment" && <a className="btn btn-terracotta" href="#order-payment">{en ? "Review payment" : "Revisar pago"}</a>}
+        </div>}
         {!order.cancelled && <ol className={styles.steps} aria-label={en ? "Order progress" : "Progreso del pedido"}>
           {stages.map(step => <li key={step} data-done={step <= order.status} aria-current={step === order.status ? "step" : undefined}>
             <span aria-hidden="true">{step < order.status ? "✓" : "●"}</span>{customerOrderStatus({ ...order, status: step as CustomerOrderSummary["status"] }, locale)}
@@ -149,7 +168,6 @@ export default function CompleteOrderPage() {
         <div className={styles.refresh}><small>{readError ? (en ? "Could not refresh. Showing the last saved view." : "No se pudo actualizar. Mostramos la última consulta.") : updatedAt ? (en ? "Updated " : "Actualizado ") + new Date(updatedAt).toLocaleTimeString(en ? "en-US" : "es-US", { hour: "2-digit", minute: "2-digit" }) : ""}</small><button className="btn" disabled={refreshing || saving || uploading} onClick={() => void refresh.current()}>{refreshing ? (en ? "Updating…" : "Actualizando…") : (en ? "Refresh" : "Actualizar")}</button></div>
         <small>{en ? "Refreshes every minute while this page is visible." : "Se actualiza cada minuto mientras esta página está visible."}</small>
       </section>
-      {order.needsDetails && <section className={`${styles.card} ${styles.notice}`}><strong>{en ? "We need a few details" : "Nos faltan algunos datos"}</strong><p>{en ? "Review your contact and delivery details below." : "Revisa tus datos de contacto y entrega."}</p><button className="btn btn-terracotta" onClick={edit}>{en ? "Complete my details" : "Completar mis datos"}</button></section>}
       <section className={styles.card} aria-label={en ? "Delivery or pickup" : "Entrega o retiro"}>
         <h2>{order.fulfillment === "delivery" ? (en ? "Delivery" : "Entrega") : (en ? "Pickup" : "Retiro")}</h2>
         <strong>{order.date ? serviceDateLabel(order.date, locale) : (en ? "Date to be arranged" : "Fecha por coordinar")}</strong>
@@ -161,7 +179,7 @@ export default function CompleteOrderPage() {
         <ul className={styles.items}>{order.items.map((item, index) => <li key={index}><span><b>{item.name}</b><small>{item.qty} {item.unit === "dozen" ? (en ? "dozen(s)" : "docena(s)") : (en ? "piece(s)" : "unidad(es)")}{item.gift ? (en ? " · Gift" : " · Regalo") : ""}</small></span><strong>{fmtCents(item.lineTotalCents)}</strong></li>)}</ul>
         <dl className={styles.totals}><div><dt>Subtotal</dt><dd>{fmtCents(order.subtotalCents)}</dd></div>{order.discountCents > 0 && <div><dt>{en ? "Discount" : "Descuento"}</dt><dd>−{fmtCents(order.discountCents)}</dd></div>}{order.fulfillment === "delivery" && <div><dt>{en ? "Delivery" : "Envío"}</dt><dd>{fmtCents(order.deliveryFeeCents)}</dd></div>}{order.cardFeeCents > 0 && <div><dt>{en ? "Card fee" : "Cargo por tarjeta"}</dt><dd>{fmtCents(order.cardFeeCents)}</dd></div>}<div className={styles.total}><dt>Total</dt><dd>{fmtCents(order.totalCents)}</dd></div>{order.tipCents > 0 && <div><dt>{en ? "Tip (separate)" : "Propina (aparte)"}</dt><dd>{fmtCents(order.tipCents)}</dd></div>}{order.refundedCents > 0 && <div><dt>{en ? "Refunded amount" : "Importe reembolsado"}</dt><dd>{fmtCents(order.refundedCents)}</dd></div>}</dl>
       </section>
-      <section className={styles.card} aria-label={en ? "Payment" : "Pago"}><h2>{en ? "Payment" : "Pago"}</h2><p><strong>{paymentLabels[order.paymentStatus] || order.paymentStatus}</strong> · {methods[order.paymentMethod] || order.paymentMethod}</p>
+      <section id="order-payment" className={styles.card} aria-label={en ? "Payment" : "Pago"}><h2>{en ? "Payment" : "Pago"}</h2><p><strong>{paymentLabels[order.paymentStatus] || order.paymentStatus}</strong> · {methods[order.paymentMethod] || order.paymentMethod}</p>
         {order.balanceDueCents > 0 && <p className={styles.notice}>{en ? "Additional balance due: " : "Diferencia pendiente: "}{fmtCents(order.balanceDueCents)}</p>}
         {order.paymentStatus === "paid" ? <p>{en ? "Payment is confirmed. No further receipt is needed." : "El pago está confirmado. No necesitas enviar otro comprobante."}</p> : order.proofReceived && order.paymentStatus === "pending" ? <p>{en ? "Receipt received · awaiting bank verification. Do not pay again." : "Comprobante recibido · pendiente de verificación bancaria. No vuelvas a pagar."}</p> : null}
         {order.canUploadProof && <details className={styles.disclosure}><summary>{en ? "Already paid with Zelle? Upload receipt" : "¿Ya pagaste por Zelle? Adjuntar comprobante"}</summary><p>{en ? "Attach your transfer screenshot. Uploading it does not mark the bank payment as verified." : "Adjunta la captura de tu transferencia. Subirla no marca el pago bancario como verificado."}</p><label className={styles.field}>{en ? "Receipt image" : "Foto del comprobante"}<input type="file" accept="image/*" disabled={uploading || saving} onChange={event => setFile(event.target.files?.[0] || null)} /></label><button className="btn btn-terracotta" disabled={!file || uploading || saving} onClick={() => void upload()}>{uploading ? (en ? "Uploading…" : "Subiendo…") : (en ? "Send receipt" : "Enviar comprobante")}</button></details>}
@@ -174,7 +192,13 @@ export default function CompleteOrderPage() {
         </form>}</>}
       </section>
       {message && <p role="status" className={styles.notice}>{message}</p>}{error && <p role="alert" className={styles.notice}>{error}</p>}
-      <p className={styles.muted}>{en ? "Keep this private link to check this same order again. Share it only with the person who placed the order." : "Guarda este enlace privado para volver a consultar este mismo pedido. Compártelo solo con la persona que lo hizo."}</p>
+      <section className={styles.card} aria-label={en ? "Order help" : "Ayuda con el pedido"}>
+        <h2>{en ? "Your order, at hand" : "Tu pedido, a mano"}</h2>
+        <p className={styles.muted}>{en ? "Keep the original link or use this button. Do not share it: it grants access to your private details." : "Conserva el enlace original o usa este botón. No lo compartas: permite ver tus datos privados."}</p>
+        <button className="btn" onClick={() => void copyPrivateLink()}>{en ? "Copy my private link" : "Copiar mi enlace privado"}</button>
+        {copyStatus && <p role="status">{copyStatus}</p>}
+        <a className="btn" href={supportHref}>{en ? "Help with my order" : "Necesito ayuda con mi pedido"}</a>
+      </section>
     </>}
   </main>;
 }

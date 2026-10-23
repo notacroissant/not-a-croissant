@@ -5,6 +5,7 @@ import { buildCatalog, nextStatus } from "./catalog";
 import { canMarkKitchenReady, MAX_READY_BATCH, kitchenConfig, preparationFor, productionSignature, toKitchenOrder, validKitchenDate, type KitchenData, type KitchenMeta } from "./kitchen";
 import type { Order, OrderStatus } from "./types";
 import type { DocumentSnapshot } from "firebase-admin/firestore";
+import { prepareManualLinkClosure } from "./manualLinkLifecycle";
 import { scheduleOrder, ServiceScheduleError } from "./serviceScheduleServer";
 import { isTimeSlot, matchesSlot, type SlotFilter, type TimeSlot } from "./serviceSchedule";
 
@@ -118,6 +119,8 @@ export async function changeKitchenOrder(input: KitchenChange, uid: string, role
       tx.set(metaRef, { approvedSignature: productionSignature(order), approvedAt: now, approvedBy: uid }, { merge: true });
       return { order, from: order.status, to: order.status, action: input.action, changed: true };
     }
+    // Read before the branch below writes kitchen metadata. Only apply on delivery.
+    const closeLinks = await prepareManualLinkClosure(tx, order, now);
     let to: OrderStatus;
     if (input.action === "undo") {
       if (!view.canUndo || view.undoStatus === null) throw new KitchenError("Ya no se puede deshacer este cambio. Revisa el estado actual.");
@@ -137,6 +140,7 @@ export async function changeKitchenOrder(input: KitchenChange, uid: string, role
       to = next;
       tx.set(metaRef, { lastAction: { from: order.status, to, at: now, by: uid, signature: productionSignature(order) } }, { merge: true });
     }
+    if (to === 4) closeLinks();
     tx.update(ref, { status: to, statusEditedAt: now });
     queueOrderWhatsapp(tx, order, { ...order, status: to });
     if (input.action === "undo" && order.status === 3) tx.set(db.doc(`driverLocations/${order.id}`), { active: false }, { merge: true });

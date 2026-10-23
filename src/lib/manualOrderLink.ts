@@ -3,9 +3,9 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { adminDb } from "./firebase/admin";
 import { siteBaseUrl } from "./site";
 import type { Order } from "./types";
+import { activeManualGrant, manualLinkGrants, manualGrantDeadline, manualOrderClosed, MANUAL_LINK_RETENTION_MS, type ManualLinkGrant } from "./manualLinkPolicy";
 export { customerOrderSummary as manualOrderPublicSummary } from "./customerOrderSummary";
 
-const DAY = 86_400_000;
 const ORDER_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const SECRET = /^[A-Za-z0-9_-]{43}$/;
 export class ManualLinkError extends Error {
@@ -21,18 +21,22 @@ export function safeManualOrderLinkOrigin(req: Request) {
 }
 
 /** Issuing a view link does not reopen a cancelled/refunded order or permit writes. */
-export async function issueManualOrderLink(orderId: string, replaceExisting = true) {
+export async function issueManualOrderLink(orderId: string, replaceExisting = false) {
   if (!manualOrderId(orderId)) throw new ManualLinkError("Pedido inválido", 400);
   const db = adminDb(), now = Date.now();
-  const secret = randomBytes(32).toString("base64url"), expiresAt = now + 14 * DAY;
-  await db.runTransaction(async tx => {
+  const secret = randomBytes(32).toString("base64url");
+  const expiresAt = await db.runTransaction(async tx => {
     const order = (await tx.get(db.doc(`orders/${orderId}`))).data() as Order | undefined;
     const ref = db.doc(`manualOrderLinks/${orderId}`), old = (await tx.get(ref)).data();
     if (!order || order.userId !== "manual" || order.source !== "manual") throw new ManualLinkError("Este enlace requiere un pedido manual.", 409);
-    if (!replaceExisting && typeof old?.hash === "string" && Number.isFinite(old.expiresAt) && old.expiresAt > now) {
-      throw new ManualLinkError("Este pedido ya tiene un enlace privado activo. Reemplazarlo dejará de funcionar el anterior.", 409, "LINK_EXISTS");
-    }
-    tx.set(ref, { hash: digest(secret), expiresAt, createdAt: now });
+    const previousGrants: ManualLinkGrant[] = replaceExisting ? [] : manualLinkGrants(old)
+      .map(g => ({ hash: g.hash, createdAt: g.createdAt ?? now, expiresAt: manualGrantDeadline(g, order), ...(g.lifecycle ? { lifecycle: true } : {}) }))
+      .filter(g => g.expiresAt === null || g.expiresAt > now);
+    // Never evict a customer's still-valid link just to make room for another.
+    if (previousGrants.length >= 50) throw new ManualLinkError("Hay demasiados enlaces activos. Revoca los anteriores explícitamente antes de crear otro.", 409, "LINK_LIMIT");
+    const deadline = manualOrderClosed(order) ? now + MANUAL_LINK_RETENTION_MS : null;
+    tx.set(ref, { hash: digest(secret), expiresAt: deadline, createdAt: now, lifecycle: true, previousGrants });
+    return deadline;
   });
   return { url: `${siteBaseUrl()}/complete-order#${orderId}.${secret}`, expiresAt };
 }
@@ -44,10 +48,12 @@ export async function manualOrderFromLink(id: unknown, token: unknown, readOnly 
   const db = adminDb();
   const [linkSnap, orderSnap] = await Promise.all([db.doc(`manualOrderLinks/${id}`).get(), db.doc(`orders/${id}`).get()]);
   const link = linkSnap.data(), order = orderSnap.data() as Order | undefined;
-  const want = link?.hash, actual = digest(token);
+  const actual = digest(token);
+  const grant = manualLinkGrants(link).find(g => timingSafeEqual(Buffer.from(g.hash), Buffer.from(actual)));
+  const want = grant?.hash;
   if (typeof want !== "string" || !/^[a-f0-9]{64}$/.test(want) || !timingSafeEqual(Buffer.from(want), Buffer.from(actual)) ||
-    !Number.isFinite(link?.expiresAt) || link!.expiresAt <= Date.now() ||
     !order || order.source !== "manual" || order.userId !== "manual" ||
+    !activeManualGrant(link, actual, order) ||
     !readOnly && (order.cancelledAt || order.paymentStatus === "refunded")) throw new ManualLinkError("Enlace no válido o caducado.");
-  return { order: { ...order, id: id as string }, link: link! };
+  return { order: { ...order, id: id as string }, link: grant! };
 }

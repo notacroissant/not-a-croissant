@@ -61,7 +61,7 @@ function LinkActions({ uid, cacheKey, order, getToken }: { uid: string; cacheKey
     });
     const data = await res.json();
     if (!alive.current) return null;
-    if (data.code === "LINK_EXISTS") { setReplaceNeeded(true); setError("Ya hay un enlace activo. Solo reemplázalo si no puedes recuperar el que enviaste."); return null; }
+    if (data.code === "LINK_EXISTS" || data.code === "LINK_LIMIT") { setReplaceNeeded(true); setError(data.error || "Revisa los enlaces activos antes de revocarlos."); return null; }
     if (!res.ok) throw new Error(data.error || "No se pudo preparar el enlace.");
     if (!validLink(data, order.id)) throw new Error("No se recibió un enlace válido para este pedido.");
     if (links.size >= 50) links.delete(links.keys().next().value!);
@@ -123,11 +123,11 @@ function LinkActions({ uid, cacheKey, order, getToken }: { uid: string; cacheKey
       <small style={{ color: "var(--text-faint)" }}>Se prepara el mensaje; no se envía automáticamente.</small>
     </div>}
     {link?.kind === "account" && <small>El cliente debe entrar con la cuenta de este pedido.</small>}
-    {link?.kind === "manual" && <small>Enlace privado de seguimiento válido durante 14 días. Los datos y el comprobante se pueden completar cuando corresponda.</small>}
+    {link?.kind === "manual" && <small>Los enlaces nuevos sirven mientras el pedido siga activo y durante 30 días tras su cierre. Reenviar no invalida los anteriores. Los enlaces antiguos conservan su vencimiento original.</small>}
     {link && <button type="button" className="btn" style={{ justifySelf: "start", fontSize: 12 }} onClick={() => setShowUrl(v => !v)}>{showUrl ? "Ocultar enlace" : "Ver enlace"}</button>}
     {showUrl && link && <label style={{ fontSize: 12 }}>Enlace privado<input ref={input} className="field" aria-label="Enlace privado del pedido" readOnly value={link.url} onFocus={event => event.target.select()} /></label>}
-    {replaceNeeded && <button type="button" className="btn" disabled={busy} onClick={() => {
-      if (window.confirm("¿Reemplazar el enlace privado? El enlace anterior dejará de funcionar. Enviaremos un enlace nuevo únicamente cuando tú lo compartas.")) void act("copy", true);
+    {(replaceNeeded || link?.kind === "manual") && <button type="button" className="btn" disabled={busy} onClick={() => {
+      if (window.confirm("¿Revocar TODOS los enlaces anteriores de este pedido? Dejarán de funcionar. Se creará un enlace nuevo que tendrás que compartir con el cliente. Esta acción no cancela el pedido ni cambia el pago.")) void act("copy", true);
     }}>Reemplazar enlace anterior</button>}
     {status && <p role="status" style={{ fontSize: 12, margin: 0 }}>{status}</p>}
     {error && <p role="alert" style={{ color: "var(--terracotta)", fontSize: 12, margin: 0 }}>{error}</p>}

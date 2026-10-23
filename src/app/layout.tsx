@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
-import { Archivo, Archivo_Black, Instrument_Serif } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import "./brand.css";
 import CookieBanner from "@/components/CookieBanner";
@@ -15,9 +15,14 @@ import { getSiteMedia } from "@/lib/firebase/siteMediaServer";
 import { getPublicCatalog } from "@/lib/publicCatalogServer";
 import { isSeoPage, seoMetadata, SEO_ORIGIN } from "@/lib/seo";
 
-const archivo = Archivo({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-sans", display: "swap" });
-const archivoBlack = Archivo_Black({ subsets: ["latin"], weight: "400", variable: "--font-display", display: "swap" });
-const instrumentSerif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--font-serif", display: "swap" });
+// Pinned font packages keep the same typefaces without a build-time Google CSS
+// request (extensionless font URLs can break Turbopack's query parser).
+const archivo = localFont({ src: "../../node_modules/@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2", weight: "400 700", variable: "--font-sans", display: "swap" });
+const archivoBlack = localFont({ src: "../../node_modules/@fontsource/archivo-black/files/archivo-black-latin-400-normal.woff2", weight: "400", variable: "--font-display", display: "swap" });
+const instrumentSerif = localFont({ src: [
+  { path: "../../node_modules/@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2", weight: "400", style: "normal" },
+  { path: "../../node_modules/@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2", weight: "400", style: "italic" },
+], variable: "--font-serif", display: "swap" });
 
 export async function generateMetadata(): Promise<Metadata> {
   const [locale, requestHeaders] = await Promise.all([getServerLocale(), headers()]);

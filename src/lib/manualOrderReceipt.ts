@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { adminDb } from "./firebase/admin";
 import { receiptId, ZelleProofError, type ReceiptRead } from "./zelleProofServer";
 import type { Order } from "./types";
+import { activeManualGrant } from "./manualLinkPolicy";
 
 /** The link, unpaid state and first receipt are checked in the SAME transaction.
  * A parallel upload, staff payment verification or link rotation wins safely.
@@ -19,7 +20,7 @@ export async function attachManualOrderReceipt(orderId: string, linkHash: string
       tx.get(ref), tx.get(db.doc(`manualOrderLinks/${orderId}`)),
     ]);
     const link = linkSnap.data();
-    if (!link || link.hash !== linkHash || !Number.isFinite(link.expiresAt) || link.expiresAt <= Date.now()) {
+    if (!activeManualGrant(link, linkHash, (orderSnap.data() ?? {}) as Order)) {
       throw new ZelleProofError("Enlace no válido o caducado.", 403);
     }
     if (!orderSnap.exists) throw new ZelleProofError("Pedido no encontrado.", 404);
