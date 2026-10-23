@@ -442,6 +442,7 @@ export default function AdminPage() {
                       unread={newOrderState.unread}
                       onOpen={openOrder}
                       seed={orderSeed}
+                      historyIncomplete={orderFeed.hasMoreHistory}
                     />
                     <div className="card" style={{ padding: 16 }}>
                       <p>

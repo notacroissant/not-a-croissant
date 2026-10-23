@@ -1,10 +1,11 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { Order } from "@/lib/types";
-import { isTestOrder } from "@/lib/kitchen";
+import { isTestOrder, kitchenDate } from "@/lib/kitchen";
 import { sortAdminOrders, type AdminOrderSort } from "@/lib/adminOrderSort";
 import { adminOrderAttention, adminPaymentSummary } from "@/lib/adminOrderAttention";
 import { needsCoordination } from "@/lib/adminWorkQueues";
+import { adminOrderDateError, adminOrderDateSummary, DEFAULT_ORDER_DATE_FILTER, matchesAdminOrderDate, type AdminOrderDateField, type AdminOrderDatePeriod } from "@/lib/adminOrderDateFilter";
 import OrderSummaryRow from "./OrderSummaryRow";
 import ShareOrderLink from "./ShareOrderLink";
 import styles from "./ordersList.module.css";
@@ -30,29 +31,60 @@ function matches(order: Order, filter: OrderListFilter, unread: Set<string>) {
 const labels: Record<OrderListFilter, string> = { active: "Activos", coordinate: "Por coordinar", new: "Nuevos", pending: "Por cobrar", all: "Todos", coordinar: "Fecha por confirmar", done: "Entregados", sinfactura: "Sin factura", cancelled: "Cancelados", address: "Revisar dirección", proof: "Revisar comprobantes" };
 const primary: OrderListFilter[] = ["active", "coordinate", "all"];
 
-export default function OrdersList({ orders, unread, onOpen, seed }: {
+export default function OrdersList({ orders, unread, onOpen, seed, historyIncomplete = false }: {
   orders: Order[]; unread: string[]; onOpen: (order: Order) => void;
   seed?: { q: string; n: number; filter?: OrderListFilter } | null;
+  historyIncomplete?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<OrderListFilter>("active");
   const [sort, setSort] = useState<AdminOrderSort>("newest");
   const [fulfillment, setFulfillment] = useState("all");
-  useEffect(() => { if (seed) { setSearch(seed.q); setFilter(seed.filter ?? "all"); setSort("newest"); setFulfillment("all"); } }, [seed]);
+  const [dateFilter, setDateFilter] = useState(DEFAULT_ORDER_DATE_FILTER);
+  const [today, setToday] = useState(() => kitchenDate());
+  const dateHintId = useId(), dateErrorId = useId();
+  useEffect(() => {
+    const refresh = () => setToday(kitchenDate());
+    const timer = window.setInterval(refresh, 60_000);
+    window.addEventListener("focus", refresh);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); };
+  }, []);
+  useEffect(() => { if (seed) { setSearch(seed.q); setFilter(seed.filter ?? "all"); setSort("newest"); setFulfillment("all"); setDateFilter(DEFAULT_ORDER_DATE_FILTER); } }, [seed]);
   const unreadSet = new Set(unread);
   const q = search.trim().toLocaleLowerCase();
-  const shown = sortAdminOrders(orders.filter(o => matches(o, filter, unreadSet) && (fulfillment === "all" || o.fulfillment === fulfillment) && (!q || [o.orderNum, o.customerName, o.customerEmail, o.customerPhone].some(value => value?.toLocaleLowerCase().includes(q)))), sort);
-  const extra = !primary.includes(filter) || fulfillment !== "all" || sort !== "newest";
-  function reset() { setSearch(""); setFilter("active"); setSort("newest"); setFulfillment("all"); }
+  const scoped = orders.filter(o => matchesAdminOrderDate(o, dateFilter, today) && (fulfillment === "all" || o.fulfillment === fulfillment) && (!q || [o.orderNum, o.customerName, o.customerEmail, o.customerPhone].some(value => value?.toLocaleLowerCase().includes(q))));
+  const shown = sortAdminOrders(scoped.filter(o => matches(o, filter, unreadSet)), sort);
+  const extra = !primary.includes(filter) || fulfillment !== "all";
+  const dateError = adminOrderDateError(dateFilter);
+  function reset() { setSearch(""); setFilter("active"); setSort("newest"); setFulfillment("all"); setDateFilter(DEFAULT_ORDER_DATE_FILTER); }
+  function changePeriod(period: AdminOrderDatePeriod) {
+    setDateFilter(current => ({ ...current, period, from: current.from || today, to: current.to || current.from || today }));
+  }
   return <section className={styles.workspace} aria-label="Lista de pedidos">
-    <div className={styles.toolbar}><label className={styles.search}><span className="sr-only">Buscar pedidos</span><input className="field" placeholder="Buscar pedido o cliente…" value={search} onChange={e => setSearch(e.target.value)} /></label><details className={styles.more}><summary>Filtros{extra ? " ·" : ""}</summary><div className={styles.options}>
-      <label>Entrega<select className="field" value={fulfillment} onChange={e => setFulfillment(e.target.value)}><option value="all">Domicilio y retiro</option><option value="pickup">Solo retiro</option><option value="delivery">Solo domicilio</option></select></label>
+    <div className={styles.toolbar}><label className={styles.search}><span className="sr-only">Buscar pedidos</span><input className="field" placeholder="Buscar pedido o cliente…" value={search} onChange={e => setSearch(e.target.value)} /></label><details className={styles.more}><summary>Más filtros{extra ? " ·" : ""}</summary><div className={styles.options}>
+      <label>Tipo de entrega<select className="field" value={fulfillment} onChange={e => setFulfillment(e.target.value)}><option value="all">Domicilio y retiro</option><option value="pickup">Solo retiro</option><option value="delivery">Solo domicilio</option></select></label>
       <label>Vista<select className="field" value={filter} onChange={e => setFilter(e.target.value as OrderListFilter)}>{Object.entries(labels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-      <label>Orden<select className="field" value={sort} onChange={e => setSort(e.target.value as AdminOrderSort)}><option value="newest">Más recientes primero</option><option value="oldest">Primero en entrar</option><option value="delivery">Fecha de entrega</option></select></label>
     </div></details></div>
-    <nav className={styles.filters} aria-label="Vistas de pedidos">{primary.map(key => <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{labels[key]} <span>{orders.filter(o => matches(o, key, unreadSet)).length}</span></button>)}</nav>
-    <div className={styles.results}><span role="status">{shown.length} {shown.length === 1 ? "pedido" : "pedidos"}{!primary.includes(filter) ? ` · ${labels[filter]}` : ""}{fulfillment !== "all" ? ` · ${fulfillment === "delivery" ? "A domicilio" : "Retiro"}` : ""} · {sort === "newest" ? "Recientes primero" : sort === "oldest" ? "Primero en entrar" : "Por fecha de entrega"}</span>{(search || extra || filter !== "active") && <button type="button" onClick={reset}>Restablecer vista</button>}</div>
-    {shown.length ? <div className={styles.list}><div className={styles.columns} aria-hidden="true"><span>Pedido / cliente</span><span>Productos</span><span>Entrega</span><span>Pago / total</span><span>Siguiente paso</span></div>{shown.map(order => <OrderSummaryRow key={order.id} order={order} onOpen={onOpen} isNew={unreadSet.has(order.id)} layout="list" />)}</div> : <div className={styles.empty}><strong>{orders.length ? "No hay pedidos en esta vista" : "Todavía no hay pedidos"}</strong><p>{orders.length ? "Prueba otra búsqueda o restablece los filtros." : "Los nuevos aparecerán aquí, primero en la lista."}</p>{!!orders.length && <button type="button" className="btn" onClick={reset}>Restablecer vista</button>}</div>}
+    <nav className={styles.filters} aria-label="Vistas de pedidos">{primary.map(key => <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{labels[key]} <span>{scoped.filter(o => matches(o, key, unreadSet)).length}</span></button>)}</nav>
+    <div className={styles.dateFilters} role="group" aria-label="Filtrar pedidos por fecha" aria-describedby={dateHintId}>
+      <label>Filtrar por fecha de<select className="field" value={dateFilter.field} onChange={e => {
+        const field = e.target.value as AdminOrderDateField;
+        setDateFilter(current => ({ ...current, field, period: current.period === "undated" ? "all" : current.period }));
+      }}><option value="delivery">Entrega o retiro</option><option value="created">Pedido recibido</option></select></label>
+      <label>Período<select className="field" value={dateFilter.period} onChange={e => changePeriod(e.target.value as AdminOrderDatePeriod)}>
+        <option value="all">Todas las fechas</option><option value="today">Hoy</option><option value="tomorrow">Mañana</option><option value="week">Próximos 7 días</option><option value="day">Elegir un día</option><option value="range">Entre fechas</option>{dateFilter.field === "delivery" && <option value="undated">Sin fecha</option>}
+      </select></label>
+      {(dateFilter.period === "day" || dateFilter.period === "range") && <div className={styles.dateInputs}>
+        <label>{dateFilter.period === "day" ? "Día" : "Desde"}<input className="field" type="date" value={dateFilter.from} aria-invalid={!!dateError} aria-describedby={dateError ? dateErrorId : undefined} onChange={e => setDateFilter(current => ({ ...current, from: e.target.value }))} /></label>
+        {dateFilter.period === "range" && <label>Hasta<input className="field" type="date" value={dateFilter.to} min={dateFilter.from || undefined} aria-invalid={!!dateError} aria-describedby={dateError ? dateErrorId : undefined} onChange={e => setDateFilter(current => ({ ...current, to: e.target.value }))} /></label>}
+      </div>}
+      <p id={dateHintId} className={styles.dateHint}>{dateFilter.field === "delivery" ? "Fecha confirmada de entrega o retiro; si falta, se usa la solicitada." : "Día en que entró el pedido, en horario de Nueva York."}</p>
+      {dateError && <p id={dateErrorId} className={styles.dateError} role="alert">{dateError}</p>}
+    </div>
+    {historyIncomplete && dateFilter.period !== "all" && <p className={styles.historyHint}>Hay historial sin cargar. Para revisar fechas anteriores, usa «Cargar 100 pedidos anteriores» al final de la lista.</p>}
+    <div className={styles.sortRow}><label>Ordenar por<select className="field" value={sort} onChange={e => setSort(e.target.value as AdminOrderSort)}><option value="newest">Entrada: más recientes</option><option value="oldest">Entrada: más antiguos</option><option value="delivery">Entrega: más próxima</option></select></label></div>
+    <div className={styles.results}><span role="status">{dateError ? "Completa las fechas para ver los pedidos" : `${shown.length} ${shown.length === 1 ? "pedido" : "pedidos"} · ${labels[filter]} · ${adminOrderDateSummary(dateFilter, today)}`}{fulfillment !== "all" ? ` · ${fulfillment === "delivery" ? "A domicilio" : "Retiro"}` : ""}</span>{(search || extra || filter !== "active" || sort !== "newest" || dateFilter.period !== "all" || dateFilter.field !== "delivery") && <button type="button" onClick={reset}>Restablecer vista</button>}</div>
+    {shown.length ? <div className={styles.list}><div className={styles.columns} aria-hidden="true"><span>Pedido / cliente</span><span>Productos</span><span>Entrega</span><span>Pago / total</span><span>Siguiente paso</span></div>{shown.map(order => <OrderSummaryRow key={order.id} order={order} onOpen={onOpen} isNew={unreadSet.has(order.id)} layout="list" showReceived={dateFilter.field === "created"} />)}</div> : !dateError && <div className={styles.empty}><strong>{orders.length ? "No hay pedidos en esta vista" : "Todavía no hay pedidos"}</strong><p>{orders.length ? "Prueba otra fecha, cambia la vista o restablece los filtros." : "Los nuevos aparecerán aquí."}</p>{!!orders.length && <button type="button" className="btn" onClick={reset}>Restablecer vista</button>}</div>}
     <details className={styles.listTools}><summary>Compartir enlace para nuevos pedidos</summary><ShareOrderLink /></details>
     <p className={styles.hint}>Horas de entrada de Nueva York. «Nuevo» indica que aún no abriste el pedido en este dispositivo. Los conteos corresponden a los pedidos cargados.</p>
   </section>;
