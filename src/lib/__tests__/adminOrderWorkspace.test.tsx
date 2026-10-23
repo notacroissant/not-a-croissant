@@ -227,3 +227,13 @@ it('shows the amount still due and navigates to payment without executing a paym
  expect(tab('Pago').getAttribute('aria-selected')).toBe('true'); expect(actions.payment).not.toHaveBeenCalled(); expect(verify).not.toHaveBeenCalled();
  expect(document.querySelector('details > summary')?.textContent).not.toBe('Cancelar o reembolsar');
 });
+
+it('accepts the saved trimmed note without inventing a remote editing conflict', async () => {
+ await open(); await data(); await act(async () => tab('Notas y avisos').click());
+ const draft = document.querySelector<HTMLTextAreaElement>('[aria-label="Nota interna"]')!;
+ await act(async () => input(draft, '  Guardar sin espacios  '));
+ await act(async () => btn('Guardar nota').click());
+ expect(actions.saveNote).toHaveBeenCalledWith(expect.anything(), 'Guardar sin espacios');
+ await data(sample, false, 'Guardar sin espacios'); expect(draft.value).toBe('Guardar sin espacios');
+ expect(document.body.textContent).not.toContain('La nota guardada cambió');
+});

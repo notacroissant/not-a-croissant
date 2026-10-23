@@ -462,3 +462,17 @@ describe.skipIf(!HAY_EMULADOR)('address-only edits', () => {
     expect(await pedido()).toEqual(before);
   });
 });
+
+describe.skipIf(!HAY_EMULADOR)('private note write failures', () => {
+  it('does not silently delete a note when its order is missing, and saves both records atomically', async () => {
+    const { guardarNotaInterna } = await import('../notaInterna');
+    const note = db.doc(`orderNotes/${ORDER_ID}`);
+    await note.set({ note: 'Conservar' });
+    await expect(guardarNotaInterna(ORDER_ID, '')).rejects.toThrow();
+    expect((await note.get()).data()?.note).toBe('Conservar');
+    await sembrar([linea('cf', 1)], { cf: 10 }, { adminNote: 'Legacy' });
+    await guardarNotaInterna(ORDER_ID, '  Nueva nota  ');
+    expect((await note.get()).data()?.note).toBe('Nueva nota'); expect((await pedido()).adminNote).toBeNull();
+    await guardarNotaInterna(ORDER_ID, ''); expect((await note.get()).exists).toBe(false);
+  });
+});

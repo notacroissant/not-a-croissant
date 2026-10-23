@@ -17,10 +17,13 @@ import { adminDb } from "./firebase/admin";
 export async function guardarNotaInterna(orderId: string, texto: string | null): Promise<void> {
   const nota = (texto ?? "").trim();
   const db = adminDb();
-  await Promise.all([
-    nota
-      ? db.doc(`orderNotes/${orderId}`).set({ note: nota, updatedAt: Date.now() })
-      : db.doc(`orderNotes/${orderId}`).delete().catch(() => {}),
-    db.doc(`orders/${orderId}`).update({ adminNote: null }).catch(() => {}),
-  ]);
+  // Saving/clearing the private note and removing legacy customer-visible text
+  // succeed together. A failed delete must not be reported as a saved note.
+  const batch = db.batch();
+  const noteRef = db.doc(`orderNotes/${orderId}`);
+  if (nota) batch.set(noteRef, { note: nota, updatedAt: Date.now() });
+  else batch.delete(noteRef);
+  batch.update(db.doc(`orders/${orderId}`), { adminNote: null });
+  await batch.commit();
 }
+

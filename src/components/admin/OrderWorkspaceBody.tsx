@@ -98,11 +98,13 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
   async function saveNote() {
     if (actionLock.current || noteDraft.conflict) return;
     actionLock.current = true;
+    const submittedNote = note.trim();
+    noteDraft.setValue(submittedNote);
     setError("");
     setActionBusy("note");
     setNoteSaved(false);
     try {
-      if (await actions.saveNote(o, note)) {
+      if (await actions.saveNote(o, submittedNote)) {
         setNoteSaved(true);
       } else setError("No se pudo guardar la nota. Inténtalo de nuevo.");
     } catch (e) {
