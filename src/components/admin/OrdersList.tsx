@@ -70,9 +70,9 @@ export default function OrdersList({ orders, unread, onOpen, seed, historyIncomp
       <label>Filtrar por fecha de<select className="field" value={dateFilter.field} onChange={e => {
         const field = e.target.value as AdminOrderDateField;
         setDateFilter(current => ({ ...current, field, period: current.period === "undated" ? "all" : current.period }));
-      }}><option value="delivery">Entrega o retiro</option><option value="created">Pedido recibido</option></select></label>
+      }}><option value="delivery">Entrega / retiro</option><option value="created">Pedido recibido</option></select></label>
       <label>Período<select className="field" value={dateFilter.period} onChange={e => changePeriod(e.target.value as AdminOrderDatePeriod)}>
-        <option value="all">Todas las fechas</option><option value="today">Hoy</option><option value="tomorrow">Mañana</option><option value="week">Próximos 7 días</option><option value="day">Elegir un día</option><option value="range">Entre fechas</option>{dateFilter.field === "delivery" && <option value="undated">Sin fecha</option>}
+        <option value="all">Todas</option><option value="today">Hoy</option><option value="tomorrow">Mañana</option><option value="week">Próximos 7 días</option><option value="day">Elegir día</option><option value="range">Entre fechas</option>{dateFilter.field === "delivery" && <option value="undated">Sin fecha</option>}
       </select></label>
       {(dateFilter.period === "day" || dateFilter.period === "range") && <div className={styles.dateInputs}>
         <label>{dateFilter.period === "day" ? "Día" : "Desde"}<input className="field" type="date" value={dateFilter.from} aria-invalid={!!dateError} aria-describedby={dateError ? dateErrorId : undefined} onChange={e => setDateFilter(current => ({ ...current, from: e.target.value }))} /></label>
