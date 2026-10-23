@@ -1,4 +1,4 @@
-.workspace { container-type: inline-size; display: grid; gap: 10px; min-width: 0; }
+.workspace { container-type: inline-size; display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; min-width: 0; }
 .filters { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; padding: 4px; background: var(--cream-alt); border-radius: 12px; }
 .filters button { display: flex; justify-content: center; align-items: center; gap: 5px; min-height: 44px; border: 0; background: transparent; color: var(--ink); padding: 8px 4px; border-radius: 8px; font: inherit; font-size: 12px; cursor: pointer; }
 .filters button[aria-pressed="true"] { background: var(--brand-paper); color: var(--maroon); box-shadow: 0 1px 4px rgb(var(--ink-rgb) / .12); font-weight: 700; }
@@ -9,9 +9,22 @@
 .more { flex: 0 1 auto; }
 .more summary { cursor: pointer; min-height: 44px; box-sizing: border-box; padding: 12px 10px; border: 1px solid var(--line-strong); border-radius: 8px; font-size: 13px; }
 .more[open] { flex: 1 1 100%; }
-.options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; padding: 12px 0 0; }
+.options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; padding: 12px 0 0; }
 .share { grid-column: 1 / -1; }
 .options label { display: grid; gap: 5px; font-size: 12px; }
+.dateFilters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px 12px; border-block: 1px solid var(--line); padding: 12px 0; min-width: 0; }
+.dateFilters label { display: grid; gap: 5px; font-size: 12px; min-width: 0; }
+.dateFilters select,.dateFilters input,.options select,.sortRow select { min-width: 0; width: 100%; min-height: 44px; font-size: 16px; box-sizing: border-box; }
+.dateFilters select:global(.field),.sortRow select:global(.field) { padding-left: 8px; padding-right: 8px; }
+.dateInputs { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; min-width: 0; }
+.dateInputs label:only-child { grid-column: 1 / -1; }
+.dateHint,.dateError { grid-column: 1 / -1; margin: 0; font-size: 12px; line-height: 1.5; }
+.dateHint { color: var(--text-muted); }
+.dateError { color: var(--maroon); }
+.historyHint { margin: 0; padding: 10px 12px; border-left: 2px solid var(--terracotta); background: var(--cream-alt); font-size: 12px; line-height: 1.5; }
+.sortRow { display: flex; justify-content: flex-end; }
+.sortRow label { display: flex; align-items: center; gap: 10px; font-size: 12px; min-width: 0; }
+.sortRow select { width: auto; flex: 1; }
 .results { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12px; }
 .results button { background: none; border: 0; color: var(--ink); text-decoration: underline; cursor: pointer; font: inherit; padding: 6px 0; }
 .list { border: 1px solid var(--line-strong); border-radius: 12px; overflow: hidden; background: var(--cream); }
@@ -34,7 +47,8 @@
 .listTools { font-size: 12px; border-top: 1px solid var(--line); }
 .listTools summary { min-height: 44px; padding: 12px 0; cursor: pointer; }
 .productText { min-width: 0; }
-@media(max-width:500px) { .options { grid-template-columns: 1fr; } .filters button { font-size: 12px; } .results { font-size: 12px; } }
+@media(max-width:500px) { .options { grid-template-columns: 1fr; } .filters button { font-size: 12px; } .results { font-size: 12px; } .sortRow label { display: grid; gap: 5px; width: 100%; } .sortRow select { width: 100%; } }
+@media(max-width:360px) { .dateFilters,.dateInputs { grid-template-columns: minmax(0,1fr); } .sortRow label { display: grid; gap: 5px; width: 100%; } .sortRow select { width: 100%; } }
 @media(max-width:1000px) {
 
 .columns { display: none; }
