@@ -14,6 +14,7 @@ import type { IconName } from "@/components/ui/Icon";
 export type Section =
   | "hoy"
   | "produccion"
+  | "entregas"
   | "costos"
   | "pedidos"
   | "solicitudes"
@@ -30,26 +31,37 @@ export type Section =
   | "correos"
   | "registro";
 
-/** Primary daily work first: today, WhatsApp and orders. */
+/** Sections are grouped by the job being done, with stable keys for saved links. */
 export const NAV: { key: string; label: string; icon: IconName; sections: { key: Section; label: string }[] }[] = [
   { key: "hoy", label: "Hoy", icon: "clock", sections: [{ key: "hoy", label: "Hoy" }] },
-  { key: "whatsapp", label: "WhatsApp", icon: "whatsapp", sections: [{ key: "whatsapp", label: "WhatsApp" }] },
-  { key: "pedidos", label: "Operaciones", icon: "box", sections: [
+  { key: "pedidos", label: "Pedidos", icon: "box", sections: [
     { key: "pedidos", label: "Pedidos" }, { key: "pagos", label: "Cobros pendientes" },
-    { key: "produccion", label: "Producción" }, { key: "disponibilidad", label: "Calendario y reparto" },
   ] },
-  { key: "clientes", label: "Clientes", icon: "megaphone", sections: [
-    { key: "clientes", label: "Clientes" }, { key: "solicitudes", label: "Consultas web" },
-    { key: "promos", label: "Promociones" },
+  { key: "produccion", label: "Producción y entregas", icon: "flame", sections: [
+    { key: "produccion", label: "Preparar" }, { key: "entregas", label: "Entregar" },
+  ] },
+  { key: "clientes", label: "Clientes", icon: "chat", sections: [
+    { key: "clientes", label: "Clientes" }, { key: "whatsapp", label: "WhatsApp" }, { key: "solicitudes", label: "Consultas web" },
   ] },
   { key: "tienda", label: "Tienda", icon: "store", sections: [
-    { key: "productos", label: "Productos" }, { key: "costos", label: "Recetas y costos" }, { key: "pagina", label: "Contenido web" },
+    { key: "productos", label: "Productos" }, { key: "promos", label: "Promociones" },
+    { key: "pagina", label: "Contenido web" }, { key: "disponibilidad", label: "Calendario de la tienda" },
   ] },
-  { key: "cuentas", label: "Ventas", icon: "card", sections: [{ key: "ventas", label: "Ventas" }] },
+  { key: "cuentas", label: "Ventas y costos", icon: "card", sections: [
+    { key: "ventas", label: "Ventas" }, { key: "costos", label: "Recetas y costos" },
+  ] },
   { key: "ajustes", label: "Configuración", icon: "settings", sections: [
     { key: "negocio", label: "Negocio" }, { key: "equipo", label: "Equipo" },
     { key: "correos", label: "Correos automáticos" }, { key: "registro", label: "Actividad" },
   ] },
+];
+
+/** Daily actions stay one tap away on a phone; the full menu keeps every destination. */
+export const MOBILE_NAV: { key: Section; label: string; icon: IconName }[] = [
+  { key: "hoy", label: "Hoy", icon: "clock" },
+  { key: "pedidos", label: "Pedidos", icon: "box" },
+  { key: "produccion", label: "Preparar", icon: "flame" },
+  { key: "pagos", label: "Cobros", icon: "card" },
 ];
 
 /** Which bar item owns a section. */
@@ -96,7 +108,12 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
   produccion: {
     title: "Producción",
     desc: "Unidades por preparar, hornear y entregar en la fecha elegida.",
-    help: "Consulta lo previsto por día y abre el obrador para preparar y marcar los pedidos listos. Separa las unidades para horno de las congeladas. Abre Calendario y reparto desde el menú de opciones de esta sección.",
+    help: "Consulta lo previsto por día y abre el obrador para preparar y marcar los pedidos listos. Separa las unidades para horno de las congeladas. Usa Entregar para los pedidos listos y en reparto. El calendario de apertura y disponibilidad está en Tienda.",
+  },
+  entregas: {
+    title: "Entregas y retiros",
+    desc: "Pedidos listos para retirar, salir a reparto o confirmar su entrega.",
+    help: "Consulta los pedidos listos y en reparto, de todas las fechas. Filtra por fecha o forma de entrega y abre el pedido para ver dirección, contacto y el avance correspondiente. Preparar pedidos está en la otra vista de esta área; los días disponibles de la tienda se configuran en Tienda › Calendario de la tienda.",
   },
   costos: {
     title: "Recetas y costos",
@@ -105,8 +122,8 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
   },
   hoy: {
     title: "Hoy",
-    desc: "Tus tareas pendientes y la producción de hoy, en un vistazo.",
-    help: "Empieza por las tareas pendientes: cobros, fechas y solicitudes. Producción muestra los mismos datos que el obrador, en unidades, con horno y congeladas separados. Abre el obrador para preparar y entregar. El calendario y la apertura de la tienda están en Operaciones › Calendario y reparto.",
+    desc: "Prioridades pendientes y accesos al trabajo de cada día.",
+    help: "Empieza por los pedidos que necesitan coordinación, cobros, mensajes o entregas. Cada acceso abre su lista de trabajo. Preparar contiene las cantidades del obrador; Entregar reúne los pedidos listos y en reparto. El calendario de apertura está en Tienda.",
   },
   whatsapp: {
     title: "WhatsApp",
@@ -119,23 +136,23 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     help: "Aquí llegan los formularios de la portada. Contacta a la persona, acuerda el pedido y usa Cargar pedido acordado. Marca la solicitud como resuelta cuando esté atendida. Una solicitud no confirma un pago ni entra por sí sola en producción.",
   },
   disponibilidad: {
-    title: "Calendario y reparto",
+    title: "Calendario de la tienda",
     desc: "Abre o pausa la tienda, organiza los días y las franjas de entrega.",
     help: "Aquí se controla la apertura de la tienda, los días sin producción, los días habituales de reparto y las excepciones. Los precios y el stock están en Productos. Los datos de cobro y los límites generales están en Configuración › Negocio.",
   },
   pedidos: {
     title: "Pedidos",
-    desc: "Todos los pedidos: avanza el estado, confirma fechas y carga los manuales.",
-    help: "Cada pedido se avanza con el botón grande (Empezar a hornear → Listo → Entregado). Con “Gestionar” confirmas la fecha, dejas una nota interna, reembolsas o cancelas. Con “+ Pedido manual” cargas los pedidos de Instagram o boca a boca.",
+    desc: "Busca un pedido, coordina sus datos y consulta su siguiente paso.",
+    help: "Abre un pedido para gestionar Entrega, Pago, Editar o Notas. Por coordinar reúne direcciones y fechas pendientes. Usa + Pedido para cargar uno acordado fuera de la web. Producción y entregas tienen su propia área, y los cobros su lista de revisión.",
   },
   clientes: {
     title: "Clientes",
     desc: "Fichas de tus clientes con badges, notas y contacto.",
-    help: "Cada ficha muestra cuánto compró, sus badges y su historial. Los badges “Nuevo” y “Frecuente” se asignan solos; el resto los pones tú con un toque. Puedes dejar notas internas, corregir sus datos a mano y escribirle por WhatsApp. Abre Consultas web o Promociones desde el menú de opciones.",
+    help: "Cada ficha muestra cuánto compró, sus badges y su historial. Los badges “Nuevo” y “Frecuente” se asignan solos; el resto los pones tú con un toque. Puedes dejar notas internas, corregir sus datos a mano y escribirle por WhatsApp. WhatsApp y Consultas web están en esta misma área. Las promociones están en Tienda.",
   },
   pagos: {
     title: "Cobros pendientes",
-    desc: "Comprueba los Zelle y consulta las facturas de pedidos pendientes.",
+    desc: "Revisa pagos pendientes, saldos por cobrar y devoluciones.",
     help: "Esta cola contiene pagos de pedidos gestionados en la web. Abre el pedido para gestionar diferencias, cancelaciones o reembolsos. Revisa el comprobante y comprueba el ingreso en tu banco antes de confirmar un Zelle: la imagen por sí sola no acredita el pago.",
   },
   ventas: {
@@ -161,7 +178,7 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
   negocio: {
     title: "Negocio",
     desc: "Cobros, entrega, producción y el mensaje de tienda cerrada.",
-    help: "Configura a qué Zelle te pagan, los puntos de retiro, el costo de envío, el tope de docenas por día, el plazo para pagar facturas y el mensaje de tienda cerrada. La apertura de la tienda, los días y las franjas de reparto están en Operaciones › Calendario y reparto.",
+    help: "Configura a qué Zelle te pagan, los puntos de retiro, el costo de envío, el tope de docenas por día, el plazo para pagar facturas y el mensaje de tienda cerrada. La apertura de la tienda, los días y las franjas de reparto están en Tienda › Calendario de la tienda.",
   },
   correos: {
     title: "Correos automáticos",
@@ -179,5 +196,6 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     help: "Cada acción importante del panel (marcar un pago, cancelar o reembolsar un pedido, cambiar un precio, borrar un cupón, cambiar un rol) deja una línea aquí con el nombre de quien la hizo. Las marcadas con un triángulo de aviso son las que conviene mirar dos veces, como marcar pagado un pedido sin comprobante. El registro no se puede editar ni borrar: ni tú ni nadie, es a prueba de arrepentimientos.",
   },
 };
+
 
 

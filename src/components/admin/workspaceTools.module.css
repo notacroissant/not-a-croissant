@@ -7,6 +7,17 @@
 .panel[hidden] { display: none !important; }
 .mobile { overflow: visible; }
 .mobile button.shortcut { flex: 1 1 0; min-width: 0; font-size: 11px; min-height: 58px; }
+.sectionNav { display: flex; gap: 6px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.sectionNav button { flex: 1 1 auto; min-height: 44px; padding: 9px 10px; font-size: 13px; background: transparent; border: 1px solid var(--line); }
+.sectionNav button[aria-current="page"] { background: var(--maroon) !important; color: var(--brand-paper) !important; border-color: var(--maroon); }
+.newOrdersNotice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 16px 8px; padding: 8px 10px; background: var(--cream-alt); border-radius: 8px; font-size: 12px; }
+.newOrdersNotice small { font-size: 11px; }
+.newOrdersNotice button { min-height: 44px; padding: 8px; font-size: 12px; }
+.compactTabs { gap: 12px; }
+.compactTabs > .tabs { position: sticky; top: 0; z-index: 4; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 2px; padding: 4px; border-radius: 10px; }
+.compactTabs > .tabs button { min-width: 0; padding: 10px 4px; font-size: 12px; }
+.compactTabs > .panel { scroll-margin-top: 80px; }
+@media (min-width:760px) and (orientation:landscape), (min-width:1100px) { .sectionNav { display: none; } }
 .menu { display: grid; gap: 18px; }
 .menu h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; color: var(--text-faint); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
 .menu .destination { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 46px; padding: 12px; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; font-size: 14px; text-align: left; color: var(--ink); cursor: pointer; }
@@ -40,3 +51,4 @@
 .main .sectionHelp summary { display: block; border: 0; border-radius: 0; text-align: left; min-height: 44px; padding: 12px 0; box-sizing: border-box; font-size: 13px; cursor: pointer; color: var(--ink); }
 .sectionHelp p { font-size: 12px; line-height: 1.5; margin: 0 0 12px; }
 @media(max-width:380px) { .newOrder span { display: none; } .main.main .newOrder { width: 44px; min-height: 44px; padding: 10px; justify-content: center; } }
+

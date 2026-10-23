@@ -15,7 +15,7 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 it('shows newest active orders first with payment, delivery and the pending task, and opens in place', async () => {
  const open = vi.fn(); await act(async () => root.render(<OrdersList orders={orders} unread={['newer']} onOpen={open} />));
  expect(rows().map(b => b.getAttribute('aria-label'))).toEqual(['Abrir pedido newer de Cliente newer','Abrir pedido older de Cliente older']);
- expect(rows()[0].textContent).toContain('Revisar comprobante'); expect(rows()[0].textContent).toContain('NUEVO'); expect(rows()[0].textContent).toContain('Delivery'); expect(rows()[0].textContent).toContain('$30.00');
+ expect(rows()[0].textContent).toContain('Revisar comprobante'); expect(rows()[0].textContent).toContain('NUEVO'); expect(rows()[0].textContent).toContain('A domicilio'); expect(rows()[0].textContent).toContain('$30.00');
  await act(async () => rows()[0].click()); expect(open).toHaveBeenCalledWith(orders[1]); expect(rows()).toHaveLength(2);
 });
 it('combines delivery filters and views, then restores the active queue', async () => {
@@ -36,11 +36,11 @@ it('applies incoming new-order navigation and preserves search on live updates',
 it('filters tasks without losing search or treating edited paid balances as settled', async () => {
  const list = [order('address', { fulfillment: 'delivery', address: null }), order('date', { confirmedDate: null }), order('receipt', { zelleProofUrl: 'proof' }), order('balance', { status: 4, paymentStatus: 'paid', balanceDueCents: 500 }), order('failed', { paymentStatus: 'failed' })];
  await act(async () => root.render(<OrdersList orders={list} unread={[]} onOpen={() => {}} />));
- for (const [label,id] of [['Revisar dirección','address'],['Fecha por confirmar','date'],['Revisar comprobantes','receipt']]) {
-   await act(async () => buttons().find(b => b.textContent?.startsWith(label))!.click());
+ for (const [filter,id] of [['address','address'],['coordinar','date'],['proof','receipt']]) {
+   await select('Vista', filter);
    expect(rows()).toHaveLength(1); expect(rows()[0].textContent).toContain(id);
  }
- await act(async () => buttons().find(b => b.textContent?.startsWith('Por cobrar'))!.click());
+ await select('Vista', 'pending');
  expect(rows()).toHaveLength(5);
  expect(rows().find(b => b.textContent?.includes('Cliente balance'))?.textContent).toContain('Por cobrar $5.00');
  expect(rows().find(b => b.textContent?.includes('Cliente failed'))?.textContent).toContain('Pago fallido');

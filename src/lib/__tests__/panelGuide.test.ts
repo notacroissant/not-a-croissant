@@ -37,7 +37,7 @@ describe("panelGuide", () => {
   it("los anclas del tour de admin coinciden con las pestañas de la barra", () => {
     // Son los g.key del NAV (ver AdminBar data-tour).
     const anclas = TOUR.admin.map((s) => s.anchor).filter(Boolean);
-    expect(anclas).toEqual(["hoy", "pedidos", "clientes", "tienda", "cuentas", "ajustes"]);
+    expect(anclas).toEqual(["hoy", "pedidos", "produccion", "clientes", "tienda", "cuentas", "ajustes"]);
   });
 
   // El editor tiene barra propia (navFor en app/admin/page.tsx): sus tres
@@ -114,3 +114,4 @@ describe("panelGuide", () => {
     expect(pasos.length).toBeGreaterThanOrEqual(10);
   });
 });
+

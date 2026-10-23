@@ -18,14 +18,16 @@ import Icon from "@/components/ui/Icon";
 import { usePanelNavigation } from "@/components/admin/usePanelNavigation";
 import DeliveryScheduleSettings from "@/components/admin/DeliveryScheduleSettings";
 import { isTestOrder } from "@/lib/kitchen";
-import AdminBar, { AdminSidebar } from "@/components/admin/AdminBar";
-import { GROUP_OF, navFor, SECTION_INFO, type Section } from "@/lib/panelNav";
+import AdminBar, { AdminSidebar, AdminPills } from "@/components/admin/AdminBar";
+import { GROUP_OF, MOBILE_NAV, navFor, SECTION_INFO, type Section } from "@/lib/panelNav";
 import PanelTour from "@/components/admin/PanelTour";
 import type { Order } from "@/lib/types";
 import OrderWorkspace from "@/components/admin/OrderWorkspace";
 import type { OrderWorkspaceTab } from "@/components/admin/orderWorkspaceTypes";
 import { useNewAdminOrders } from "@/components/admin/useNewAdminOrders";
 import { sortAdminOrders } from "@/lib/adminOrderSort";
+import DeliveryQueue from "@/components/admin/DeliveryQueue";
+import { awaitsHandoff, needsCoordination, needsPaymentReview } from "@/lib/adminWorkQueues";
 import PendingPayments from "@/components/admin/PendingPayments";
 import LaSemana from "@/components/admin/LaSemana";
 import { GlobalSearchResults } from "@/components/admin/GlobalSearchResults";
@@ -195,25 +197,9 @@ export default function AdminPage() {
 
   // Keep task badges aligned with the operational lists, excluding test orders.
   const realOrders = orders.filter((o) => !isTestOrder(o, o.adminNote || ""));
-  const operationalOrders = realOrders.filter(
-    (o) => !o.cancelledAt && o.paymentStatus !== "refunded",
-  );
-  const zellePendingCount = operationalOrders.filter(
-    (o) =>
-      o.paymentMethod === "zelle" &&
-      o.paymentStatus === "pending" &&
-      !o.cancelledAt,
-  ).length;
-  const toCoordinateCount = operationalOrders.filter(
-    (o) => o.status < 4 && !o.cancelledAt && !o.confirmedDate,
-  ).length;
-
-  const invoicePendingCount = operationalOrders.filter(
-    (o) =>
-      o.stripeInvoiceId &&
-      o.stripeInvoiceStatus !== "void" &&
-      (o.paymentStatus !== "paid" || o.stripeInvoiceSyncReview),
-  ).length;
+  const toCoordinateCount = realOrders.filter(needsCoordination).length;
+  const paymentCount = realOrders.filter(needsPaymentReview).length;
+  const deliveryCount = realOrders.filter(awaitsHandoff).length;
   const sectionBadge = (s: Section) =>
     s === "whatsapp"
       ? whatsappUnread
@@ -222,14 +208,10 @@ export default function AdminPage() {
         : s === "solicitudes"
           ? preorderCount
           : s === "pagos"
-            ? zellePendingCount + invoicePendingCount
-            : 0;
+            ? paymentCount
+            : s === "entregas" ? deliveryCount : 0;
   // The bar an editor sees is a different shape, so every lookup goes through it.
   const nav = navFor(isEditor);
-  const groupBadge = (key: string) =>
-    nav
-      .find((g) => g.key === key)
-      ?.sections.reduce((n, s) => n + sectionBadge(s.key), 0) ?? 0;
   const activeGroup = isEditor ? section : GROUP_OF[section];
   const groupMeta = nav.find((g) => g.key === activeGroup) ?? nav[0];
 
@@ -287,21 +269,6 @@ export default function AdminPage() {
                   >
                     Buscar en todo el panel
                   </button>
-                  {groupMeta.sections
-                    .filter((s) => s.key !== section)
-                    .map((s) => (
-                      <button
-                        key={s.key}
-                        className={workspaceStyles.utilityAction}
-                        onClick={(e) => {
-                          e.currentTarget.closest("details")!.open = false;
-                          setSection(s.key);
-                        }}
-                      >
-                        {s.label}
-                        {sectionBadge(s.key) ? ` · ${sectionBadge(s.key)}` : ""}
-                      </button>
-                    ))}
                   {isAdmin && section === "produccion" && (
                     <Link href="/app/obrador">
                       <Icon name="flame" size={16} /> Abrir obrador
@@ -380,20 +347,8 @@ export default function AdminPage() {
             </div>
           )}
 
-          {isAdmin && unreadOrders.length > 0 && (
-            <div
-              className="card"
-              role="status"
-              style={{
-                margin: "0 16px 10px",
-                padding: 12,
-                display: "flex",
-                flexWrap: "wrap",
-                gap: 10,
-                alignItems: "center",
-                borderLeft: "4px solid var(--terracotta)",
-              }}
-            >
+          {isAdmin && section === "hoy" && unreadOrders.length > 0 && (
+            <div className={workspaceStyles.newOrdersNotice} role="status">
               <span style={{ flex: 1 }}>
                 <strong>
                   {unreadOrders.length}{" "}
@@ -426,6 +381,7 @@ export default function AdminPage() {
           )}
 
           <div className="admin-scroll" ref={contentRef}>
+            <AdminPills sections={groupMeta.sections} section={section} badgeOf={sectionBadge} onPick={setSection} />
             {isAdmin && orderFeed.error && (
               <p className="card" role="alert" style={{ padding: 16 }}>
                 {orderFeed.error}
@@ -476,8 +432,8 @@ export default function AdminPage() {
                     orders={orders}
                     go={setSection}
                     preorderCount={preorderCount}
-                    onOpen={openOrder}
-                    onOpenOrder={openOrderId}
+                    whatsappUnread={whatsappUnread}
+                    onOrdersView={(filter) => { setOrderSeed({ q: "", filter, n: Date.now() }); setSection("pedidos"); }}
                   />
                 ) : section === "pedidos" ? (
                   <>
@@ -510,6 +466,8 @@ export default function AdminPage() {
                   </>
                 ) : section === "produccion" ? (
                   <ProductionTab onOpenOrder={openOrderId} />
+                ) : section === "entregas" ? (
+                  <DeliveryQueue orders={orders} onOpen={openOrder} />
                 ) : section === "costos" ? (
                   <AccountingWorkspace costsOnly />
                 ) : section === "solicitudes" ? null : section === "ventas" ? (
@@ -539,7 +497,7 @@ export default function AdminPage() {
                   </>
                 ) : section === "pagos" ? (
                   <PendingPayments
-                    orders={operationalOrders}
+                    orders={realOrders}
                     onVerify={verifyPayment}
                     onOpen={(order) => openOrder(order, "pago")}
                   />
@@ -639,8 +597,8 @@ export default function AdminPage() {
           <AdminBar
             nav={nav}
             section={section}
-            activeGroup={activeGroup}
-            badgeOf={groupBadge}
+            shortcuts={isEditor ? nav.map(g => ({ key: g.sections[0].key, label: g.label, icon: g.icon })) : MOBILE_NAV}
+            badgeOf={sectionBadge}
             onPick={setSection}
           />
         </div>
@@ -648,3 +606,4 @@ export default function AdminPage() {
     </>
   );
 }
+

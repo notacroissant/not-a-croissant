@@ -25,7 +25,7 @@ const actions = { saveNote: vi.fn(async () => true), cancel: vi.fn(async () => t
 const verify = vi.fn(async (_o: Order) => {});
 let host: HTMLDivElement, root: Root;
 const btn = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.trim() === text)!;
-const tab = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent === text)!;
+const tab = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => (b.getAttribute('aria-label') || b.textContent) === text)!;
 function Harness() {
   const [open, setOpen] = useState(false);
   return <><label>Filtro de origen<input defaultValue="Zelle pendientes" /></label><button onClick={() => setOpen(true)}>Abrir desde cobros</button>{open && <OrderWorkspace key="old" orderId="old" onClose={() => setOpen(false)} actions={actions} onVerify={verify} />}</>;
@@ -99,6 +99,17 @@ it('keeps the Zelle warning and bank confirmation in the same order without the 
   expect(actions.payment).not.toHaveBeenCalled();
 });
 
+it('keeps invoice details in Pago while delivery details remain in Entrega', async () => {
+  await open();
+  await data({ ...sample, confirmedDate: '2026-10-10', stripeInvoiceId: 'invoice-example', stripeInvoiceStatus: 'open' });
+  const activePanel = () => document.querySelector('[role="tabpanel"]:not([hidden])');
+  expect(activePanel()?.textContent).toContain('Retiro');
+  expect(activePanel()?.textContent).not.toContain('Factura pendiente de pago');
+  await act(async () => tab('Pago').click());
+  expect(activePanel()?.textContent).toContain('Factura pendiente de pago');
+  expect(activePanel()?.textContent).not.toContain('Preparación del pedido');
+});
+
 it('reports failed order actions in the workspace rather than silently closing it', async () => {
   actions.cancel.mockResolvedValueOnce(false); vi.stubGlobal('confirm', () => true);
   await open(); await data(); await act(async () => tab('Pago').click());
@@ -138,6 +149,9 @@ it('never duplicates customer links across live updates, address proposals and t
   const warnings = vi.spyOn(console, 'error').mockImplementation(() => {});
   try {
     await open();
+    await data({ ...sample, userId: 'manual', source: 'manual' });
+    expect(document.querySelector('[aria-label="Enlace del pedido para el cliente"]')).toBeNull();
+    await act(async () => tab('Notas y avisos').click());
     for (let update = 0; update < 8; update++) {
       await data({ ...sample, userId: 'manual', source: 'manual',
         manualCustomerDetailsAt: update % 2 ? 123 : null,
@@ -247,4 +261,32 @@ it('retains the payment task opened by the next-step button when switching tabs'
  await act(async () => tab('Pedido y entrega').click());
  expect(panel.firstElementChild).toBe(content);
  await act(async () => tab('Pago').click()); expect(panel.firstElementChild).toBe(content);
+});
+
+
+it('brings the payment panel into view rather than only focusing its tab', async () => {
+ const scroll = vi.fn();
+ const original = HTMLElement.prototype.scrollIntoView;
+ HTMLElement.prototype.scrollIntoView = scroll;
+ try {
+  await open(); await data({ ...sample, confirmedDate: '2026-11-01' });
+  await act(async () => btn('Ir a pago').click());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+  const panel = document.querySelector('[role="tabpanel"][aria-labelledby$="-tab-pago"]');
+  expect(scroll.mock.contexts).toContain(panel);
+  expect(scroll).toHaveBeenCalledWith({ block: 'start' });
+ } finally { HTMLElement.prototype.scrollIntoView = original; }
+});
+
+it('retains a form opened directly from another work area and keeps sharing with notes', async () => {
+ await act(async () => root.render(<OrderWorkspace orderId="old" initialTab="notas" onClose={vi.fn()} actions={actions} onVerify={verify} />));
+ await data();
+ const draft = document.querySelector<HTMLTextAreaElement>('[aria-label="Nota interna"]')!;
+ await act(async () => input(draft, 'Mi borrador directo'));
+ expect(draft.closest('[role="tabpanel"]')?.textContent).toContain('Compartir enlace del pedido');
+ await act(async () => tab('Pedido y entrega').click());
+ expect(draft.isConnected).toBe(true);
+ await act(async () => tab('Notas y avisos').click());
+ expect(document.querySelector('[aria-label="Nota interna"]')).toBe(draft);
+ expect(draft.value).toBe('Mi borrador directo');
 });

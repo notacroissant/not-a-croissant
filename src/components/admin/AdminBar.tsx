@@ -16,27 +16,28 @@ export interface AdminNavGroup<S extends string> {
   sections: { key: S; label: string }[];
 }
 
-export default function AdminBar<S extends string>({ nav, activeGroup, badgeOf, onPick, section }: {
+export default function AdminBar<S extends string>({ nav, shortcuts, badgeOf, onPick, section }: {
   nav: AdminNavGroup<S>[];
-  activeGroup: string;
-  badgeOf: (groupKey: string) => number;
+  shortcuts: { key: S; label: string; icon: IconName }[];
+  badgeOf: (section: S) => number;
   onPick: (section: S) => void;
-  section?: S;
+  section: S;
 }) {
   const [open, setOpen] = useState(false);
-  const shortcuts = nav.length > 4 ? nav.slice(0, 3) : nav;
-  const hasMore = shortcuts.length < nav.length;
-  const moreActive = !shortcuts.some(g => g.key === activeGroup);
+  const hiddenSections = nav.flatMap(g => g.sections).filter(s => !shortcuts.some(item => item.key === s.key));
+  const hasMore = hiddenSections.length > 0;
+  const moreActive = !shortcuts.some(item => item.key === section);
+  const moreCount = hiddenSections.reduce((sum, item) => sum + badgeOf(item.key), 0);
   return <>
     <nav className={`admin-bar ${styles.mobile}`} aria-label="Secciones del panel">
-      {shortcuts.map(g => <button type="button" key={g.key} data-tour={g.key} className={`admin-bar-item ${styles.shortcut}${activeGroup === g.key ? " is-on" : ""}`} aria-current={activeGroup === g.key ? "page" : undefined} onClick={() => { if (activeGroup !== g.key) onPick(g.sections[0].key); }}>
-        <span className="admin-bar-glyph"><Icon name={g.icon} size={21} />{badgeOf(g.key) > 0 && <span className="admin-bar-dot" aria-label={`${badgeOf(g.key)} pendientes`}>{badgeOf(g.key) > 9 ? "9+" : badgeOf(g.key)}</span>}</span>
-        {g.key === "pedidos" ? "Pedidos" : g.label}
+      {shortcuts.map(item => <button type="button" key={item.key} data-tour={item.key} className={`admin-bar-item ${styles.shortcut}${section === item.key ? " is-on" : ""}`} aria-current={section === item.key ? "page" : undefined} onClick={() => { if (section !== item.key) onPick(item.key); }}>
+        <span className="admin-bar-glyph"><Icon name={item.icon} size={21} />{badgeOf(item.key) > 0 && <span className="admin-bar-dot" aria-label={`${badgeOf(item.key)} pendientes`}>{badgeOf(item.key) > 9 ? "9+" : badgeOf(item.key)}</span>}</span>
+        {item.label}
       </button>)}
-      {hasMore && <button type="button" data-tour="mas" className={`admin-bar-item ${styles.shortcut}${moreActive ? " is-on" : ""}`} aria-label="Más secciones" aria-expanded={open} onClick={() => setOpen(true)}><Icon name="dots" size={21} />Más</button>}
+      {hasMore && <button type="button" data-tour="mas" className={`admin-bar-item ${styles.shortcut}${moreActive ? " is-on" : ""}`} aria-label="Más secciones" aria-expanded={open} onClick={() => setOpen(true)}><span className="admin-bar-glyph"><Icon name="dots" size={21} />{moreCount > 0 && <span className="admin-bar-dot" aria-label={`${moreCount} pendientes en otras secciones`}>{moreCount > 9 ? "9+" : moreCount}</span>}</span>Más</button>}
     </nav>
-    <Sheet open={open} onClose={() => setOpen(false)} title="Todo el panel" subtitle="Elige la tarea que quieres hacer.">
-      <nav className={styles.menu} aria-label="Todas las secciones">{nav.map(group => <section key={group.key}><h3><Icon name={group.icon} size={16} />{group.label}</h3>{group.sections.map(item => <button className={styles.destination} type="button" key={item.key} aria-current={section === item.key ? "page" : undefined} onClick={() => { setOpen(false); onPick(item.key); }}><span>{item.label}</span><span aria-hidden="true">→</span></button>)}</section>)}</nav>
+    <Sheet open={open} onClose={() => setOpen(false)} title="Áreas de trabajo">
+      <nav className={styles.menu} aria-label="Todas las secciones">{nav.map(group => <section key={group.key}><h3><Icon name={group.icon} size={16} />{group.label}</h3>{group.sections.map(item => <button className={styles.destination} type="button" key={item.key} aria-current={section === item.key ? "page" : undefined} onClick={() => { setOpen(false); onPick(item.key); }}><span>{item.label}</span><span>{badgeOf(item.key) > 0 && <b>{badgeOf(item.key)} </b>}<span aria-hidden="true">→</span></span></button>)}</section>)}</nav>
     </Sheet>
   </>;
 }
@@ -86,7 +87,7 @@ export function AdminPills<S extends string>({
 }) {
   if (sections.length < 2) return null;
   return (
-    <nav className="admin-pills" aria-label="Secciones de este grupo">
+    <nav className={styles.sectionNav} aria-label="Secciones de este grupo">
       {sections.map((s) => {
         const b = badgeOf(s.key);
         const on = section === s.key;
@@ -108,3 +109,4 @@ export function AdminPills<S extends string>({
     </nav>
   );
 }
+
