@@ -6,6 +6,7 @@ import { auditLog, actorFrom } from "@/lib/audit";
 import { nextStatus, STATUS_LABELS } from "@/lib/catalog";
 import { sendEmail, statusChangeEmail } from "@/lib/email";
 import type { Fulfillment, Order, OrderStatus } from "@/lib/types";
+import { prepareManualLinkClosure } from "@/lib/manualLinkLifecycle";
 
 export const runtime = "nodejs";
 
@@ -58,6 +59,8 @@ export async function POST(req: Request) {
     const current = await tx.get(ref);
     if (!current.exists || !current.updateTime?.isEqual(snap.updateTime!)) return false;
     const before = { ...current.data(), id: ref.id } as Order;
+    const closeLinks = next === 4 ? await prepareManualLinkClosure(tx, before, Date.now()) : () => {};
+    closeLinks();
     tx.update(ref, { status: next, statusEditedAt: Date.now() });
     queueOrderWhatsapp(tx, before, { ...before, status: next as OrderStatus });
     return true;

@@ -62,3 +62,28 @@ it("keeps a cancelled order readable with no editing or receipt upload", async (
   await act(async () => root.render(<Page />));
   expect(host.textContent).toContain("Cancelado"); expect(host.textContent).toContain("Reembolsado"); expect(host.querySelector("form")).toBeNull(); expect(button("Editar mis datos")).toBeUndefined(); expect(host.querySelector('input[type="file"]')).toBeNull();
 });
+it("offers assisted recovery without asserting that the order was cancelled", async () => {
+  window.history.replaceState(null, "", "/complete-order?order=manual-1");
+  await act(async () => root.render(<Page />));
+  expect(host.textContent).toContain("no significa que tu pedido se haya cancelado");
+  expect(host.textContent).toContain("No hagas otro pedido");
+  expect(host.querySelector('a[href^="mailto:orders@notacroissant.com"]')).not.toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+});
+it("copies the full private link after the address bar was stripped", async () => {
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  await act(async () => root.render(<Page />));
+  expect(window.location.hash).toBe("");
+  await act(async () => button("Copiar mi enlace privado").click());
+  expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/complete-order?lang=es#manual-1.${"a".repeat(43)}`);
+});
+it("clears the previous customer's content on an invalid fragment", async () => {
+  await act(async () => root.render(<Page />));
+  await act(async () => {
+    window.history.replaceState(null, "", "/complete-order#invalid");
+    window.dispatchEvent(new Event("hashchange"));
+  });
+  expect(host.textContent).not.toContain("Test Buyer");
+  expect(host.textContent).not.toContain("10 Original St");
+});

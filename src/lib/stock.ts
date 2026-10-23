@@ -4,6 +4,7 @@ import { prepareReferralRelease } from "./referralServer";
 import { preparePromotionRelease } from "./promotionUsage";
 import type { Order } from "./types";
 import { queueOrderEmail } from "./orderEmailEvents";
+import { prepareManualLinkClosure } from "./manualLinkLifecycle";
 
 type CancellationResult =
   | { state: "missing" }
@@ -45,7 +46,9 @@ export async function cancelOrderAndRestoreStock(
     const applyPromotionRelease = unpaid ? await preparePromotionRelease(tx, order) : () => {};
     const quota = unpaid && order.promotionVersion && order.couponCode && !order.referralClaimKeys?.length
       ? await tx.get(db.doc(`coupons/${order.couponCode}`)) : null;
+    const closeLinks = await prepareManualLinkClosure(tx, order, options.now ?? Date.now());
     await restoreOrderStockInTransaction(tx, order);
+    closeLinks();
     applyReferralRelease();
     applyPromotionRelease();
     if (quota?.exists) tx.update(quota.ref, { usedCount: Math.max(0, Number(quota.data()?.usedCount) - 1 || 0) });

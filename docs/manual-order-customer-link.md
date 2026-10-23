@@ -8,8 +8,10 @@ that manual order. Do not send the raw /app/pay?order= URL to a manual customer.
 
 In **Hoy / Pedidos**, open the manual order. Select **Crear y copiar enlace del
 pedido** and send the copied link directly to the intended client via WhatsApp,
-DM or email. One order-specific link lives for 14 days; generating a new link
-invalidates the earlier one. The private secret stays in the URL fragment, is
+DM or email. New links remain valid while the order is active, then for 30 days
+after closure. Reissuing preserves previous valid links; explicit replacement
+revokes all previous links. Legacy links keep their original 14-day deadline.
+The private secret stays in the URL fragment, is
 kept only in the customer's browser session, and is stored as a SHA-256 digest
 on the server.
 
@@ -28,8 +30,9 @@ items, prices, payment status or delivery date.
 
 The public API is rate-limited, the read/write routes require the current
 unguessable secret, and issuance/address approval require admin authentication.
-Expired, cancelled or refunded orders reject the link. Regenerate links if one
-was sent to the wrong recipient. Do not put secrets in logs, query parameters,
+Expired/revoked links are rejected. Closed orders remain readable with valid
+access; cancellation/refund still prevent changes. Explicitly replace all links
+if one was sent to the wrong recipient. Do not put secrets in logs, query parameters,
 analytics, SMS previews or screenshots.
 
 ## Validation

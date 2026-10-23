@@ -6,6 +6,7 @@ import { chargedCentsOf } from "./orderEdit";
 import { refundPaymentFor, sameRefundPayment } from "./orderRefundPayment";
 import { restoreOrderStockInTransaction } from "./stock";
 import type { Order, OrderRefundOperation } from "./types";
+import { prepareManualLinkClosure } from "./manualLinkLifecycle";
 
 // Stripe may prune idempotency keys after 24h. Leave a margin and never issue a
 // fresh refund for an older operation whose response was not recorded.
@@ -104,6 +105,8 @@ async function finish(orderId: string, operation: OrderRefundOperation, stripeRe
     const now = Date.now();
     const completed: OrderRefundOperation = { ...active, status: "completed", stripeRefundId, completedAt: now, error: null };
     const total = operation.refundedBeforeCents + operation.amountCents;
+    const closeLinks = operation.kind === "cancel" || total >= operation.chargedCents
+      ? await prepareManualLinkClosure(tx, current, now) : () => {};
     const patch = {
       refundedCents: total,
       paymentStatus: total >= operation.chargedCents ? "refunded" as const : "paid" as const,
@@ -113,6 +116,7 @@ async function finish(orderId: string, operation: OrderRefundOperation, stripeRe
     // The cancellation, balance and inventory commit together. No eligibility
     // check after a successful refund is allowed to leave its order active.
     if (operation.kind === "cancel") await restoreOrderStockInTransaction(tx, current);
+    closeLinks();
     tx.update(ref, patch);
     return { ok: true, order: { ...current, ...patch }, operation: completed, applied: true };
   });

@@ -58,7 +58,7 @@ describe.skipIf(!enabled)("manual order completion link", () => {
     expect(stored?.hash).not.toBe(secret); expect(JSON.stringify(stored)).not.toContain(secret);
     expect((await route.POST(post({ orderId: id, token: "wrong", action: "read" }))).status).toBe(403);
     expect((await route.POST(post({ orderId: id, token: secret, action: "read" }))).status).toBe(200);
-    await admin.POST(post({ orderId: id }, "Bearer admin"));
+    await admin.POST(post({ orderId: id, replaceExisting: true }, "Bearer admin"));
     expect((await route.POST(post({ orderId: id, token: secret, action: "read" }))).status).toBe(403);
   });
   it("updates only contact details, queues an address for staff and does not alter amount or payment", async () => {

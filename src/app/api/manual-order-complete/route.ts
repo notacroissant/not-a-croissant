@@ -5,6 +5,7 @@ import { clientIp, rateLimit } from "@/lib/rateLimit";
 import type { Order } from "@/lib/types";
 import { sendAdminPush } from "@/lib/push";
 import { normalizeWhatsappPhone } from "@/lib/whatsappWorkspace";
+import { activeManualGrant } from "@/lib/manualLinkPolicy";
 
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
@@ -51,7 +52,7 @@ export async function POST(req: Request) {
       const [linkSnap, orderSnap] = await Promise.all([tx.get(linkRef), tx.get(orderRef)]);
       const latest = orderSnap.data() as Order | undefined, link = linkSnap.data();
       if (!latest || latest.source !== "manual" || latest.userId !== "manual" || latest.cancelledAt || latest.paymentStatus === "refunded" || latest.status >= 3 ||
-        latest.fulfillment !== verified.order.fulfillment || link?.hash !== verified.link.hash || !Number.isFinite(link?.expiresAt) || link!.expiresAt <= now) throw new ManualLinkError("El enlace ha caducado o el pedido ya no admite cambios.", 409);
+        latest.fulfillment !== verified.order.fulfillment || !activeManualGrant(link, verified.link.hash, latest, now)) throw new ManualLinkError("El enlace ha caducado o el pedido ya no admite cambios.", 409);
       tx.update(orderRef, { customerName, customerEmail, customerPhone: customerPhone || null, customerPhoneE164: normalizeWhatsappPhone(customerPhone), manualCustomerDetailsAt: now,
         ...(proposal ? { manualCustomerAddressPending: proposal, manualCustomerAddressSubmittedAt: now } : {}), manualCustomerNote: note || null });
     });
