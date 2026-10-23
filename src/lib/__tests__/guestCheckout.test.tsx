@@ -93,7 +93,7 @@ it.each(["es", "en"] as const)("lets a guest reach card payment with email updat
   await fill('input[type="tel"]', "2125551234");
   expect(submit().disabled).toBe(false);
   expect(host.querySelector<HTMLInputElement>('input[name="smsConsent"]')?.checked).toBe(false);
-  expect(host.querySelector<HTMLInputElement>('input[name="smsConsent"]')?.closest("details")?.open).toBe(false);
+  expect(host.querySelector<HTMLInputElement>('input[name="smsConsent"]')?.closest("details")).toBeNull();
   expect(host.querySelector('a[href="/privacy#sms"]')).not.toBeNull();
   expect(host.querySelector('a[href="/terms#sms"]')).not.toBeNull();
   expect(host.textContent).toContain(t(locale, "checkout.emailUpdates"));
@@ -918,6 +918,42 @@ it.each(["/app/checkout", "/app/order"])("saves affirmative SMS separately from 
   expect(JSON.parse(String(call[1]?.body))).toMatchObject({ customerPhone: "6465551234", smsConsent: true, smsConsentLocale: "es", smsConsentVersion: SMS_CONSENT_VERSION });
 });
 
+it.each([
+  ["/app/checkout", "es"], ["/app/checkout", "en"],
+  ["/app/order", "es"], ["/app/order", "en"],
+] as const)("keeps both opt-ins visible and accepts only deliberate, current consent (%s, %s)", async (pathname, locale) => {
+  mocks.pathname = pathname;
+  mocks.locale = locale;
+  window.history.replaceState(null, "", `${pathname}?step=details`);
+  await act(async () => root.render(createElement(CheckoutPage)));
+  const sms = host.querySelector<HTMLInputElement>('input[name="smsConsent"]')!;
+  const whatsapp = host.querySelector<HTMLInputElement>('input[name="whatsappConsent"]')!;
+  for (const input of [sms, whatsapp]) {
+    expect(input.closest("details")).toBeNull();
+    expect(input.checked).toBe(false);
+    expect(input.closest('section[aria-labelledby="checkout-updates-title"]')).not.toBeNull();
+  }
+  expect(host.querySelector<HTMLElement>(".pane-main")?.style.display).not.toBe("none");
+  expect(host.querySelector("#checkout-contact-title")!.compareDocumentPosition(sms) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  expect(sms.compareDocumentPosition(host.querySelector("#checkout-delivery-title")!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  await fill('input[type="tel"]', "2125551234");
+  // The whole text label activates the native checkbox, not just its small square.
+  await act(async () => whatsapp.closest("label")!.click());
+  expect(whatsapp.checked).toBe(true); expect(sms.checked).toBe(false);
+  await act(async () => sms.closest("label")!.click());
+  expect(sms.checked).toBe(true); expect(whatsapp.checked).toBe(false);
+  await act(async () => sms.closest("label")!.click());
+  expect(sms.checked).toBe(false); expect(whatsapp.checked).toBe(false);
+  await act(async () => whatsapp.closest("label")!.click());
+  await fill('input[type="tel"]', "6465551234");
+  expect(whatsapp.checked).toBe(false);
+  await act(async () => whatsapp.closest("label")!.click());
+  mocks.locale = locale === "es" ? "en" : "es";
+  await act(async () => root.render(createElement(CheckoutPage)));
+  expect(sms.checked).toBe(false); expect(whatsapp.checked).toBe(false);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it("opens the real optional SMS form through its public direct link without choosing products first", async () => {
   mocks.pathname = "/app/order";
   window.history.replaceState(null, "", "/app/order?step=details#sms-consent");
@@ -925,7 +961,7 @@ it("opens the real optional SMS form through its public direct link without choo
     await act(async () => root.render(createElement(CheckoutPage)));
     expect(host.querySelector<HTMLElement>(".pane-main")?.style.display).not.toBe("none");
     expect(host.querySelector<HTMLInputElement>('input[name="smsConsent"]')?.checked).toBe(false);
-    expect(host.querySelector<HTMLInputElement>('input[name="smsConsent"]')?.closest("details")?.open).toBe(true);
+    expect(host.querySelector<HTMLInputElement>('input[name="smsConsent"]')?.closest("details")).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
   } finally { window.history.replaceState(null, "", "/"); }
 });
@@ -954,3 +990,4 @@ it("releases a stalled submission after its timeout and retries the same order",
   expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body)).requestId).toBe(first.requestId);
   expect(host.querySelector('[data-payment]')).not.toBeNull();
 });
+
