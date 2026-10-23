@@ -104,25 +104,29 @@ export async function POST(req: Request) {
   // que venga escrita. Sin ella el repartidor no tiene a dónde ir.
   let direccion: DeliveryAddress | null = order.address ?? null;
   if (entregaFinal === "delivery") {
-    const line1 = limpio(body.address?.line1) || limpio(direccion?.line1);
-    const city = limpio(body.address?.city) || limpio(direccion?.city);
-    const zip = limpio(body.address?.zip) || limpio(direccion?.zip);
+    // An explicit address replaces the editable fields, including cleared
+    // optional text. When omitted, preserve the current address unchanged.
+    const source = { ...direccion, ...body.address };
+    const line1 = limpio(source?.line1), city = limpio(source?.city), zip = limpio(source?.zip);
     if (!line1 || !city || !zip) {
       return NextResponse.json(
         { error: "Para llevarlo a domicilio hacen falta calle, ciudad y código postal." },
         { status: 400 }
       );
     }
+    const moved = line1 !== limpio(direccion?.line1) || city !== limpio(direccion?.city) || zip !== limpio(direccion?.zip);
     direccion = {
-      line1,
-      city,
-      zip,
-      line2: (limpio(body.address?.line2) || limpio(direccion?.line2)) || null,
-      instructions: (limpio(body.address?.instructions) || limpio(direccion?.instructions)) || null,
-      lat: direccion?.lat ?? null,
-      lng: direccion?.lng ?? null,
+      line1, city, zip,
+      line2: limpio(source?.line2) || null,
+      instructions: limpio(source?.instructions) || null,
+      // Coordinates for the old street must never route a driver to it.
+      lat: moved ? null : direccion?.lat ?? null,
+      lng: moved ? null : direccion?.lng ?? null,
     };
   }
+  const cambiaDireccion = entregaFinal === "delivery" && body.address != null &&
+    (["line1", "line2", "city", "zip", "instructions"] as const)
+      .some(key => limpio(direccion?.[key]) !== limpio(order.address?.[key]));
 
   // Un pedido de retiro no pasa por "En camino": ese paso no existe en su
   // recorrido, y dejarlo ahí pinta al cliente una barra de progreso imposible
@@ -168,6 +172,7 @@ export async function POST(req: Request) {
   const sinCambios =
     cambios.length === 0 &&
     !cambiaEntrega &&
+    !cambiaDireccion &&
     next.totalCents === totalAntes &&
     next.discountCents === (order.discountCents ?? 0);
   if (sinCambios) return NextResponse.json({ ok: true, unchanged: true });
@@ -212,7 +217,7 @@ export async function POST(req: Request) {
     // Al pasar a retiro la dirección se BORRA, no se guarda por si acaso: un
     // pedido de retiro con dirección puesta acaba en la hoja de reparto.
     patch.address = next.fulfillment === "delivery" ? direccion : null;
-  }
+  } else if (cambiaDireccion) patch.address = direccion;
   if (order.paymentStatus === "paid") patch.chargedCents = charged;
 
   try {
@@ -272,7 +277,7 @@ export async function POST(req: Request) {
     ? entregaFinal === "delivery"
       ? `, pasando a domicilio (envío ${fmtCents(next.deliveryFeeCents)})`
       : ", pasando a retiro (sin envío)"
-    : "";
+    : cambiaDireccion ? ", actualizando la dirección de entrega" : "";
 
   const resumenDinero = outcome.kind === "due" ? `, quedando ${fmtCents(outcome.cents)} por cobrar` : "";
 
@@ -306,4 +311,5 @@ export async function POST(req: Request) {
     outcomeCents: outcome.kind === "none" ? 0 : outcome.cents,
   });
 }
+
 

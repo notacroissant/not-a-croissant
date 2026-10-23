@@ -17,7 +17,7 @@ const sample: Order = {
   stripePaymentIntentId: "pi_test", zelleProofUrl: null, zelleMarkedSentAt: null, adminNote: null, cancelledAt: null, notes: null, createdAt: 1,
   items: [{ productId: "test-product", name: "Producto de prueba", emoji: "", qty: 2, unit: "unit", unitPriceCents: 1000, lineTotalCents: 2000 }],
 };
-const save = vi.fn(async () => null), close = vi.fn();
+const save = vi.fn(async (_payload: Record<string, unknown>): Promise<string | null> => null), close = vi.fn();
 let host: HTMLDivElement, root: Root;
 beforeEach(() => { vi.clearAllMocks(); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
@@ -37,4 +37,18 @@ it("requires the refund action before reducing a paid order, then allows the cor
   await act(async () => saveButton().click());
   expect(save).toHaveBeenCalledWith(expect.objectContaining({ orderId: "edit-order", items: [{ productId: "test-product", qty: 1 }] }));
   expect(close).toHaveBeenCalledOnce();
+});
+
+
+it('sends an address-only edit and retains the form after a rejected request', async () => {
+ const o = { ...sample, fulfillment: 'delivery' as const, address: { line1: '10 Test St', line2: '2B', city: 'New York', zip: '10001', instructions: 'Bell', lat: 40, lng: -74 } };
+ await render(o);
+ const street = host.querySelector<HTMLInputElement>('[placeholder="Calle y número *"]')!;
+ await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(street, '20 Test St'); street.dispatchEvent(new Event('input', { bubbles: true })); });
+ expect(saveButton().disabled).toBe(false);
+ save.mockRejectedValueOnce(new Error('No se pudo conectar. Revisa el pedido antes de reintentar.'));
+ await act(async () => saveButton().click());
+ expect(save).toHaveBeenCalledWith(expect.objectContaining({ address: expect.objectContaining({ line1: '20 Test St' }) }));
+ expect(save.mock.calls[0][0]).not.toHaveProperty('fulfillment');
+ expect(host.textContent).toContain('No se pudo conectar'); expect(street.value).toBe('20 Test St'); expect(close).not.toHaveBeenCalled();
 });

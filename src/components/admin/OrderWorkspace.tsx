@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
@@ -30,8 +30,16 @@ export default function OrderWorkspace({ orderId: initialOrderId, onClose, actio
   const [fresh, setFresh] = useState({ order: false, note: false });
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const scope = `${user?.uid ?? ""}:${orderId}`;
+  const previousScope = useRef("");
+  const [loadedScope, setLoadedScope] = useState("");
   useEffect(() => {
-    setOrder(null); setNote(null); setError(""); setFresh({ order: false, note: false });
+    // Retrying a listener must not unmount the editor and erase its draft.
+    // A different order or account still clears all private data.
+    if (previousScope.current !== scope) {
+      setOrder(null); setNote(null); previousScope.current = scope;
+    }
+    setLoadedScope(scope); setError(""); setFresh({ order: false, note: false });
     if (!isAdmin || !user?.uid) return;
     let live = true;
     const fail = () => { if (live) setError("No pudimos actualizar este pedido. Reintenta antes de hacer cambios."); };
@@ -48,13 +56,13 @@ export default function OrderWorkspace({ orderId: initialOrderId, onClose, actio
       setFresh(previous => ({ ...previous, note: !snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites }));
     }, fail);
     return () => { live = false; stopOrder(); stopNote(); };
-  }, [orderId, user?.uid, isAdmin, attempt]);
-  const current = order?.id === orderId ? { ...order, adminNote: note ?? order.adminNote } : null;
+  }, [orderId, user?.uid, isAdmin, attempt, scope]);
+  const current = loadedScope === scope && order?.id === orderId ? { ...order, adminNote: note ?? order.adminNote } : null;
   const editable = !!current && fresh.order && fresh.note && !error;
   useEffect(() => { if (editable) onViewed?.(orderId); }, [editable, orderId, onViewed]);
   const invoiceSync = useInvoiceSync(current ? [current] : [], editable);
   if (!isAdmin || !user) return null;
-  return <Sheet open onClose={onClose} title={current ? `Pedido ${current.orderNum}` : "Abrir pedido"} subtitle="Gestiona el pedido aquí. Al cerrar volverás a la misma pantalla.">
+  return <Sheet open maxWidth={760} onClose={onClose} title={current ? `Pedido ${current.orderNum}` : "Abrir pedido"} subtitle="Gestiona el pedido aquí. Al cerrar volverás a la misma pantalla.">
     {error && <p role="alert">{error} <button className="btn" onClick={() => setAttempt(n => n + 1)}>Reintentar</button></p>}
     {invoiceSync.failed && <p role="status">No se pudo actualizar la factura desde Stripe. Su estado podría estar pendiente de sincronizar.</p>}
     {!current && !error && <p role="status">Cargando pedido…</p>}
@@ -69,4 +77,5 @@ export default function OrderWorkspace({ orderId: initialOrderId, onClose, actio
     </>}
   </Sheet>;
 }
+
 

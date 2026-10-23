@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import type { Order, Fulfillment } from "@/lib/types";
 import type { OrderActions, OrderWorkspaceTab } from "./orderWorkspaceTypes";
 import { effectiveTimeSlot, timeSlotLabel, type TimeSlot } from "@/lib/serviceSchedule";
@@ -20,6 +20,9 @@ import OrderResolutionActions from "./OrderResolutionActions";
 import WorkTabs from "./WorkTabs";
 import ManualOrderCustomerLink from "./ManualOrderCustomerLink";
 import ManualOrderAddressReview from "./ManualOrderAddressReview";
+import { adminOrderAttention, adminPaymentSummary } from "@/lib/adminOrderAttention";
+import { useOrderDraft } from "./useOrderDraft";
+import styles from "./orderOverview.module.css";
 const PAY_LABEL: Record<string, string> = { apple: "Apple Pay", google: "Google Pay", card: "Tarjeta", zelle: "Zelle", cash: "Efectivo", other: "Otro" };
 
 /** WhatsApp + call buttons for an order's customer phone (nothing if no phone). */
@@ -49,48 +52,63 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
   const [active, setActive] = useState<string>(initialTab);
   const [editorVersion, setEditorVersion] = useState(0);
   const [error, setError] = useState("");
-  const [note, setNote] = useState(o.adminNote ?? "");
+  const noteDraft = useOrderDraft(o.adminNote ?? "");
+  const note = noteDraft.value;
+  const actionLock = useRef(false);
+  const tabs = useRef<HTMLDivElement>(null);
+  const attention = adminOrderAttention(o);
+  const payment = adminPaymentSummary(o);
   const [noteSaved, setNoteSaved] = useState(false);
   const [actionBusy, setActionBusy] = useState<"note" | "resolution" | "date" | "invoice" | null>(null);
   const [invoiceMsg, setInvoiceMsg] = useState("");
-  const [dateVal, setDateVal] = useState(o.confirmedDate ?? o.pickupDate ?? "");
+
   const [dateSaved, setDateSaved] = useState(false);
   const effectiveSlot = effectiveTimeSlot(o);
-  const [slotVal, setSlotVal] = useState<TimeSlot | null>(effectiveSlot);
-  useEffect(() => setSlotVal(effectiveSlot), [effectiveSlot]);
-
-  useEffect(() => setNote(o.adminNote ?? ""), [o.adminNote]);
-  useEffect(() => setDateVal(o.confirmedDate ?? o.pickupDate ?? ""), [o.confirmedDate, o.pickupDate]);
+  const deliveryDraft = useOrderDraft({ date: o.confirmedDate ?? o.pickupDate ?? "", slot: effectiveSlot },
+    (a, b) => a.date === b.date && a.slot === b.slot);
+  const { date: dateVal, slot: slotVal } = deliveryDraft.value;
+  function setDateVal(date: string) { deliveryDraft.setValue({ ...deliveryDraft.value, date }); setDateSaved(false); }
+  function setSlotVal(slot: TimeSlot | null) { deliveryDraft.setValue({ ...deliveryDraft.value, slot }); setDateSaved(false); }
+  function openTask(tab: string) {
+    setActive(tab);
+    requestAnimationFrame(() => {
+      const selected = tabs.current?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]');
+      selected?.focus({ preventScroll: true }); selected?.scrollIntoView?.({ block: "nearest" });
+    });
+  }
 
   async function confirmDate() {
-    if (!dateVal) return;
+    if (!dateVal || actionLock.current || deliveryDraft.conflict) return;
+    actionLock.current = true;
     setError("");
     setActionBusy("date");
     setDateSaved(false);
     try {
       if (await actions.confirmDate(o, dateVal, slotVal)) {
         setDateSaved(true);
-        setTimeout(() => setDateSaved(false), 2000);
       } else setError("No se pudo confirmar la fecha. Revisa el pedido e inténtalo de nuevo.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo guardar el cambio. Inténtalo de nuevo.");
     } finally {
+      actionLock.current = false;
       setActionBusy(null);
     }
   }
 
   async function saveNote() {
+    if (actionLock.current || noteDraft.conflict) return;
+    actionLock.current = true;
     setError("");
     setActionBusy("note");
     setNoteSaved(false);
     try {
       if (await actions.saveNote(o, note)) {
         setNoteSaved(true);
-        setTimeout(() => setNoteSaved(false), 2000);
       } else setError("No se pudo guardar la nota. Inténtalo de nuevo.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo guardar el cambio. Inténtalo de nuevo.");
     } finally {
+      actionLock.current = false;
       setActionBusy(null);
     }
   }
@@ -102,12 +120,14 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
    * pedido se marca pagado solo.
    */
   async function doInvoice() {
+    if (actionLock.current) return;
     const bloqueo = invoiceBlocker(o);
     if (bloqueo) {
       setInvoiceMsg(bloqueo);
       return;
     }
     if (!confirm(`¿Mandarle a ${o.customerEmail} la factura del pedido ${o.orderNum} por ${fmtCents(o.totalCents)}? La manda Stripe.`)) return;
+    actionLock.current = true;
     setError("");
     setActionBusy("invoice");
     setInvoiceMsg("");
@@ -117,35 +137,29 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo guardar el cambio. Inténtalo de nuevo.");
     } finally {
+      actionLock.current = false;
       setActionBusy(null);
     }
   }
 
   return <div>
-    <div style={{ marginBottom: 14 }}>        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "space-between", alignItems: "center" }}>
-          <div style={{ fontWeight: 700, fontSize: 14, textDecoration: cancelled ? "line-through" : "none" }}>
-            {o.orderNum} · {o.customerName}
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, flex: "none" }}>
-            {/* Que se vea desde la lista: un total mayorista al lado de uno
-                normal, sin decir cuál es cuál, parece un error de precio. */}
-            {o.wholesale && (
-              <div style={{ background: "rgb(var(--accent-rgb) / .12)", color: "var(--terracotta)", border: "1px solid rgb(var(--accent-rgb) / .35)", borderRadius: 999, padding: "3px 9px", fontSize: 9.5, fontWeight: 700, letterSpacing: ".06em" }}>
-                MAYORISTA
-              </div>
-            )}
-            <OrderStatusBadge order={o} />
-          </div>
-        </div>
-        <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .65)", margin: "6px 0 10px", display: "flex", alignItems: "center", gap: 6 }}>
-          <span style={{ minWidth: 0 }}>
-            {zelleOrderConfirmed(o) && <div style={{ fontWeight: 700, marginBottom: 6 }}>Pedido confirmado automáticamente · banco por verificar</div>}
-            {describeItems(o.items)} · <b>{fmtCents(o.totalCents)}</b> · {PAY_LABEL[o.paymentMethod] ?? o.paymentMethod}
-            {o.paymentStatus === "paid" ? " ✓" : o.paymentStatus === "pending" ? " · pendiente" : o.paymentStatus === "refunded" ? " · reembolsado" : ""}
-          </span>
-
-        </div>
-</div>
+    <section className={styles.overview} aria-label="Resumen del pedido">
+      <div className={styles.heading}><h3>{o.customerName}</h3><OrderStatusBadge order={o} /></div>
+      {o.wholesale && <strong className={styles.eyebrow}>Pedido mayorista</strong>}
+      <div className={styles.next}>
+        <span className={styles.eyebrow}>Siguiente paso</span>
+        <strong>{attention.title}</strong><p>{attention.detail}</p>
+        {attention.tab && <button type="button" className="btn btn-terracotta" disabled={!!actionBusy} onClick={() => openTask(attention.tab!)}>{attention.tab === "pago" ? "Ir a pago" : attention.tab === "editar" ? "Completar datos" : "Ir a pedido y entrega"}</button>}
+      </div>
+      <dl className={styles.facts}>
+        <div><dt>Total del pedido</dt><dd>{fmtCents(o.totalCents)}<small>{PAY_LABEL[o.paymentMethod] ?? o.paymentMethod}</small></dd></div>
+        <div><dt>Pago</dt><dd>{payment.label}<small>{payment.dueCents > 0 ? `Por cobrar ${fmtCents(payment.dueCents)}` : "Sin saldo por cobrar"}</small></dd></div>
+        <div><dt>{fulfillment === "delivery" ? "Entrega a domicilio" : "Retiro"}</dt><dd>{o.confirmedDate || o.pickupDate || "Sin fecha"}<small>{o.confirmedDate ? "Fecha confirmada" : "Fecha sin confirmar"}</small></dd></div>
+        <div><dt>Franja</dt><dd>{timeSlotLabel(effectiveSlot) || "Sin franja"}<small>{o.confirmedDate && effectiveSlot ? "Acordada para este pedido" : "Por confirmar"}</small></dd></div>
+      </dl>
+      <p className={styles.products}>{describeItems(o.items)}</p>
+      {zelleOrderConfirmed(o) && <p className={styles.products}>Pedido confirmado automáticamente · ingreso en el banco pendiente de verificar.</p>}
+    </section>
     {error && <p role="alert" style={{ color: "var(--terracotta)" }}>{error}</p>}
     <ManualOrderCustomerLink key={`customer-link:${o.id}`} order={o} />
     {o.manualCustomerDetailsAt && <div className="card" style={{ padding: 12, marginBottom: 12, fontSize: 12.5, lineHeight: 1.5 }}>
@@ -153,11 +167,11 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
       {o.manualCustomerNote && <p style={{ marginTop: 6 }}>Mensaje del cliente: {o.manualCustomerNote}</p>}
       {o.manualCustomerAddressPending && <p style={{ marginTop: 6 }}>El cliente también envió una dirección para revisión.</p>}
     </div>}
-    <ManualOrderAddressReview key={`address-review:${o.id}`} order={o} />
-    <OrderResolutionActions order={o} actions={actions} disabled={!!actionBusy && actionBusy !== "resolution"} onBusy={busy => setActionBusy(busy ? "resolution" : null)} />
-    <fieldset disabled={actionBusy === "resolution"} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-    <WorkTabs label="Gestionar pedido" activeKey={active} onSelect={setActive} disabled={!!actionBusy} items={[
+    <fieldset disabled={!!actionBusy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+    <div ref={tabs}><WorkTabs label="Gestionar pedido" activeKey={active} onSelect={setActive} disabled={!!actionBusy} items={[
       { key: "pedido", label: "Pedido y entrega", content: <>
+    <ManualOrderAddressReview key={`address-review:${o.id}`} order={o} />
+
 
 
       {/* Una factura mandada y sin pagar es dinero esperando: tiene que verse
@@ -172,7 +186,6 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
         </div>
       )}
 
-      {o.stripeInvoiceSyncReview && <p role="status" style={{ fontSize: 12.5, color: "var(--terracotta)" }}>{o.stripeInvoiceSyncReview}</p>}
       {o.stripeInvoiceId && !cancelled && (
         <div style={{ background: "var(--cream-alt)", border: "1px solid rgb(var(--ink-rgb) / .12)", borderRadius: 10, padding: "7px 10px", marginBottom: 10, fontSize: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <span style={{ fontWeight: 700, color: o.stripeInvoiceStatus === "paid" ? "rgb(var(--ink-rgb) / .6)" : "var(--terracotta)" }}>
@@ -205,18 +218,18 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
       )}
 
       {/* Fulfillment detail */}
-      {fulfillment === "delivery" && o.address ? (
+      {fulfillment === "delivery" ? (
         <div style={{ background: "var(--cream-alt)", borderRadius: 12, padding: "10px 12px", marginBottom: 12, fontSize: 12.5 }}>
           <div style={{ fontWeight: 700 }}><IconLabel name="truck" size={14}>Delivery</IconLabel></div>
-          <div style={{ color: "rgb(var(--ink-rgb) / .75)", marginTop: 2 }}>{formatAddress(o.address)}</div>
-          {o.address.instructions && (
+          <div style={{ color: "rgb(var(--ink-rgb) / .75)", marginTop: 2 }}>{o.address ? formatAddress(o.address) : "Dirección pendiente de completar"}</div>
+          {o.address?.instructions && (
             <div style={{ color: "var(--text-faint)", fontStyle: "italic", marginTop: 2 }}>“{o.address.instructions}”</div>
           )}
           <DateLine order={o} mt={4} />
           <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-            <a href={mapsUrl(o.address)} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "var(--ink)", color: "var(--cream)", padding: "8px 10px", fontSize: 12 }}>
+            {o.address && <a href={mapsUrl(o.address)} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "var(--ink)", color: "var(--cream)", padding: "8px 10px", fontSize: 12 }}>
               <IconLabel name="map" size={13}>Mapa</IconLabel>
-            </a>
+            </a>}
             <ContactButtons order={o} onReturnToConversation={onReturnToConversation} />
           </div>
         </div>
@@ -237,20 +250,24 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Fecha y franja {o.confirmedDate ? <Icon name="check" size={13} stroke={2.4} /> : "· a coordinar"} <HelpTip align="left" text="Pon la fecha final acordada. Al confirmarla se le avisa al cliente y, en los pedidos de delivery, se habilita el pago (hasta ese momento el delivery queda reservado sin pagar)." /></span>
             </div>
-            <input type="date" aria-label="Fecha acordada" className="field" value={dateVal} onChange={(e) => setDateVal(e.target.value)} style={{ width: "100%" }} />
+            <input type="date" aria-label="Fecha acordada" className="field" disabled={!!actionBusy} value={dateVal} onChange={(e) => setDateVal(e.target.value)} style={{ width: "100%" }} />
             <div style={{ marginTop: 10 }}><TimeSlotPicker value={slotVal} onChange={setSlotVal} confirmed /></div>
             {fulfillment === "delivery" && <p style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 6 }}>Una fecha fuera del calendario habitual se acuerda como excepción solo para este pedido.</p>}
             {o.pickupDate && !o.confirmedDate && (
               <div style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 4 }}>Preferida del cliente: {o.pickupDate}</div>
             )}
-            <button onClick={confirmDate} className="btn btn-terracotta" disabled={actionBusy === "date" || !dateVal} style={{ marginTop: 8, padding: "11px 14px", fontSize: 12 }}>
-              {actionBusy === "date" ? "..." : dateSaved ? "✓ Guardado" : o.confirmedDate ? "Actualizar fecha y franja" : "Confirmar fecha y franja"}
+            {deliveryDraft.conflict && <div className={styles.conflict} role="alert"><p>La fecha o franja cambió mientras editabas. Tu borrador sigue aquí. Elige qué conservar antes de guardar.</p><div><button type="button" className="btn" onClick={() => { deliveryDraft.useRemote(); setDateSaved(false); }}>Cargar fecha guardada</button><button type="button" className="btn" onClick={deliveryDraft.keepDraft}>Conservar mi fecha</button></div></div>}
+            <button onClick={confirmDate} className="btn btn-terracotta" disabled={!!actionBusy || !dateVal || deliveryDraft.conflict} style={{ marginTop: 8, padding: "11px 14px", fontSize: 12 }}>
+              {actionBusy === "date" ? "Guardando…" : dateSaved ? "✓ Guardado" : o.confirmedDate ? "Actualizar fecha y franja" : "Confirmar fecha y franja"}
             </button>
+            {dateSaved && !deliveryDraft.conflict && <p role="status" className={styles.saveStatus}>Fecha y franja guardadas.</p>}
           </div>}
 
         {!cancelled && <details><summary>Corregir estado manualmente</summary><EstadoYPago mode="status" order={o} onPayment={actions.payment} onStatus={status => actions.setStatus(o, status)} /></details>}
       </> },
       { key: "pago", label: "Pago", content: <>
+      {o.stripeInvoiceSyncReview && <p role="status" style={{ fontSize: 12.5, color: "var(--terracotta)" }}>{o.stripeInvoiceSyncReview}</p>}
+
         {!cancelled && <EstadoYPago mode="payment" hideZelleConfirmation hideProof={o.paymentMethod === "zelle" && o.paymentStatus === "pending"} order={o} onPayment={actions.payment} onStatus={status => actions.setStatus(o, status)} />}
         {!cancelled && o.paymentMethod === "zelle" && o.paymentStatus === "pending" && <ZelleVerifyCard order={o} onVerify={() => onVerify(o)} />}
           {/* Cobrar por Stripe. La app no cobra: le pide a Stripe que mande su
@@ -298,19 +315,27 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
             <textarea
               className="field"
               value={note}
-              onChange={(e) => setNote(e.target.value)}
+              aria-label="Nota interna"
+              disabled={!!actionBusy}
+              onChange={(e) => { noteDraft.setValue(e.target.value); setNoteSaved(false); }}
               rows={2}
               placeholder="Solo para el obrador…"
               style={{ width: "100%", resize: "vertical" }}
             />
-            <button onClick={saveNote} className="btn" disabled={actionBusy === "note"} style={{ marginTop: 6, padding: "7px 14px", fontSize: 12, background: "var(--ink)", color: "var(--cream)" }}>
-              {actionBusy === "note" ? "..." : noteSaved ? "✓ Guardada" : "Guardar nota"}
+            {noteDraft.conflict && <div className={styles.conflict} role="alert"><p>La nota guardada cambió mientras editabas. Tu borrador sigue aquí. Elige qué conservar antes de guardar.</p><div><button type="button" className="btn" onClick={() => { noteDraft.useRemote(); setNoteSaved(false); }}>Cargar nota guardada</button><button type="button" className="btn" onClick={noteDraft.keepDraft}>Conservar mi nota</button></div></div>}
+            <button onClick={saveNote} className="btn" disabled={!!actionBusy || noteDraft.conflict} style={{ marginTop: 6, padding: "7px 14px", fontSize: 12, background: "var(--ink)", color: "var(--cream)" }}>
+              {actionBusy === "note" ? "Guardando…" : noteSaved ? "✓ Guardada" : "Guardar nota"}
             </button>
+            {noteSaved && !noteDraft.conflict && <p role="status" className={styles.saveStatus}>Nota guardada.</p>}
           </div>
 
         <EmailHistory key={o.id} orderId={o.id} />
       </> },
-    ]} />
+    ]} /></div>
     </fieldset>
+    <details className={styles.secondary}><summary>Cancelar o reembolsar</summary>
+    <OrderResolutionActions order={o} actions={actions} disabled={!!actionBusy && actionBusy !== "resolution"} onBusy={busy => setActionBusy(busy ? "resolution" : null)} />
+    </details>
   </div>;
 }
+
