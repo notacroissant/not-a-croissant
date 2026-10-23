@@ -237,3 +237,14 @@ it('accepts the saved trimmed note without inventing a remote editing conflict',
  await data(sample, false, 'Guardar sin espacios'); expect(draft.value).toBe('Guardar sin espacios');
  expect(document.body.textContent).not.toContain('La nota guardada cambió');
 });
+
+it('retains the payment task opened by the next-step button when switching tabs', async () => {
+ await open(); await data({ ...sample, confirmedDate: '2026-11-01' });
+ await act(async () => btn('Ir a pago').click());
+ const panel = document.querySelector('[role="tabpanel"][aria-labelledby$="-tab-pago"]')!;
+ const content = panel.firstElementChild;
+ expect(content).not.toBeNull();
+ await act(async () => tab('Pedido y entrega').click());
+ expect(panel.firstElementChild).toBe(content);
+ await act(async () => tab('Pago').click()); expect(panel.firstElementChild).toBe(content);
+});

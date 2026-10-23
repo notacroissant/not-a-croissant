@@ -70,7 +70,9 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
   function setDateVal(date: string) { deliveryDraft.setValue({ ...deliveryDraft.value, date }); setDateSaved(false); }
   function setSlotVal(slot: TimeSlot | null) { deliveryDraft.setValue({ ...deliveryDraft.value, slot }); setDateSaved(false); }
   function openTask(tab: string) {
-    setActive(tab);
+    const target = [...(tabs.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [])]
+      .find(button => button.id.endsWith(`-tab-${tab}`));
+    target?.click();
     requestAnimationFrame(() => {
       const selected = tabs.current?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]');
       selected?.focus({ preventScroll: true }); selected?.scrollIntoView?.({ block: "nearest" });
