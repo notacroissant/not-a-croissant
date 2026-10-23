@@ -1,11 +1,10 @@
 .consent { min-width: 0; flex: none; scroll-margin-top: 24px; font-size: 13px; line-height: 1.6; }
-.consent p { margin: 8px 4px 0; color: var(--text-muted); }
-.consent a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
-.consent .checkbox { display: grid; grid-template-columns: 26px minmax(0, 1fr); align-items: center; gap: 12px; margin: 0; padding: 14px; border: 2px solid var(--line-strong); border-radius: 12px; background: var(--white); cursor: pointer; touch-action: manipulation; }
-.checkbox input { width: 26px; height: 26px; margin: 0; accent-color: var(--ink); cursor: pointer; }
-.title { font-size: 15px; line-height: 1.4; font-weight: 700; }
-.disclosure { grid-column: 1 / -1; font-size: 13px; line-height: 1.6; font-weight: 400; }
-.checkbox:has(input:checked) { border-color: var(--ink); background: var(--cream-alt); }
-.checkbox:has(input:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; }
-@media (hover: hover) { .checkbox:hover { border-color: var(--ink); } }
+.consent + .consent { border-top: 1px solid var(--line); padding-top: 12px; }
+.consent p { margin: 4px 0 0 24px; color: var(--text-muted); }
+.consent a { text-decoration: underline; text-underline-offset: 3px; }
+.consent .checkbox { display: grid; grid-template-columns: 14px minmax(0, 1fr); align-items: start; gap: 6px 10px; min-height: 44px; margin: 0; padding: 6px 0; cursor: pointer; touch-action: manipulation; }
+.checkbox input { width: 14px; height: 14px; margin: 3.5px 0 0; accent-color: var(--ink); cursor: pointer; }
+.title { font-size: 15px; line-height: 1.4; font-weight: 500; }
+.disclosure { grid-column: 2; font-size: 13px; line-height: 1.6; font-weight: 400; }
+.checkbox input:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; box-shadow: none; }
 
