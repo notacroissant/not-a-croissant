@@ -86,7 +86,6 @@ export default function CheckoutPage() {
   const formPane = useRef<HTMLDivElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const [showFieldErrors, setShowFieldErrors] = useState(false);
-  const [smsExpanded, setSmsExpanded] = useState(false);
   const { lines, totalCents, hasItems, clear, catalog, preferredDate, setPreferredDate, fulfillment, setFulfillment, timeSlot, setTimeSlot } = useCart();
   const currentCart = useRef({ lines, clear });
   currentCart.current = { lines, clear };
@@ -99,7 +98,6 @@ export default function CheckoutPage() {
   // A direct link opens this real form, including optional consent, without a cart or account.
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("step") === "details" || window.location.hash === "#sms-consent") setQuickStep(1);
-    if (window.location.hash === "#sms-consent") setSmsExpanded(true);
   }, []);
   const submitting = useRef(false);
   const [orderAttempt, setOrderAttempt] = useState<{ payload: string; requestId: string; recoverable: boolean } | null>(null);
@@ -615,6 +613,15 @@ export default function CheckoutPage() {
             {(!user || isGuest) && <a className="quick-login" href={zelleOnly ? "/login?next=%2Fapp%2Forder" : "/login?next=%2Fapp%2Fcheckout"}>{locale === "en" ? "Already have an account? Sign in" : "¿Ya tienes cuenta? Inicia sesión"}</a>}
           </section>
 
+          <section className="quick-section" aria-labelledby="checkout-updates-title">
+            <h2 id="checkout-updates-title">{locale === "en" ? "Order updates (optional)" : "Avisos de tu pedido (opcional)"}</h2>
+            <p>{locale === "en" ? "Choose WhatsApp or SMS. You can continue without selecting either." : "Elige WhatsApp o SMS. Puedes continuar sin marcar ninguno."}</p>
+            {/* Keep both options and their full disclosures visible; never infer consent. */}
+            <WhatsappConsent checked={whatsappConsent} onChange={checked => { setWhatsappConsent(checked); if (checked) setSmsConsent(false); }} locale={locale} />
+            <SmsConsent checked={smsConsent} onChange={checked => { setSmsConsent(checked); if (checked) setWhatsappConsent(false); }} locale={locale} />
+            <p className="quick-email-note">{t("checkout.emailUpdates")}</p>
+          </section>
+
           <section className="quick-section" aria-labelledby="checkout-delivery-title">
             <h2 id="checkout-delivery-title">{locale === "en" ? "How would you like it?" : "¿Cómo lo recibes?"}</h2>
             <div className="nac-seg" style={{ "--nac-seg-i": fulfillment === "delivery" ? 1 : 0 } as React.CSSProperties}>
@@ -708,9 +715,6 @@ export default function CheckoutPage() {
             </div>}
 
             <details className="quick-info"><summary>{locale === "en" ? "Add a note (optional)" : "Añadir una nota (opcional)"}</summary><label>{locale === "en" ? "Order notes (optional)" : "Notas del pedido (opcional)"}<textarea className="field" maxLength={1000} value={notes} onChange={e => setNotes(e.target.value)} rows={2} /></label></details>
-            <details className="quick-info"><summary>{locale === "en" ? "WhatsApp updates (optional)" : "Avisos por WhatsApp (opcional)"}</summary><WhatsappConsent checked={whatsappConsent} onChange={checked => { setWhatsappConsent(checked); if (checked) setSmsConsent(false); }} locale={locale} /></details>
-            <details className="quick-info" open={smsExpanded} onToggle={e => setSmsExpanded(e.currentTarget.open)}><summary>{locale === "en" ? "SMS updates (optional)" : "Avisos por SMS (opcional)"}</summary>{/* Keep the full opt-in disclosure and its review link; never infer consent. */}<SmsConsent checked={smsConsent} onChange={checked => { setSmsConsent(checked); if (checked) setWhatsappConsent(false); }} locale={locale} /></details>
-            <p className="quick-email-note">{t("checkout.emailUpdates")}</p>
           </div>
         </> : order?.clientSecret && <section className="quick-section"><h2>{locale === "en" ? "Pay to finish your order" : "Paga para terminar el pedido"}</h2><StripePayment clientSecret={order.clientSecret} totalCents={order.totalCents} returnUrl={returnUrl} onSuccess={() => {
           clearCheckoutAttempt(); clearOrderedCart(order.orderId); router.push(`/app/confirm?order=${order.orderId}`);
@@ -740,3 +744,4 @@ export default function CheckoutPage() {
     </div>
   );
 }
+
