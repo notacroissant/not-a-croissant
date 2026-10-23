@@ -3,8 +3,8 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import AdminBar, { AdminSidebar } from "@/components/admin/AdminBar";
-import PendingPayments from "@/components/admin/PendingPayments";
-import { NAV, navFor, type Section } from "../panelNav";
+import PendingPayments, { ZelleVerifyCard } from "@/components/admin/PendingPayments";
+import { NAV, MOBILE_NAV, navFor, type Section } from "../panelNav";
 import type { Order } from "../types";
 
 vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({ getToken: async () => null }) }));
@@ -17,12 +17,14 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const button = (text: string) => Array.from(host.querySelectorAll("button")).find(b => b.textContent?.includes(text))!;
 
-it("keeps the current subsection when its mobile group is tapped again", async () => {
+it("keeps the current section on repeat taps and opens other tasks without losing destinations", async () => {
   const onPick = vi.fn();
-  await act(async () => { root.render(createElement(AdminBar<Section>, { nav: NAV, activeGroup: "pedidos", badgeOf: () => 0, onPick })); });
+  await act(async () => { root.render(createElement(AdminBar<Section>, { nav: NAV, shortcuts: MOBILE_NAV, section: "pedidos", badgeOf: () => 0, onPick })); });
   await act(async () => button("Pedidos").click());
   expect(onPick).not.toHaveBeenCalled();
-  expect(host.querySelectorAll('.admin-bar button')).toHaveLength(4);
+  expect(host.querySelectorAll('.admin-bar button')).toHaveLength(5);
+  await act(async () => button("Cobros").click());
+  expect(onPick).toHaveBeenCalledWith("pagos");
   await act(async () => button("Más").click());
   const product = Array.from(document.body.querySelectorAll('[role="dialog"] button')).find(b => b.textContent === "Productos→") as HTMLButtonElement;
   await act(async () => product.click());
@@ -37,19 +39,19 @@ it("opens requests and calendar directly from the full menu and keeps editor bou
   await act(async () => button("Clientes").click());
   await act(async () => button("Consultas web").click());
   expect(onPick).toHaveBeenLastCalledWith("solicitudes");
-  await act(async () => button("Operaciones").click());
-  await act(async () => button("Calendario y reparto").click());
+  await act(async () => button("Tienda").click());
+  await act(async () => button("Calendario de la tienda").click());
   expect(onPick).toHaveBeenLastCalledWith("disponibilidad");
   await act(async () => render(true));
   expect(host.textContent).not.toContain("Cobros pendientes");
   expect(host.textContent).not.toContain("Consultas web");
-  expect(host.textContent).not.toContain("Calendario y reparto");
+  expect(host.textContent).not.toContain("Calendario de la tienda");
 });
 
 it("does not treat an exact receipt as a confirmed payment and displays a failed confirmation", async () => {
   const order = { id: "one", orderNum: "TEST-1", customerName: "Example", customerEmail: "", totalCents: 3000, paymentMethod: "zelle", paymentStatus: "pending", zelleProofUrl: "https://example.com/test.jpg", zelleProofAmountCents: 3000, zelleProofCheck: "coincide", createdAt: Date.now() } as Order;
   const onVerify = vi.fn(async () => { throw new Error("El importe cambió. Revisa el pedido."); });
-  await act(async () => { root.render(createElement(PendingPayments, { orders: [order], onVerify, onOpen: vi.fn() })); });
+  await act(async () => { root.render(createElement(ZelleVerifyCard, { order, onVerify: () => onVerify(order) })); });
   expect(host.textContent).toContain("Pendiente de confirmar en el banco");
   expect(host.textContent).toContain("no demuestra que el dinero haya llegado");
   expect(host.textContent).toContain("Comprobación incompleta");
@@ -65,4 +67,16 @@ it("does not treat an exact receipt as a confirmed payment and displays a failed
   expect(onVerify).toHaveBeenCalledOnce();
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("El importe cambió");
   expect(button("Confirmar ingreso en el banco").disabled).toBe(false);
+});
+
+
+it("opens a payment workspace instead of confirming money from a queue", async () => {
+  const order = { id: "balance", orderNum: "NOT-2", customerName: "Saldo pendiente", items: [], totalCents: 3500, balanceDueCents: 500, status: 4, paymentStatus: "paid", paymentMethod: "zelle", createdAt: 1 } as Order;
+  const onVerify = vi.fn(), onOpen = vi.fn();
+  await act(async () => root.render(createElement(PendingPayments, { orders: [order], onVerify, onOpen })));
+  expect(host.textContent).toContain("Por cobrar $5.00");
+  await act(async () => (host.querySelector('[aria-label="Abrir pedido NOT-2 de Saldo pendiente"]') as HTMLButtonElement).click());
+  expect(onOpen).toHaveBeenCalledWith(order);
+  expect(onVerify).not.toHaveBeenCalled();
+  expect(host.querySelector('button')?.textContent).not.toContain("Confirmar ingreso");
 });

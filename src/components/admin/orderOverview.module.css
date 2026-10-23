@@ -1,13 +1,14 @@
-.overview { display: grid; gap: 12px; margin-bottom: 18px; }
+.overview { display: grid; gap: 10px; margin-bottom: 12px; }
 .heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .heading h3 { font-size: 18px; margin: 0; overflow-wrap: anywhere; }
-.next { padding: 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--cream-alt); display: grid; gap: 6px; }
+.next { padding: 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--cream-alt); display: flex; align-items: center; gap: 12px; }
 .eyebrow { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; color: var(--text-faint); }
-.next strong { font-size: 17px; }
-.next p { margin: 0; font-size: 13px; line-height: 1.5; }
-.next button { justify-self: start; min-height: 44px; margin-top: 4px; }
+.nextCopy { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.next strong { font-size: 15px; }
+.next p { margin: 0; font-size: 12px; line-height: 1.5; }
+.next button { flex: none; min-height: 44px; max-width: 116px; padding: 9px 12px; font-size: 12px; }
 .facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin: 0; }
-.facts div { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 10px; min-width: 0; overflow-wrap: anywhere; }
+.facts div { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 10px; min-width: 0; overflow-wrap: anywhere; }
 .facts dt { font-size: 11px; color: var(--text-faint); }
 .facts dd { margin: 0; font-size: 14px; font-weight: 700; }
 .facts small { font-size: 12px; font-weight: 400; display: block; margin-top: 4px; line-height: 1.5; }
@@ -19,3 +20,7 @@
 .saveStatus { font-size: 12px; margin: 8px 0; }
 .secondary { margin-top: 22px; }
 .secondary > summary { cursor: pointer; min-height: 44px; padding: 12px 0; font-weight: 700; font-size: 13px; }
+
+.share { border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; }
+.share > summary { min-height: 44px; padding: 12px 0; font-size: 13px; cursor: pointer; }
+@media(max-width:380px) { .next { gap: 8px; padding: 10px; } .next button { max-width: 100px; } .heading h3 { font-size: 16px; } .facts { gap: 6px; } .facts div { padding: 10px; } }

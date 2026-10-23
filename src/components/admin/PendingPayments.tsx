@@ -2,35 +2,43 @@
 import { useState } from "react";
 import { fmtCents, formatOrderDate } from "@/lib/format";
 import { formatPhoneDisplay } from "@/lib/phone";
+import { needsPaymentReview } from "@/lib/adminWorkQueues";
+import OrderSummaryRow from "./OrderSummaryRow";
+import styles from "./dailyWork.module.css";
 import { zelleNeedsReview } from "@/lib/zelleReview";
 import type { Order } from "@/lib/types";
 import HelpTip from "@/components/ui/HelpTip";
 import ComprobanteZelle from "./ComprobanteZelle";
-const PAY_LABEL: Record<string, string> = { card: "Tarjeta", apple: "Apple Pay", google: "Google Pay", cash: "Efectivo", other: "Otro" };
 
-export default function PendingPayments({ orders, onVerify, onOpen }: { orders: Order[]; onVerify: (o: Order) => Promise<void>; onOpen: (o: Order) => void }) {
-  const [queue, setQueue] = useState("zelle");
+export default function PendingPayments({ orders, onOpen }: { orders: Order[]; onVerify: (o: Order) => Promise<void>; onOpen: (o: Order) => void }) {
+  const [queue, setQueue] = useState("all");
   const [search, setSearch] = useState("");
-  const zelle = orders.filter(o => o.paymentMethod === "zelle" && o.paymentStatus === "pending");
-  const invoices = orders.filter(o => o.stripeInvoiceId && o.stripeInvoiceStatus !== "void" && (o.paymentStatus !== "paid" || o.stripeInvoiceSyncReview));
-  const other = orders.filter(o => o.paymentStatus !== "paid" && o.paymentMethod !== "zelle" && (!o.stripeInvoiceId || o.stripeInvoiceStatus === "void"));
+  const pending = orders.filter(needsPaymentReview);
+  const refunds = pending.filter(o => o.refundOperation && o.refundOperation.status !== "completed");
+  const zelle = pending.filter(o => !o.cancelledAt && o.paymentMethod === "zelle" && o.paymentStatus === "pending");
+  const invoices = pending.filter(o => !o.cancelledAt && o.stripeInvoiceId && o.stripeInvoiceStatus !== "void" && (o.paymentStatus !== "paid" || o.stripeInvoiceSyncReview));
+  const other = pending.filter(o => !zelle.includes(o) && !invoices.includes(o) && !refunds.includes(o));
   const queues = [
-    { key: "zelle", label: "Zelle con recibo", rows: zelle.filter(o => o.zelleProofUrl) },
-    { key: "review", label: "Revisar recibos", rows: zelle.filter(zelleNeedsReview) },
-    { key: "missing", label: "Zelle sin recibo", rows: zelle.filter(o => !o.zelleProofUrl) },
+    { key: "all", label: "Todos por revisar", rows: pending },
+    { key: "zelle", label: "Zelle con comprobante", rows: zelle.filter(o => o.zelleProofUrl) },
+    { key: "review", label: "Comprobantes con avisos", rows: zelle.filter(zelleNeedsReview) },
+    { key: "missing", label: "Zelle sin comprobante", rows: zelle.filter(o => !o.zelleProofUrl) },
     { key: "invoices", label: "Facturas Stripe", rows: invoices },
-    { key: "other", label: "Otros pendientes", rows: other },
+    { key: "other", label: "Saldos y otros pagos", rows: other },
+    { key: "refunds", label: "Devoluciones por resolver", rows: refunds },
   ];
-  const queryText = search.trim().toLowerCase();
-  const rows = (queues.find(q => q.key === queue)?.rows ?? []).filter(o => `${o.orderNum} ${o.customerName} ${o.customerEmail}`.toLowerCase().includes(queryText));
-  return <>
-    <div className="payment-queues" role="group" aria-label="Tipo de pago pendiente">{queues.map(q => <button type="button" key={q.key} aria-pressed={queue === q.key} onClick={() => setQueue(q.key)}>{q.label} · {q.rows.length}</button>)}</div>
-    <input type="search" className="field" aria-label="Buscar pago" placeholder="Nº de pedido, nombre o email" value={search} onChange={e => setSearch(e.target.value)} />
-    {queue === "review" && <p style={{ fontSize: 13, margin: 0 }}>Estos avisos requieren revisión; no demuestran por sí solos que un recibo sea falso.</p>}
-    {queue === "invoices" && <p style={{ fontSize: 13, margin: 0 }}>El estado se comprueba directamente en Stripe. Si hay una diferencia, abre el pedido para revisarla.</p>}
-    {!rows.length && <div className="card" style={{ padding: 24 }}>No hay pagos en esta vista{queryText ? " para esa búsqueda" : ""}.</div>}
-    {rows.map(o => queue === "invoices" || queue === "other" ? <article key={o.id} className="card payment-invoice"><div><strong>{o.orderNum} · {o.customerName}</strong><p>{fmtCents(o.balanceDueCents || o.totalCents)} · {o.stripeInvoiceId ? o.stripeInvoiceStatus === "paid" ? "Stripe informa pagada · revisar pedido" : "Factura pendiente" : PAY_LABEL[o.paymentMethod] || "Pago pendiente"}</p>{o.stripeInvoiceSyncReview && <p className="zelle-review-alert">{o.stripeInvoiceSyncReview}</p>}</div><button className="btn btn-primary" onClick={() => onOpen(o)}>Ver pedido →</button></article> : <div key={o.id}><button className="btn" style={{ width: "100%", marginBottom: 8 }} onClick={() => onOpen(o)}>Abrir pedido {o.orderNum} →</button><ZelleVerifyCard order={o} onVerify={() => onVerify(o)} /></div>)}
-  </>;
+  const query = search.trim().toLocaleLowerCase();
+  const rows = (queues.find(q => q.key === queue)?.rows ?? []).filter(o => `${o.orderNum} ${o.customerName} ${o.customerEmail}`.toLocaleLowerCase().includes(query));
+  return <section className={styles.queue} aria-label="Cobros por revisar">
+    <div className={styles.tools}>
+      <label>Buscar pago<input type="search" className="field" placeholder="Pedido o cliente…" value={search} onChange={e => setSearch(e.target.value)} /></label>
+      <label>Qué revisar<select className="field" value={queue} onChange={e => setQueue(e.target.value)}>{queues.map(q => <option key={q.key} value={q.key}>{q.label} · {q.rows.length}</option>)}</select></label>
+    </div>
+    <p className={styles.hint}>Abre un pedido para comprobar el pago. Un comprobante de Zelle no confirma que el dinero haya llegado al banco.</p>
+    <p role="status" className={styles.hint}>{rows.length} pedidos en esta vista · datos cargados.</p>
+    {!rows.length && <p className="card" style={{ padding: 20 }}>No hay pagos en esta vista{query ? " para esa búsqueda" : ""}.</p>}
+    {rows.map(order => <OrderSummaryRow key={order.id} order={order} onOpen={onOpen} />)}
+  </section>;
 }
 
 export function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify: () => Promise<void> }) {
@@ -99,3 +107,4 @@ export function ZelleVerifyCard({ order: o, onVerify }: { order: Order; onVerify
     </div>
   );
 }
+

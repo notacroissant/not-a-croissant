@@ -62,7 +62,7 @@ export default function OrderWorkspace({ orderId: initialOrderId, onClose, actio
   useEffect(() => { if (editable) onViewed?.(orderId); }, [editable, orderId, onViewed]);
   const invoiceSync = useInvoiceSync(current ? [current] : [], editable);
   if (!isAdmin || !user) return null;
-  return <Sheet open maxWidth={760} onClose={onClose} title={current ? `Pedido ${current.orderNum}` : "Abrir pedido"} subtitle="Gestiona el pedido aquí. Al cerrar volverás a la misma pantalla.">
+  return <Sheet open maxWidth={760} onClose={onClose} title={current ? `Pedido ${current.orderNum}` : "Abrir pedido"}>
     {error && <p role="alert">{error} <button className="btn" onClick={() => setAttempt(n => n + 1)}>Reintentar</button></p>}
     {invoiceSync.failed && <p role="status">No se pudo actualizar la factura desde Stripe. Su estado podría estar pendiente de sincronizar.</p>}
     {!current && !error && <p role="status">Cargando pedido…</p>}

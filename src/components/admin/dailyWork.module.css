@@ -1,0 +1,27 @@
+.home { display: grid; gap: 20px; }
+.store { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; }
+.store button { background: none; border: 0; text-decoration: underline; font: inherit; color: var(--ink); min-height: 44px; cursor: pointer; }
+.heading h2 { font-size: 19px; margin: 0 0 5px; }
+.heading p { font-size: 13px; color: var(--text-faint); margin: 0; line-height: 1.5; }
+.priorities { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.task { display: grid; gap: 7px; padding: 15px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--brand-paper); color: var(--ink); text-align: left; font: inherit; cursor: pointer; min-width: 0; }
+.task > span { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.task b { font-size: 23px; color: var(--maroon); }
+.task strong { font-size: 14px; }
+.task small { color: var(--text-faint); font-size: 12px; line-height: 1.4; }
+.task[data-empty="true"] { background: transparent; }
+.workflow { display: grid; gap: 8px; }
+.workflow button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 14px; min-height: 56px; border: 1px solid var(--line); border-radius: 10px; background: var(--brand-paper); text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
+.workflow button > span { flex: 1; display: grid; gap: 3px; }
+.workflow button > span[aria-hidden] { flex: none; }
+.workflow strong { font-size: 14px; }
+.workflow small { font-size: 12px; color: var(--text-faint); }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.tools label { display: grid; gap: 5px; font-size: 13px; flex: 1 1 140px; min-width: 0; }
+.tools input,.tools select { width: 100%; min-height: 44px; font-size: 16px; }
+.queue { display: grid; gap: 10px; }
+.queue h2 { font-size: 17px; margin: 5px 0; }
+.hint { font-size: 12px; line-height: 1.5; color: var(--text-faint); }
+.preferences { font-size: 13px; }
+.preferences summary { min-height: 44px; padding: 12px 0; cursor: pointer; }
+@media(min-width:900px) { .priorities { grid-template-columns: repeat(4,minmax(0,1fr)); } .workflow { grid-template-columns: repeat(2,minmax(0,1fr)); } }

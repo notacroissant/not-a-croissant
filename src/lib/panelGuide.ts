@@ -77,14 +77,15 @@ export const ROLE_TAGLINE: Record<GuideRole, string> = {
 
 export const TOUR: Record<GuideRole, TourStep[]> = {
   admin: [
-    { title: "Este es tu panel", body: "En el móvil tienes Hoy, Pedidos y Clientes a mano. Más abre todas las secciones. En ordenador, despliega el área que necesites en el menú lateral." },
-    { anchor: "hoy", title: "Hoy", body: "Tu resumen del día: tareas pendientes, solicitudes web y producción. El calendario y la apertura se gestionan desde Operaciones." },
-    { anchor: "pedidos", title: "Operaciones", body: "Gestiona pedidos, revisa cobros pendientes y organiza la producción y el calendario de reparto." },
-    { anchor: "clientes", title: "Clientes", body: "Consulta clientes, atiende consultas web, prepara promociones y consulta sus resultados." },
-    { anchor: "tienda", title: "Tienda", body: "Productos y precios, recetas, ingredientes y packaging. Aquí también editas el contenido de la web." },
-    { anchor: "cuentas", title: "Ventas", body: "Consulta los cobros y devoluciones de los pedidos, sus comisiones y los productos más vendidos. Puedes filtrar pedidos online o manuales y exportar el historial cargado." },
-    { anchor: "ajustes", title: "Configuración", body: "Lo que se toca una vez: los datos del negocio, quién puede entrar al panel, y el registro de quién hizo qué." },
-    { title: "Eso es todo", body: "Cuando dudes de algo, en Ayuda tienes esta guía completa. A hornear 🥐" },
+    { title: "Este es tu panel", body: "En el móvil tienes Hoy, Pedidos, Preparar y Cobros a mano. Más abre las áreas completas. En ordenador las tienes en el menú lateral." },
+    { anchor: "hoy", title: "Hoy", body: "Empieza por lo pendiente: coordinación, cobros, mensajes y consultas. Cada acceso abre su lista de trabajo." },
+    { anchor: "pedidos", title: "Pedidos", body: "Busca el pedido, confirma sus datos y revisa el siguiente paso. Entrega, Pago, Editar y Notas organizan su detalle." },
+    { anchor: "produccion", title: "Producción y entregas", body: "Preparar muestra las cantidades por fecha y el acceso al obrador. Entregar reúne los pedidos listos y en reparto, incluidos pendientes anteriores." },
+    { anchor: "clientes", title: "Clientes", body: "Las fichas, WhatsApp y las consultas de la web están juntos para atender a cada persona." },
+    { anchor: "tienda", title: "Tienda", body: "Productos, promociones, contenido y calendario de apertura. Aquí decides qué ofreces y cuándo se puede pedir." },
+    { anchor: "cuentas", title: "Ventas y costos", body: "Consulta las ventas de los pedidos y calcula recetas, ingredientes y envases en su propia sección." },
+    { anchor: "ajustes", title: "Configuración", body: "Datos del negocio, equipo, correos automáticos y registro de actividad. Los ajustes quedan separados del trabajo diario." },
+    { title: "Todo a mano", body: "Usa la búsqueda del panel para encontrar un pedido o una tarea. En Ayuda puedes volver a consultar esta guía." },
   ],
   editor: [
     { title: "Bienvenido al equipo", body: "Esto es lo que puedes hacer. Son tres cosas, así que es rápido." },
@@ -117,43 +118,49 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       howTo: [{ goal: "Preparar la próxima jornada", steps: ["Abre Producción y elige la fecha de entrega.", "Revisa las cantidades previstas y las que ya están confirmadas.", "Abre el obrador para gestionar la preparación y las entregas."] }],
     },
     {
+      id: "entregas", heading: "Entregas y retiros",
+      lead: "Pedidos ya preparados que esperan retiro, salida a reparto o confirmación de entrega.",
+      can: ["Ves pendientes de todas las fechas, incluidos atrasados y sin fecha.", "Filtras por día, forma de entrega o cliente y abres el pedido para gestionarlo."],
+      howTo: [{ goal: "Resolver una entrega", steps: ["Abre Producción y entregas › Entregar.", "Elige un pedido listo o en reparto y revisa su dirección y forma de entrega.", "Registra el avance correspondiente desde el pedido cuando ocurra."] }],
+    },
+    {
       id: "costos",
       heading: "Recetas, ingredientes y packaging",
-      lead: "En Tienda calculas la masa, las unidades y las docenas con sus envases.",
+      lead: "En Ventas y costos calculas la masa, las unidades y las docenas con sus envases.",
       can: ["Editas las recetas existentes sin tener que volver a introducirlas.", "Vinculas ingredientes con las compras registradas y añades cajas y stickers."],
-      howTo: [{ goal: "Completar el costo de una docena", steps: ["Abre Tienda › Recetas, ingredientes y packaging.", "Revisa el rendimiento de la receta y los ingredientes vinculados.", "Añade el envase y su cantidad para consultar el costo completo de materiales."] }],
+      howTo: [{ goal: "Completar el costo de una docena", steps: ["Abre Ventas y costos › Recetas y costos.", "Revisa el rendimiento de la receta y los ingredientes vinculados.", "Añade el envase y su cantidad para consultar el costo completo de materiales."] }],
     },
     {
       id: "hoy",
       heading: "Hoy",
       lead: "El tablero con el que se arranca la mañana: qué hornear, qué cobrar, qué coordinar y qué solicitudes atender.",
       can: [
-        "Ves de un vistazo qué hay que hornear hoy.",
-        "Los cuadros de arriba te llevan directo a lo que necesita acción: Zelle por verificar, pedidos por coordinar.",
+        "Accedes a Preparar para consultar las cantidades de cada fecha.",
+        "Los cuadros de arriba te llevan a coordinación, cobros, WhatsApp y consultas web.",
         "Tienes un acceso al calendario y a la apertura de la tienda.",
-        "Producción usa los mismos datos que el obrador. Sus accesos abren directamente los pedidos por revisar, listos o en reparto.",
+        "Preparar y Entregar abren sus propias listas, sin mezclar sus formularios en Hoy.",
       ],
       howTo: [
         {
           goal: "Empezar el día sin que se me escape nada",
           steps: [
             "Abre Hoy y mira los cuadros de arriba: si alguno tiene número, hay algo esperándote.",
-            "Toca el cuadro y te lleva a la lista exacta (los Zelle sin verificar, o los pedidos sin fecha confirmada).",
-            "Consulta Producción de hoy: distingue unidades por empezar y total del día, con horno y congeladas separados. Abre el obrador para trabajar.",
+            "Toca el cuadro para abrir su lista: direcciones y fechas pendientes, cobros por revisar o consultas.",
+            "Abre Preparar para consultar las cantidades del obrador y Entregar para los pedidos listos o en reparto.",
           ],
         },
       ],
     },
     {
       id: "disponibilidad",
-      heading: "Calendario y reparto",
-      lead: "En Producción organizas la apertura, los días de producción y las franjas de reparto.",
+      heading: "Calendario de la tienda",
+      lead: "En Tienda organizas la apertura, los días de producción y las franjas de reparto.",
       can: ["Abres o cierras la tienda.", "Cierras días de producción y consultas el cupo comprometido.", "Configuras los días habituales de reparto y las fechas excepcionales."],
       howTo: [
         {
           goal: "Cerrar un día que no horneas",
           steps: [
-            "En Operaciones › Calendario y reparto, busca «Los próximos días».",
+            "En Tienda › Calendario de la tienda, busca «Los próximos días».",
             "Toca el día: queda tachado y en gris.",
             "Desde ese momento la web deja de tomar pedidos para ese día.",
             "Para volver a abrirlo, tócalo otra vez.",
@@ -172,7 +179,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Cerrar la tienda unos días",
           steps: [
-            "En Operaciones › Calendario y reparto, usa el interruptor de Tienda abierta / cerrada.",
+            "En Tienda › Calendario de la tienda, usa el interruptor de Tienda abierta / cerrada.",
             "Antes de cerrarla, escribe el mensaje que quieres que vea la gente en Configuración › Negocio.",
             "Con la tienda cerrada nadie puede hacer un pedido nuevo. Los que ya están siguen su curso normal.",
           ],
@@ -310,17 +317,17 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
     {
       id: "pagos",
       heading: "Cobros pendientes",
-      lead: "Pedidos con Zelle por revisar y facturas de clientes pendientes de cobro.",
+      lead: "Pagos pendientes, saldos tras una edición, facturas y devoluciones que necesitan revisión.",
       diagram: "dinero",
       can: [
         "Ves el comprobante que subió el cliente y, si el dinero llegó, marcas el pedido como pagado.",
-        "Ves cuáles llevan esperando y desde cuándo.",
+        "Filtras por tipo de revisión y abres el pedido para consultar sus datos y comprobantes.",
       ],
       howTo: [
         {
           goal: "Cobrar un pago por Zelle",
           steps: [
-            "Entra en Operaciones › Cobros pendientes para revisar Zelle y facturas de Stripe.",
+            "Entra en Pedidos › Cobros pendientes y abre el pedido que quieras revisar.",
             "Abre el comprobante y compruébalo contra tu cuenta de Zelle de verdad.",
             "Comprueba remitente, importe y fecha en tu banco, y toca “Confirmar ingreso en el banco”. El cliente recibe la confirmación.",
           ],
@@ -363,7 +370,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       ],
       cant: [
         "Los ajustes del negocio (Zelle, envío, tope de docenas) ya no están aquí: están en Configuración › Negocio.",
-        "La apertura, los días y el reparto están en Operaciones › Calendario y reparto.",
+        "La apertura, los días y el reparto están en Tienda › Calendario de la tienda.",
       ],
       howTo: [
         {
@@ -481,9 +488,9 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         "Pones a qué Zelle te pagan y a nombre de quién: es lo que ve el cliente al pagar.",
         "Escribes tus puntos de retiro, uno por línea.",
         "Fijas el costo de envío y el recargo por tarjeta.",
-        "En Operaciones › Calendario y reparto eliges los días habituales y habilitas o cierras fechas excepcionales. Guarda el calendario para aplicarlo a la tienda.",
+        "En Tienda › Calendario de la tienda eliges los días habituales y habilitas o cierras fechas excepcionales. Guarda el calendario para aplicarlo a la tienda.",
         "Una excepción de un solo pedido se acuerda desde su gestión sin abrir esa fecha a otros clientes.",
-        "Pones el tope de docenas por día, que es lo que llena los días en la agenda de Operaciones › Calendario y reparto.",
+        "Pones el tope de docenas por día, que es lo que llena los días en la agenda de Tienda › Calendario de la tienda.",
         "Eliges cuántos días tiene un cliente para pagar una factura de Stripe.",
         "Escribes el mensaje que se ve cuando cierras la tienda.",
       ],
@@ -501,7 +508,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
           goal: "Poner el tope de docenas que puedo hornear",
           steps: [
             "En «Producción», escribe cuántas docenas aceptas por día. Un 0 es sin límite.",
-            "Ve a Operaciones › Calendario y reparto: en «Los próximos días» cada día enseña cuánto llevas de ese tope.",
+            "Ve a Tienda › Calendario de la tienda: en «Los próximos días» cada día enseña cuánto llevas de ese tope.",
             "Cuando un día se llena, la web deja de tomar pedidos para esa fecha sola.",
           ],
         },
@@ -713,3 +720,4 @@ export const GLOSSARY: GlossaryEntry[] = [
   { term: "Registro", def: "El historial de quién hizo qué en el panel. No se edita ni se borra." },
   { term: "Señalado", def: "Una acción del Registro que conviene mirar dos veces. No significa que esté mal: significa que importa." },
 ];
+

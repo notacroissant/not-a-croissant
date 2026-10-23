@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ALIAS_DE_SECCION, EDITOR_SECTIONS, GROUP_OF, NAV, navFor, SECTION_INFO, type Section } from "../panelNav";
+import { ALIAS_DE_SECCION, EDITOR_SECTIONS, GROUP_OF, NAV, MOBILE_NAV, navFor, SECTION_INFO, type Section } from "../panelNav";
 
 /**
  * El reparto del panel.
@@ -39,12 +39,15 @@ describe("la barra", () => {
   });
 
   it("expone las áreas de trabajo con acceso directo a producción y costos", () => {
-    expect(NAV.map(group => group.label)).toEqual(expect.arrayContaining(["Hoy", "Operaciones", "Clientes", "Tienda", "Ventas", "Configuración"]));
+    expect(NAV.map(group => group.label)).toEqual(expect.arrayContaining(["Hoy", "Pedidos", "Producción y entregas", "Clientes", "Tienda", "Ventas y costos", "Configuración"]));
     expect(NAV.length).toBe(7);
-    expect(NAV.slice(0, 3).map(g => g.key)).toEqual(["hoy", "whatsapp", "pedidos"]);
-    expect(GROUP_OF.whatsapp).toBe("whatsapp");
-    expect(GROUP_OF.costos).toBe(GROUP_OF.productos);
-    expect(GROUP_OF.produccion).toBe("pedidos");
+    expect(MOBILE_NAV.map(s => s.key)).toEqual(["hoy", "pedidos", "produccion", "pagos"]);
+    expect(GROUP_OF.promos).toBe(GROUP_OF.productos);
+    expect(GROUP_OF.disponibilidad).toBe("tienda");
+    expect(NAV.slice(0, 3).map(g => g.key)).toEqual(["hoy", "pedidos", "produccion"]);
+    expect(GROUP_OF.whatsapp).toBe("clientes");
+    expect(GROUP_OF.costos).toBe(GROUP_OF.ventas);
+    expect(GROUP_OF.produccion).toBe(GROUP_OF.entregas);
     expect(GROUP_OF).not.toHaveProperty("socios");
     expect(ALIAS_DE_SECCION.socios).toBe("promos");
   });
@@ -102,7 +105,7 @@ describe("lo que ve un editor", () => {
   it("no hay pedidos ni dinero en su barra", () => {
     // No es sólo cosmética: las reglas de Firestore le rechazan esas lecturas,
     // así que una pestaña de más sería una pantalla rota.
-    for (const s of ["pedidos", "clientes", "pagos", "ventas", "negocio", "equipo", "registro", "costos", "produccion"] as Section[]) {
+    for (const s of ["pedidos", "clientes", "pagos", "ventas", "negocio", "equipo", "registro", "costos", "produccion", "entregas"] as Section[]) {
       expect(EDITOR_SECTIONS.has(s), s).toBe(false);
     }
   });
@@ -131,4 +134,5 @@ describe("website-only administration", () => {
     expect(panelSearch("proveedores", false)).toEqual([]);
   });
 });
+
 
