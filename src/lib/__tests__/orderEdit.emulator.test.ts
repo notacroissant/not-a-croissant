@@ -440,3 +440,39 @@ describe.skipIf(!HAY_EMULADOR)("editar un pedido contra Firestore", () => {
     });
   });
 });
+
+
+describe.skipIf(!HAY_EMULADOR)('address-only edits', () => {
+  const address = { line1: '10 Test St', line2: '2B', city: 'New York', zip: '10001', instructions: 'Ring bell', lat: 40.7, lng: -74 };
+  it('saves the address without changing the delivery fee, quantities or stock, and clears stale coordinates', async () => {
+    const items = [linea('cf', 1)];
+    await sembrar(items, { cf: 10 }, { fulfillment: 'delivery', address, deliveryFeeCents: 500, totalCents: items[0].lineTotalCents + 500 });
+    const res = await editar({ items: [{ productId: 'cf', qty: 1 }], address: { ...address, line1: '20 Test St', line2: '', instructions: '' } });
+    expect(res.status).toBe(200); expect((await res.json()).unchanged).not.toBe(true);
+    const o = await pedido();
+    expect(o.address).toMatchObject({ line1: '20 Test St', line2: null, instructions: null, lat: null, lng: null });
+    expect(o.fulfillment).toBe('delivery'); expect(o.deliveryFeeCents).toBe(500);
+    expect(o.totalCents).toBe(items[0].lineTotalCents + 500); expect(o.items[0].qty).toBe(1); expect(await stockDe('cf')).toBe(10);
+  });
+  it('allows missing manual delivery details to be completed and rejects an explicit empty street', async () => {
+    await sembrar([linea('cf', 1)], { cf: 10 }, { fulfillment: 'delivery', address: null });
+    expect((await editar({ items: [{ productId: 'cf', qty: 1 }], address })).status).toBe(200);
+    const before = await pedido();
+    expect((await editar({ items: [{ productId: 'cf', qty: 1 }], address: { ...address, line1: '' } })).status).toBe(400);
+    expect(await pedido()).toEqual(before);
+  });
+});
+
+describe.skipIf(!HAY_EMULADOR)('private note write failures', () => {
+  it('does not silently delete a note when its order is missing, and saves both records atomically', async () => {
+    const { guardarNotaInterna } = await import('../notaInterna');
+    const note = db.doc(`orderNotes/${ORDER_ID}`);
+    await note.set({ note: 'Conservar' });
+    await expect(guardarNotaInterna(ORDER_ID, '')).rejects.toThrow();
+    expect((await note.get()).data()?.note).toBe('Conservar');
+    await sembrar([linea('cf', 1)], { cf: 10 }, { adminNote: 'Legacy' });
+    await guardarNotaInterna(ORDER_ID, '  Nueva nota  ');
+    expect((await note.get()).data()?.note).toBe('Nueva nota'); expect((await pedido()).adminNote).toBeNull();
+    await guardarNotaInterna(ORDER_ID, ''); expect((await note.get()).exists).toBe(false);
+  });
+});

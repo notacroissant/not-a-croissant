@@ -1,0 +1,21 @@
+.overview { display: grid; gap: 12px; margin-bottom: 18px; }
+.heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.heading h3 { font-size: 18px; margin: 0; overflow-wrap: anywhere; }
+.next { padding: 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--cream-alt); display: grid; gap: 6px; }
+.eyebrow { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; color: var(--text-faint); }
+.next strong { font-size: 17px; }
+.next p { margin: 0; font-size: 13px; line-height: 1.5; }
+.next button { justify-self: start; min-height: 44px; margin-top: 4px; }
+.facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin: 0; }
+.facts div { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 10px; min-width: 0; overflow-wrap: anywhere; }
+.facts dt { font-size: 11px; color: var(--text-faint); }
+.facts dd { margin: 0; font-size: 14px; font-weight: 700; }
+.facts small { font-size: 12px; font-weight: 400; display: block; margin-top: 4px; line-height: 1.5; }
+.products { margin: 0; font-size: 13px; line-height: 1.6; }
+.conflict { margin: 10px 0; padding: 12px; border: 1px solid var(--terracotta); border-radius: 10px; font-size: 13px; line-height: 1.5; }
+.conflict p { margin: 0 0 8px; }
+.conflict div { display: flex; flex-wrap: wrap; gap: 8px; }
+.conflict button { min-height: 44px; }
+.saveStatus { font-size: 12px; margin: 8px 0; }
+.secondary { margin-top: 22px; }
+.secondary > summary { cursor: pointer; min-height: 44px; padding: 12px 0; font-weight: 700; font-size: 13px; }

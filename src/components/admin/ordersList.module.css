@@ -1,4 +1,4 @@
-.workspace { display: grid; gap: 10px; min-width: 0; }
+.workspace { container-type: inline-size; display: grid; gap: 10px; min-width: 0; }
 .filters { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; padding: 4px; background: var(--cream-alt); border-radius: 12px; }
 .filters button { display: flex; justify-content: center; align-items: center; gap: 5px; min-height: 44px; border: 0; background: transparent; color: var(--ink); padding: 8px 4px; border-radius: 8px; font: inherit; font-size: 12px; cursor: pointer; }
 .filters button[aria-pressed="true"] { background: var(--brand-paper); color: var(--maroon); box-shadow: 0 1px 4px rgb(var(--ink-rgb) / .12); font-weight: 700; }
@@ -42,3 +42,19 @@
 }
 @media(max-width: 500px) { .options { grid-template-columns: 1fr; } .filters button { font-size: 11px; } .results { font-size: 11px; } }
 @media(max-width: 350px) { .filters button { flex-direction: column; gap: 2px; font-size: 10px; } }
+
+
+.tasks { display: flex; flex-wrap: wrap; gap: 8px; }
+.tasks button { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: 1 1 170px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--brand-paper); color: var(--ink); padding: 10px 12px; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.tasks button[aria-pressed="true"] { background: var(--ink); color: var(--cream); }
+.tasks button:focus-visible { outline: 3px solid var(--terracotta); outline-offset: 2px; }
+@container (max-width: 1000px) {
+ .columns { display: none; }
+ .list { border: 0; background: transparent; display: grid; gap: 10px; overflow: visible; }
+ .row { grid-template-columns: 1fr 1fr; gap: 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--cream); }
+ .customer,.products,.next { grid-column: 1 / -1; }
+ .customer { padding-bottom: 8px; border-bottom: 1px solid var(--line-strong); }
+ .label { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; opacity: .75; }
+ .next { border-top: 1px solid var(--line-strong); padding-top: 10px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+ .next .label { width: 100%; }
+}

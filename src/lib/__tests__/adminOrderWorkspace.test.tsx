@@ -153,3 +153,98 @@ it('never duplicates customer links across live updates, address proposals and t
     expect(warnings.mock.calls.filter(args => args.map(String).join(' ').includes('same key'))).toHaveLength(0);
   } finally { warnings.mockRestore(); }
 });
+
+
+it('keeps a typed note across live changes and requires resolving the conflict before saving', async () => {
+ await open(); await data(sample, false, 'Nota original');
+ await act(async () => tab('Notas y avisos').click());
+ const draft = document.querySelector<HTMLTextAreaElement>('[aria-label="Nota interna"]')!;
+ await act(async () => input(draft, 'Mi borrador'));
+ await data(sample, false, 'Nota de otra sesión');
+ expect(draft.value).toBe('Mi borrador'); expect(btn('Guardar nota').disabled).toBe(true);
+ expect(document.body.textContent).toContain('La nota guardada cambió');
+ await act(async () => btn('Conservar mi nota').click());
+ await act(async () => btn('Guardar nota').click());
+ expect(actions.saveNote).toHaveBeenCalledWith(expect.anything(), 'Mi borrador');
+ await data(sample, false, 'Mi borrador');
+ expect(document.body.textContent).not.toContain('La nota guardada cambió');
+});
+
+it('can load the remote note and follows later changes when no draft is pending', async () => {
+ await open(); await data(); await act(async () => tab('Notas y avisos').click());
+ const draft = document.querySelector<HTMLTextAreaElement>('[aria-label="Nota interna"]')!;
+ await act(async () => input(draft, 'Borrador local'));
+ await data(sample, false, 'Nota guardada');
+ await act(async () => btn('Cargar nota guardada').click()); expect(draft.value).toBe('Nota guardada');
+ await data(sample, false, 'Nueva nota'); expect(draft.value).toBe('Nueva nota');
+});
+
+it('keeps the note editor mounted through a listener failure and retry', async () => {
+ await open(); await data(); await act(async () => tab('Notas y avisos').click());
+ const draft = document.querySelector<HTMLTextAreaElement>('[aria-label="Nota interna"]')!;
+ await act(async () => input(draft, 'No perder esta nota'));
+ await act(async () => mocks.listeners.get('orders/old')!.error());
+ await act(async () => btn('Reintentar').click());
+ expect(document.querySelector('[aria-label="Nota interna"]')).toBe(draft);
+ expect(draft.value).toBe('No perder esta nota');
+ expect(document.querySelector('fieldset')!.disabled).toBe(true);
+ await data(); expect(draft.value).toBe('No perder esta nota');
+ expect(document.querySelector('fieldset')!.disabled).toBe(false);
+});
+
+it('keeps date and time-slot drafts together and prevents saving over an unseen update', async () => {
+ await open(); await data({ ...sample, confirmedDate: '2026-11-01', confirmedTimeSlot: 'morning' });
+ const date = document.querySelector<HTMLInputElement>('[aria-label="Fecha acordada"]')!;
+ await act(async () => input(date, '2026-11-02'));
+ await data({ ...sample, confirmedDate: '2026-11-03', confirmedTimeSlot: 'midday' });
+ expect(date.value).toBe('2026-11-02'); expect(btn('Actualizar fecha y franja').disabled).toBe(true);
+ await act(async () => btn('Conservar mi fecha').click());
+ await act(async () => btn('Actualizar fecha y franja').click());
+ expect(actions.confirmDate).toHaveBeenCalledWith(expect.anything(), '2026-11-02', 'morning');
+});
+
+it('guards an immediate double click and never reports a failed note save as success', async () => {
+ let finish!: (ok: boolean) => void;
+ actions.saveNote.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+ await open(); await data(); await act(async () => tab('Notas y avisos').click());
+ const draft = document.querySelector<HTMLTextAreaElement>('[aria-label="Nota interna"]')!;
+ await act(async () => input(draft, 'Conservar tras fallo'));
+ const save = btn('Guardar nota');
+ await act(async () => { save.click(); save.click(); });
+ expect(actions.saveNote).toHaveBeenCalledTimes(1);
+ await act(async () => finish(false));
+ expect(document.body.textContent).toContain('No se pudo guardar la nota');
+ expect(document.body.textContent).not.toContain('Nota guardada.'); expect(draft.value).toBe('Conservar tras fallo');
+ await act(async () => btn('Guardar nota').click());
+ expect(document.body.textContent).toContain('Nota guardada.');
+});
+
+it('shows the amount still due and navigates to payment without executing a payment action', async () => {
+ await open(); await data({ ...sample, status: 4, paymentStatus: 'paid', balanceDueCents: 500 });
+ const overview = document.querySelector('[aria-label="Resumen del pedido"]')!;
+ expect(overview.textContent).toContain('Por cobrar $5.00');
+ await act(async () => btn('Ir a pago').click());
+ expect(tab('Pago').getAttribute('aria-selected')).toBe('true'); expect(actions.payment).not.toHaveBeenCalled(); expect(verify).not.toHaveBeenCalled();
+ expect(document.querySelector('details > summary')?.textContent).not.toBe('Cancelar o reembolsar');
+});
+
+it('accepts the saved trimmed note without inventing a remote editing conflict', async () => {
+ await open(); await data(); await act(async () => tab('Notas y avisos').click());
+ const draft = document.querySelector<HTMLTextAreaElement>('[aria-label="Nota interna"]')!;
+ await act(async () => input(draft, '  Guardar sin espacios  '));
+ await act(async () => btn('Guardar nota').click());
+ expect(actions.saveNote).toHaveBeenCalledWith(expect.anything(), 'Guardar sin espacios');
+ await data(sample, false, 'Guardar sin espacios'); expect(draft.value).toBe('Guardar sin espacios');
+ expect(document.body.textContent).not.toContain('La nota guardada cambió');
+});
+
+it('retains the payment task opened by the next-step button when switching tabs', async () => {
+ await open(); await data({ ...sample, confirmedDate: '2026-11-01' });
+ await act(async () => btn('Ir a pago').click());
+ const panel = document.querySelector('[role="tabpanel"][aria-labelledby$="-tab-pago"]')!;
+ const content = panel.firstElementChild;
+ expect(content).not.toBeNull();
+ await act(async () => tab('Pedido y entrega').click());
+ expect(panel.firstElementChild).toBe(content);
+ await act(async () => tab('Pago').click()); expect(panel.firstElementChild).toBe(content);
+});

@@ -39,6 +39,7 @@ export default function Sheet({
   subtitle,
   children,
   footer,
+  maxWidth = 520,
 }: {
   open: boolean;
   onClose: () => void;
@@ -47,6 +48,7 @@ export default function Sheet({
   children: ReactNode;
   /** Barra fija abajo (los botones de acción), siempre a la vista. */
   footer?: ReactNode;
+  maxWidth?: number;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const scrollBody = useRef<HTMLDivElement>(null);
@@ -189,7 +191,7 @@ export default function Sheet({
         style={{
           background: "var(--brand-paper)",
           width: "100%",
-          maxWidth: 520,
+          maxWidth,
           maxHeight: "100%",
           minHeight: 0,
           display: "flex",
@@ -265,3 +267,4 @@ export default function Sheet({
     document.body
   );
 }
+

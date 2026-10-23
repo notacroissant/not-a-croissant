@@ -2,7 +2,7 @@
 import EmailHistory from "./EmailHistory";
 import PaymentDateField from "./PaymentDateField";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Sheet from "@/components/ui/Sheet";
 import QtyStepper from "@/components/ui/QtyStepper";
 import { IconLabel } from "@/components/ui/Icon";
@@ -94,6 +94,7 @@ export default function EditarPedido({
   );
   const [motivo, setMotivo] = useState(order.discountReason ?? "");
   const [busy, setBusy] = useState(false);
+  const saveLock = useRef(false);
   const [error, setError] = useState("");
 
   // ── Retiro o domicilio ───────────────────────────────────────────────
@@ -117,6 +118,8 @@ export default function EditarPedido({
   );
   const envioEscritoCents = Math.max(0, Math.round((Number(envio.replace(",", ".")) || 0) * 100));
   const cambiaEntrega = entrega !== entregaOriginal;
+  const cambiaDireccion = entrega === "delivery" && (Object.keys(dir) as (keyof typeof dir)[])
+    .some(key => dir[key].trim() !== (order.address?.[key] ?? ""));
   const cambioDeEntrega = cambiaEntrega
     ? {
         fulfillment: entrega,
@@ -149,6 +152,7 @@ export default function EditarPedido({
   const hayCambios =
     cambio ||
     cambiaEntrega ||
+    cambiaDireccion ||
     Object.keys(next.stockDelta).length > 0 ||
     next.discountCents !== (order.discountCents ?? 0) ||
     (next.discountReason || "") !== (order.discountReason ?? "");
@@ -156,6 +160,7 @@ export default function EditarPedido({
   const faltaMotivo = discount.value > 0 && !motivo.trim();
 
   async function guardar() {
+    if (saveLock.current) return;
     setError("");
     if (outcome.kind === "refund") {
       setError(`Primero devuelve ${fmtCents(outcome.cents)} desde Reembolsar en el pedido. Después podrás guardar este cambio.`);
@@ -177,12 +182,14 @@ export default function EditarPedido({
       setError("Escribe el motivo del descuento — dentro de tres meses, un −$5 sin motivo no se puede auditar.");
       return;
     }
+    saveLock.current = true;
     setBusy(true);
     try {
       const err = await onSave({
         orderId: order.id,
         items: lines,
         discount,
+        ...(cambiaDireccion && !cambiaEntrega ? { address: dir } : {}),
         ...(cambiaEntrega
           ? {
               fulfillment: entrega,
@@ -193,7 +200,10 @@ export default function EditarPedido({
       });
       if (err) setError(err);
       else onClose();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "No se pudo confirmar el guardado. Tus cambios siguen aquí; revisa el pedido antes de reintentar.");
     } finally {
+      saveLock.current = false;
       setBusy(false);
     }
   }
@@ -217,6 +227,7 @@ export default function EditarPedido({
             <button
               type="button"
               onClick={onClose}
+              disabled={busy}
               className="btn"
               style={{ flex: 1, padding: 12, fontSize: 13, background: "#fff", border: "1px solid var(--line-strong)", color: "rgb(var(--ink-rgb) / .7)", fontWeight: 700 }}
             >
@@ -235,6 +246,7 @@ export default function EditarPedido({
         </div>
       }
     >
+      <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <SectionLabel>Productos</SectionLabel>
       <div style={{ display: "flex", flexDirection: "column", gap: 9, marginBottom: 16 }}>
         {products.map((p) => {
@@ -400,6 +412,7 @@ export default function EditarPedido({
         {next.deliveryFeeCents > 0 && <Fila label="Envío (no cambia)" value={fmtCents(next.deliveryFeeCents)} />}
         {next.cardFeeCents > 0 && <Fila label="Recargo tarjeta (ya cobrado)" value={fmtCents(next.cardFeeCents)} />}
       </div>
+      </fieldset>
     </Frame>
   );
 }
@@ -650,3 +663,4 @@ function ResumenDinero({
 function InlineEditor({ children, footer }: { children: React.ReactNode; footer?: React.ReactNode; open?: boolean; onClose?: () => void; title?: React.ReactNode; subtitle?: React.ReactNode }) {
   return <div>{children}<div style={{ marginTop: 18, borderTop: "1px solid var(--line)", paddingTop: 14 }}>{footer}</div></div>;
 }
+
