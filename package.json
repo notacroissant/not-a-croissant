@@ -72,6 +72,9 @@
     "vite": "8.3.4",
     "@next/eslint-plugin-next": {
       "fast-glob": "npm:tinyglobby@0.2.17"
+    },
+    "jsdom": {
+      "undici": "8.12.2"
     }
   }
 }

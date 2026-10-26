@@ -11,7 +11,7 @@ import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { zelleOrderConfirmed } from "@/lib/zelleConfirmation";
-import ZelleOrderStatus from "@/components/portal/ZelleOrderStatus";
+import { confirmationState } from "@/lib/orderState";
 import GuestOrderNotice from "@/components/portal/GuestOrderNotice";
 import Chip from "@/components/ui/Chip";
 import Icon from "@/components/ui/Icon";
@@ -23,8 +23,8 @@ function ConfirmInner() {
   const params = useSearchParams();
   const orderId = params.get("order");
   const { clear, lines } = useCart();
-  const { getToken, isGuest } = useAuth();
-  const { t, locale } = useI18n();
+  const { getToken } = useAuth();
+  const { t } = useI18n();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<"missing" | "unavailable" | "cancelled" | null>(null);
@@ -103,15 +103,16 @@ function ConfirmInner() {
     </div>
   );
 
-  const reserved = !!order && order.fulfillment === "delivery" && order.paymentStatus !== "paid" && !order.confirmedDate;
-  const paid = order?.paymentStatus === "paid";
-  const confirmed = !!order && zelleOrderConfirmed(order);
-  const zellePending = !!order && order.paymentMethod === "zelle" && order.paymentStatus !== "paid" && !reserved;
+  const state = confirmationState(order);
+  const paid = state === "paid";
+  const reserved = state === "coordination";
+  const acceptedReceipt = state === "zelleReview" && zelleOrderConfirmed(order);
+  const canContinue = state === "pending" || state === "failed" || state === "zellePending";
 
   return (
     <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", padding: "24px 20px", gap: 14, overflowY: "auto", minHeight: 0, justifyContent: "flex-start", textAlign: "center" }}>
       {order && <GuestOrderNotice orderId={order.id} />}
-      <div
+      <div aria-hidden="true"
         style={{
           width: 88,
           height: 88,
@@ -124,37 +125,20 @@ function ConfirmInner() {
           fontSize: 40,
         }}
       >
-        {reserved ? <Icon name="truck" size={34} /> : <Icon name="check" size={34} stroke={2.4} />}
+        {paid ? <Icon name="check" size={34} stroke={2.4} /> : <Icon name={state === "failed" ? "alert" : reserved ? "truck" : "clock"} size={34} />}
       </div>
-      <div className="display" style={{ fontSize: 28, lineHeight: 1.05 }}>
-        {confirmed ? (locale === "en" ? "Order confirmed" : "Pedido confirmado") : reserved ? <>{t("confirm.reservedTitle1")}<br />{t("confirm.reservedTitle2")}</> : <>{t("confirm.receivedTitle1")}<br />{t("confirm.receivedTitle2")}</>}
+      <h1 className="display" style={{ fontSize: 28, lineHeight: 1.15, margin: 0 }}>
+        {t(`confirm.${state}Title`)}
+      </h1>
+      <div className="serif-italic" style={{ fontSize: 17, color: "var(--terracotta)" }}>
+        {t("confirm.orderLine", { num: order.orderNum, total: fmtCents(order.totalCents) })}
       </div>
-        <>
-          <div className="serif-italic" style={{ fontSize: 17, color: "var(--terracotta)" }}>
-            {t("confirm.orderLine", { num: order.orderNum, total: fmtCents(order.totalCents) })}
-          </div>
-          {reserved ? (
-            <Chip tone="amber" icon={<Icon name="lock" size={13} stroke={2.2} />}>{t("confirm.chipReserved")}</Chip>
-          ) : paid ? (
-            <Chip tone="green" icon={<Icon name="check" size={14} stroke={2.4} />}>{t("orders.paidConfirmed")}</Chip>
-          ) : confirmed ? (
-            <Chip tone="green" icon={<Icon name="check" size={14} />}>{locale === "en" ? "Receipt accepted" : "Comprobante aceptado"}</Chip>
-          ) : zellePending ? (
-            <Chip tone={order.zelleProofUrl ? "blue" : "amber"} icon={<Icon name="bank" size={13} stroke={2} />}>{t(order.zelleProofUrl ? "confirm.chipZelle" : "confirm.chipZellePending")}</Chip>
-          ) : null}
-        </>
-      <div style={{ fontSize: 13.5, lineHeight: 1.6, color: "rgb(var(--ink-rgb) / .7)" }}>
-        {reserved ? (
-          <>
-            <b>{t("confirm.reservedBodyBold")}</b> {order?.checkoutMode === "zelle-link" ? (locale === "en" ? "We will confirm your delivery and send you a link with Zelle payment instructions." : "Confirmaremos la entrega y te enviaremos un enlace con las instrucciones para pagar por Zelle.") : t(isGuest ? "checkout.reserveGuestRest" : "confirm.reservedBodyRest")}
-          </>
-        ) : confirmed ? (
-          <>{locale === "en" ? "Your order is booked for the date below." : "Tu pedido queda reservado para la fecha indicada."}</>
-        ) : order?.fulfillment === "delivery" ? (
-          <>{t("confirm.deliveryBody")}</>
-        ) : (
-          <>{t("confirm.pickupBody")}</>
-        )}
+      <Chip tone={paid ? "green" : state === "zelleReview" ? "blue" : "amber"}>
+        {t(paid ? "orders.paidConfirmed" : reserved ? "confirm.chipReserved" : state === "zelleReview" ? "confirm.chipZelle" : "confirm.unpaid")}
+      </Chip>
+      <div style={{ fontSize: 14, lineHeight: 1.6, maxWidth: 440, color: "rgb(var(--ink-rgb) / .8)" }}>
+        <p role="status" style={{ margin: 0 }}>{t(acceptedReceipt ? "confirm.receiptAcceptedBody" : `confirm.${state}Body`)}</p>
+        {paid && <p>{t(order.fulfillment === "delivery" ? "confirm.deliveryBody" : "confirm.pickupBody")}</p>}
         {order?.confirmedDate ? (
           <>
             <br />
@@ -168,18 +152,11 @@ function ConfirmInner() {
             <Icon name="calendar" size={13} style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }} />{t("confirm.datePreferredLabel")} <b>{order.pickupDate}</b> {t("confirm.datePreferredNote")}
           </>
         ) : null}
-        {!reserved && !confirmed && order?.paymentMethod === "zelle" && (
-          <>
-            <br />
-            <br />
-            {order.zelleProofUrl
-              ? t("confirm.zelleReceived")
-              : t(isGuest ? "confirm.zellePendingGuest" : "confirm.zellePending")}
-          </>
-        )}
       </div>
-      {order?.checkoutMode === "zelle-link" && order.zelleProofUrl && !paid && !order.cancelledAt && <ZelleOrderStatus order={order} />}
-      <Link href="/app/orders" className="btn btn-primary" style={{ padding: "15px 34px", fontSize: 14, marginTop: 8 }}>
+      {canContinue && <Link href={`/app/pay?order=${order.id}`} className="btn btn-primary" style={{ minHeight: 48, padding: "14px 24px", maxWidth: "100%", whiteSpace: "normal" }}>
+        {t(state === "zellePending" ? "confirm.continueZelle" : "confirm.continuePayment")}
+      </Link>}
+      <Link href="/app/orders" className="btn" style={{ padding: "14px 24px", minHeight: 48, maxWidth: "100%", whiteSpace: "normal", fontSize: 14, marginTop: 8 }}>
         {t("confirm.viewStatus")}
       </Link>
       <OrderWhatsAppButton orderNum={order.orderNum} />

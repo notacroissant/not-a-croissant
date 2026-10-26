@@ -137,7 +137,7 @@ export default function OrdersPage() {
                 )}
                 {inProgress.length > 0 && (
                   <>
-                    <GroupLabel count={inProgress.length}>{t("orders.inProgress")}</GroupLabel>
+                    <GroupLabel count={inProgress.length}>{t("orders.active")}</GroupLabel>
                     {inProgress.map((o) => <ActiveOrderCard key={o.id} order={o} />)}
                   </>
                 )}
@@ -213,7 +213,7 @@ function ActiveOrderCard({ order: o }: { order: Order }) {
   const fulfillment = o.fulfillment as Fulfillment;
   return (
     <div id={`order-${o.id}`} tabIndex={-1} style={{ background: "var(--ink)", color: "var(--cream)", borderRadius: 20, padding: "18px 20px", flex: "none", scrollMarginTop: 16 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "space-between", alignItems: "baseline" }}>
         <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--gold)" }}>
           {t("orders.orderLabel")} {o.orderNum} · {fulfillment === "delivery" ? "delivery" : "pickup"}
         </span>
