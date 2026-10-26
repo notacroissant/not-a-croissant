@@ -1,4 +1,5 @@
 "use client";
+import PaidConfirmation from "@/components/portal/PaidConfirmation";
 import OrderWhatsAppButton from "@/components/portal/OrderWhatsAppButton";
 
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -108,6 +109,8 @@ function ConfirmInner() {
   const reserved = state === "coordination";
   const acceptedReceipt = state === "zelleReview" && zelleOrderConfirmed(order);
   const canContinue = state === "pending" || state === "failed" || state === "zellePending";
+
+  if (paid) return <PaidConfirmation order={order} />;
 
   return (
     <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", padding: "24px 20px", gap: 14, overflowY: "auto", minHeight: 0, justifyContent: "flex-start", textAlign: "center" }}>

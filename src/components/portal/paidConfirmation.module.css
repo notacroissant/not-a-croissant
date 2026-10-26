@@ -1,0 +1,26 @@
+.page { flex: 1; min-height: 0; overflow-y: auto; padding: 28px 16px 40px; color: var(--ink); }
+.card { width: 100%; max-width: 580px; margin: 0 auto; border: 1px solid rgb(var(--ink-rgb) / .14); border-radius: 24px; overflow: hidden; background: #fffaf3; box-shadow: 0 16px 48px rgb(var(--ink-rgb) / .06); }
+.hero { text-align: center; background: #f6ddbe; padding: 28px 24px 32px; border-bottom: 1px solid rgb(var(--ink-rgb) / .12); }
+.eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; }
+.mascot { width: 112px; height: 112px; margin: 20px auto 16px; display: grid; place-items: center; border-radius: 50%; background: #fffaf3; transform: rotate(-6deg); }
+.mascot img { width: 88px; height: 88px; object-fit: contain; }
+.status { display: inline-flex; justify-content: center; align-items: center; gap: 7px; margin: 0 0 12px; font-size: 13px; font-weight: 700; color: #365744; }
+.hero h1 { margin: 0 auto; max-width: 400px; font-family: var(--font-serif); font-size: clamp(32px, 7vw, 48px); line-height: 1.08; font-weight: 400; letter-spacing: -.035em; text-wrap: balance; }
+.content { padding: 24px; }
+.summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; margin: 0 0 22px; padding-bottom: 22px; border-bottom: 1px dashed rgb(var(--ink-rgb) / .25); }
+.summary > div:last-child { text-align: right; }
+.summary dt { font-size: 11px; margin-bottom: 7px; opacity: .7; }
+.summary dd { margin: 0; font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+.date { display: flex; align-items: flex-start; gap: 12px; font-size: 14px; }
+.date > svg { flex-shrink: 0; margin-top: 2px; }
+.date p { margin: 6px 0; line-height: 1.5; }
+.date p span { display: block; font-size: 12px; opacity: .7; }
+.date small { display: block; line-height: 1.55; opacity: .8; }
+.next { margin: 24px 0; }
+.next h2 { font-size: 14px; margin: 0 0 8px; }
+.next p { font-size: 13px; line-height: 1.65; margin: 0; opacity: .8; }
+.primary { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 50px; padding: 14px 18px; white-space: normal; text-align: left; }
+.secondary { display: block; text-align: center; padding: 16px 8px 0; font-size: 13px; text-underline-offset: 4px; }
+.support { width: 100%; max-width: 580px; margin: 20px auto 0; display: grid; gap: 16px; overflow-wrap: anywhere; }
+.page a:focus-visible, .page button:focus-visible, .page summary:focus-visible { outline: 3px solid #9d572e; outline-offset: 4px; }
+@media (max-width: 360px) { .page { padding: 16px 12px 28px; } .hero { padding: 24px 18px; } .content { padding: 20px 18px; } .summary dd { font-size: 15px; } }

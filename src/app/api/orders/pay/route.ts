@@ -99,7 +99,6 @@ export async function POST(req: Request) {
       currency: "usd",
       automatic_payment_methods: { enabled: true },
       metadata: { orderId: order.id, orderNum: order.orderNum, userId: order.userId },
-      receipt_email: order.customerEmail || undefined,
       description: `Not a Croissant ${order.orderNum}`,
     });
     preparedIntentId = intent.id;
