@@ -1,4 +1,5 @@
 "use client";
+import WhatsAppOrderDraft from "./WhatsAppOrderDraft";
 import Image from "next/image";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, Fragment, type CSSProperties } from "react";
@@ -24,7 +25,7 @@ const statusLabel: Record<string, string> = { sending: "Enviando", accepted: "Ac
 const time = (date: number) => new Date(date).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
 const day = (date: number) => new Date(date).toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" });
 const clock = (date: number) => new Date(date).toLocaleString("es", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen = false }: { orders: Order[]; onOpenOrder: (id: string, tab?: OrderWorkspaceTab) => void; orderWorkspaceOpen?: boolean }) {
+export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen = false, onCreateOrder }: { onCreateOrder?: (payload: Record<string, unknown>) => Promise<string | null>; orders: Order[]; onOpenOrder: (id: string, tab?: OrderWorkspaceTab) => void; orderWorkspaceOpen?: boolean }) {
   const { user, profile, getToken } = useAuth();
   const [config, setConfig] = useState<Config | null>(null), [threads, setThreads] = useState<WhatsappThread[]>([]), [selected, setSelected] = useState("");
   const [thread, setThread] = useState<WhatsappThread | null>(null), [messages, setMessages] = useState<WhatsappMessage[]>([]);
@@ -214,6 +215,7 @@ export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen 
               {(index === 0 || day(messages[index - 1].createdAt) !== day(m.createdAt)) && <div className={styles.dayDivider}><span>{day(m.createdAt)}</span></div>}
               <div className={`${styles.message} ${m.direction === "out" ? styles.out : styles.in}`}>
                 <p>{m.body || "Adjunto recibido"}</p>{!!m.mediaCount && <small>{m.mediaCount} adjunto(s). Consulta los archivos en Twilio.</small>}
+                {m.direction === "in" && m.body.trim() && onCreateOrder && <WhatsAppOrderDraft threadId={thread.id} messageId={m.id} linked={!!thread.orderId} onCreate={onCreateOrder} onCreated={id => { void refresh(); onOpenOrder(id); }} />}
                 {m.automatic && <small>Pedido {m.orderNum}</small>}
                 {m.errorCode && <small>Error de Twilio: {m.errorCode}</small>}
                 {m.statusHistory?.length ? <details className={styles.deliveryHistory}><summary>Historial de entrega</summary>{m.statusHistory.map((h, i) => <p key={i}>{clock(h.at)} · {statusLabel[h.status] || h.status}{h.errorCode ? ` · Error ${h.errorCode}` : ""}</p>)}</details> : null}

@@ -1,3 +1,4 @@
+import { whatsappDraftAttempt, prepareWhatsappCommit, DraftCommitError } from "@/lib/whatsappDraftCommit";
 import { normalizeWhatsappPhone } from "@/lib/whatsappWorkspace";
 import { deliverySchedule, isDeliveryDate, isTimeSlot, type TimeSlot } from '@/lib/serviceSchedule';
 import { NextResponse } from "next/server";
@@ -26,6 +27,7 @@ function cleanStr(v: unknown): string {
 }
 
 interface Body {
+  aiDraftId?: string; aiReviewed?: boolean;
   prepaid?: { deliveries: number; requestId: string; amountCents: number; paidAt: number };
   customerName?: string;
   customerPhone?: string;
@@ -56,15 +58,21 @@ export async function POST(req: Request) {
   }
 
   let attempt;
+  let aiAttempt;
   try {
     if (!body || typeof body !== "object") return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
+    aiAttempt = await whatsappDraftAttempt(body as Record<string, unknown>, decoded.uid);
+    if (aiAttempt) {
+      const existing = (await aiAttempt.sourceRef.get()).data();
+      if (existing) return NextResponse.json({ ok: true, orderId: existing.orderId, orderNum: existing.orderNum });
+    }
     attempt = prepaidAttempt(body as Record<string, unknown>, decoded.uid);
     if (attempt) {
       const replay = await prepaidReplay(attempt);
       if (replay) return NextResponse.json(replay);
     }
   } catch (error) {
-    if (error instanceof PrepaidPlanError) return NextResponse.json({ error: error.message }, { status: error.status });
+    if (error instanceof PrepaidPlanError || error instanceof DraftCommitError) return NextResponse.json({ error: error.message }, { status: error.status });
     throw error;
   }
 
@@ -232,17 +240,26 @@ export async function POST(req: Request) {
   if (attempt) {
     try { return NextResponse.json(await createPrepaidPlan(attempt, doc, orderRef.id, cfg, actorFrom(decoded))); }
     catch (error) {
-      if (error instanceof PrepaidPlanError) return NextResponse.json({ error: error.message }, { status: error.status });
+      if (error instanceof PrepaidPlanError || error instanceof DraftCommitError) return NextResponse.json({ error: error.message }, { status: error.status });
       throw error;
     }
   }
-  await adminDb().runTransaction(async tx => {
+  let replay;
+  try { replay = await adminDb().runTransaction(async tx => {
+    const aiCommit = aiAttempt ? await prepareWhatsappCommit(tx, aiAttempt, orderRef.id, orderNum) : null;
+    if (aiCommit?.existing) return aiCommit.existing;
     const applyFirstPayment = await prepareFirstPayment(tx, { ...doc, id: orderRef.id }, {
       amountCents: paid ? totalCents : 0, paidAt: doc.paidAt, source: "manual",
     });
     tx.create(orderRef, doc);
     applyFirstPayment();
-  });
+    aiCommit?.apply();
+    return null;
+  }); } catch (error) {
+    if (error instanceof DraftCommitError) return NextResponse.json({ error: error.message }, { status: error.status });
+    throw error;
+  }
+  if (replay) return NextResponse.json({ ok: true, ...replay });
 
   // Best-effort stock decrement (clamped at 0). Manual orders never fail on
   // stock — the obrador decides what's actually available.

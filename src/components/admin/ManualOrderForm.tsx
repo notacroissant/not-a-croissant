@@ -1,4 +1,6 @@
 "use client";
+import type { WhatsappOrderDraft } from "@/lib/whatsappOrderDraft";
+import { validLedgerDate } from "@/lib/accounting";
 import { newYorkDateTime, parseNewYorkDateTime, validPaymentDate } from "@/lib/paymentDate";
 import { fourWeeklyDates, prepaidAmountError } from "@/lib/prepaidPlan";
 import PrepaidPlanFields from "@/components/admin/PrepaidPlanFields";
@@ -110,7 +112,7 @@ function ListaDePrecios({
   );
 }
 
-export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, onCreated }: { showTrigger?: boolean; onCreated?: (id: string) => void; onCreate: (payload: Record<string, unknown>) => Promise<string | null>; autoOpen?: number; orders?: Order[] }) {
+export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, onCreated, aiDraft }: { aiDraft?: WhatsappOrderDraft; showTrigger?: boolean; onCreated?: (id: string) => void; onCreate: (payload: Record<string, unknown>) => Promise<string | null>; autoOpen?: number; orders?: Order[] }) {
   const { catalog } = useCart();
   const store = useStoreConfig();
   // A precio mayorista, el catálogo entero se cuenta con la otra lista. No hay
@@ -128,8 +130,8 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
   useEffect(() => {
     if (autoOpen) setOpen(true);
   }, [autoOpen]);
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [name, setName] = useState(aiDraft?.customerName || "");
+  const [phone, setPhone] = useState(aiDraft?.customerPhone || "");
   const [email, setEmail] = useState("");
 
   // Existing-customer quick fill: typing a name, phone or email that matches a
@@ -179,8 +181,8 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
     setAutorrellenado(c.address ? "Traído de su último pedido, dirección incluida." : "Traído de su último pedido.");
   }
 
-  const [qty, setQty] = useState<Record<string, number>>({});
-  const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
+  const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries((aiDraft?.items || []).map(i => [i.productId, i.qty])));
+  const [fulfillment, setFulfillment] = useState<"pickup" | "delivery" | "">(aiDraft ? aiDraft.fulfillment || "" : "pickup");
   const [addr, setAddr] = useState({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
   // El envío de un mayorista se escribe: depende de dónde esté. En dólares,
   // como se teclea; a centavos sólo al mandarlo.
@@ -190,7 +192,8 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
   // cuanto se crea, justo abajo en submit().
   const [comprobante, setComprobante] = useState<File | null>(null);
   const { adjuntar } = useZelleProofAdmin();
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(aiDraft ? aiDraft.date || "" : today);
+  const [aiReviewed, setAiReviewed] = useState(false);
   const [timeSlot, setTimeSlot] = useState<TimeSlot | null>(null);
   const [paid, setPaid] = useState(false);
   const [method, setMethod] = useState("cash");
@@ -226,6 +229,7 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
   async function submit() {
     if (submitLock.current) return;
     setMsg("");
+    if (aiDraft && (!aiReviewed || !validLedgerDate(date) || !fulfillment || paid || weeklyPlan)) { setMsg("Revisa fecha y modalidad, y confirma la revisión. Este borrador se crea pendiente de pago."); return; }
     if (!name.trim()) { setMsg("Falta el nombre."); return; }
     if (!hasItems) { setMsg("Agrega al menos un producto."); return; }
     if (fulfillment === "delivery" && (!addr.line1.trim() || !addr.city.trim() || !addr.zip.trim())) {
@@ -245,6 +249,7 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
     setBusy(true);
     try {
       const nuevoId = await onCreate({
+        ...(aiDraft ? { aiDraftId: aiDraft.id, aiReviewed } : {}),
         customerName: name.trim(),
         customerPhone: phone.trim() || null,
         customerEmail: email.trim() || null,
@@ -319,13 +324,20 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
               <button disabled={busy} onClick={() => setOpen(false)} className="btn" style={{ flex: 1, padding: 13, fontSize: 13, background: "#fff", border: "1px solid var(--line-strong)", color: "var(--text-faint)", fontWeight: 700 }}>
                 Cancelar
               </button>
-              <button onClick={submit} className="btn btn-terracotta" disabled={busy || !name.trim() || !hasItems} style={{ flex: 2, padding: 13, fontSize: 14, opacity: busy || !name.trim() || !hasItems ? 0.5 : 1 }}>
+              <button onClick={submit} className="btn btn-terracotta" disabled={busy || !name.trim() || !hasItems || (!!aiDraft && (!aiReviewed || !validLedgerDate(date) || !fulfillment || paid || weeklyPlan))} style={{ flex: 2, padding: 13, fontSize: 14, opacity: busy || !name.trim() || !hasItems ? 0.5 : 1 }}>
                 {busy ? "Creando…" : weeklyPlan ? `Crear ${Number.isInteger(weeks) ? weeks : "—"} entregas pagadas` : "Crear pedido"}
               </button>
             </div>
           </div>
         }
       >
+    {aiDraft && <div style={{ padding: 12, border: "1px solid var(--line-strong)", borderRadius: 12, marginBottom: 12 }}>
+      <strong>Borrador de WhatsApp · revisa antes de crear</strong>
+      <blockquote style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: "12px 0" }}>{aiDraft.original}</blockquote>
+      {aiDraft.warnings.map(w => <p key={w}>{w}</p>)}
+      <p>Introduce la dirección si es delivery. Se crea pendiente de pago; registra el cobro aparte cuando esté verificado.</p>
+      <label style={{ display: "flex", gap: 10, padding: "12px 0" }}><input type="checkbox" checked={aiReviewed} disabled={busy} onChange={e => setAiReviewed(e.target.checked)} />Revisé productos, cantidades, dirección, modalidad y fecha acordada con el cliente, y comprobé que no existe ya este pedido.</label>
+    </div>}
     <fieldset disabled={busy} style={{ display: "flex", flexDirection: "column", gap: 11, border: 0, padding: 0, margin: 0, minWidth: 0 }}>
 
       <input className="field" value={name} onChange={(e) => { setName(e.target.value); setCustQ(e.target.value); setAutorrellenado(""); }} placeholder="Nombre del cliente *" />
@@ -448,10 +460,10 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
         <input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} style={{ flex: 1 }} />
       </div>
 
-      <PrepaidPlanFields weeks={weeks} onWeeks={value => { setWeeks(value); setPaid(false); }} active={weeklyPlan} onToggle={value => { setWeeklyPlan(value); setPaid(false); if (value && !["cash", "zelle"].includes(method)) setMethod("zelle"); }} date={date} total={total} amount={received} onAmount={setReceived} paidAt={planPaidAt} onPaidAt={setPlanPaidAt} />
+      {!aiDraft && <PrepaidPlanFields weeks={weeks} onWeeks={value => { setWeeks(value); setPaid(false); }} active={weeklyPlan} onToggle={value => { setWeeklyPlan(value); setPaid(false); if (value && !["cash", "zelle"].includes(method)) setMethod("zelle"); }} date={date} total={total} amount={received} onAmount={setReceived} paidAt={planPaidAt} onPaidAt={setPlanPaidAt} />}
 
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <button onClick={() => setPaid((v) => !v)} className="btn" style={{ padding: "10px 14px", fontSize: 12.5, fontWeight: 700, background: paid ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .1)", color: paid ? "#fff" : "var(--text-faint)" }}>
+        <button disabled={!!aiDraft} onClick={() => setPaid((v) => !v)} className="btn" style={{ padding: "10px 14px", fontSize: 12.5, fontWeight: 700, background: paid ? "var(--terracotta)" : "rgb(var(--ink-rgb) / .1)", color: paid ? "#fff" : "var(--text-faint)" }}>
           {paid ? method === "zelle" ? "Ingreso visto en el banco" : "✓ Cobrado" : "A cobrar"}
         </button>
         <select className="field" value={method} onChange={(e) => setMethod(e.target.value)} style={{ flex: 1 }}>

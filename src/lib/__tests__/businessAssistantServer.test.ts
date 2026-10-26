@@ -8,13 +8,14 @@ vi.mock('@/lib/firebase/admin', () => {
 });
 vi.mock('../accountingServer', () => ({ accountingData: state.ledger }));
 vi.mock('../ingredientCostsServer', () => ({ ingredientData: vi.fn() }));
+vi.mock('../assistantTodayServer', () => ({ loadTodayFacts: vi.fn(async () => ({ facts: [{ id: 'today-orders', label: 'Pedidos hoy', value: '2', href: '/app/admin?s=pedidos' }], warnings: [] })) }));
 vi.mock('../kitchenServer', () => ({ loadKitchen: vi.fn() }));
 import { runAssistant, savedAssistantResult, assistantThread } from '../businessAssistantServer';
 import { defaultLedgerConfig, DEFAULT_ACCOUNTS, ledgerToday } from '../accounting';
 const request = { requestId: 'one', mode: 'query' as const, question: 'Gastos', from: '2026-09-01', to: '2026-09-17', recipeId: '', productId: '' };
 const providerReply = (value: unknown) => new Response(JSON.stringify({ id: 'provider-chat', status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify(value) }] }], usage: { input_tokens: 100, output_tokens: 30 } }));
 beforeEach(() => {
-  state.docs.clear(); vi.stubEnv('OPENAI_API_KEY', 'test-secret'); vi.stubEnv('OPENAI_MODEL', 'gpt-4.1-mini');
+  state.docs.clear(); state.ledger.mockClear(); vi.stubEnv('OPENAI_API_KEY', 'test-secret'); vi.stubEnv('OPENAI_MODEL', 'gpt-4.1-mini');
   state.ledger.mockResolvedValue({ config: defaultLedgerConfig(), accounts: DEFAULT_ACCOUNTS, entries: [], bills: [], statements: [], issues: [], receivables: [], complete: false });
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ id: 'provider-1', status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify({ answer: 'El libro está incompleto.', factIds: ['expenses'], draft: null }) }] }], usage: { input_tokens: 100, output_tokens: 40 } }), { status: 200 })));
 });
@@ -86,4 +87,18 @@ describe('real provider contract and persistence', () => {
     state.docs.set(`accountingRequests/ai_${answer.id}`, { result: { id: 'entry' } });
     expect((await savedAssistantResult(answer.id, 'admin')).expenseRecorded).toBe(true);
   });
+});
+
+it('today uses operational facts without loading accounting and rejects expense drafts', async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(providerReply({ answer: 'Hay 2 pedidos hoy.', factIds: ['today-orders'], draft: null }));
+  const result = await runAssistant({ ...request, mode: 'today' }, 'admin');
+  expect(result.context).toEqual({ mode: 'today', from: ledgerToday(), to: ledgerToday() });
+  expect(state.ledger).not.toHaveBeenCalled();
+  const payload = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]!.body));
+  expect(JSON.parse(payload.input).facts[0].id).toBe('today-orders');
+  expect(payload.store).toBe(false);
+});
+it('does not read a WhatsApp draft as a business conversation', async () => {
+  state.docs.set('businessAssistantRuns/wa', { uid: 'admin', kind: 'whatsapp-order', status: 'complete', result: {} });
+  await expect(savedAssistantResult('wa', 'admin')).rejects.toMatchObject({ status: 404 });
 });
