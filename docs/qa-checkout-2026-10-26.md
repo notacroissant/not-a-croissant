@@ -33,13 +33,25 @@ Sí se observó que seleccionar delivery sustituía automáticamente la fecha po
 31; ese cambio implícito se elimina. La selección desde el calendario nativo queda
 pendiente de completar en un navegador/dispositivo que exponga el selector.
 
-Validación local: `npm test` (2071 pruebas Vitest y 16 de tooling), lint, tipos y
+Validación local: `npm test` (2073 pruebas Vitest y 16 de tooling), lint, tipos y
 auditoría sin vulnerabilidades. Los 677 tests de emuladores omitidos en esa ejecución
 no se cuentan como integración superada; la integración Firestore/Storage y Packaging
 debe comprobarse por separado en CI del último SHA. Las regresiones cubren ES/EN,
 validación y foco, estados de confirmación, conservación de datos, fechas explícitas,
 recuperación/idempotencia, importes, docenas, mínimo delivery, cupones y cancelación.
 Las pruebas de correos y pagos con mocks no acreditan entrega o cobro real.
+
+La preview del primer SHA de esta PR (`18bea2a`) quedó READY. Se verificó sin enviar
+pedidos: catálogo, docena de clásicas a $30, contacto inválido con error/foco y
+conservación de datos, delivery a $40 sin sustituir la fecha incompatible. CI y
+Packaging de ese SHA pasaron, incluyendo Firestore y Storage. Se deben verificar de
+nuevo los checks de cualquier commit posterior; el resultado vigente está en la PR.
+
+Pendiente la inspección visual a 320, 375 y 390 px y la revisión visual de los estados
+privados de confirmación/seguimiento. Los componentes se cubren con regresiones
+jsdom, pero eso no acredita layout en navegador. El navegador de esta sesión no
+expone redimensionado y su política bloquea la apertura de archivos locales del
+visor aislado; no se ha sustituido esta comprobación por un resultado simulado.
 
 La auditoría detectó GHSA-xjj6-f33q-929c en Undici 8.10.2, dependencia de desarrollo
 de jsdom. Se fija únicamente ese transitorio a 8.12.2; no se desactiva el control.

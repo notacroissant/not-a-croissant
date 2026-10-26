@@ -7,6 +7,8 @@ import type { Order } from "../types";
 import { confirmationState } from "../orderState";
 import { contactErrors } from "../checkoutContact";
 import OrderJourney from "@/components/portal/OrderJourney";
+import ZelleOrderStatus from "@/components/portal/ZelleOrderStatus";
+import { zelleConfirmationSignature } from "../zelleConfirmation";
 
 const state = vi.hoisted(() => ({ locale: "es" as "es" | "en" }));
 vi.mock("@/context/I18nContext", () => ({ useI18n: () => ({ locale: state.locale, t: (key: Parameters<typeof t>[1]) => t(state.locale, key) }) }));
@@ -45,4 +47,16 @@ it("keeps the server's contact constraints, including international and formatte
   for (const phone of ["+34 612 345 678", "(212) 555-0100", "1234567"]) expect(contactErrors({ ...value, phone })).toEqual([]);
   expect(contactErrors({ ...value, name: "A", email: "bad" })).toEqual(["name", "email", "phone"]);
   expect(contactErrors(null)).toEqual(["name", "email", "phone"]);
+});
+
+it.each(["es", "en"] as const)("also distinguishes receipt acceptance from verified funds in tracking (%s)", async locale => {
+  state.locale = locale;
+  const order = { status: 0, items: [], totalCents: 3000, fulfillment: "pickup", paymentMethod: "zelle", checkoutMode: "zelle-link", paymentStatus: "pending", confirmedDate: "2099-09-19", zelleProofUrl: "receipt", zelleProofSha256: "hash", zelleProofAmountCents: 3000, zelleOrderConfirmedAt: 1 } as unknown as Order;
+  order.zelleOrderConfirmedSignature = zelleConfirmationSignature(order);
+  await act(async () => root.render(<ZelleOrderStatus order={order} />));
+  expect(host.textContent).toContain(t(locale, "orders.receiptAccepted"));
+  expect(host.textContent).toContain(t(locale, "confirm.receiptAcceptedBody"));
+  expect(host.textContent).not.toContain(t(locale, "orders.paidConfirmed"));
+  await act(async () => root.render(<ZelleOrderStatus order={{ ...order, zelleOrderConfirmedAt: undefined }} />));
+  expect(host.textContent).toContain(t(locale, "confirm.zelleReviewTitle"));
 });

@@ -7,6 +7,7 @@ export const en: Messages = {
   "checkout.emailError": "Enter a valid email, for example name@example.com.",
   "checkout.phoneError": "Enter a valid phone number with at least 7 digits.",
   "orders.active": "Active orders",
+  "orders.receiptAccepted": "Receipt accepted · payment awaiting verification",
   "orders.coordinationTitle": "Delivery coordination pending",
   "orders.coordinationBody": "We received your request. We will confirm the date before you pay. Preparation has not started yet.",
   "confirm.pendingTitle": "Payment pending",

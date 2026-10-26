@@ -9,6 +9,7 @@ export const es = {
   "checkout.emailError": "Escribe un correo válido, por ejemplo nombre@correo.com.",
   "checkout.phoneError": "Escribe un teléfono válido con al menos 7 dígitos.",
   "orders.active": "Pedidos activos",
+  "orders.receiptAccepted": "Comprobante aceptado · pago por verificar",
   "orders.coordinationTitle": "Pendiente de coordinar la entrega",
   "orders.coordinationBody": "Recibimos tu solicitud. Confirmaremos la fecha y después podrás pagar. La preparación todavía no ha comenzado.",
   "confirm.pendingTitle": "Pago pendiente",

@@ -81,7 +81,7 @@
 .quick-alert p { margin:0 0 8px; }
 .quick-inline-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .quick-inline-actions .btn { min-height:44px; padding:10px 12px; border:1px solid var(--line-strong); }
-.quick-field-error { margin:0; font-size:13px; line-height:1.4; color:var(--terracotta); }
+.quick-field-error, .quick-section > .quick-field-error { margin:0; font-size:13px; line-height:1.4; color:var(--terracotta); }
 .quick-address-error { padding:12px; border:1px solid var(--terracotta); border-radius:8px; font-size:13px; line-height:1.5; }
 .quick-address-error p { margin:6px 0; }
 .checkout-flow .field[aria-invalid="true"] { border:2px solid var(--terracotta); }
