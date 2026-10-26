@@ -6,7 +6,7 @@ import { ledgerToday, moneyCents, type LedgerAccount } from '@/lib/accounting';
 import { money, type AssistantMeta, type AssistantResult, type ExpenseProposal } from '@/lib/businessAssistant';
 import styles from './BusinessAssistant.module.css';
 
-const examples = ['¿Cómo van las cuentas este mes?', 'Prepara un gasto de 35 dólares por cajas. Lo pagué hoy.', '¿Qué falta preparar para mañana?'];
+const examples = ['¿Qué necesita mi atención hoy?', '¿Cómo van las cuentas este mes?', 'Prepara un gasto de 35 dólares por cajas. Lo pagué hoy.', '¿Qué falta preparar para mañana?'];
 export default function BusinessAssistant() {
   const { user } = useAuth();
   const [open, setOpen] = useState(false), [meta, setMeta] = useState<AssistantMeta | null>(null);
@@ -53,7 +53,7 @@ export default function BusinessAssistant() {
     <div className={styles.composerRow}><label>Mensaje<textarea ref={composer} value={question} onChange={e => setQuestion(e.target.value)} maxLength={2000} rows={2} required placeholder={turns.length ? 'Pregunta algo más…' : '¿Qué necesitas resolver?'} onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void ask(); } }} /></label>
     <button className="btn btn-primary" disabled={!meta?.configured || !question.trim() || busy || loading}>{busy ? '…' : 'Enviar'}</button></div>
   </fieldset><p className={styles.caption}>Con OpenAI · Los gastos se guardan solo cuando los confirmas.</p></form></div>;
-  return <><button className="btn" onClick={() => setOpen(true)}>Asistente IA</button><Sheet open={open} onClose={() => { if (!busy) setOpen(false); }} title="Asistente de NOT" subtitle="Pregúntame por tus cuentas o tu producción" footer={composerForm}>
+  return <><button className="btn" onClick={() => setOpen(true)}>Asistente IA</button><Sheet open={open} onClose={() => { if (!busy) setOpen(false); }} title="Asistente de NOT" subtitle="Tus pendientes, cuentas y producción" footer={composerForm}>
     <div className={styles.workspace}>
       <div className={styles.chatHeader}><span className={styles.caption}>Contexto de las últimas 8 consultas · Nueva York</span><button type="button" className={styles.link} disabled={busy || loading} onClick={startNew}>Nueva conversación</button></div>
       {loading && <p role="status">{savedId ? 'Recuperando conversación…' : 'Comprobando conexión…'}</p>}
@@ -65,7 +65,7 @@ export default function BusinessAssistant() {
           <div className={styles.userMessage}><span className={styles.speaker}>Tú</span><p className={styles.answer}>{result.question || 'Consulta guardada'}</p></div>
           <section aria-label="Respuesta del asistente" className={styles.assistantMessage}><span className={styles.speaker}>NOT · Asistente</span>
             <p className={styles.answer}>{result.answer}</p>
-            {result.context && result.context.mode !== 'clarify' && <p className={styles.caption}>{result.context.mode === 'expense' ? 'Propuesta de gasto' : result.context.mode === 'production' ? `Producción del ${result.context.to}` : `Período: ${result.context.from} a ${result.context.to}`}</p>}
+            {result.context && result.context.mode !== 'clarify' && <p className={styles.caption}>{result.context.mode === 'expense' ? 'Propuesta de gasto' : result.context.mode === 'today' ? `Atención del ${result.context.to}` : result.context.mode === 'production' ? `Producción del ${result.context.to}` : `Período: ${result.context.from} a ${result.context.to}`}</p>}
             {result.warnings.map(w => <p key={w} className={styles.notice}>{w}</p>)}
             {result.facts.length > 0 && <details><summary>Fuentes y datos consultados{result.factIds.length ? ` · ${result.factIds.length} referencias` : ''}</summary>{result.facts.filter(f => result.factIds.includes(f.id)).map(f => <div className={styles.fact} key={f.id}><strong>{f.label}</strong><span>{f.value}</span><a href={f.href}>Abrir apartado →</a></div>)}<details><summary>Todos los datos de esta consulta</summary>{result.facts.map(f => <p key={f.id}><strong>{f.label}:</strong> {f.value}</p>)}</details></details>}
             {result.draft && meta && (result.expenseRecorded ? <p>Este gasto ya se registró. <a href="/app/admin?s=gastos">Ver movimientos →</a></p> : index === turns.length - 1 ? <ExpenseDraft id={result.id} draft={result.draft} accounts={meta.accounts} onSaved={() => setTurns(previous => previous.map(t => t.id === result.id ? { ...t, expenseRecorded: true } : t))} /> : <p className={styles.caption}>Borrador anterior. Pide retomarlo si aún necesitas registrarlo.</p>)}

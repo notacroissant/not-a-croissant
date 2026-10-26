@@ -1,4 +1,5 @@
 "use client";
+import DailyBrief from "./DailyBrief";
 import { useState } from "react";
 import Link from "next/link";
 import PushToggle from "@/components/portal/PushToggle";
@@ -50,6 +51,7 @@ export function HoyTab({ orders, go, onOrdersView, preorderCount, whatsappUnread
     { key: "requests", title: "Consultas web", detail: "Solicitudes por responder", count: preorderCount, icon: "mail" as const, open: () => go("solicitudes") },
   ];
   return <div className={styles.home}>
+    <DailyBrief />
     <BackupStatus compact />
     <div className={styles.store}><strong>Tienda {abierta ? "abierta" : "cerrada"}</strong><button onClick={() => go("disponibilidad")}>Calendario y apertura →</button></div>
     <header className={styles.heading}><h2>Por atender</h2><p>Elige una tarea para abrir su lista de trabajo.</p></header>

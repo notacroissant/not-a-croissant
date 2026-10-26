@@ -151,3 +151,34 @@ describe.skipIf(!HAY_EMULADOR)("el envío de un pedido manual", () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe.skipIf(!HAY_EMULADOR)('WhatsApp AI draft confirmation', () => {
+  const draftId = 'e'.repeat(64), threadId = 'f'.repeat(64);
+  const body = { aiDraftId: draftId, aiReviewed: true, paid: false, fulfillment: 'pickup', date: '2026-10-28' };
+  beforeEach(async () => {
+    await db.doc(`businessAssistantRuns/${draftId}`).set({ kind: 'whatsapp-order', status: 'complete', uid: 'admin1', threadId, messageId: `SM${Date.now()}` });
+    await db.doc(`whatsappThreads/${threadId}`).set({ name: 'QA', orderId: null });
+  });
+  it('concurrent confirmation and retry create exactly one unpaid order and link its thread', async () => {
+    const replies = await Promise.all([crear(body), crear(body)]);
+    expect(replies.map(r => r.res.status)).toEqual([200, 200]);
+    expect(replies[0].json.orderId).toBe(replies[1].json.orderId);
+    const id = replies[0].json.orderId!;
+    expect((await pedidoCreado(id)).paymentStatus).toBe('pending');
+    expect((await db.doc(`whatsappThreads/${threadId}`).get()).data()?.orderId).toBe(id);
+    await db.doc(`orders/${id}`).update({ cancelledAt: 123 });
+    expect((await crear(body)).json.orderId).toBe(id);
+    expect((await pedidoCreado(id)).cancelledAt).toBe(123);
+  });
+  it('rejects unreviewed, paid, invalid-date and other-admin drafts', async () => {
+    for (const patch of [{ aiReviewed: false }, { paid: true }, { date: '' }, { date: '2026-02-30' }, { fulfillment: '' }]) expect((await crear({ ...body, ...patch })).res.status).toBe(409);
+    await db.doc(`businessAssistantRuns/${draftId}`).update({ uid: 'other' });
+    expect((await crear(body)).res.status).toBe(409);
+  });
+  it('does not overwrite a linked order or another agent assignment', async () => {
+    await db.doc(`whatsappThreads/${threadId}`).update({ orderId: 'existing' });
+    expect((await crear(body)).res.status).toBe(409);
+    await db.doc(`whatsappThreads/${threadId}`).update({ orderId: null, assignedUid: 'another' });
+    expect((await crear(body)).res.status).toBe(409);
+  });
+});

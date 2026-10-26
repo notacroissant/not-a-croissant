@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Order } from "../types";
+vi.mock("@/components/admin/DailyBrief", () => ({ default: () => null }));
 vi.mock("@/components/admin/BackupStatus", () => ({ default: () => null }));
 vi.mock("@/components/portal/PushToggle", () => ({ default: () => null }));
 vi.mock("@/components/admin/TodayProduction", () => ({ default: () => null }));
