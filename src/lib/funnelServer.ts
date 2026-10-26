@@ -2,7 +2,7 @@ import "server-only";
 import { FieldPath, FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "./firebase/admin";
 import { CONSENT_MAX_AGE, CONSENT_VERSION, validAnalyticsConsent, type AnalyticsConsent } from "./analyticsConsent";
-import { FUNNEL_STAGES, validFunnelId, MAX_CAMPAIGNS, type FunnelCampaign, type FunnelDevice, type FunnelReport, type FunnelSource, type FunnelStage, type FunnelWindow } from "./funnel";
+import { ACTIVITY_WINDOW, SHOPPING_STEPS, type ShoppingStep, type ShoppingActivityReport, FUNNEL_STAGES, validFunnelId, MAX_CAMPAIGNS, type FunnelCampaign, type FunnelDevice, type FunnelReport, type FunnelSource, type FunnelStage, type FunnelWindow } from "./funnel";
 import { buildFunnelReport, funnelDate, funnelRange, type FunnelDay } from "./funnelReport";
 export { funnelDate } from "./funnelReport";
 
@@ -10,7 +10,7 @@ const DAY = 86_400_000;
 const ATTRIBUTION_DAYS = 90;
 
 /** A session contributes once to every reached stage, even under concurrent retries. */
-export async function recordFunnelStage(id: string, stage: FunnelStage, meta?: { source: FunnelSource; device: FunnelDevice; consent: AnalyticsConsent; campaignId?: string }, now = Date.now()) {
+export async function recordFunnelStage(id: string, stage: FunnelStage, meta?: { source: FunnelSource; device: FunnelDevice; consent: AnalyticsConsent; campaignId?: string; activity?: ShoppingStep }, now = Date.now()) {
   if (!validFunnelId(id)) return;
   const index = FUNNEL_STAGES.indexOf(stage);
   if (index < 0) return;
@@ -31,7 +31,10 @@ export async function recordFunnelStage(id: string, stage: FunnelStage, meta?: {
     if (consent?.revokedAt || (old && !consent)
       || (consent && (consent.version !== CONSENT_VERSION || now - consent.chosenAt >= CONSENT_MAX_AGE))) return;
     const previous = old?.stageIndex ?? -1;
-    if (previous >= index) return;
+    if (previous >= index) {
+      if (meta?.activity) tx.set(ref, { activityStep: meta.activity, lastSeenAt: now }, { merge: true });
+      return;
+    }
     // Only administrator-created opaque campaign IDs are accepted. Attribution
     // stays fixed for this visit; later events cannot replace the first source.
     let campaignId: string | undefined = old?.campaignId, campaignSource: FunnelSource | undefined;
@@ -51,6 +54,7 @@ export async function recordFunnelStage(id: string, stage: FunnelStage, meta?: {
       ...(!old ? { createdAt: now, cohortDate: date, source, device, consentId, consentVersion: CONSENT_VERSION, expiresAt: now + 120 * DAY } : {}),
       ...(!old && campaignId ? { campaignId } : {}),
       stageIndex: index, updatedAt: now,
+      ...(meta?.activity ? { activityStep: meta.activity, lastSeenAt: now } : {}),
     }, { merge: true });
     tx.set(db.doc(`websiteFunnelDays/${date}`), {
       counts: increments, sources: { [source]: increments }, devices: { [device]: increments }, updatedAt: now,
@@ -110,4 +114,25 @@ export async function expireFunnelSessions(now = Date.now()) {
     if (expired.size < 400) break;
   }
   return removed;
+}
+
+/** Recent interaction, not a claim that a person is online. No customer identity is returned. */
+export async function readShoppingActivity(now = Date.now()): Promise<ShoppingActivityReport> {
+  const db = adminDb();
+  const snap = await db.collection("websiteFunnelSessions").where("lastSeenAt", ">=", now - ACTIVITY_WINDOW)
+    .orderBy("lastSeenAt", "desc").limit(101).get();
+  const candidates = snap.docs.slice(0, 100).map(doc => ({ id: doc.id, ...doc.data() } as Record<string, unknown>));
+  const ids = [...new Set(candidates.map(row => row.consentId).filter(validFunnelId))];
+  const consents = ids.length ? await db.getAll(...ids.map(id => db.doc(`websiteAnalyticsConsents/${id}`))) : [];
+  const allowed = new Set(consents.filter(doc => {
+    const data = doc.data();
+    return data && !data.revokedAt && data.version === CONSENT_VERSION
+      && Number.isFinite(data.chosenAt) && now >= data.chosenAt && now - data.chosenAt < CONSENT_MAX_AGE;
+  }).map(doc => doc.id));
+  return { generatedAt: now, limited: snap.size > 100, sessions: candidates.flatMap(row => {
+    if (!allowed.has(String(row.consentId)) || row.consentVersion !== CONSENT_VERSION
+      || !SHOPPING_STEPS.includes(row.activityStep as ShoppingStep) || typeof row.lastSeenAt !== "number" || row.lastSeenAt > now) return [];
+    return [{ id: String(row.id), step: row.activityStep as ShoppingStep, seenAt: row.lastSeenAt,
+      source: row.source as FunnelSource, device: row.device as FunnelDevice }];
+  }) };
 }

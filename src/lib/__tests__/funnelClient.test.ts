@@ -64,3 +64,19 @@ it("does not capture campaign data without consent and ignores free text campaig
   await trackFunnel("visit", null);
   expect(JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.body))).not.toHaveProperty("campaignId");
 });
+
+it("reports recent interaction without recounting stages, throttles repeats and allows going back", async () => {
+  vi.useFakeTimers();
+  await trackFunnel("checkout", null, "details");
+  await trackFunnel("checkout", null, "details");
+  expect(fetch).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(15_000);
+  await trackFunnel("checkout", null, "details");
+  await trackFunnel("checkout", null, "payment");
+  await trackFunnel("cart", null, "cart");
+  expect(fetch).toHaveBeenCalledTimes(4);
+  expect(vi.mocked(fetch).mock.calls.map(call => JSON.parse(String(call[1]?.body)).activity)).toEqual(["details", "details", "payment", "cart"]);
+  expect(Object.keys(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))).sort()).toEqual(["activity", "consent", "device", "id", "source", "stage"]);
+  setFunnelOptOut(true); await Promise.resolve(); vi.mocked(fetch).mockClear();
+  await trackFunnel("checkout", null, "payment"); expect(fetch).not.toHaveBeenCalled();
+});

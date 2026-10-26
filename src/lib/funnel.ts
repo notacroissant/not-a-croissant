@@ -60,3 +60,15 @@ export interface FunnelReport extends FunnelPeriod {
   previous: FunnelPeriod; comparisonReady: boolean;
   campaigns: (FunnelCampaign & { counts: FunnelCounts; previousCounts: FunnelCounts })[];
 }
+
+export const SHOPPING_STEPS = ["visit", "cart", "details", "payment"] as const;
+export type ShoppingStep = typeof SHOPPING_STEPS[number];
+export const SHOPPING_LABELS: Record<ShoppingStep, string> = {
+  visit: "Viendo la tienda", cart: "Eligiendo productos", details: "Datos y entrega", payment: "Pantalla de pago",
+};
+export const ACTIVITY_WINDOW = 5 * 60_000;
+export interface ShoppingActivityReport {
+  generatedAt: number;
+  limited: boolean;
+  sessions: { id: string; step: ShoppingStep; seenAt: number; source: FunnelSource; device: FunnelDevice }[];
+}

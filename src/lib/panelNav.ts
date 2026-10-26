@@ -131,7 +131,7 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     help: "Un solo número para todo el equipo. Pulsa Atender antes de responder; los demás verán quién está atendiendo. Vincula la conversación a un pedido y márcala resuelta al terminar. Activa las notificaciones en cada dispositivo. En iPhone abre NOT desde la pantalla de inicio. WhatsApp debe registrarse primero en Twilio y Meta.",
   },
   solicitudes: {
-    title: "Solicitudes web",
+    title: "Consultas del formulario",
     desc: "Consultas que necesitan contacto antes de convertirse en un pedido.",
     help: "Aquí llegan los formularios de la portada. Contacta a la persona, acuerda el pedido y usa Cargar pedido acordado. Marca la solicitud como resuelta cuando esté atendida. Una solicitud no confirma un pago ni entra por sí sola en producción.",
   },

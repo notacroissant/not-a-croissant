@@ -44,6 +44,7 @@ const CustomersWorkspace = dynamic(() => import("@/components/admin/CustomersWor
 const CorreosTab = dynamic(() => import("@/components/admin/CorreosTab"), { loading: PanelLoading });
 const EquipoTab = dynamic(() => import("@/components/admin/EquipoTab"), { loading: PanelLoading });
 const RegistroTab = dynamic(() => import("@/components/admin/RegistroTab"), { loading: PanelLoading });
+const ShoppingActivity = dynamic(() => import("@/components/admin/ShoppingActivity"), { loading: PanelLoading });
 const PreorderInbox = dynamic(() => import("@/components/admin/PreorderInbox"), { loading: PanelLoading });
 const WebsiteSales = dynamic(() => import("@/components/admin/WebsiteSales"), { loading: PanelLoading });
 const NuevoPedidoForm = dynamic(() => import("@/components/admin/ManualOrderForm").then(m => m.NuevoPedidoForm), { loading: PanelLoading });
@@ -398,9 +399,13 @@ export default function AdminPage() {
                 </button>
               </div>
             )}
+            {isAdmin && ["hoy", "pedidos", "solicitudes"].includes(section) && (
+              <ShoppingActivity onOrders={() => { setOrderSeed({ q: "", filter: "all", n: Date.now() }); setSection("pedidos"); }} onPayments={() => setSection("pagos")} />
+            )}
             <PreorderInbox
               visible={section === "solicitudes"}
               expanded={section === "solicitudes"}
+              onOrders={() => { setOrderSeed({ q: "", filter: "all", n: Date.now() }); setSection("pedidos"); }}
               onCountChange={setPreorderCount}
               onNewOrder={() => setManualOpenNonce((n) => n + 1)}
             />

@@ -19,11 +19,12 @@ interface RequestRow {
 }
 const stringOf = (v: unknown) => typeof v === "string" ? v : "";
 
-export default function PreorderInbox({ visible, expanded, onCountChange, onNewOrder }: {
+export default function PreorderInbox({ visible, expanded, onCountChange, onNewOrder, onOrders }: {
   visible: boolean;
   expanded: boolean;
   onCountChange: (count: number) => void;
   onNewOrder: () => void;
+  onOrders?: () => void;
 }) {
   const { user, isAdmin, getToken } = useAuth();
   const [rows, setRows] = useState<RequestRow[]>([]);
@@ -90,15 +91,16 @@ export default function PreorderInbox({ visible, expanded, onCountChange, onNewO
   if (!isAdmin || !visible) return null;
   return (
     <section className="card" aria-label="Solicitudes recibidas en la web" style={{ padding: 16, flex: "none" }}>
-      {expanded ? <div><strong>{ready ? `${rows.length} por atender` : "Cargando solicitudes…"}</strong><p style={{ margin: "5px 0 0", fontSize: 13 }}>Necesitan contacto y confirmación. Todavía no son pedidos pagados.</p></div> : <>
+      {expanded ? <div><strong>{ready ? `${rows.length} por atender` : "Cargando solicitudes…"}</strong><p style={{ margin: "5px 0 0", fontSize: 13 }}>Consultas del formulario de la portada. Las compras de la tienda aparecen en Pedidos.</p></div> : <>
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={expanded || open}
         style={{ width: "100%", background: "none", border: 0, color: "var(--ink)", textAlign: "left", cursor: "pointer", padding: 0 }}>
-        <strong>Solicitudes web{ready ? ` · ${rows.length} por atender` : " · cargando…"}</strong>
+        <strong>Consultas del formulario{ready ? ` · ${rows.length} por atender` : " · cargando…"}</strong>
         <span style={{ display: "block", marginTop: 5, fontSize: 13, color: "var(--text-muted)" }}>
-          Necesitan contacto y confirmación. Todavía no son pedidos pagados.
+          Consultas del formulario de la portada. Las compras de la tienda aparecen en Pedidos.
         </span>
       </button>
       </>}
+      {onOrders && <button type="button" className="btn" style={{ marginTop: 12 }} onClick={onOrders}>Ver pedidos de la tienda</button>}
       {error && <div role="alert" style={{ marginTop: 12, color: "var(--terracotta)" }}>
         {error} <button type="button" className="btn" onClick={() => setRetry((n) => n + 1)}>Reintentar</button>
       </div>}
