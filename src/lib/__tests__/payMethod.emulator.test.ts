@@ -37,6 +37,7 @@ describe.skipIf(!enabled)("payment method authoritative totals", () => {
     expect(card.status).toBe(200);
     expect(await card.json()).toMatchObject({ totalCents: 3090, cardFeeCents: 90, clientSecret: "test-secret" });
     expect(stripeMock.create).toHaveBeenCalledWith(expect.objectContaining({ amount: 3090 }));
+    expect(stripeMock.create.mock.calls[0][0]).not.toHaveProperty("receipt_email");
     expect((await db.doc("orders/one").get()).data()).toMatchObject({ totalCents: 3090, cardFeeCents: 90 });
     const zelle = await pay("zelle");
     expect(zelle.status).toBe(200);
@@ -50,6 +51,7 @@ describe.skipIf(!enabled)("payment method authoritative totals", () => {
     await db.doc("orders/one").update({ totalCents: 3090, cardFeeCents: 90, paymentMethod: "card", stripePaymentIntentId: "pi_old" });
     expect(await (await pay("card")).json()).toMatchObject({ totalCents: 3090, cardFeeCents: 90 });
     expect(stripeMock.create).toHaveBeenCalledWith(expect.objectContaining({ amount: 3090 }));
+    expect(stripeMock.create.mock.calls[0][0]).not.toHaveProperty("receipt_email");
   });
 
   it("can create a fresh payment after an earlier edit already canceled its intent", async () => {

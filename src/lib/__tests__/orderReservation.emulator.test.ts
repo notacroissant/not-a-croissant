@@ -585,7 +585,7 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
     expect((await db.doc(`orders/${result.orderId}`).get()).data()).toMatchObject({ userId: "guest_checkout", customerEmail: "guest@example.com", customerName: "Guest", locale: "en", totalCents: 3000, paymentStatus: "pending", guest: true });
     expect(external.mail).toHaveBeenCalledWith(expect.objectContaining({ orderId: result.orderId, to: "guest@example.com" }));
     expect(external.mail).not.toHaveBeenCalledWith(expect.objectContaining({ to: "forged@example.com" }));
-    if (method === "card") expect(external.create.mock.calls[0][0].receipt_email).toBe("guest@example.com");
+    if (method === "card") expect(external.create.mock.calls[0][0]).not.toHaveProperty("receipt_email");
   });
 
   it.each(["pickup", "delivery"])("preserves Zelle-only link checkout for %s with server prices", async fulfillment => {

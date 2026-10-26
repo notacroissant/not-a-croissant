@@ -659,7 +659,6 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
         currency: "usd",
         automatic_payment_methods: { enabled: true },
         metadata: { orderId: orderRef.id, orderNum, userId: decoded.uid },
-        receipt_email: customerEmail || undefined,
         description: `Not a Croissant ${orderNum}`,
       }, request ? { idempotencyKey: `checkout:${orderRef.id}` } : undefined);
       orderData.stripePaymentIntentId = intent.id;

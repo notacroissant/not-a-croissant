@@ -1058,7 +1058,8 @@ for (const locale of ["es", "en"] as const) {
     const data = { orderNum: "QA-NO-PREPARAR", status: 0, items: [], totalCents: 3000, fulfillment: "pickup", paymentMethod: "card", paymentStatus: "pending", ...patch };
     mocks.getDoc.mockResolvedValue({ id: "guest-order", exists: () => true, data: () => data });
     await act(async () => root.render(createElement(ConfirmPage)));
-    expect(host.querySelector("h1")?.textContent).toBe(t(locale, `confirm.${state}Title`));
+    expect(host.querySelector("h1")?.textContent).toBe(t(locale, state === "paid" ? "confirm.design.thanks" : `confirm.${state}Title`));
+    if (state === "paid") expect(host.textContent).toContain(t(locale, "confirm.paidTitle"));
     expect(!!host.querySelector('a[href="/app/pay?order=guest-order"]')).toBe(actionable);
     if (state !== "paid") expect(host.textContent).not.toContain(t(locale, "confirm.pickupBody"));
     expect(fetch).toHaveBeenCalledWith("/api/orders/confirm-payment", expect.objectContaining({ body: JSON.stringify({ orderId: "guest-order" }) }));

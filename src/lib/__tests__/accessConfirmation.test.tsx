@@ -229,3 +229,18 @@ it.each(["es", "en"] as const)("distinguishes a pending Zelle payment from a rec
   expect(host.textContent).toContain(t(locale, "confirm.chipZelle"));
   expect(host.textContent).not.toContain(t(locale, "confirm.chipZellePending"));
 });
+
+it.each(["es", "en"] as const)("shows a paid summary without promoting a preferred date to confirmed (%s)", async locale => {
+  state.locale = locale;
+  state.search = "order=order-123";
+  state.getDoc.mockResolvedValue(savedOrder({ pickupDate: "2026-10-28" }));
+  await render(ConfirmPage);
+  expect(host.querySelector("h1")?.textContent).toBe(t(locale, "confirm.design.thanks"));
+  expect(host.textContent).toContain("TEST-123");
+  expect(host.textContent).toContain("$30.00");
+  expect(host.textContent).toContain(t(locale, "confirm.design.dateNote"));
+  expect(host.querySelector("time")?.getAttribute("datetime")).toBe("2026-10-28");
+  expect(host.textContent).not.toContain(t(locale, "confirm.dateConfirmedLabel"));
+  expect(host.querySelector('a[href="/app/orders"]')).not.toBeNull();
+  expect(host.querySelector('a[href^="/app/pay"]')).toBeNull();
+});
