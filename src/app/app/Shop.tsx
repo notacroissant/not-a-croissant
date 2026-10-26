@@ -406,6 +406,10 @@ function ProductCard({
         "--i": Math.min(index, 5),
       } as React.CSSProperties}
     >
+      {!hasPhoto && <div className="shop-product-placeholder">
+        <span className="shop-product-placeholder-mark" aria-hidden="true" />
+        <span>{t("shop.photoUnavailable")}</span>
+      </div>}
       {hasPhoto && <div className="shop-product-photo">
         {/* Sold out dims the photo, not the badge that says so — hence the
             wrapper. It also keeps the fade-in's opacity off an inline style,

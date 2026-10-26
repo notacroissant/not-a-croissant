@@ -82,6 +82,10 @@
 .quick-inline-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .quick-inline-actions .btn { min-height:44px; padding:10px 12px; border:1px solid var(--line-strong); }
 .quick-field-error { margin:0; font-size:13px; line-height:1.4; color:var(--terracotta); }
+.quick-address-error { padding:12px; border:1px solid var(--terracotta); border-radius:8px; font-size:13px; line-height:1.5; }
+.quick-address-error p { margin:6px 0; }
+.checkout-flow .field[aria-invalid="true"] { border:2px solid var(--terracotta); }
+.checkout-flow .field { min-width:0; max-width:100%; }
 .quick-dock { flex:none; border-top:1px solid var(--line-strong); background:var(--surface); padding:12px 20px calc(12px + env(safe-area-inset-bottom,0px)); }
 .quick-dock-inner { width:100%; max-width:660px; margin:0 auto; display:grid; gap:8px; }
 .quick-dock-action { display:flex; align-items:center; gap:14px; }

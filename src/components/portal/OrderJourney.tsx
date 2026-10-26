@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { awaitingCoordination } from "@/lib/orderState";
 import Mascot from "@/components/Mascot";
 import { customerSteps, progressPercent, statusNote } from "@/lib/catalog";
 import { useI18n } from "@/context/I18nContext";
@@ -36,14 +37,14 @@ const STAGE_ICON: Record<OrderStatus, IconName> = {
 
 const STAGE_COPY: Record<Locale, Record<OrderStatus, { line: string }>> = {
   es: {
-    0: { line: "Anotado a mano en el obrador" },
+    0: { line: "Pedido recibido" },
     1: { line: "Preparando tu pedido en el obrador" },
     2: { line: "Recién salidas del horno" },
     3: { line: "En camino, rumbo a tu puerta" },
     4: { line: "¡Que las disfrutes!" },
   },
   en: {
-    0: { line: "Written down by hand at the bakery" },
+    0: { line: "Order received" },
     1: { line: "Preparing your order at the bakery" },
     2: { line: "Fresh out of the oven" },
     3: { line: "On the way to your door" },
@@ -52,7 +53,7 @@ const STAGE_COPY: Record<Locale, Record<OrderStatus, { line: string }>> = {
 };
 
 export default function OrderJourney({ order: o }: { order: Order }) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const fulfillment = o.fulfillment as Fulfillment;
   const steps = customerSteps(fulfillment, locale);
   const pct = progressPercent(o.status, fulfillment);
@@ -73,6 +74,11 @@ export default function OrderJourney({ order: o }: { order: Order }) {
     }
     prev.current = o.status;
   }, [o.status]);
+
+  if (o.status === 0 && awaitingCoordination(o)) return <div role="status" style={{ marginTop: 8, lineHeight: 1.6 }}>
+    <IconLabel name="calendar" size={16}>{t("orders.coordinationTitle")}</IconLabel>
+    <p style={{ fontSize: 13, margin: "6px 0", opacity: .85 }}>{t("orders.coordinationBody")}</p>
+  </div>;
 
   const gold = "var(--gold)";
   const dim = "rgb(var(--cream-rgb) / .45)";

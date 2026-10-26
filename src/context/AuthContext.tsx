@@ -1,4 +1,5 @@
 "use client";
+import { ContactValidationError } from "@/lib/checkoutContact";
 import { customerErrorMessage } from "@/lib/i18n/customerError";
 
 import {
@@ -183,6 +184,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const existing = auth.currentUser ? await auth.currentUser.getIdToken() : null;
       const response = await fetch("/api/guest/session", { method: "POST", headers: { "Content-Type": "application/json", ...(existing ? { Authorization: `Bearer ${existing}` } : {}) }, body: JSON.stringify(contact) });
       const data = await response.json();
+      if (!response.ok && ["name", "email", "phone"].includes(data.field)) throw new ContactValidationError(data.field, data.error);
       if (!response.ok) throw new Error(customerErrorMessage(data.error, contact.locale === "en" ? "en" : "es", contact.locale === "en" ? "We couldn’t start your checkout. Please try again." : "No se pudo iniciar la compra."));
       const credential = await signInWithCustomToken(auth, data.customToken);
       return credential.user.getIdToken();

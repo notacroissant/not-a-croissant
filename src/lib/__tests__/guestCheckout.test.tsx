@@ -9,10 +9,12 @@ import CheckoutPage from "@/app/app/checkout/page";
 import ConfirmPage from "@/app/app/confirm/page";
 import GuestOrderNotice from "@/components/portal/GuestOrderNotice";
 import GuestAccessPage from "@/app/guest/page";
-import { fmtCents, minPickupDate } from "../format";
-import { isDeliveryDate } from "../serviceSchedule";
+import { fmtCents } from "../format";
 import { SMS_CONSENT_VERSION } from "../smsConsent";
 import { invalidateCheckoutCart } from "../checkoutCart";
+import { ContactValidationError } from "../checkoutContact";
+import { zelleConfirmationSignature } from "../zelleConfirmation";
+import type { Order } from "../types";
 
 const mocks = vi.hoisted(() => ({
   total: 3000, cardFeePct: 0, qty: 1, dozenFactor: 1, storeOpen: true, scheduleWarning: null as string | null,
@@ -277,14 +279,12 @@ it("offers product editing from standard checkout without losing contact details
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it("selects a permitted delivery date when switching from an invalid date", async () => {
+it("preserves an invalid date when switching fulfillment instead of silently selecting another", async () => {
   mocks.date = "2099-09-21"; // Monday
   await act(async () => root.render(createElement(CheckoutPage)));
   const delivery = host.querySelectorAll<HTMLButtonElement>(".nac-seg-item")[1];
   await act(async () => delivery.click());
-  const date = mocks.setPreferredDate.mock.calls[0][0];
-  expect(date >= minPickupDate()).toBe(true);
-  expect(isDeliveryDate(date, publicStoreConfig())).toBe(true);
+  expect(mocks.setPreferredDate).not.toHaveBeenCalled();
   expect(mocks.setFulfillment).toHaveBeenCalledWith("delivery");
 });
 
@@ -299,8 +299,8 @@ async function fillManualDelivery() {
   await fill('input[autocomplete="name"]', "Guest customer");
   await fill('input[type="email"]', "guest@example.com");
   await fill('input[type="tel"]', "2125551234");
-  await fill(`input[placeholder="${t("es", "delivery.street")}"]`, "123 Main St");
-  await fill(`input[placeholder="${t("es", "delivery.zip")}"]`, "10029");
+  await fill(`input[placeholder="${t(mocks.locale, "delivery.street")}"]`, "123 Main St");
+  await fill(`input[placeholder="${t(mocks.locale, "delivery.zip")}"]`, "10029");
 }
 
 it("lets a guest submit a manual delivery address for server validation when Maps autocomplete is unavailable", async () => {
@@ -326,7 +326,10 @@ it("keeps an invalid manual delivery address on the form when server validation 
   await act(async () => root.render(createElement(CheckoutPage)));
   await fillManualDelivery();
   await act(async () => submit().click());
-  expect(host.querySelector('[role="alert"]')?.textContent).toBe("No pudimos confirmar esa dirección.");
+  expect(host.querySelector('#checkout-address-error')?.textContent).toContain("Revisa el número del edificio");
+  expect(document.activeElement).toBe(host.querySelector('[data-checkout-field="street"]'));
+  expect(document.activeElement?.getAttribute("aria-invalid")).toBe("true");
+  expect(document.activeElement?.getAttribute("aria-describedby")).toBe("checkout-address-error");
   expect(mocks.push).not.toHaveBeenCalled();
   expect(mocks.clear).not.toHaveBeenCalled();
   expect(submit().disabled).toBe(false);
@@ -991,3 +994,117 @@ it("releases a stalled submission after its timeout and retries the same order",
   expect(host.querySelector('[data-payment]')).not.toBeNull();
 });
 
+
+
+it.each(["es", "en"] as const)("identifies each contact field, focuses it and preserves the basket (%s)", async locale => {
+  mocks.locale = locale;
+  await act(async () => root.render(createElement(CheckoutPage)));
+  await fill('[data-checkout-field="name"]', "Test buyer");
+  await fill('[data-checkout-field="email"]', "buyer@example.invalid");
+  await fill('[data-checkout-field="phone"]', "abc");
+  await act(async () => submit().click());
+  const phone = host.querySelector<HTMLInputElement>('[data-checkout-field="phone"]')!;
+  expect(document.activeElement).toBe(phone);
+  expect(phone.value).toBe("abc");
+  expect(phone.getAttribute("aria-invalid")).toBe("true");
+  expect(phone.getAttribute("aria-describedby")).toBe("checkout-phone-error");
+  expect(host.querySelector("#checkout-phone-error")?.textContent).toBe(t(locale, "checkout.phoneError"));
+  expect(host.querySelector('[data-checkout-field="email"]')?.getAttribute("aria-invalid")).toBe("false");
+  expect(mocks.beginGuest).not.toHaveBeenCalled(); expect(fetch).not.toHaveBeenCalled();
+  expect(mocks.clear).not.toHaveBeenCalled();
+  await fill('[data-checkout-field="phone"]', "+1 (212) 555-0100");
+  expect(host.querySelector("#checkout-phone-error")).toBeNull();
+  await fill('[data-checkout-field="email"]', "invalid");
+  await act(async () => submit().click());
+  expect(document.activeElement?.getAttribute("data-checkout-field")).toBe("email");
+  expect(host.querySelector("#checkout-email-error")?.textContent).toBe(t(locale, "checkout.emailError"));
+  await fill('[data-checkout-field="email"]', "buyer@example.invalid");
+  await fill('[data-checkout-field="name"]', "A");
+  await act(async () => submit().click());
+  expect(document.activeElement?.getAttribute("data-checkout-field")).toBe("name");
+  expect(phone.value).toBe("+1 (212) 555-0100");
+  await fill('[data-checkout-field="name"]', "Test buyer");
+  await act(async () => submit().click());
+  expect(host.querySelector("[data-payment]")).not.toBeNull();
+});
+
+it("maps a server contact rejection to the matching field and allows correction", async () => {
+  mocks.beginGuest.mockRejectedValueOnce(new ContactValidationError("phone", "Invalid contact"));
+  await act(async () => root.render(createElement(CheckoutPage)));
+  await fill('[data-checkout-field="name"]', "Test buyer");
+  await fill('[data-checkout-field="email"]', "buyer@example.invalid");
+  await fill('[data-checkout-field="phone"]', "2125550100");
+  await act(async () => submit().click());
+  expect(document.activeElement?.getAttribute("data-checkout-field")).toBe("phone");
+  expect(host.querySelector("#checkout-phone-error")).not.toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+  await fill('[data-checkout-field="phone"]', "2125550101");
+  await act(async () => submit().click());
+  expect(host.querySelector("[data-payment]")).not.toBeNull();
+});
+
+for (const locale of ["es", "en"] as const) {
+  it.each([
+    ["pending", { paymentMethod: "card", paymentStatus: "pending" }, true],
+    ["failed", { paymentMethod: "card", paymentStatus: "failed" }, true],
+    ["coordination", { fulfillment: "delivery", paymentStatus: "pending", confirmedDate: null }, false],
+    ["zellePending", { paymentMethod: "zelle", paymentStatus: "pending" }, true],
+    ["zelleReview", { paymentMethod: "zelle", paymentStatus: "pending", zelleProofUrl: "receipt" }, false],
+    ["paid", { paymentStatus: "paid" }, false],
+    ["cancelled", { cancelledAt: 123 }, false],
+  ] as const)("renders an honest %s confirmation and the correct next action (" + locale + ")", async (state, patch, actionable) => {
+    mocks.locale = locale; mocks.search = "order=guest-order";
+    mocks.getToken.mockResolvedValue("guest-token");
+    const data = { orderNum: "QA-NO-PREPARAR", status: 0, items: [], totalCents: 3000, fulfillment: "pickup", paymentMethod: "card", paymentStatus: "pending", ...patch };
+    mocks.getDoc.mockResolvedValue({ id: "guest-order", exists: () => true, data: () => data });
+    await act(async () => root.render(createElement(ConfirmPage)));
+    expect(host.querySelector("h1")?.textContent).toBe(t(locale, `confirm.${state}Title`));
+    expect(!!host.querySelector('a[href="/app/pay?order=guest-order"]')).toBe(actionable);
+    if (state !== "paid") expect(host.textContent).not.toContain(t(locale, "confirm.pickupBody"));
+    expect(fetch).toHaveBeenCalledWith("/api/orders/confirm-payment", expect.objectContaining({ body: JSON.stringify({ orderId: "guest-order" }) }));
+    expect(mocks.clear).not.toHaveBeenCalled();
+  });
+
+  it("does not describe an accepted receipt as verified money (" + locale + ")", async () => {
+    mocks.locale = locale; mocks.search = "order=guest-order";
+    const data = { id: "guest-order", orderNum: "QA", status: 0, totalCents: 3000, items: [], fulfillment: "pickup", paymentMethod: "zelle", checkoutMode: "zelle-link", paymentStatus: "pending", confirmedDate: "2099-09-19", zelleProofUrl: "receipt", zelleProofSha256: "hash", zelleProofAmountCents: 3000, zelleOrderConfirmedAt: 1 } as unknown as Order;
+    data.zelleOrderConfirmedSignature = zelleConfirmationSignature(data);
+    mocks.getDoc.mockResolvedValue({ id: data.id, exists: () => true, data: () => data });
+    await act(async () => root.render(createElement(ConfirmPage)));
+    expect(host.querySelector("h1")?.textContent).toBe(t(locale, "confirm.zelleReviewTitle"));
+    expect(host.textContent).toContain(t(locale, "confirm.receiptAcceptedBody"));
+    expect(host.textContent).not.toContain(t(locale, "orders.paidConfirmed"));
+  });
+}
+
+it("preserves a cleared date and rejects an invalid explicit date without posting", async () => {
+  mocks.memberId = "member-a";
+  mocks.getToken.mockResolvedValue("member-id-token");
+  mocks.setPreferredDate.mockImplementation((value: string) => { mocks.date = value; root.render(createElement(CheckoutPage)); });
+  await act(async () => root.render(createElement(CheckoutPage)));
+  await fill('input[type="date"]', "");
+  expect(host.querySelector<HTMLInputElement>('input[type="date"]')?.value).toBe("");
+  expect(submit().disabled).toBe(true);
+  await fill('input[type="date"]', "2026-10-26");
+  expect(host.querySelector<HTMLInputElement>('input[type="date"]')?.value).toBe("2026-10-26");
+  expect(host.querySelector('[data-checkout-field="date"]')?.getAttribute("aria-describedby")).toBe("checkout-date-error");
+  await act(async () => submit().click()); expect(fetch).not.toHaveBeenCalled();
+  await fill('input[type="date"]', "2099-09-19");
+  await act(async () => submit().click());
+  const sent = JSON.parse(String(vi.mocked(fetch).mock.calls.find(([url]) => url === "/api/orders")![1]?.body));
+  expect(sent.pickupDate).toBe("2099-09-19");
+  mocks.setPreferredDate.mockReset();
+});
+
+it.each(["es", "en"] as const)("does not resubmit a rejected address until it changes (%s)", async locale => {
+  mocks.locale = locale; mocks.fulfillment = "delivery";
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ error: "Falta el número de la calle: sin él sólo se sabe la cuadra" }), { status: 400 }));
+  await act(async () => root.render(createElement(CheckoutPage))); await fillManualDelivery();
+  await act(async () => submit().click());
+  expect(document.activeElement?.getAttribute("data-checkout-field")).toBe("street");
+  await act(async () => submit().click());
+  expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === "/api/orders")).toHaveLength(1);
+  await fill('[data-checkout-field="street"]', "125 Main St");
+  expect(host.querySelector("#checkout-address-error")).toBeNull();
+  expect(mocks.clear).not.toHaveBeenCalled();
+});

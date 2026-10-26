@@ -1,4 +1,5 @@
 import "server-only";
+import { contactErrors } from "./checkoutContact";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { adminAuth, adminDb } from "./firebase/admin";
 import { siteBaseUrl } from "./site";
@@ -9,7 +10,7 @@ export function guestContact(value: unknown) {
   const name = typeof b?.name === "string" ? b.name.trim() : "";
   const email = typeof b?.email === "string" ? b.email.trim().toLowerCase() : "";
   const phone = typeof b?.phone === "string" ? b.phone.trim() : "";
-  if (name.length < 2 || name.length > 100 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || phone.replace(/\D/g, "").length < 7 || phone.length > 40) return null;
+  if (contactErrors(value).length) return null;
   return { name, email, phone, locale: b?.locale === "en" ? "en" : "es" };
 }
 
