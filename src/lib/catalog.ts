@@ -54,6 +54,7 @@ export const CATALOG: Product[] = [
   {
     id: "jq",
     slug: "rellenas-jamon-queso",
+    imageUrl: "/products/ham-cheese-medialunas.jpg",
     emoji: "🧀",
     nameEs: "Rellenas jamón & queso",
     nameEn: "Ham & cheese filled",
