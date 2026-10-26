@@ -156,3 +156,39 @@ describe.skipIf(!enabled)("campaign attribution and administration", () => {
     expect((await campaigns.POST(req(input))).status).toBe(429);
   });
 });
+
+describe.skipIf(!enabled)("recent anonymous shopping activity", () => {
+  it("refreshes an existing stage, supports backward navigation, and does not inflate conversion", async () => {
+    const now = Date.now();
+    await funnel.recordFunnelStage(id, "checkout", { ...meta, activity: "details" }, now);
+    await funnel.recordFunnelStage(id, "checkout", { ...meta, activity: "payment" }, now + 15_000);
+    await funnel.recordFunnelStage(id, "cart", { ...meta, activity: "cart" }, now + 30_000);
+    const live = await funnel.readShoppingActivity(now + 30_000);
+    expect(live.sessions).toEqual([{ id, step: "cart", seenAt: now + 30_000, source: "instagram", device: "mobile" }]);
+    expect((await funnel.readFunnelReport(1, now + 30_000)).totals).toEqual({ visit: 1, cart: 1, checkout: 1, order: 0, paid: 0 });
+    expect((await funnel.readShoppingActivity(now + 330_001)).sessions).toEqual([]);
+  });
+  it("removes revoked sessions, blocks late heartbeats and never treats webhook time as shopper activity", async () => {
+    const now = Date.now();
+    await funnel.recordFunnelStage(id, "checkout", { ...meta, activity: "details" }, now);
+    await funnel.recordFunnelStage(id, "paid", undefined, now + 10_000);
+    expect((await funnel.readShoppingActivity(now + 10_000)).sessions[0].seenAt).toBe(now);
+    await funnel.revokeAnalyticsConsent(consentId, now + 11_000);
+    await funnel.recordFunnelStage(id, "checkout", { ...meta, activity: "payment" }, now + 15_000);
+    expect((await funnel.readShoppingActivity(now + 15_000)).sessions).toEqual([]);
+    expect((await db.doc(`websiteFunnelSessions/${id}`).get()).data()?.lastSeenAt).toBe(now);
+  });
+  it("keeps activity admin-only and rejects arbitrary client stages", async () => {
+    const activity = await import("@/app/api/admin/analytics/activity/route");
+    for (const authorization of ["", "Bearer staff"]) {
+      expect((await activity.GET(new Request(`${base}/api/admin/analytics/activity`, { headers: { authorization } }))).status).toBe(403);
+    }
+    const response = await activity.GET(new Request(`${base}/api/admin/analytics/activity`, { headers: { authorization: "Bearer admin" } }));
+    expect(response.status).toBe(200); expect(response.headers.get("cache-control")).toBe("no-store");
+    for (const activity of ["paid", "someone@example.com", "<script>"]) {
+      const response = await route.POST(new Request(`${base}/api/analytics/funnel`, { method: "POST", headers: { Origin: base }, body: JSON.stringify({ id, stage: "checkout", ...meta, activity }) }));
+      expect(response.status).toBe(400);
+    }
+    expect((await db.collection("websiteFunnelSessions").get()).empty).toBe(true);
+  });
+});

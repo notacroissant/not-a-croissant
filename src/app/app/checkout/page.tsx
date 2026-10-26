@@ -1,4 +1,5 @@
 "use client";
+import { setShoppingStep } from "@/lib/shoppingStep";
 import { contactErrors, ContactValidationError, type ContactField } from "@/lib/checkoutContact";
 import { checkoutAddressCopy, checkoutAddressIssue, checkoutAddressKey, type CheckoutAddressIssue } from "@/lib/checkoutGuidance";
 import { customerErrorMessage } from "@/lib/i18n/customerError";
@@ -222,6 +223,10 @@ export default function CheckoutPage() {
   }, [deliveryOwner, profileOwner, profileAddress, profilePhone]);
 
   const [phase, setPhase] = useState<"form" | "pay" | "zelle">("form");
+  useEffect(() => {
+    setShoppingStep(phase === "form" ? (quickStep === 0 ? "cart" : "details") : "payment");
+    return () => setShoppingStep("details");
+  }, [phase, quickStep]);
   const [order, setOrder] = useState<{ orderId: string; orderNum: string; clientSecret: string | null; totalCents: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

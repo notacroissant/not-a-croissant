@@ -1,0 +1,14 @@
+.panel { padding: 18px; flex: none; min-width: 0; }
+.header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.header h2 { margin: 0 0 6px; font-size: 22px; }
+.header p, .note { color: var(--text-muted); font-size: 13px; line-height: 1.6; }
+.header p { margin: 0; }
+.sessions { list-style: none; padding: 0; margin: 12px 0; max-height: 330px; overflow-y: auto; }
+.sessions li { padding: 12px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px; overflow-wrap: anywhere; }
+.sessions li div { display: flex; flex-direction: column; gap: 5px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.panel button { min-height: 44px; white-space: normal; }
+.panel button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+@media (max-width: 390px) { .panel { padding: 14px; } .sessions li { grid-template-columns: 1fr; } .actions button { width: 100%; } }
+
+.note summary { cursor: pointer; padding: 12px 0; min-height: 44px; }

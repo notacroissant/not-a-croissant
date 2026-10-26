@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
-import { FUNNEL_SOURCES, validFunnelId, type FunnelSource } from "@/lib/funnel";
+import { SHOPPING_STEPS, type ShoppingStep, FUNNEL_SOURCES, validFunnelId, type FunnelSource } from "@/lib/funnel";
 import { funnelDate, recordFunnelStage, revokeAnalyticsConsent } from "@/lib/funnelServer";
 import { validAnalyticsConsent } from "@/lib/analyticsConsent";
 import { clientIp, rateLimit } from "@/lib/rateLimit";
@@ -26,6 +26,9 @@ export async function POST(req: Request) {
     if (req.headers.get("dnt") === "1" || req.headers.get("sec-gpc") === "1") return empty();
     if (!body || !validFunnelId(body.id) || !["visit", "cart", "checkout"].includes(body.stage)
       || !FUNNEL_SOURCES.includes(body.source) || !["mobile", "desktop"].includes(body.device)) return new Response(null, { status: 400 });
+    if (body.activity !== undefined && (!SHOPPING_STEPS.includes(body.activity)
+      || (body.stage === "visit" && body.activity !== "visit")
+      || (body.stage === "cart" && body.activity !== "cart"))) return new Response(null, { status: 400 });
     if (!validAnalyticsConsent(body.consent)) return empty();
     if (req.headers.has("authorization")) {
       const user = await verifyBearer(req.headers.get("authorization"));
@@ -36,7 +39,7 @@ export async function POST(req: Request) {
     const hash = createHash("sha256").update(`${funnelDate()}:${clientIp(req)}`).digest("hex");
     const limit = await rateLimit(`funnel:${hash}`, 90, 60_000);
     if (!limit.ok) return new Response(null, { status: 429 });
-    await recordFunnelStage(body.id, body.stage, { source: body.source as FunnelSource, device: body.device, consent: body.consent,
+    await recordFunnelStage(body.id, body.stage, { source: body.source as FunnelSource, device: body.device, consent: body.consent, ...(body.activity ? { activity: body.activity as ShoppingStep } : {}),
       ...(validFunnelId(body.campaignId) ? { campaignId: body.campaignId } : {}) });
     return empty();
   } catch { return new Response(null, { status: 503 }); }

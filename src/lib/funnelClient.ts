@@ -1,11 +1,11 @@
 "use client";
-import { campaignIdFromUrl, funnelSource, validFunnelId, type FunnelDevice, type FunnelSource } from "./funnel";
+import { campaignIdFromUrl, funnelSource, validFunnelId, type ShoppingStep, type FunnelDevice, type FunnelSource } from "./funnel";
 
 import { analyticsConsent, choosePrivacy } from "./privacyClient";
 
 const KEY = "nac_funnel_v1", INTERNAL = "nac_funnel_internal";
 const IDLE = 30 * 60_000, MAX_AGE = 24 * 60 * 60_000;
-type Session = { id: string; consentId: string; createdAt: number; activeAt: number; source: FunnelSource; device: FunnelDevice; delivered: number; campaignId?: string };
+type Session = { id: string; consentId: string; createdAt: number; activeAt: number; source: FunnelSource; device: FunnelDevice; delivered: number; campaignId?: string; observedAt?: number; activity?: ShoppingStep };
 let active: Session | null = null;
 const pending = new Set<string>();
 export function funnelOptedOut() { return !analyticsConsent(); }
@@ -35,21 +35,22 @@ function session(): Session | null {
   } catch { return null; }
 }
 /** Auth is resolved by the tracker before this runs; checkout never awaits analytics. */
-export async function trackFunnel(stage: "visit" | "cart" | "checkout", token: string | null) {
+export async function trackFunnel(stage: "visit" | "cart" | "checkout", token: string | null, activity?: ShoppingStep) {
   const current = session(), consent = analyticsConsent(); active = current;
   if (!current || !consent) return;
   const index = ["visit", "cart", "checkout"].indexOf(stage), key = `${current.id}:${index}`;
-  if (current.delivered >= index || pending.has(key)) return;
+  const heartbeat = activity && (current.activity !== activity || Date.now() - (current.observedAt || 0) >= 15_000);
+  if ((!heartbeat && current.delivered >= index) || pending.has(key)) return;
   pending.add(key);
   try {
     const response = await fetch("/api/analytics/funnel", {
       method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify({ id: current.id, stage, source: current.source, device: current.device, consent,
+      body: JSON.stringify({ id: current.id, stage, source: current.source, device: current.device, consent, ...(activity ? { activity } : {}),
         ...(validFunnelId(current.campaignId) ? { campaignId: current.campaignId } : {}) }), keepalive: true,
     });
     if (response.ok && !funnelOptedOut()) {
       const saved = JSON.parse(sessionStorage.getItem(KEY) || "null") as Session | null;
-      if (saved?.id === current.id) sessionStorage.setItem(KEY, JSON.stringify({ ...saved, delivered: Math.max(saved.delivered, index) }));
+      if (saved?.id === current.id) sessionStorage.setItem(KEY, JSON.stringify({ ...saved, delivered: Math.max(saved.delivered, index), ...(activity ? { activity, observedAt: Date.now() } : {}) }));
     }
   } catch { /* Best effort: a blocked tracker must not prevent a purchase. */ }
   finally { pending.delete(key); }
