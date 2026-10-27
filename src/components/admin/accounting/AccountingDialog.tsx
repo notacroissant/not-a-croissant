@@ -17,6 +17,7 @@ export function DialogContent({
   demo,
   onDone,
   onRefresh,
+  onBusyChange,
 }: {
   dialog: Dialog;
   onCorrect: CorrectInvoice;
@@ -26,6 +27,7 @@ export function DialogContent({
   demo: boolean;
   onDone: () => void;
   onRefresh: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   if (dialog.type === "ingredients") return <IngredientCosts data={data} demo={demo} />;
   if (dialog.type === "invoice")
@@ -38,6 +40,7 @@ export function DialogContent({
         run={run}
         onCorrect={onCorrect}
         onDone={onDone}
+        onBusyChange={onBusyChange}
         onRefresh={onRefresh}
       />
     );
@@ -49,6 +52,7 @@ export function DialogContent({
         busy={busy}
         demo={demo}
         onDone={onDone}
+        onBusyChange={onBusyChange}
         seed={dialog.seed}
         initialKind={dialog.kind || "expense"}
       />
@@ -61,6 +65,7 @@ export function DialogContent({
         busy={busy}
         demo={demo}
         onDone={onDone}
+        onBusyChange={onBusyChange}
         bill={dialog.type === "settle" ? dialog.bill : undefined}
       />
     );

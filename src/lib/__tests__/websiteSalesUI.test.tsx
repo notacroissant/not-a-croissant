@@ -3,12 +3,20 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 import type { Order } from '../types';
-vi.mock('@/components/admin/ConversionFunnel', () => ({ default: () => null }));
 vi.mock('@/components/admin/usePaymentDates', () => ({ usePaymentDates: () => {} }));
 import WebsiteSales from '@/components/admin/WebsiteSales';
 let host: HTMLDivElement, root: Root;
 beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); vi.stubGlobal('fetch', vi.fn()); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+it('opens the dedicated analytics section without mounting its tracker or duplicating its dashboard', async () => {
+  const onAnalytics = vi.fn();
+  await act(async () => root.render(createElement(WebsiteSales, { orders: [], onAnalytics })));
+  const button = [...host.querySelectorAll('button')].find(button => button.textContent === 'Abrir Analítica web')!;
+  await act(async () => button.click());
+  expect(onAnalytics).toHaveBeenCalledOnce();
+  expect(host.querySelector('[aria-label="Analítica web"]')).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+});
 it('filters customer orders separately from manual orders without querying bank accounting', async () => {
   const rows = ['app', 'manual'].map((source, i) => ({ id: source, orderNum: `ORDER-${source}`, source, customerName: `Customer ${i}`, totalCents: (i + 1) * 1000, paidAt: Date.now(), paymentStatus: 'paid', paymentMethod: 'zelle', deliveryFeeCents: 0, items: [] })) as unknown as Order[];
   const open = vi.fn();

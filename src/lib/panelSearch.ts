@@ -4,6 +4,8 @@ const words = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]
 const TASKS: { section: Section; label: string; keywords: string; hash?: string }[] = [
   { section: "whatsapp", label: "Atender WhatsApp y activar avisos al móvil", keywords: "whatsapp mensajes conversacion bandeja movil telefono notificaciones push twilio" },
   { section: "ventas", label: "Consultar ventas de la tienda", keywords: "ventas ingresos contabilidad comisiones devoluciones descuentos informes csv" },
+  { section: "gastos", label: "Registrar gastos y revisar facturas por pagar", keywords: "gastos gasto egreso compra compras proveedor proveedores recibo comprobante factura facturas pagar pendiente vencimiento alquiler servicios ingredientes contabilidad" },
+  { section: "analitica", label: "Consultar métricas y campañas de la web", keywords: "analitica analytics metricas visitas sesiones conversion embudo canales fuentes dispositivos campanas facebook instagram marketplace trafico estadisticas" },
   { section: "costos", label: "Calcular recetas y costos", keywords: "ingrediente ingredientes receta recetas costo costos masa medialuna docena packaging caja cajas sticker stickers envase margen rendimiento" },
   { section: "entregas", label: "Entregar pedidos listos y en reparto", keywords: "entregar entregas reparto salida domicilio retirar retiro listo listos" },
   { section: "produccion", label: "Planificar producción y abrir el obrador", keywords: "produccion horno hornear preparar obrador congeladas unidades planificar" },

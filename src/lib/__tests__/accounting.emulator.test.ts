@@ -112,6 +112,12 @@ describe.skipIf(!enabled)("accounting access, atomic postings and corrections", 
 });
 describe.skipIf(!enabled)("provider bills and other receivables", () => {
   async function bill(direction = "payable") { return mutate(entry({ action: "bill", direction, contact: "Supplier", reference: "INV-123", dueDate: "2026-01-20", amountCents: 10000, categoryId: direction === "payable" ? "ingredients" : "other-income" })); }
+  it("rejects new bills using an archived expense category", async () => {
+    await db.doc("accountingAccounts/ingredients").update({ archived: true });
+    await expect(bill()).rejects.toThrow("categoría activa");
+    expect((await db.collection("accountingBills").get()).empty).toBe(true);
+    expect((await db.collection("accountingRequests").get()).empty).toBe(true);
+  });
   it("does not post an unpaid bill and accepts partial payments once", async () => {
     const b = await bill(); expect((await report()).expenses).toBe(0);
     const body = entry({ action: "settle", id: b.id, amountCents: 3000 });
@@ -141,6 +147,89 @@ describe.skipIf(!enabled)("provider bills and other receivables", () => {
   });
   it("reversing an incorrect recorded bill payment restores the open balance", async () => { const b = await bill(); const paid = await mutate(entry({ action: "settle", id: b.id, amountCents: 3000 })); await mutate(entry({ action: "reverse", id: paid.id, reason: "Wrong supplier", date })); expect((await server.accountingData(db)).bills[0].paidCents).toBe(0); expect((await report()).expenses).toBe(0); });
   it("other receivable settlement increases cash and income atomically", async () => { const b = await bill("receivable"); await mutate(entry({ action: "settle", id: b.id, amountCents: 10000 })); const r = await report(); expect(r.income).toBe(10000); expect(r.assets).toBe(10000); expect((await server.accountingData(db)).bills[0].paidCents).toBe(10000); });
+});
+describe.skipIf(!enabled)("private receipts on accounting writes", () => {
+  async function savedReceipt(kind: "receipt" | "invoice" = "receipt", patch: Record<string, unknown> = {}) {
+    const id = randomUUID();
+    await db.doc(`accountingReceipts/${id}`).set({
+      id, kind, status: "ready", createdBy: actor.uid, createdAt: Date.now(), expiresAt: Date.now() + 86_400_000,
+      sourcePath: `expense-receipts/${kind}-${id}.jpg`, contentType: "image/jpeg", sourceGeneration: "7",
+      snapshotPath: `${kind === "receipt" ? "accounting-receipts" : "accounting-invoices"}/${id}.jpg`,
+      generation: "8", sha256: "a".repeat(64), size: 100, ...patch,
+    });
+    return { id, reference: `nac-${kind}:${id}` };
+  }
+  const payable = (receiptUrl: unknown) => entry({ action: "bill", direction: "payable", contact: "Supplier", reference: "RECEIPT-1", dueDate: "2026-01-20", receiptUrl });
+
+  it("rejects externally supplied URLs and cross-kind invoice references without posting", async () => {
+    for (const receiptUrl of ["https://example.invalid/file", "https://firebasestorage.googleapis.com/v0/b/another-bucket/o/a?token=public", `nac-invoice:${randomUUID()}`, "nac-receipt:invalid"]) {
+      await expect(mutate(entry({ receiptUrl }))).rejects.toThrow("Sube el comprobante");
+      await expect(mutate(payable(receiptUrl))).rejects.toThrow("Sube el comprobante");
+    }
+    expect((await db.collection("accountingEntries").get()).empty).toBe(true);
+    expect((await db.collection("accountingBills").get()).empty).toBe(true);
+    expect((await db.collection("accountingRequests").get()).empty).toBe(true);
+  });
+
+  it("requires a completed, valid manifest owned by the uploading admin", async () => {
+    const invalid = [
+      `nac-receipt:${randomUUID()}`,
+      (await savedReceipt("receipt", { status: "uploading" })).reference,
+      (await savedReceipt("receipt", { createdBy: "another-admin" })).reference,
+      (await savedReceipt("receipt", { snapshotPath: "backups/private.json" })).reference,
+      (await savedReceipt("receipt", { sha256: "bad" })).reference,
+      (await savedReceipt("receipt", { size: 0 })).reference,
+      (await savedReceipt("receipt", { generation: "" })).reference,
+    ];
+    for (const receiptUrl of invalid) {
+      await expect(mutate(entry({ receiptUrl }))).rejects.toBeInstanceOf(server.AccountingError);
+      await expect(mutate(payable(receiptUrl))).rejects.toBeInstanceOf(server.AccountingError);
+    }
+    expect((await db.collection("accountingEntries").get()).empty).toBe(true);
+    expect((await db.collection("accountingBills").get()).empty).toBe(true);
+  });
+
+  it("posts an uploaded private receipt once and preserves it through payable settlements", async () => {
+    const uploaded = await savedReceipt(), body = entry({ receiptUrl: uploaded.reference });
+    const results = await Promise.allSettled([mutate(body), mutate(body)]);
+    expect(results.map(result => result.status)).toEqual(["fulfilled", "fulfilled"]);
+    expect((await db.collection("accountingEntries").get()).size).toBe(1);
+    expect((await db.doc(`accountingEntries/${body.requestId}`).get()).data()?.receiptUrl).toBe(uploaded.reference);
+    const billReceipt = await savedReceipt(), pending = await mutate(payable(billReceipt.reference));
+    const payment = await mutate(entry({ action: "settle", id: pending.id, amountCents: 500 }));
+    expect((await db.doc(`accountingEntries/${payment.id}`).get()).data()?.receiptUrl).toBe(billReceipt.reference);
+    expect((await db.doc(`accountingBills/${pending.id}`).get()).data()?.paidCents).toBe(500);
+    expect((await report()).expenses).toBe(1500);
+  });
+
+  it("keeps a historical stored URL when settling an existing payable", async () => {
+    const id = randomUUID();
+    await db.doc(`accountingBills/${id}`).set({ id, direction: "payable", date, dueDate: "2026-01-20", categoryId: "ingredients", contact: "Historic supplier", description: "Existing purchase", reference: "OLD-1", amountCents: 1000, paidCents: 0, receiptUrl: "https://firebasestorage.googleapis.com/v0/b/existing/o/receipt?token=legacy" });
+    const payment = await mutate(entry({ action: "settle", id, amountCents: 1000 }));
+    expect((await db.doc(`accountingEntries/${payment.id}`).get()).data()?.receiptUrl).toContain("token=legacy");
+  });
+
+  it("binds a private invoice draft to its own finalized original and rejects a mismatched document", async () => {
+    const uploaded = await savedReceipt("invoice"), other = await savedReceipt("invoice");
+    const invoice: PurchaseInvoice = { ...blankInvoice(), supplier: "Receipt Supplier", number: "R-123", date, dueDate: "2026-01-20", totalCents: 1000, subtotalCents: 1000, items: [{ description: "Flour", quantity: 1, unit: "bag", unitPriceCents: 1000, amountCents: 1000 }] };
+    const draftRef = db.doc(`accountingInvoiceDrafts/${uploaded.id}`);
+    await draftRef.set({ id: uploaded.id, status: "review", receiptUrl: other.reference, storagePath: `expense-receipts/invoice-${uploaded.id}.jpg`, sha256: "a".repeat(64), createdAt: Date.now(), invoice, warnings: [] });
+    const request = entry({ action: "invoice", draftId: uploaded.id, invoice, reviewed: true, mode: "paid", paymentDate: date });
+    await expect(mutate(request)).rejects.toBeInstanceOf(server.AccountingError);
+    expect((await db.collection("accountingEntries").get()).empty).toBe(true);
+    await draftRef.update({ receiptUrl: "nac-invoice:malformed" });
+    await expect(mutate(request)).rejects.toBeInstanceOf(server.AccountingError);
+    await draftRef.update({ receiptUrl: uploaded.reference, sha256: "b".repeat(64) });
+    await expect(mutate(request)).rejects.toBeInstanceOf(server.AccountingError);
+    await db.doc(`accountingReceipts/${uploaded.id}`).update({ status: "capturing" });
+    await draftRef.update({ sha256: "a".repeat(64) });
+    await expect(mutate(request)).rejects.toBeInstanceOf(server.AccountingError);
+    await db.doc(`accountingReceipts/${uploaded.id}`).update({ status: "ready" });
+    await draftRef.update({ receiptUrl: uploaded.reference });
+    const result = await mutate(request);
+    expect((await db.doc(`accountingEntries/${result.id}`).get()).data()?.receiptUrl).toBe(uploaded.reference);
+    expect((await report()).expenses).toBe(1000);
+  });
 });
 describe.skipIf(!enabled)("bank reconciliation", () => {
   async function importRow(n = -1000, key = "file-1") { await mutate(entry({ action: "import", accountId: "bank", rows: [{ importKey: key, date, description: "Flour", amountCents: n }] })); return (await server.accountingData(db)).statements.find(r => r.id === server.ledgerHash(`bank:${key}`))!; }

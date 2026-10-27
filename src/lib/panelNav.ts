@@ -22,6 +22,8 @@ export type Section =
   | "clientes"
   | "pagos"
   | "ventas"
+  | "gastos"
+  | "analitica"
   | "productos"
   | "disponibilidad"
   | "pagina"
@@ -47,8 +49,11 @@ export const NAV: { key: string; label: string; icon: IconName; sections: { key:
     { key: "productos", label: "Productos" }, { key: "promos", label: "Promociones" },
     { key: "pagina", label: "Contenido web" }, { key: "disponibilidad", label: "Calendario de la tienda" },
   ] },
-  { key: "cuentas", label: "Ventas y costos", icon: "card", sections: [
-    { key: "ventas", label: "Ventas" }, { key: "costos", label: "Recetas y costos" },
+  { key: "cuentas", label: "Contabilidad", icon: "card", sections: [
+    { key: "ventas", label: "Ventas" }, { key: "gastos", label: "Gastos" }, { key: "costos", label: "Recetas y costos" },
+  ] },
+  { key: "analitica", label: "Analítica web", icon: "globe", sections: [
+    { key: "analitica", label: "Analítica web" },
   ] },
   { key: "ajustes", label: "Configuración", icon: "settings", sections: [
     { key: "negocio", label: "Negocio" }, { key: "equipo", label: "Equipo" },
@@ -78,12 +83,13 @@ export const GROUP_OF: Record<Section, string> = Object.fromEntries(
  */
 export const ALIAS_DE_SECCION: Record<string, Section> = {
   contabilidad: "ventas",
-  gastos: "ventas",
   catalogo: "productos",
   textos: "pagina",
   cupones: "promos",
   anuncio: "promos",
   socios: "promos",
+  analytics: "analitica",
+  metricas: "analitica",
 };
 
 /** What an editor may open: content and catalog, nothing about orders or money. */
@@ -159,6 +165,16 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     title: "Ventas",
     desc: "Cobros, devoluciones, comisiones y productos vendidos en los pedidos del panel.",
     help: "Consulta los pedidos gestionados en la web y filtra entre compras online y pedidos manuales. Los importes reflejan el historial cargado; amplíalo desde esta pantalla antes de exportar. Las devoluciones se descuentan del pedido original. Las comisiones estimadas se identifican y el resultado no representa el beneficio del negocio ni los depósitos bancarios.",
+  },
+  gastos: {
+    title: "Gastos",
+    desc: "Compras, facturas y pagos pendientes del negocio, con sus comprobantes.",
+    help: "Registra un gasto pagado o una factura por pagar. Las compras de ingredientes y envases ya registradas se comparten con Recetas y costos: no las dupliques. El resumen del período incluye ajustes y comisiones; el saldo por pagar reúne todas las facturas abiertas. Registrar un pago aquí no mueve dinero de tu banco.",
+  },
+  analitica: {
+    title: "Analítica web",
+    desc: "Visitas medidas, recorrido de compra, canales, campañas y actividad reciente de la tienda.",
+    help: "Consulta la evolución y la conversión de las sesiones que aceptan la analítica. Compara canales, crea enlaces para cada campaña y revisa interacciones recientes. Una sesión no equivale a una persona ni a un pedido; los importes, las devoluciones y los pedidos completos se consultan en Ventas y Pedidos. La medición no identifica todos los clics de Facebook o Instagram.",
   },
   productos: {
     title: "Productos",

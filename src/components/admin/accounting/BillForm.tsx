@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { fmtCents } from "@/lib/format";
 import { ledgerToday, moneyCents, type AccountingData, type Bill } from "@/lib/accounting";
 import styles from "./accounting.module.css";
+import { useDialogBusy } from "./useDialogBusy";
 import type { Mutation } from "./workspaceTypes";
 import { AccountSelect, ReceiptField } from "./WorkspaceFields";
 
@@ -13,6 +14,7 @@ export function BillForm({
   busy,
   demo,
   onDone,
+  onBusyChange,
   bill,
 }: {
   data: AccountingData;
@@ -20,8 +22,11 @@ export function BillForm({
   busy: boolean;
   demo: boolean;
   onDone: () => void;
+  onBusyChange?: (busy: boolean) => void;
   bill?: Bill;
 }) {
+  const markBusy = useDialogBusy(onBusyChange);
+  const uploadingRef = useRef(false), savingRef = useRef(false);
   const [direction, setDirection] = useState<Bill["direction"]>(bill?.direction || "payable"),
     [category, setCategory] = useState(bill?.categoryId || "ingredients"),
     [account, setAccount] = useState("bank"),
@@ -36,7 +41,7 @@ export function BillForm({
       className={styles.form}
       onSubmit={async (e) => {
         e.preventDefault();
-        if (uploading) return;
+        if (busy || uploadingRef.current || savingRef.current) return;
         const fields = new FormData(e.currentTarget),
           n = moneyCents(value);
         if (!n || n < 0) {
@@ -63,7 +68,9 @@ export function BillForm({
               dueDate: fields.get("dueDate"),
               receiptUrl,
             };
-        if (await run(body)) onDone();
+        savingRef.current = true; markBusy("save", true);
+        try { if (await run(body)) onDone(); }
+        finally { savingRef.current = false; markBusy("save", false); }
       }}
     >
       <fieldset disabled={busy || uploading}>
@@ -153,7 +160,7 @@ export function BillForm({
               setValue={setReceipt}
               demo={demo}
               setError={setError}
-              onUploading={setUploading}
+              onUploading={(next) => { uploadingRef.current = next; markBusy("upload", next); setUploading(next); }}
             />
           </>
         )}

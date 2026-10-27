@@ -47,6 +47,7 @@ const RegistroTab = dynamic(() => import("@/components/admin/RegistroTab"), { lo
 const ShoppingActivity = dynamic(() => import("@/components/admin/ShoppingActivity"), { loading: PanelLoading });
 const PreorderInbox = dynamic(() => import("@/components/admin/PreorderInbox"), { loading: PanelLoading });
 const WebsiteSales = dynamic(() => import("@/components/admin/WebsiteSales"), { loading: PanelLoading });
+const AnalyticsWorkspace = dynamic(() => import("@/components/admin/ConversionFunnel"), { loading: PanelLoading });
 const NuevoPedidoForm = dynamic(() => import("@/components/admin/ManualOrderForm").then(m => m.NuevoPedidoForm), { loading: PanelLoading });
 const ProductosTab = dynamic(() => import("@/components/admin/ProductCatalog").then(m => m.ProductosTab), { loading: PanelLoading });
 const NegocioTab = dynamic(() => import("@/components/admin/StoreSettings").then(m => m.NegocioTab), { loading: PanelLoading });
@@ -62,6 +63,10 @@ const WhatsAppInbox = dynamic(
 const AccountingWorkspace = dynamic(
   () => import("@/components/admin/accounting/AccountingWorkspace"),
   { loading: () => <p>Cargando recetas y costos…</p> },
+);
+const ExpenseWorkspace = dynamic(
+  () => import("@/components/admin/accounting/ExpenseWorkspace"),
+  { loading: () => <p>Cargando gastos…</p> },
 );
 
 type StatusFilter = OrderListFilter;
@@ -476,6 +481,14 @@ export default function AdminPage() {
                   <DeliveryQueue orders={orders} onOpen={openOrder} />
                 ) : section === "costos" ? (
                   <AccountingWorkspace costsOnly />
+                ) : section === "gastos" ? (
+                  <ExpenseWorkspace onCosts={() => setSection("costos")} onSales={() => setSection("ventas")} />
+                ) : section === "analitica" ? (
+                  <AnalyticsWorkspace
+                    onOrders={() => { setOrderSeed({ q: "", filter: "all", n: Date.now() }); setSection("pedidos"); }}
+                    onPayments={() => setSection("pagos")}
+                    onSales={() => setSection("ventas")}
+                  />
                 ) : section === "solicitudes" ? null : section === "ventas" ? (
                   <>
                     <div className="card" role="status" style={{ padding: 16 }}>
@@ -499,6 +512,7 @@ export default function AdminPage() {
                     <WebsiteSales
                       orders={realOrders}
                       onOpen={(order) => openOrder(order, "pago")}
+                      onAnalytics={() => setSection("analitica")}
                     />
                   </>
                 ) : section === "pagos" ? (

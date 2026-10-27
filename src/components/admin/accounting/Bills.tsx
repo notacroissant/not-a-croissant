@@ -1,4 +1,5 @@
 "use client";
+import ReceiptLink from "./ReceiptLink";
 
 import { useState } from "react";
 import { fmtCents } from "@/lib/format";
@@ -129,9 +130,9 @@ export function Bills({
                   {b.replacementOf && <small>Corrección de una factura anulada.</small>}
                   {b.invoice && <InvoiceItems invoice={b.invoice} />}
                   {b.receiptUrl && (
-                    <a href={b.receiptUrl} target="_blank" rel="noopener noreferrer">
+                    <ReceiptLink url={b.receiptUrl}>
                       Comprobante ↗
-                    </a>
+                    </ReceiptLink>
                   )}
                 </td>
               </tr>

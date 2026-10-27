@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { fmtCents } from "@/lib/format";
 import {
   KIND_LABEL,
@@ -11,6 +11,7 @@ import {
   type StatementRow,
 } from "@/lib/accounting";
 import styles from "./accounting.module.css";
+import { useDialogBusy } from "./useDialogBusy";
 import type { Mutation } from "./workspaceTypes";
 import { AccountSelect, ReceiptField } from "./WorkspaceFields";
 
@@ -20,6 +21,7 @@ export function EntryForm({
   busy,
   demo,
   onDone,
+  onBusyChange,
   seed,
   initialKind,
 }: {
@@ -28,9 +30,12 @@ export function EntryForm({
   busy: boolean;
   demo: boolean;
   onDone: () => void;
+  onBusyChange?: (busy: boolean) => void;
   seed?: StatementRow;
   initialKind: EntryKind;
 }) {
+  const markBusy = useDialogBusy(onBusyChange);
+  const uploadingRef = useRef(false), savingRef = useRef(false);
   const [kind, setKind] = useState<EntryKind>(initialKind),
     [accountId, setAccountId] = useState(seed?.accountId || "bank"),
     [categoryId, setCategoryId] = useState(
@@ -71,14 +76,15 @@ export function EntryForm({
       className={styles.form}
       onSubmit={async (e) => {
         e.preventDefault();
-        if (uploading) return;
+        if (busy || uploadingRef.current || savingRef.current) return;
         setError("");
         const n = moneyCents(value);
         if (!advanced && (!n || n < 0)) {
           setError("Indica un importe mayor que cero en USD.");
           return;
         }
-        if (
+        savingRef.current = true; markBusy("save", true);
+        try { if (
           await run({
             action: "entry",
             kind,
@@ -96,6 +102,7 @@ export function EntryForm({
           })
         )
           onDone();
+        } finally { savingRef.current = false; markBusy("save", false); }
       }}
     >
       <fieldset disabled={busy || uploading}>
@@ -272,7 +279,7 @@ export function EntryForm({
           setValue={setReceipt}
           demo={demo}
           setError={setError}
-          onUploading={setUploading}
+          onUploading={(next) => { uploadingRef.current = next; markBusy("upload", next); setUploading(next); }}
         />
         {error && (
           <p role="alert" className={styles.warning}>
