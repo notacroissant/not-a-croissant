@@ -33,8 +33,18 @@ describe.skipIf(!enabled)("operational alert verification", () => {
     await db.doc(`emailDeliveries/${ids[0]}`).update({ checkedAt: 0 });
     vi.mocked(fetch).mockResolvedValueOnce(new Response("{}", { status: 403 }));
     expect((await ops.operationsHealth()).deliveredCount).toBe(0);
+    const checkedAt = (await db.doc(`emailDeliveries/${ids[0]}`).get()).data()!.checkedAt as number;
+    const requestsAfterRejection = vi.mocked(fetch).mock.calls.length;
     vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ last_event: "delivered" })));
-    expect((await ops.operationsHealth()).deliveredCount).toBe(1);
+    expect((await ops.operationsHealth()).deliveredCount).toBe(0);
+    expect(fetch).toHaveBeenCalledTimes(requestsAfterRejection);
+    // Advance only the clock read by the throttle. Fake timers would also
+    // intercept Firestore/gRPC deadlines and retries in this emulator test.
+    const clock = vi.spyOn(Date, "now").mockReturnValue(checkedAt + 60_001);
+    try {
+      expect((await ops.operationsHealth()).deliveredCount).toBe(1);
+      expect(fetch).toHaveBeenCalledTimes(requestsAfterRejection + 1);
+    } finally { clock.mockRestore(); }
   });
   it("awaits the critical email send before recording success and does not report rejected mail as delivered", async () => {
     let release!: (response: Response) => void;

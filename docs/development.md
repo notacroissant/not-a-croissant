@@ -39,7 +39,7 @@ de cada integración se gestionan en su consola.
 | Roles iniciales | `ADMIN_EMAILS`, `DRIVER_EMAILS` | Bootstrap de roles al iniciar sesión; equipo en el panel |
 | Stripe | `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` | Tarjeta, facturas y webhook |
 | Zelle | Configuración del negocio; defaults `NEXT_PUBLIC_ZELLE_RECIPIENT`, `NEXT_PUBLIC_ZELLE_NAME` | Instrucciones de transferencia |
-| Email | `RESEND_API_KEY`, `RESEND_FROM`, `RESEND_REPLY_TO`, `UNSUBSCRIBE_SECRET` | Correos y bajas |
+| Email | `RESEND_API_KEY`, `RESEND_FROM`, `RESEND_REPLY_TO`, `UNSUBSCRIBE_SECRET`, `RESEND_WEBHOOK_SECRET` | Correos, bajas y eventos firmados del proveedor |
 | Twilio común | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | APIs y validación de firmas |
 | WhatsApp | `TWILIO_WHATSAPP_FROM`, `TWILIO_WHATSAPP_ENABLED` | Bandeja y respuesta |
 | Avisos WhatsApp | `TWILIO_WHATSAPP_ORDERS_ENABLED`, `TWILIO_WHATSAPP_ORDERS_ACTIVATED_AT` y plantillas configuradas | Automatización de pedidos |
@@ -82,6 +82,12 @@ copiar registros DNS de ejemplo como si fueran los de la cuenta. La aprobación
 del dominio y la entrega de un mensaje son comprobaciones diferentes; ni una
 respuesta de envío aceptado ni la configuración DNS garantizan una pestaña
 concreta de la bandeja del destinatario.
+
+La guía de [Email: campañas, suscriptores y entregas](email-system.md) describe
+las confirmaciones, bajas, colas, métricas y comprobaciones pendientes de cada
+entorno. `RESEND_WEBHOOK_SECRET` es opcional para enviar, pero necesario para
+aceptar eventos firmados en `/api/email/webhook`; el webhook y su secreto deben
+configurarse en Resend y en el entorno correspondiente.
 
 ### Calendario, mapas y lectura de comprobantes
 
