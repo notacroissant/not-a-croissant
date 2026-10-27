@@ -9,3 +9,21 @@
   .shop-group .shop-product.without-photo h3 { font-size:17px; }
 }
 @media(max-width:359px) { .shop-group .shop-product.without-photo { grid-template-columns:30% minmax(0,1fr); } .shop-group .shop-product.without-photo .shop-product-body { padding:11px; } }
+
+/* Returning from the landing starts with shopping, not a second full-screen introduction. */
+.shop-hero.shop-hero--compact .shop-hero-inner { display: grid; grid-template-columns: minmax(0, 1fr) 140px; min-height: 0; max-width: 1200px; gap: 24px; padding: 24px; align-items: center; }
+.shop-hero.shop-hero--compact .shop-hero-copy { padding: 0; min-width: 0; }
+.shop-hero.shop-hero--compact h1 { font-size: clamp(28px, 3.7vw, 48px); line-height: 1.02; margin: 10px 0 12px; max-width: 800px; }
+.shop-hero.shop-hero--compact p { font-size: 14px; line-height: 1.5; margin: 0; max-width: 640px; letter-spacing: 0; text-transform: none; }
+.shop-hero.shop-hero--compact .shop-hero-photo,
+.shop-hero.shop-hero--compact .shop-hero-art { width: 140px; height: 140px; min-height: 0; border-radius: 50%; overflow: hidden; }
+.shop-hero.shop-hero--compact .shop-hero-art svg { width: 96px; height: 96px; }
+@media (max-width: 767px) {
+  .shop-hero.shop-hero--compact .shop-hero-inner { grid-template-columns: minmax(0, 1fr) 80px; gap: 16px; padding: 22px 20px; }
+  .shop-hero.shop-hero--compact .shop-hero-photo,
+  .shop-hero.shop-hero--compact .shop-hero-art { width: 80px; height: 80px; min-height: 0; }
+  .shop-hero.shop-hero--compact h1 { font-size: clamp(25px, 6.6vw, 36px); margin: 8px 0; }
+  .shop-hero.shop-hero--compact p { font-size: 12px; }
+  .shop-hero.shop-hero--compact .shop-eyebrow { font-size: 8px; letter-spacing: .08em; }
+  .shop-hero.shop-hero--compact .shop-hero-art svg { width: 64px; height: 64px; }
+}
