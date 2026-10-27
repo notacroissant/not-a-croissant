@@ -112,6 +112,9 @@
 .landing-faq-list .nac-faq-q { width: 100%; min-height: 72px; gap: 24px; padding: 22px 4px; }
 .landing-faq-list .nac-faq-q > span:first-child { flex: 1; min-width: 0; }
 .landing-newsletter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: clamp(28px, 6vw, 84px); border-top: 1px solid var(--line); }
+.landing-newsletter > div { min-width: 0; }
+.landing-newsletter form { min-width: 0; }
+.landing-newsletter input { min-width: 0; }
 .landing-newsletter h2 { font-size: clamp(32px, 3.7vw, 48px) !important; }
 .landing-newsletter p { font-size: 14px; line-height: 1.7; margin: 20px 0 0; max-width: 460px; }
 .landing-newsletter .landing-news-disclaimer { font-size: 11px; color: var(--text-muted); margin-top: 14px; }
@@ -147,7 +150,7 @@
   .landing-hero-visual { max-width: 580px; width: 100%; margin: 0 auto; }
   .landing-hero-photo { height: clamp(300px, 72vw, 500px); border-radius: 38% 38% 4px 4px; }
   .landing-photo-seal { left: 12px; bottom: 54px; width: 112px; }
-  .landing-order-help, .landing-story, .landing-process, .landing-faq-layout, .landing-newsletter { grid-template-columns: 1fr; }
+  .landing-order-help, .landing-story, .landing-process, .landing-faq-layout, .landing-newsletter { grid-template-columns: minmax(0, 1fr); }
   .landing-order-help { gap: 36px; }
   .landing-process-image, .landing-story-image { aspect-ratio: 1.15; }
   .landing-process-copy { grid-row: 1; }

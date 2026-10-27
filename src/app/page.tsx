@@ -76,6 +76,8 @@ export default async function HomePage() {
   const { t } = bindText(text);
   const es = locale === "es";
   const shopHref = localeHref("/app", locale);
+  // The visual showcase leads with available photography; each group retains catalog order.
+  const featuredProducts = [...products.filter(p => p.imageUrl), ...products.filter(p => !p.imageUrl)];
   const copy = es ? {
     handmade: "Hechas a mano en Nueva York",
     identity: "Tiene nombre propio. Medialuna.",
@@ -147,7 +149,7 @@ export default async function HomePage() {
           <Link href={shopHref} className="landing-text-link">{t("ordering.cta")}<Icon name="arrowRight" size={21} /></Link>
         </div>
         <div className="landing-product-grid">
-          {products.map((product, i) => (
+          {featuredProducts.map((product, i) => (
             <Link className="landing-product" href={productOrderHref(product.id, locale)} key={product.id}>
               <div className={`landing-product-image${product.imageUrl ? "" : " is-placeholder"}`}>
                 {product.imageUrl
