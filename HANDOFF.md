@@ -29,6 +29,7 @@ Las rutas de esta tabla son relativas a la raíz del repositorio.
 | Crear/reservar pedidos | `src/app/api/orders/route.ts`, `src/lib/orderRequest.ts`, `src/lib/orderReservation.ts` |
 | Fechas y disponibilidad | `src/lib/format.ts`, `src/lib/serviceSchedule.ts`, `src/lib/serviceScheduleServer.ts`, `src/lib/agenda.ts` |
 | Navegación del panel | `src/app/app/admin/page.tsx`, `src/lib/panelNav.ts`, `src/lib/panelSearch.ts` |
+| Analítica web | Sección `analitica`; `src/components/admin/ConversionFunnel.tsx`, `FunnelTrend.tsx`, `FunnelCampaigns.tsx`, `ShoppingActivity.tsx`; reglas en `src/lib/funnel*.ts` y [medición](docs/website-funnel.md) |
 | Resumen y producción del día | `src/components/admin/DashboardOverview.tsx`, `TodayProduction.tsx` |
 | Pedido manual / mayorista | `src/components/admin/ManualOrderForm.tsx`, `src/app/api/admin/manual-order/route.ts` |
 | Lista y edición de pedidos | `src/components/admin/OrdersList.tsx`, `OrderWorkspace.tsx`, `EditarPedido.tsx`, `src/app/api/admin/orders/` |
@@ -44,6 +45,7 @@ Las rutas de esta tabla son relativas a la raíz del repositorio.
 | Respuestas rápidas | `src/lib/whatsappQuickReplies.ts`, `src/components/admin/WhatsAppQuickReplies.tsx` |
 | Emails y avisos de pedidos | `src/lib/email.ts`, `src/lib/orderEmailEvents.ts`, `src/lib/orderNotifications.ts`, `src/lib/orderWhatsapp.ts`, `src/lib/orderSms.ts` |
 | Libro contable | `src/components/admin/accounting/AccountingWorkspace.tsx`, `src/lib/accounting.ts`, `src/lib/accountingServer.ts` |
+| Gastos y comprobantes privados | `src/components/admin/accounting/ExpenseWorkspace.tsx`, `ExpenseForm.tsx`, `ReceiptLink.tsx`, `src/lib/expenseReport.ts`, `src/lib/accountingReceiptServer.ts`; [funcionamiento y controles](docs/expenses-workspace.md) |
 | Formularios del libro | `AccountingDialog.tsx`, `EntryForm.tsx`, `BillForm.tsx`, `LedgerTools.tsx`, `Reconciliation.tsx` en `src/components/admin/accounting/` |
 | Recetas, ingredientes y envases | `src/components/admin/accounting/IngredientCosts.tsx`, `CostRecipes.tsx`, `PackagingCosts.tsx`, `src/lib/*Costs*.ts` |
 | Lectura de facturas | `src/components/admin/accounting/InvoiceCapture.tsx`, `src/lib/invoiceCaptureServer.ts`, `src/lib/documentInvoiceServer.ts` |
@@ -97,6 +99,7 @@ cuando se modifiquen. No es necesario renombrar datos ni migrar la base para hac
 - [Promociones y beneficios](docs/promotion-benefits.md), [enlaces](docs/promotion-links.md) y [métricas](docs/promotion-metrics.md).
 - [WhatsApp: pedidos](docs/whatsapp-order-notifications.md), [contexto del cliente](docs/whatsapp-customer-context.md), [móvil](docs/whatsapp-mobile-workspace.md) y [respuestas rápidas](docs/whatsapp-quick-replies.md).
 - [Costos de ingredientes](docs/ingredient-costs.md) y [lectura de facturas](docs/invoice-reader.md).
+- [Gastos y comprobantes privados](docs/expenses-workspace.md).
 - [Recuperación operativa](docs/operational-recovery.md) y [verificación de copias](scripts/README-backup-verification.md).
 - [SEO](docs/seo.md), [embudo de ventas](docs/website-funnel.md) y [asistente del negocio](docs/business-assistant.md).
 

@@ -1,4 +1,5 @@
 'use client';
+import ReceiptLink from './ReceiptLink';
 import { useState } from 'react';
 import type { CostSource, IngredientLink } from '@/lib/ingredientCosts';
 import { packagingPurchaseCost, packagingHistory, packagingMaterialCost, type PackagingData } from '@/lib/packagingCosts';
@@ -50,7 +51,7 @@ export default function PackagingPurchases({ catalog, sources, ingredientLinks, 
         <label>Producto de factura para packaging<select value={selected} required onChange={e => choose(e.target.value)}><option value="">Selecciona una compra registrada</option>{rows.map(r => <option key={r.key} value={r.key}>{r.source.invoice.date} · {r.source.invoice.supplier} · {r.source.invoice.number || 'Sin número'} · {r.line.description}</option>)}</select></label>
         {current && <>
           <p><strong>{current.line.description}</strong><br />Cantidad en factura: {current.line.quantity} {current.line.unit} · Importe: {packagingDollars(current.line.amountCents)}</p>
-          {current.source.receiptUrl && <a href={current.source.receiptUrl} target="_blank" rel="noopener noreferrer">Ver factura original ↗</a>}
+          {current.source.receiptUrl && <ReceiptLink url={current.source.receiptUrl}>Ver factura original ↗</ReceiptLink>}
           {usedAsIngredient && <p role="alert" className={styles.warning}>Esta línea está vinculada a un ingrediente. Quita ese vínculo para usarla como packaging sin duplicar su costo.</p>}
           <label>Material de packaging<select value={materialId} required onChange={e => { setMaterialId(e.target.value); setConfirmed(false); }}><option value="">Selecciona un material</option>{catalog.materials.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
           <label>Unidades de material por cada unidad comprada<input type="number" step="1" min="1" max="1000000" required value={units} placeholder="Ej.: 250" onChange={e => { setUnits(e.target.value); setConfirmed(false); }} /></label>

@@ -14,6 +14,8 @@ import { ingredientCost, type BaseUnit, type IngredientLink } from "./ingredient
 import { packagingPurchaseCost, type PackagingLink } from "./packagingCosts";
 import type { Expense, Order } from "./types";
 import { newYorkDateTime, paymentDate } from "./paymentDate";
+import { parsePrivateReceipt } from "./receiptRef";
+import { AccountingReceiptError, assertPrivateInvoiceReceipt, assertPrivateReceipt } from "./accountingReceiptServer";
 
 type Actor = { uid: string; email?: string };
 type Config = LedgerConfig & { syncToken?: string | null; syncUntil?: number; complete?: boolean; stripeReadAt?: number };
@@ -29,10 +31,13 @@ const configRef = (db: Firestore) => db.doc("accountingConfig/main");
 const short = (v: unknown, max = 300) => typeof v === "string" ? v.trim().slice(0, max) : "";
 const amount = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v > 0 && v <= 1_000_000_000 ? v : fail("Indica un importe mayor que cero, con hasta dos decimales.");
 const idOf = (v: unknown) => typeof v === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(v) ? v : fail("Identificador inválido.");
-function receipt(v: unknown) {
-  if (!v) return null;
-  try { const u = new URL(String(v)); if (u.protocol === "https:" && ["firebasestorage.googleapis.com", "storage.googleapis.com"].includes(u.hostname) && u.href.length < 3000) return u.href; } catch { /* invalid */ }
-  return fail("Sube el comprobante desde la aplicación.");
+async function receipt(v: unknown, tx: Transaction, db: Firestore, actorUid: string): Promise<string | null> {
+  if (v === undefined || v === null || v === "") return null;
+  if (typeof v !== "string" || parsePrivateReceipt(v)?.kind !== "receipt")
+    return fail("Sube el comprobante desde este formulario. Si tenías una versión anterior abierta, actualiza y vuelve a adjuntar el archivo.");
+  try { await assertPrivateReceipt(tx, db, v, actorUid); }
+  catch (e) { if (e instanceof AccountingReceiptError) return fail(e.message, e.status); throw e; }
+  return v;
 }
 function openDate(v: unknown, c: Config): string {
   if (!validLedgerDate(v) || v > ledgerToday()) return fail("La fecha debe ser válida y no estar en el futuro.");
@@ -58,7 +63,7 @@ export async function accountingData(db = adminDb()): Promise<AccountingData> {
     configRef(db).get(), rows<LedgerAccount>(db, "accountingAccounts"), rows<LedgerEntry>(db, "accountingEntries"), rows<Bill>(db, "accountingBills"), rows<StatementRow>(db, "accountingStatements"), rows<LedgerIssue>(db, "accountingIssues"), rows<Order>(db, "orders"), db.collection("accountingInvoiceDrafts").where("status", "in", ["reading", "review", "failed"]).limit(100).get(),
   ]);
   const config = c.data() as Config;
-  return { invoiceDrafts: drafts.docs.map(d => ({ ...d.data(), id: d.id }) as InvoiceDraft).sort((a, b) => b.createdAt - a.createdAt), config: { startDate: config.startDate, closedThrough: config.closedThrough, revision: config.revision, lastSyncAt: config.lastSyncAt || 0, lastSyncError: config.lastSyncError || null, bankAccount: config.bankAccount, cashAccount: config.cashAccount, stripeAccount: config.stripeAccount }, accounts: accounts.data.sort((a, b) => a.code.localeCompare(b.code)), entries: entries.data.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt), bills: bills.data, statements: statements.data.sort((a, b) => b.date.localeCompare(a.date)), issues: issues.data, receivables: orders.data.map(orderReceivable).filter((r): r is NonNullable<typeof r> => r !== null), complete: config.complete === true && [accounts, entries, bills, statements, issues, orders].every(r => r.complete), purchaseSourcesComplete: entries.complete && bills.complete };
+  return { invoiceDrafts: drafts.docs.map(d => ({ ...d.data(), id: d.id }) as InvoiceDraft).sort((a, b) => b.createdAt - a.createdAt), config: { startDate: config.startDate, closedThrough: config.closedThrough, revision: config.revision, lastSyncAt: config.lastSyncAt || 0, lastSyncError: config.lastSyncError || null, bankAccount: config.bankAccount, cashAccount: config.cashAccount, stripeAccount: config.stripeAccount }, accounts: accounts.data.sort((a, b) => a.code.localeCompare(b.code)), entries: entries.data.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt), bills: bills.data, statements: statements.data.sort((a, b) => b.date.localeCompare(a.date)), issues: issues.data, receivables: orders.data.map(orderReceivable).filter((r): r is NonNullable<typeof r> => r !== null), complete: config.complete === true && [accounts, entries, bills, statements, issues, orders].every(r => r.complete), purchaseSourcesComplete: accounts.complete && entries.complete && bills.complete };
 }
 
 /** Monetary rows are immutable. A correction appends a reversing row, preserving
@@ -273,6 +278,8 @@ export async function mutateLedger(body: Body, actor: Actor, db = adminDb()) {
       else {
         if (body.reviewed !== true) fail("Revisa los datos contra el original antes de guardar.");
         if (!draft.receiptUrl || !/^[a-f0-9]{64}$/.test(draft.sha256)) fail("Primero termina de subir el documento original.");
+        try { await assertPrivateInvoiceReceipt(tx, db, draft.receiptUrl, draft); }
+        catch (e) { if (e instanceof AccountingReceiptError) fail(e.message, e.status); throw e; }
         let invoice; try { invoice = validatePurchaseInvoice(body.invoice); } catch (e) { fail((e as Error).message); }
         const mathErrors = invoiceMathErrors(invoice); if (mathErrors.length) fail(mathErrors.join(" "));
         if (invoice.date > ledgerToday()) fail("La factura no puede tener una fecha futura.");
@@ -326,7 +333,8 @@ export async function mutateLedger(body: Body, actor: Actor, db = adminDb()) {
       if (!["income", "expense", "transfer", "contribution", "withdrawal", "loan", "repayment", "asset", "journal"].includes(kind)) fail("Tipo de movimiento inválido.");
       const lines = kind === "journal" ? body.lines : makeSimpleLines(kind, amount(body.amountCents), idOf(body.accountId), short(body.categoryId), short(body.otherAccountId));
       if (!validLines(lines, accounts) || !validateSimpleAccounts(kind, lines, accounts)) fail("Selecciona cuentas válidas para este movimiento.");
-      const entry = post({ date, description, kind, lines, origin: "manual", reference: short(body.reference, 100), contact: short(body.contact, 120), receiptUrl: receipt(body.receiptUrl) });
+      const receiptUrl = await receipt(body.receiptUrl, tx, db, actor.uid);
+      const entry = post({ date, description, kind, lines, origin: "manual", reference: short(body.reference, 100), contact: short(body.contact, 120), receiptUrl });
       if (body.statementId) writes.push(await matchInTransaction(tx, db, idOf(body.statementId), entry, c));
     } else if (action === "reverse") {
       const ref = db.doc(`accountingEntries/${idOf(body.id)}`), entry = (await tx.get(ref)).data() as LedgerEntry | undefined;
@@ -366,8 +374,9 @@ export async function mutateLedger(body: Body, actor: Actor, db = adminDb()) {
     } else if (action === "bill") {
       const direction = body.direction, date = short(body.date), dueDate = short(body.dueDate), category = accounts.find(a => a.id === body.categoryId);
       if (!["payable", "receivable"].includes(String(direction)) || !validLedgerDate(date) || !validLedgerDate(dueDate) || dueDate < date || !short(body.contact) || !short(body.description)) fail("Completa contacto, concepto, fecha y vencimiento.");
-      if (category?.type !== (direction === "payable" ? "expense" : "income")) fail("Selecciona la categoría de ingreso o gasto.");
-      const bill: Bill = { id: requestId, direction: direction as Bill["direction"], date, dueDate, categoryId: category.id, contact: short(body.contact, 120), description: short(body.description), reference: short(body.reference, 100), amountCents: amount(body.amountCents), paidCents: 0, receiptUrl: receipt(body.receiptUrl) };
+      if (category?.type !== (direction === "payable" ? "expense" : "income") || category.archived) fail("Selecciona una categoría activa de ingreso o gasto.");
+      const receiptUrl = await receipt(body.receiptUrl, tx, db, actor.uid);
+      const bill: Bill = { id: requestId, direction: direction as Bill["direction"], date, dueDate, categoryId: category.id, contact: short(body.contact, 120), description: short(body.description), reference: short(body.reference, 100), amountCents: amount(body.amountCents), paidCents: 0, receiptUrl };
       writes.push(() => tx.create(db.doc(`accountingBills/${requestId}`), { ...bill, createdAt: Date.now(), createdBy: actor.uid })); out = { id: requestId };
     } else if (action === "settle") {
       const ref = db.doc(`accountingBills/${idOf(body.id)}`), bill = (await tx.get(ref)).data() as Bill | undefined;

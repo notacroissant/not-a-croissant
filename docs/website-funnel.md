@@ -1,9 +1,9 @@
 # Store conversion funnel
 
-The admin **Ventas** section reports measured sessions reaching visit, cart,
+The dedicated admin **Analítica web** section (`/app/admin?s=analitica`) reports measured sessions reaching visit, cart,
 checkout (checkout/order page with products), order created, and confirmed payment.
 These are sessions, not unique people or order counts. There is no historical
-visitor backfill. Income totals below the funnel remain based on payment dates.
+visitor backfill. Income totals remain separately in **Ventas**, based on payment dates.
 
 Only production collects events. Auth must resolve before tracking; authenticated
 admin/editor/driver visits, admin pages, known bots, DNT, GPC and absent/rejected consent
@@ -59,6 +59,40 @@ Use previews/emulators for testing; do not create production orders for analytic
 
 ## Analytics workspace
 
+The main navigation and global task search expose Analítica web as its own admin-only
+destination. Editor navigation and saved links cannot open it. The existing analytics
+APIs still verify the caller's Firebase token and current administrator role; moving
+the UI does not grant access or alter Firestore rules.
+
+The workspace has four views:
+
+- **Resumen**: measured-session KPIs, previous-period comparisons, daily trends,
+  five-stage progression and cautious suggestions.
+- **Canales**: source shares, sorting by sessions or sessions with payment, full
+  channel results and approximate device categories.
+- **Campañas**: existing registered links, local name/channel filters and sorting,
+  an explicit creation form, and Spanish/English copies of the same campaign link.
+- **Actividad reciente**: the existing five-minute activity view. It loads and polls
+  only while this view is mounted; switching away cleans up its timer. Its window
+  is independent of the report's selected period.
+
+Changing views preserves the selected period and unsaved campaign form. Changing the
+period cannot show the previous period's values under the new label. A manual refresh
+keeps the last successful reading visible with an updating label; a failed reading
+is unavailable, never a fabricated zero. Activity remains usable if the aggregate
+report is unavailable. Report reads time out, abort on cleanup and ignore obsolete
+responses. CSV export is disabled until a current report is available.
+
+Campaign creation happens only on form submission, using the existing authenticated
+endpoint. Searching, sorting, switching views and copying a language variant do not
+write campaigns. The `lang` parameter does not create another campaign or change its
+registered attribution. Human names render as text; public links stay on the canonical
+NOT domain with the fixed source and campaign ID. No ad account, spend, personal
+contact data, tracking service, consent behavior or collection schema is introduced.
+
+The Sales report now links to this workspace instead of embedding a second analytics
+dashboard. Current operational activity in Hoy/Pedidos/Consultas web remains available.
+
 Today / 7 / 30 / 90 days use New York calendar dates, including the current
 incomplete day. The adjacent equally sized previous window is fetched in the same
 bounded query (at most 180 days). Comparisons activate only when measurement started
@@ -72,7 +106,7 @@ shares, device results and aggregate CSV export. Rule-based suggestions flag
 small samples (<30 measured sessions) and the largest absolute stage gap; they
 are prompts to investigate, not causal diagnoses or statistically significant
 findings. Banner acceptance/rejection rates are not collected. CSV labels escape
-spreadsheet formula prefixes. Revenue and refunds stay in the sales report below.
+spreadsheet formula prefixes. Revenue and refunds stay in the separate sales report.
 
 Admins create up to 100 campaign links, with a transaction-protected registry in
 `systemHealth/websiteCampaigns` and a 10/hour/admin rate limit. Only fixed source
@@ -91,3 +125,7 @@ revenue or return on investment. There is no historical campaign backfill.
 Additional verification covers DST windows, incomplete history, zero baselines,
 campaign registration/source spoofing, concurrent deduplication, consent withdrawal,
 admin permissions, concurrent link limits, CSV escaping and unavailable-report UI.
+
+Workspace regressions cover view/period transitions, draft preservation, activity
+poll cleanup and independent failures, editor deep-link/search restrictions, canonical
+bilingual links, local campaign filtering and rendering untrusted names as text.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Sheet from "@/components/ui/Sheet";
 import {
   ledgerCsv,
@@ -39,6 +39,7 @@ export default function AccountingWorkspace({
   legacyExpenses,
   demoData,
   costsOnly = false,
+  pauseAutoSync = false,
 }: {
   view?: AccountingView;
   onView?: (v: AccountingView) => void;
@@ -47,9 +48,12 @@ export default function AccountingWorkspace({
   legacyExpenses?: (onChanged: () => void) => ReactNode;
   demoData?: AccountingData;
   costsOnly?: boolean;
+  pauseAutoSync?: boolean;
 }) {
+  const dialogBusy = useRef(false);
+  const onDialogBusy = useCallback((value: boolean) => { dialogBusy.current = value; }, []);
   const { data, busy, error, notice, initialized, load, run, setError } =
-    useAccountingData(demoData, costsOnly);
+    useAccountingData(demoData, costsOnly || pauseAutoSync);
   const [localView, setLocalView] = useState(view);
   const [from, setFrom] = useState(`${ledgerToday().slice(0, 7)}-01`),
     [to, setTo] = useState(ledgerToday()),
@@ -174,7 +178,7 @@ export default function AccountingWorkspace({
         <Sheet
           open={dialog?.type === "invoice"}
           onClose={() => {
-            if (!busy) setDialog(null);
+            if (!busy && !dialogBusy.current) setDialog(null);
           }}
           title="Compra para calcular costos"
         >
@@ -182,6 +186,7 @@ export default function AccountingWorkspace({
             <InvoiceCapture
               key={dialog.draft?.id || "new"}
               data={data}
+              onBusyChange={onDialogBusy}
               initialDraft={dialog.draft}
               demo={!!demoData}
               run={run}
@@ -463,7 +468,7 @@ export default function AccountingWorkspace({
       <Sheet
         open={!!dialog}
         onClose={() => {
-          if (!busy) {
+          if (!busy && !dialogBusy.current) {
             setDialog(null);
             setError("");
           }
@@ -511,6 +516,7 @@ export default function AccountingWorkspace({
                         : "")
               }
               dialog={dialog}
+              onBusyChange={onDialogBusy}
               data={data}
               run={run}
               onCorrect={correctInvoice}

@@ -1,4 +1,5 @@
 "use client";
+import ReceiptLink from "./ReceiptLink";
 
 import { useState } from "react";
 import { fmtCents } from "@/lib/format";
@@ -223,9 +224,9 @@ export function EntryDetail({
         · {new Date(entry.createdAt).toLocaleString("es", { timeZone: "America/New_York" })}
       </p>
       {entry.receiptUrl && (
-        <a href={entry.receiptUrl} target="_blank" rel="noopener noreferrer">
+        <ReceiptLink url={entry.receiptUrl}>
           Abrir comprobante ↗
-        </a>
+        </ReceiptLink>
       )}
       {entry.invoice && <InvoiceItems invoice={entry.invoice} />}
       {entry.replacementOf && (

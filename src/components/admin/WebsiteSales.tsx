@@ -1,5 +1,4 @@
 "use client";
-import ConversionFunnel from "./ConversionFunnel";
 import { useMemo, useState } from "react";
 import type { Order } from "@/lib/types";
 import { filterSalesSource, hasRecordedPayment, websitePayment, websiteSalesSummary, type SalesSource } from "@/lib/websiteSales";
@@ -28,7 +27,7 @@ function downloadCsv(orders: Order[]) {
 // ── Ventas (revenue by period + product analytics) ───────────────────
 type AnalyticsWindow = 7 | 30 | 0; // days; 0 = all time
 
-export default function WebsiteSales({ orders: allOrders, onOpen }: { orders: Order[]; onOpen?: (order: Order) => void }) {
+export default function WebsiteSales({ orders: allOrders, onOpen, onAnalytics }: { orders: Order[]; onOpen?: (order: Order) => void; onAnalytics?: () => void }) {
   const [source, setSource] = useState<SalesSource>("all");
   const orders = useMemo(() => filterSalesSource(allOrders, source), [allOrders, source]);
   usePaymentDates(orders);
@@ -88,7 +87,10 @@ export default function WebsiteSales({ orders: allOrders, onOpen }: { orders: Or
 
   return (
     <>
-      <ConversionFunnel />
+      <div className="card" style={{ padding: 16, display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
+        <div><strong>¿De dónde llegan tus compradores?</strong><p style={{ fontSize: 12, color: "var(--text-faint)", margin: "6px 0 0" }}>Las visitas, la conversión y las campañas tienen su propio apartado de Analítica web.</p></div>
+        {onAnalytics ? <button type="button" className="btn" onClick={onAnalytics}>Abrir Analítica web</button> : <a className="btn" href="/app/admin?s=analitica">Abrir Analítica web</a>}
+      </div>
       <label style={{ display: "grid", gap: 6 }}>Origen del pedido<select className="field" value={source} onChange={e => setSource(e.target.value as SalesSource)}><option value="all">Todos los pedidos del panel</option><option value="app">Compras online</option><option value="manual">Pedidos manuales</option><option value="unknown">Históricos sin origen registrado</option></select></label>
       <p style={{ fontSize: 12, color: "var(--text-faint)" }}>Ingresos por fecha de cobro · hora de Nueva York. Incluyen propinas y descuentan las devoluciones registradas del pedido original; no es un informe de devoluciones por fecha de reembolso.</p>
       {undated.length > 0 && <div className="card" role="status" style={{ padding: 14 }}>{undated.length} pagos antiguos ({fmtCents(websiteSalesSummary(undated, 0, now).net)}) sin fecha de cobro comprobada. Están en Total; quedan fuera de los períodos hasta completar la fecha desde el pedido.</div>}
