@@ -2,7 +2,7 @@ import { orderItemName } from './catalog';
 import { serviceDateLabel, timeSlotLabel, type TimeSlot } from './serviceSchedule';
 import "server-only";
 import { guestLinkForEmail } from "./guest";
-import { sendTrackedEmail } from "./emailDelivery";
+import { sendTrackedEmail, type EmailMeta } from "./emailDelivery";
 import { siteBaseUrl } from "./site";
 import { fmtQty } from "./format";
 import type { Locale } from "./i18n";
@@ -19,6 +19,9 @@ import { ORDER_SUPPORT_EMAIL } from "./orderSupport";
  */
 
 export interface SendArgs {
+  newsletter?: EmailMeta["newsletter"];
+  campaignId?: string;
+  recipientId?: string;
   orderId?: string;
   dedupeKey?: string;
   to: string;
@@ -184,7 +187,7 @@ export async function sendEmail(args: SendArgs): Promise<boolean> {
       html: shell(content, preview, locale, footerNote), text: htmlToText(content),
       ...(replyTo ? { reply_to: replyTo } : {}),
       ...(unsubscribeUrl ? { headers: { "List-Unsubscribe": `<${unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {}),
-    }, { orderId, disabled, dedupeKey });
+    }, { orderId, disabled, dedupeKey, newsletter: args.newsletter, campaignId: args.campaignId, recipientId: args.recipientId });
   } catch (e) { console.error("[email] failed", e); return false; }
 }
 
@@ -602,7 +605,7 @@ export function orderEditedEmail(
 }
 
 /** Broadcast announcement to subscribers (subject + free-text body from the obrador). */
-export function announcementEmail(subject: string, message: string) {
+export function announcementEmail(subject: string, message: string, locale: Locale = "es", button?: { label: string; url: string }) {
   // Escape, then preserve the line breaks from the plain-text message.
   const html = escapeHtml(message)
     .split(/\n\n+/)
@@ -610,11 +613,19 @@ export function announcementEmail(subject: string, message: string) {
     .join("");
   return {
     subject,
-    footerNote: "Recibes este correo porque te suscribiste a nuestras novedades.",
+    locale,
+    footerNote: locale === "en" ? "You received this email because you subscribed to our updates." : "Recibes este correo porque te suscribiste a nuestras novedades.",
     preview: escapeHtml(message.replace(/\s+/g, " ").trim().slice(0, 140)),
     body: `${html}
-      <p style="margin:16px 0 0">${cta(siteUrl() + "/app", "Ver la tienda")}</p>`,
+      ${button && !button.url ? "" : `<p style="margin:16px 0 0">${cta(escapeHtml(button?.url || siteUrl() + "/app"), escapeHtml(button?.label || (locale === "en" ? "Shop now" : "Ver la tienda")))}</p>`}`,
   };
+}
+
+/** The preview uses the same brand shell; it never records or sends an email. */
+export function previewAnnouncement(subject: string, message: string, locale: Locale, button?: { label: string; url: string }) {
+  const mail = announcementEmail(subject, message, locale, button);
+  const content = `${mail.body}<p style="margin-top:24px;font-size:12px">${locale === "en" ? "Unsubscribe from these updates" : "Dejar de recibir estas novedades"}</p>`;
+  return { subject: mail.subject, html: shell(content, mail.preview, locale, mail.footerNote) };
 }
 
 /**
@@ -692,7 +703,11 @@ export function weeklySummaryEmail(s: {
   pendingCents: number;
   topProduct: string | null;
   expenseCents: number;
-  netCents: number;
+  netCents: number | null;
+  periodStart?: string;
+  periodEnd?: string;
+  accountingComplete?: boolean;
+  accountingNote?: string | null;
   /** What Stripe kept on the week's card sales (already subtracted from netCents). */
   stripeFeeCents?: number;
 }) {
@@ -700,17 +715,18 @@ export function weeklySummaryEmail(s: {
     `<tr><td style="color:#8a6a52;padding:4px 12px 4px 0">${label}</td><td style="text-align:right;font-weight:700">${value}</td></tr>`;
   return {
     correo: "resumen-semanal" as const,
-    subject: `Resumen de la semana 🥐 · ${money(s.revenueCents)} · ${s.paidCount} pedidos`,
-    preview: `${s.paidCount} pedidos · ${money(s.revenueCents)} · neto ${money(s.netCents)}`,
-    body: `<p style="margin:0 0 12px">Tu semana en Not a Croissant (últimos 7 días):</p>
+    subject: `Resumen de la semana 🥐 · ${s.accountingComplete === false ? "contabilidad pendiente de revisión" : money(s.revenueCents)} · ${s.paidCount} pedidos`,
+    preview: `${s.paidCount} pedidos · ${money(s.revenueCents)} registrados${s.netCents !== null && s.accountingComplete !== false ? ` · resultado ${money(s.netCents)}` : " · contabilidad incompleta"}`,
+    body: `<p style="margin:0 0 12px">Tu semana en Not a Croissant${s.periodStart && s.periodEnd ? ` (${escapeHtml(s.periodStart)} al ${escapeHtml(s.periodEnd)}, Nueva York)` : " (últimos 7 días)"}:</p>
+      ${s.accountingComplete === false ? `<p style="padding:12px;background:#fff0d9;border-radius:8px">${escapeHtml(s.accountingNote || "La contabilidad de este periodo está incompleta. Las cifras son parciales y el resultado no está disponible.")}</p>` : ""}
       <table style="width:100%;font-size:14px;line-height:1.7">
-        ${row("Pedidos pagados", String(s.paidCount))}
-        ${row("Ingresos", money(s.revenueCents))}
-        ${s.stripeFeeCents ? row("Comisión de tarjeta", `− ${money(s.stripeFeeCents)}`) : ""}
-        ${row("Gastos", `− ${money(s.expenseCents)}`)}
-        ${row("Ganancia neta", `<span style="color:${s.netCents >= 0 ? "#4a7c59" : "#c0392b"}">${money(s.netCents)}</span>`)}
+        ${row("Pedidos cobrados", String(s.paidCount))}
+        ${row("Ingresos registrados", money(s.revenueCents))}
+        ${s.stripeFeeCents ? row("Comisión de tarjeta", money(s.stripeFeeCents)) : ""}
+        ${row("Gastos registrados", money(s.expenseCents))}
+        ${s.netCents !== null && s.accountingComplete !== false ? row("Resultado registrado", `<span style="color:${s.netCents >= 0 ? "#4a7c59" : "#c0392b"}">${money(s.netCents)}</span>`) : row("Resultado registrado", "Pendiente de completar la contabilidad")}
         ${s.topProduct ? row("Más vendido", escapeHtml(s.topProduct)) : ""}
-        ${s.pendingCents > 0 ? row("Por cobrar", money(s.pendingCents)) : ""}
+        ${s.pendingCents > 0 ? row("Por cobrar de pedidos de esa semana", money(s.pendingCents)) : ""}
       </table>
       <p style="margin:16px 0 0">${cta(siteUrl() + "/app/admin", "Abrir el panel")}</p>`,
   };

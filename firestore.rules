@@ -61,9 +61,10 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // ── Store config (e.g. pre-orders open) ── public read; server-write only.
+    // Public store configuration stays readable. Mail settings include private
+    // internal recipient addresses, so their document requires an admin.
     match /config/{doc} {
-      allow read: if true;
+      allow read: if doc != 'emails' || isAdmin();
       allow write: if false;
     }
 
@@ -99,7 +100,34 @@ service cloud.firestore {
     }
 
     // ── Newsletter subscribers & pre-orders ── written server-side only.
-    match /subscribers/{id} {
+    match /subscribers/{document=**} {
+      allow read, write: if false;
+    }
+    // Mailing-list consent, recipient addresses, action links and stored mail
+    // bodies are accessed through authenticated server APIs, never Firestore
+    // clients (including clients signed in as an administrator).
+    match /newsletterConfirmations/{document=**} {
+      allow read, write: if false;
+    }
+    match /newsletterUnsubscribeEvents/{document=**} {
+      allow read, write: if false;
+    }
+    match /newsletterLifecycle/{document=**} {
+      allow read, write: if false;
+    }
+    match /emailCampaigns/{document=**} {
+      allow read, write: if false;
+    }
+    match /emailDeliveries/{document=**} {
+      allow read, write: if false;
+    }
+    match /emailProviderEvents/{document=**} {
+      allow read, write: if false;
+    }
+    match /emailSystem/{document=**} {
+      allow read, write: if false;
+    }
+    match /weeklySummaryDispatches/{document=**} {
       allow read, write: if false;
     }
     match /preorders/{id} {

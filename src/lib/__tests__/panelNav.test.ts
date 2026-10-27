@@ -40,7 +40,7 @@ describe("la barra", () => {
 
   it("expone las áreas de trabajo con acceso directo a producción y costos", () => {
     expect(NAV.map(group => group.label)).toEqual(expect.arrayContaining(["Hoy", "Pedidos", "Producción y entregas", "Clientes", "Tienda", "Contabilidad", "Analítica web", "Configuración"]));
-    expect(NAV.length).toBe(8);
+    expect(NAV.length).toBe(9);
     expect(MOBILE_NAV.map(s => s.key)).toEqual(["hoy", "pedidos", "produccion", "pagos"]);
     expect(GROUP_OF.promos).toBe(GROUP_OF.productos);
     expect(GROUP_OF.disponibilidad).toBe("tienda");
@@ -93,7 +93,7 @@ describe("los nombres viejos", () => {
     expect(ALIAS_DE_SECCION.catalogo).toBe("productos");
     expect(ALIAS_DE_SECCION.textos).toBe("pagina");
     expect(ALIAS_DE_SECCION.cupones).toBe("promos");
-    expect(ALIAS_DE_SECCION.anuncio).toBe("promos");
+    expect(ALIAS_DE_SECCION.anuncio).toBe("email");
   });
 });
 
@@ -106,7 +106,7 @@ describe("lo que ve un editor", () => {
   it("no hay pedidos ni dinero en su barra", () => {
     // No es sólo cosmética: las reglas de Firestore le rechazan esas lecturas,
     // así que una pestaña de más sería una pantalla rota.
-    for (const s of ["pedidos", "clientes", "pagos", "ventas", "gastos", "analitica", "negocio", "equipo", "registro", "costos", "produccion", "entregas"] as Section[]) {
+    for (const s of ["pedidos", "clientes", "pagos", "ventas", "gastos", "analitica", "email", "negocio", "equipo", "registro", "costos", "produccion", "entregas"] as Section[]) {
       expect(EDITOR_SECTIONS.has(s), s).toBe(false);
     }
   });
@@ -149,3 +149,16 @@ describe("website-only administration", () => {
 });
 
 
+
+describe("dedicated email workspace", () => {
+  it("keeps old email bookmarks while withholding subscriber access from editors", () => {
+    expect(GROUP_OF.email).toBe("email");
+    for (const old of ["email", "correos", "newsletter", "suscriptores", "anuncio"]) {
+      expect(resolvePanelSection(old, false)).toBe("email");
+      expect(resolvePanelSection(old, true)).toBe("productos");
+    }
+    expect(panelSearch("suscriptores", false).some(item => item.section === "email")).toBe(true);
+    expect(panelSearch("suscriptores", true)).toEqual([]);
+    expect(panelSearch("correo automatico", false).some(item => item.section === "email" && item.hash === "automaticos")).toBe(true);
+  });
+});

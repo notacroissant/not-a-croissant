@@ -4,25 +4,25 @@ import { saveReservedOrder } from "@/lib/orderReservation";
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
 import { destinatariosDeAvisos } from "@/lib/correosServer";
-import { totalIngresos } from "@/lib/ingresos";
 import { sendAdminPush } from "@/lib/push";
-import { sendEmail, weeklySummaryEmail, subscriptionOrderEmail } from "@/lib/email";
+import { sendEmail, subscriptionOrderEmail } from "@/lib/email";
+import { deliverWeeklySummary, loadWeeklySummary, pushWeeklySummary } from "@/lib/weeklySummaryServer";
+import type { WeeklySummary } from "@/lib/weeklySummary";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { lineTotalCents } from "@/lib/catalog";
 import { nextOrderNum } from "@/lib/orderNum";
-import { DEFAULT_DELIVERY_FEE_CENTS, totalStripeFeeCents } from "@/lib/fees";
+import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 import { normalizeLocale } from "@/lib/i18n";
 import { validateSubscriptionSelection, type SubscriptionIssue } from "@/lib/subscriptionRules";
 import { isPickupDateValid, newYorkDateInput } from "@/lib/format";
-import type { Order, OrderItem } from "@/lib/types";
+import type { OrderItem } from "@/lib/types";
 
 export const runtime = "nodejs";
-
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+export const maxDuration = 300;
 
 /**
- * Weekly digest (Vercel Cron): emails + pushes the obrador a summary of the last
- * 7 days — paid orders, revenue, top product, pending-to-collect, expenses and net.
+ * Weekly digest for the previous complete Monday–Sunday in New York. Financial
+ * amounts come from one read-only ledger snapshot, not mixed cash/order totals.
  *
  * Secured with CRON_SECRET like the cleanup cron (fail-closed).
  */
@@ -34,59 +34,19 @@ export async function GET(req: Request) {
 
   const db = adminDb();
   const now = Date.now();
-  const cutoff = now - WEEK_MS;
-
-  // Orders created in the last 7 days (single-field range is auto-indexed).
-  const snap = await db.collection("orders").where("createdAt", ">=", cutoff).get();
-  const orders = snap.docs.map((d) => d.data() as Order);
-
-  const paymentSnap = await db.collection("orders").where("paidAt", ">=", cutoff).get();
-  const paid = paymentSnap.docs.map(d => d.data() as Order).filter(o => o.paymentStatus === "paid" && !o.cancelledAt && (o.paidAt ?? 0) <= now);
-  const paidCount = paid.length;
-  // La MISMA cuenta que Ventas, no una copia. Aquí se sumaba `totalCents` a
-  // secas, y con eso el correo se equivocaba dos veces en direcciones opuestas:
-  // de menos porque no contaba las propinas, y de más porque no restaba los
-  // reembolsos parciales. Una regla de dinero escrita en dos sitios acaba
-  // diciendo dos cosas, y la que llega por correo un lunes por la mañana es la
-  // que se cree.
-  const revenueCents = totalIngresos(paid);
-  const pendingCents = orders
-    .filter((o) => o.paymentStatus === "pending" && !o.cancelledAt)
-    .reduce((a, o) => a + (o.totalCents || 0), 0);
-
-  // Top product by units sold among paid orders.
-  const units: Record<string, { name: string; units: number }> = {};
-  for (const o of paid) {
-    for (const it of o.items ?? []) {
-      const k = it.productId || it.name;
-      if (!units[k]) units[k] = { name: it.name, units: 0 };
-      units[k].units += it.qty;
-    }
+  let summary: WeeklySummary | null = null;
+  let summaryDelivery: Awaited<ReturnType<typeof deliverWeeklySummary>> | null = null;
+  let summaryFailed = false;
+  try {
+    summary = await loadWeeklySummary(now, db);
+    summaryDelivery = await deliverWeeklySummary(summary, await destinatariosDeAvisos(), db);
+    await pushWeeklySummary(summary, db).catch(() => console.error("[weekly-summary] push notice remains pending"));
+  } catch {
+    // A failed read must not turn into a zero-expense profit claim or prevent
+    // the separate weekly subscription reservation pass from running.
+    summaryFailed = true;
+    console.error("[weekly-summary] report preparation failed");
   }
-  const top = Object.values(units).sort((a, b) => b.units - a.units)[0];
-  const topProduct = top ? `${top.name} (${top.units} u)` : null;
-
-  // Expenses in the last 7 days (date is yyyy-mm-dd; fetch recent and filter).
-  const cutoffDate = new Date(cutoff).toISOString().slice(0, 10);
-  const expSnap = await db.collection("expenses").orderBy("date", "desc").limit(300).get();
-  const expenseCents = expSnap.docs
-    .map((d) => d.data() as { date?: string; amountCents?: number })
-    .filter((e) => typeof e.date === "string" && e.date >= cutoffDate)
-    .reduce((a, e) => a + (Number(e.amountCents) || 0), 0);
-
-  // Stripe's cut never lands in the expense list (it's deducted before the
-  // payout), so the net has to subtract it or it overstates the week.
-  const stripeFeeCents = totalStripeFeeCents(paid);
-  const netCents = revenueCents - stripeFeeCents - expenseCents;
-
-  const mail = weeklySummaryEmail({ paidCount, revenueCents, pendingCents, topProduct, expenseCents, netCents, stripeFeeCents });
-  for (const to of await destinatariosDeAvisos()) await sendEmail({ to, ...mail });
-
-  void sendAdminPush(
-    `🥐 Resumen semanal · $${(revenueCents / 100).toFixed(0)}`,
-    `${paidCount} pedidos · neto $${(netCents / 100).toFixed(0)}${topProduct ? ` · top ${topProduct}` : ""}`,
-    { url: "/app/admin", type: "summary" }
-  );
 
   // ── Weekly subscriptions → reserved orders for this week's batch ─────
   // Runs Mondays; pickup batches start Friday and delivery follows its calendar. The order is created
@@ -220,5 +180,6 @@ export async function GET(req: Request) {
     console.error("[cron] subscriptions pass failed", e);
   }
 
-  return NextResponse.json({ ok: true, paidCount, revenueCents, pendingCents, stripeFeeCents, expenseCents, netCents, topProduct, subOrders });
+  const ok = !summaryFailed && (summaryDelivery?.pending ?? 0) === 0;
+  return NextResponse.json({ ok, ...(summary ?? { accountingComplete: false, netCents: null, accountingNote: "No se pudo leer el libro; no se calculó el resultado semanal." }), summaryDelivery, subOrders }, { status: ok ? 200 : 503 });
 }

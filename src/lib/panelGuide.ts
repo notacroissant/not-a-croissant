@@ -84,14 +84,15 @@ export const TOUR: Record<GuideRole, TourStep[]> = {
     { anchor: "clientes", title: "Clientes", body: "Las fichas, WhatsApp y las consultas de la web están juntos para atender a cada persona." },
     { anchor: "tienda", title: "Tienda", body: "Productos, promociones, contenido y calendario de apertura. Aquí decides qué ofreces y cuándo se puede pedir." },
     { anchor: "cuentas", title: "Ventas y costos", body: "Consulta las ventas de los pedidos y calcula recetas, ingredientes y envases en su propia sección." },
-    { anchor: "ajustes", title: "Configuración", body: "Datos del negocio, equipo, correos automáticos y registro de actividad. Los ajustes quedan separados del trabajo diario." },
+    { anchor: "email", title: "Email", body: "Campañas en español e inglés, suscriptores, resultados y correos automáticos. Guarda el contenido y confirma el envío por separado." },
+    { anchor: "ajustes", title: "Configuración", body: "Datos del negocio, equipo y registro de actividad. Los ajustes quedan separados del trabajo diario." },
     { title: "Todo a mano", body: "Usa la búsqueda del panel para encontrar un pedido o una tarea. En Ayuda puedes volver a consultar esta guía." },
   ],
   editor: [
     { title: "Bienvenido al equipo", body: "Esto es lo que puedes hacer. Son tres cosas, así que es rápido." },
     { anchor: "productos", title: "Productos", body: "Cuidas cómo se ve la tienda: fotos, nombres, stock y disponibilidad de cada producto. Los precios los pone el dueño." },
     { anchor: "pagina", title: "Contenido web", body: "Cambias lo que dice y lo que se ve en la página —la portada, las preguntas frecuentes, la tienda, las fotos— en español y en inglés. Guardas y se ve al instante." },
-    { anchor: "promos", title: "Promos", body: "Escribes a los suscriptores cuando hay una novedad que contar." },
+    { anchor: "promos", title: "Promos", body: "Las campañas a suscriptores y los cupones los gestiona administración. Aquí puedes consultar dónde se preparan." },
     { title: "Y nada más", body: "Los pedidos, los clientes y el dinero no los ves: eso queda con el dueño. Tienes esta guía en Ayuda cuando la necesites." },
   ],
   kitchen: [
@@ -454,12 +455,12 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
     {
       id: "promos",
       heading: "Promos",
-      lead: "Las dos formas de empujar una venta: un cupón de descuento y un email a tus suscriptores.",
+      lead: "Cupones, beneficios y resultados de las promociones de la tienda.",
       can: [
         "Creas un cupón de % de descuento, de monto fijo en $ o de envío gratis.",
         "Le pones mínimo de compra, límite de usos y fecha de vencimiento.",
         "Lo pausas, lo reactivas o lo borras cuando quieras.",
-        "Escribes un asunto y un mensaje y sale a todos los suscriptores.",
+        "Abres Email para preparar una campaña a suscriptores con su revisión independiente.",
       ],
       howTo: [
         {
@@ -473,8 +474,8 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
         {
           goal: "Avisar de una horneada nueva",
           steps: [
-            "En Promos, abre Enviar un anuncio a suscriptores y escribe el asunto y el mensaje.",
-            "Confirma. Sale a toda la lista de suscriptores.",
+            "Abre Email y crea una campaña con su asunto y mensaje en cada idioma.",
+            "Guarda el borrador, revisa los destinatarios y confirma cuándo enviarlo.",
           ],
           warn: "Esto no se puede deshacer: un email enviado está enviado. Léelo dos veces antes de confirmar.",
         },
@@ -546,10 +547,13 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       ],
     },
     {
-      id: "correos", heading: "Correos automáticos",
-      lead: "Las notificaciones que envía la aplicación y quién recibe los avisos internos.",
-      can: ["Revisas el contenido y activas o desactivas cada correo.", "Ajustas los destinatarios de avisos internos; recibir correos no da acceso al panel."],
-      howTo: [{ goal: "Revisar los avisos de pedidos", steps: ["Abre Configuración › Correos automáticos.", "Busca el correo, abre su vista previa y revisa los destinatarios antes de guardar."] }],
+      id: "email", heading: "Email y suscriptores",
+      lead: "Campañas, lista de suscriptores, resultados y avisos automáticos en un solo lugar.",
+      can: ["Guardas campañas en español e inglés y revisas sus destinatarios antes de enviar o programar.", "Pausas o cancelas los siguientes lotes y revisas aceptados, entregas confirmadas e incidencias.", "Consultas las altas, el idioma y las bajas; comprar no incorpora a nadie al newsletter.", "En Automáticos revisas las plantillas, los interruptores y el historial de correos.", "Ajustas los destinatarios de avisos internos; recibir correos no da acceso al panel."],
+      howTo: [
+        { goal: "Preparar una campaña", steps: ["Abre Email › Nueva campaña y escribe cada idioma que vaya a enviarse.", "Guarda el borrador y revisa su vista previa.", "Revisa la audiencia y confirma el envío o su programación en hora de Nueva York."] },
+        { goal: "Revisar los avisos de pedidos", steps: ["Abre Email › Automáticos.", "Busca el correo, abre su vista previa y revisa los destinatarios antes de guardar."] },
+      ],
     },
     {
       id: "registro",
@@ -618,19 +622,9 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
     {
       id: "promos",
       heading: "Promos",
-      lead: "Escribir a los suscriptores del newsletter cuando hay una novedad.",
-      can: ["Mandas un email a toda la lista, con confirmación antes de enviar."],
-      cant: ["Los cupones de descuento: mueven el precio de una venta, y eso queda con el dueño."],
-      howTo: [
-        {
-          goal: "Mandar un anuncio",
-          steps: [
-            "Entra en Promos y escribe el asunto y el mensaje.",
-            "Toca enviar y confirma: sale a toda la lista de suscriptores de una vez.",
-          ],
-          warn: "No se puede deshacer. Léelo dos veces.",
-        },
-      ],
+      lead: "Las promociones y campañas se coordinan con administración.",
+      can: ["Consultas dónde prepara administración las campañas de email."],
+      cant: ["Los cupones cambian precios y los envíos afectan a la lista de suscriptores; ambos quedan con administración."],
     },
     {
       id: "limites",

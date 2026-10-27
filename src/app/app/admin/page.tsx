@@ -41,7 +41,7 @@ import { createTeamActions } from "@/components/admin/actions/team";
 
 function PanelLoading() { return <p role="status">Cargando sección…</p>; }
 const CustomersWorkspace = dynamic(() => import("@/components/admin/CustomersWorkspace"), { loading: PanelLoading });
-const CorreosTab = dynamic(() => import("@/components/admin/CorreosTab"), { loading: PanelLoading });
+const EmailWorkspace = dynamic(() => import("@/components/admin/email/EmailWorkspace"), { loading: PanelLoading });
 const EquipoTab = dynamic(() => import("@/components/admin/EquipoTab"), { loading: PanelLoading });
 const RegistroTab = dynamic(() => import("@/components/admin/RegistroTab"), { loading: PanelLoading });
 const ShoppingActivity = dynamic(() => import("@/components/admin/ShoppingActivity"), { loading: PanelLoading });
@@ -194,7 +194,7 @@ export default function AdminPage() {
   const { productActions, saveConfig } = createCatalogActions(getToken);
   const { verifyPayment, createManualOrder, orderActions } =
     createOrderActions(getToken);
-  const { sendBroadcast, correosActions, textActions } =
+  const { correosActions, textActions } =
     createCommunicationActions(getToken);
   const { couponActions, badgeActions, customerMetaActions } =
     createCustomerActions(getToken);
@@ -538,7 +538,7 @@ export default function AdminPage() {
                 ) : section === "promos" ? (
                   <PromosTab
                     couponActions={couponActions}
-                    onSend={sendBroadcast}
+                    onEmail={() => setSection("email")}
                     canPrice={isAdmin}
                   />
                 ) : section === "negocio" ? (
@@ -551,8 +551,8 @@ export default function AdminPage() {
                     onOpenOrder={openOrderId}
                     orderWorkspaceOpen={!!selectedOrderId}
                   />
-                ) : section === "correos" ? (
-                  <CorreosTab actions={correosActions} />
+                ) : section === "email" && isAdmin ? (
+                  <EmailWorkspace correosActions={correosActions} />
                 ) : section === "registro" ? (
                   <RegistroTab actions={auditActions} />
                 ) : (
