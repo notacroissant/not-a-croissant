@@ -1,61 +1,79 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
-import { verifyEmail } from "@/lib/unsubscribe";
+import { createHash } from "node:crypto";
+import { verifyUnsubscribe } from "@/lib/unsubscribe";
+import { normalizeLocale, type Locale } from "@/lib/i18n";
+import { NEWSLETTER_PAGE_HEADERS, newsletterActionHtml, normalizeNewsletterEmail, subscriberId, subscriberLocale } from "@/lib/newsletter";
+import { newsletterRecipientHash, unsubscribeNewsletter } from "@/lib/newsletterServer";
+import { clientIp, rateLimit } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 
-/**
- * Leave the announcement list. Public by design — it's clicked straight from an
- * inbox — so the address carries an HMAC that this route checks before removing
- * anything.
- *
- * Two entry points, because mail clients use both:
- *  - POST: Gmail's and Yahoo's one-click unsubscribe. No page, just a 200.
- *  - GET:  a person clicking the link in the footer. Gets a small page back.
- */
-
-async function drop(email: string, token: string): Promise<boolean> {
-  const e = email.trim().toLowerCase();
-  if (!e || !verifyEmail(e, token)) return false;
-  // Same doc id the newsletter signup writes.
-  await adminDb().doc(`subscribers/${encodeURIComponent(e)}`).delete().catch(() => {});
-  return true;
-}
-
-function params(req: Request) {
-  const url = new URL(req.url);
+function requestParams(req: Request, form = new URLSearchParams()) {
+  const query = new URL(req.url).searchParams;
+  const get = (name: string) => query.get(name) ?? form.get(name) ?? "";
   return {
-    email: url.searchParams.get("e") ?? "",
-    token: url.searchParams.get("t") ?? "",
+    email: normalizeNewsletterEmail(get("e")),
+    token: get("t"),
+    campaignId: get("c") || undefined,
+    locale: normalizeLocale(get("lang")) ?? normalizeLocale(req.headers.get("accept-language")) ?? "es" as Locale,
   };
 }
 
-export async function POST(req: Request) {
-  const { email, token } = params(req);
-  // Always 200: a mail client retrying a "failed" unsubscribe helps nobody, and
-  // a different answer for a bad token would confirm which addresses exist.
-  await drop(email, token);
-  return new NextResponse(null, { status: 200 });
+function failure(locale: Locale, status: number, human = true, retryAfter?: number) {
+  const message = status === 400
+    ? (locale === "en" ? "The link is incomplete or invalid. Your subscription has not changed." : "El enlace está incompleto o no es válido. No hemos cambiado tu suscripción.")
+    : (locale === "en" ? "We could not save your unsubscribe request. Please try this link again in a few minutes." : "No pudimos guardar la baja. Vuelve a utilizar este enlace dentro de unos minutos.");
+  const extra: Record<string, string> = retryAfter ? { "Retry-After": String(retryAfter) } : {};
+  return human
+    ? new NextResponse(newsletterActionHtml({ locale, title: locale === "en" ? "Unsubscribe not confirmed" : "Baja sin confirmar", message }), { status, headers: { ...NEWSLETTER_PAGE_HEADERS, ...extra } })
+    : NextResponse.json({ ok: false, error: message }, { status, headers: { "Cache-Control": "private, no-store", ...extra } });
 }
 
+/** Link scanners can open this page safely. Only its explicit POST changes preferences. */
 export async function GET(req: Request) {
-  const { email, token } = params(req);
-  const ok = await drop(email, token);
-  const title = ok ? "Listo, te sacamos de la lista" : "No pudimos procesar el link";
-  const line = ok
-    ? "No vas a recibir más anuncios nuestros. Los correos de tus pedidos te siguen llegando."
-    : "El link puede estar incompleto o vencido. Escríbenos y lo hacemos a mano.";
-  return new NextResponse(
-    `<!doctype html><html lang="es"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} · Not a Croissant</title></head>
-<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#f5efe4;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1c1816;padding:24px">
-<div style="max-width:420px;background:#fffaf1;border-radius:20px;padding:32px 28px;text-align:center;box-shadow:0 8px 30px rgb(var(--ink-rgb) / .08)">
-  <div style="font-size:19px;font-weight:800">Not a Croissant<span style="color:#e0a458">™</span></div>
-  <h1 style="font-size:21px;margin:16px 0 8px">${title}</h1>
-  <p style="font-size:14px;line-height:1.6;color:rgb(var(--ink-rgb) / .7);margin:0">${line}</p>
-  <a href="/" style="display:inline-block;margin-top:20px;background:#1c1816;color:#f5efe4;text-decoration:none;font-weight:700;font-size:14px;padding:12px 22px;border-radius:999px">Ir al sitio</a>
-</div></body></html>`,
-    { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } }
-  );
+  const { email, token, campaignId, locale: requestedLocale } = requestParams(req);
+  if (!email || !verifyUnsubscribe(email, token, campaignId)) return failure(requestedLocale, 400);
+  try {
+    const data = (await adminDb().doc(`subscribers/${subscriberId(email)}`).get()).data();
+    const locale = data ? subscriberLocale(data) : requestedLocale;
+    return new NextResponse(newsletterActionHtml({
+      locale,
+      title: locale === "en" ? "Unsubscribe from our updates" : "Dejar de recibir novedades",
+      message: locale === "en" ? "Choose Unsubscribe to stop marketing emails from Not a Croissant. Your order and account messages will continue. Opening this page has not changed your preferences." : "Pulsa Darme de baja para dejar de recibir marketing de Not a Croissant. Los mensajes de tus pedidos y tu cuenta seguirán llegando. Abrir esta página no ha cambiado tus preferencias.",
+      action: "/api/unsubscribe",
+      button: locale === "en" ? "Unsubscribe" : "Darme de baja",
+      fields: { e: email, t: token, lang: locale, human: "1", ...(campaignId ? { c: campaignId } : {}) },
+    }), { headers: NEWSLETTER_PAGE_HEADERS });
+  } catch { return failure(requestedLocale, 503); }
+}
+
+/** Both the confirmation form and RFC 8058 mail-client requests use POST. */
+export async function POST(req: Request) {
+  let form: URLSearchParams;
+  let oneClick: boolean;
+  try {
+    const raw = await req.text();
+    if (raw.length > 4096) return failure(requestParams(req).locale, 400, false);
+    form = new URLSearchParams(raw);
+    oneClick = form.get("List-Unsubscribe") === "One-Click";
+  } catch { return failure(requestParams(req).locale, 400, false); }
+  const { email, token, campaignId, locale } = requestParams(req, form);
+  const human = form.get("human") === "1";
+  if (!email || !verifyUnsubscribe(email, token, campaignId)) return failure(locale, 400, human);
+  const limit = await rateLimit(`newsletter-unsubscribe:${newsletterRecipientHash(clientIp(req))}`, 60, 10 * 60 * 1000);
+  if (!limit.ok) return failure(locale, 429, human, limit.retryAfterSec);
+  try {
+    const eventId = campaignId ? createHash("sha256").update(`${token}:${campaignId}`).digest("hex") : undefined;
+    const row = await unsubscribeNewsletter(email, oneClick ? "one-click" : "link", { locale, campaignId, eventId });
+    if (!human) return new NextResponse(null, { status: 200, headers: { "Cache-Control": "private, no-store" } });
+    return new NextResponse(newsletterActionHtml({
+      locale: row.locale,
+      title: row.locale === "en" ? "You are unsubscribed" : "Tu baja quedó guardada",
+      message: row.locale === "en" ? "You will no longer receive marketing emails from us. Your order and account messages will continue." : "No recibirás más correos de marketing nuestros. Los mensajes de tus pedidos y tu cuenta seguirán llegando.",
+    }), { headers: NEWSLETTER_PAGE_HEADERS });
+  } catch {
+    console.error("[newsletter] unsubscribe unavailable");
+    return failure(locale, 503, human);
+  }
 }

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import type { EmailRow } from "@/lib/emailDelivery";
-const LABEL = { queued: "Por enviar", sending: "Enviando", sent: "Enviado al proveedor", delivered: "Entrega confirmada", failed: "Falló", unknown: "Envío sin confirmar", disabled: "Desactivado" };
+const LABEL = { queued: "Por enviar", sending: "Enviando", sent: "Enviado al proveedor", delivered: "Entrega confirmada", failed: "Falló", unknown: "Envío sin confirmar", disabled: "Desactivado", suppressed: "No enviado · baja o bloqueo" };
 
 export default function EmailHistory({ orderId }: { orderId?: string }) {
   const { user } = useAuth();

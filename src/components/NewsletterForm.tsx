@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { bindText, type SiteTextData } from "@/lib/i18n/siteText";
+import { NEWSLETTER_CONSENT_VERSION } from "@/lib/newsletter";
 
 export default function NewsletterForm({ text }: { text: SiteTextData }) {
   // Viene ya resuelto desde el servidor, con los textos que el obrador cambió
@@ -19,7 +20,7 @@ export default function NewsletterForm({ text }: { text: SiteTextData }) {
       const res = await fetch("/api/newsletter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, locale: text.locale }),
+        body: JSON.stringify({ email, locale: text.locale, consentVersion: NEWSLETTER_CONSENT_VERSION }),
       });
       setState(res.ok ? "done" : "error");
     } catch {
@@ -29,8 +30,8 @@ export default function NewsletterForm({ text }: { text: SiteTextData }) {
 
   if (state === "done") {
     return (
-      <div style={{ fontSize: 16, fontWeight: 700, color: "var(--terracotta)" }}>
-        {t("newsletter.done")}
+      <div role="status" style={{ maxWidth: 560, margin: "0 auto", fontSize: 16, lineHeight: 1.55, fontWeight: 700, color: "var(--terracotta)" }}>
+        {text.locale === "en" ? "Request received. If your subscription needs confirmation, check your inbox in a few minutes and use the email link. Already subscribed? You do not need to do anything else." : "Solicitud recibida. Si tu suscripción necesita confirmación, revisa tu correo en unos minutos y utiliza el enlace. Si ya estabas en la lista, no necesitas hacer nada más."}
       </div>
     );
   }
@@ -67,7 +68,7 @@ export default function NewsletterForm({ text }: { text: SiteTextData }) {
         {state === "loading" ? "..." : t("newsletter.submit")}
       </button>
       {state === "error" && (
-        <div style={{ width: "100%", fontSize: 13, color: "var(--terracotta)" }}>
+        <div role="alert" style={{ width: "100%", fontSize: 13, color: "var(--terracotta)" }}>
           {t("common.genericError")}
         </div>
       )}

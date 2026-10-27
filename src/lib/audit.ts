@@ -57,6 +57,8 @@ export type AuditAction =
   // en ningún otro sitio, y se descubre semanas después.
   | "emails.config"
   | "email.retry"
+  | "email.campaign"
+  | "newsletter.unsubscribe"
   | "texts.reset"
   | "product.save"
   | "product.delete"

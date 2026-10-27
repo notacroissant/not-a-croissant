@@ -5,7 +5,7 @@ import { readKitchenLocation } from "../kitchenNavigation";
 describe("finding tasks and preserving safe destinations", () => {
   it.each([
     ["cambiar precios", "productos"], ["cerrar tienda", "disponibilidad"],
-    ["INVITACIÓN", "equipo"], ["correo automatico", "correos"],
+    ["INVITACIÓN", "equipo"], ["correo automatico", "email"],
     ["contenido web", "pagina"], ["reembolso", "pedidos"],
   ])("finds %s without knowing the menu label", (q, section) => {
     expect(panelSearch(q, false).some(r => r.section === section)).toBe(true);

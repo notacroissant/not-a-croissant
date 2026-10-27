@@ -1,5 +1,7 @@
 import type { IconName } from "@/components/ui/Icon";
 
+export const PANEL_NAVIGATION_EVENT = "nac-panel-navigation";
+
 /**
  * Cómo está repartido el panel: qué secciones hay y en qué grupo vive cada una.
  *
@@ -24,13 +26,13 @@ export type Section =
   | "ventas"
   | "gastos"
   | "analitica"
+  | "email"
   | "productos"
   | "disponibilidad"
   | "pagina"
   | "promos"
   | "negocio"
   | "equipo"
-  | "correos"
   | "registro";
 
 /** Sections are grouped by the job being done, with stable keys for saved links. */
@@ -55,9 +57,10 @@ export const NAV: { key: string; label: string; icon: IconName; sections: { key:
   { key: "analitica", label: "Analítica web", icon: "globe", sections: [
     { key: "analitica", label: "Analítica web" },
   ] },
+  { key: "email", label: "Email", icon: "mail", sections: [{ key: "email", label: "Email" }] },
   { key: "ajustes", label: "Configuración", icon: "settings", sections: [
     { key: "negocio", label: "Negocio" }, { key: "equipo", label: "Equipo" },
-    { key: "correos", label: "Correos automáticos" }, { key: "registro", label: "Actividad" },
+    { key: "registro", label: "Actividad" },
   ] },
 ];
 
@@ -86,7 +89,10 @@ export const ALIAS_DE_SECCION: Record<string, Section> = {
   catalogo: "productos",
   textos: "pagina",
   cupones: "promos",
-  anuncio: "promos",
+  anuncio: "email",
+  correos: "email",
+  newsletter: "email",
+  suscriptores: "email",
   socios: "promos",
   analytics: "analitica",
   metricas: "analitica",
@@ -181,6 +187,11 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     desc: "Precios, fotos, stock y disponibilidad de cada producto.",
     help: "Cambia el precio, la foto, el stock o la disponibilidad de cada producto: se aplica al instante en la tienda y en el cobro. Aquí también pones el precio mayorista y el mínimo que puede pedir un cliente. Los ajustes del negocio —Zelle, envío, tope de docenas— ya no están aquí: viven en Configuración › Negocio.",
   },
+  email: {
+    title: "Email",
+    desc: "Campañas, suscriptores, resultados y correos automáticos en un solo lugar.",
+    help: "Prepara campañas en español e inglés, revisa a quién van dirigidas y confirma antes de enviarlas o programarlas. Consulta el progreso y los resultados confirmados, gestiona las bajas y revisa los correos automáticos. Comprar en la tienda no añade a una persona a la lista de novedades.",
+  },
   pagina: {
     title: "Contenido web",
     desc: "Los textos y las fotos de la página, en español y en inglés.",
@@ -188,18 +199,13 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
   },
   promos: {
     title: "Promos",
-    desc: "Cupones de descuento y anuncios a tus suscriptores.",
-    help: "Gestiona un cupón (% de descuento, monto fijo o envío gratis, con mínimo de compra, límite de usos y vencimiento) y el anuncio por email a toda la lista de suscriptores. Consulta las métricas por código y campaña y descarga el detalle en CSV.",
+    desc: "Cupones, beneficios y resultados de tus promociones.",
+    help: "Gestiona cupones de porcentaje, monto fijo o envío gratis, con mínimo de compra, límite de usos y vencimiento. Consulta las métricas por código y campaña y descarga el detalle en CSV. Las campañas a suscriptores se preparan desde Email, con acceso de administración.",
   },
   negocio: {
     title: "Negocio",
     desc: "Cobros, entrega, producción y el mensaje de tienda cerrada.",
     help: "Configura a qué Zelle te pagan, los puntos de retiro, el costo de envío, el tope de docenas por día, el plazo para pagar facturas y el mensaje de tienda cerrada. La apertura de la tienda, los días y las franjas de reparto están en Tienda › Calendario de la tienda.",
-  },
-  correos: {
-    title: "Correos automáticos",
-    desc: "Los correos que manda la aplicación sola: cuáles son, qué dicen y cuáles quieres que salgan.",
-    help: "Cada fila es un correo automático. Dice a quién le llega y qué lo dispara, y con «Ver» se abre exactamente lo que recibe esa persona — no una descripción, el correo. El interruptor lo apaga; debajo de cada uno está escrito qué se pierde al apagarlo, porque varios dejan a un cliente que acaba de pagar sin recibir nada. Abajo del todo, las direcciones que reciben los avisos internos (nuevo pedido, resumen semanal, errores): esa lista NO da acceso al panel, sólo recibe copias.",
   },
   equipo: {
     title: "Equipo",

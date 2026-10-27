@@ -18,8 +18,9 @@ const TASKS: { section: Section; label: string; keywords: string; hash?: string 
   { section: "pagina", label: "Editar textos y fotos de la web", keywords: "pagina portada texto foto imagen galeria idioma contenido web" },
   { section: "pagos", label: "Revisar Zelle y facturas pendientes", keywords: "pago pagar cobro cobrar zelle comprobante transferencia verificar factura stripe falso repetido" },
   { section: "pedidos", label: "Gestionar pedidos y facturas", keywords: "pedido nuevo manual factura facturar cancelar reembolso confirmar fecha franja manana mediodia" },
-  { section: "correos", label: "Configurar correos automáticos", keywords: "correo email automatico avisos notificaciones destinatarios" },
-  { section: "promos", label: "Crear cupones y promociones", keywords: "cupon descuento promocion promo anuncio newsletter suscriptores" },
+  { section: "email", label: "Configurar correos automáticos", keywords: "correo email automatico avisos notificaciones destinatarios", hash: "automaticos" },
+  { section: "email", label: "Gestionar campañas y suscriptores", keywords: "correo email newsletter campana anuncio suscriptor suscriptores bajas idioma enviar programar entrega apertura clic" },
+  { section: "promos", label: "Crear cupones y promociones", keywords: "cupon descuento promocion promo" },
 ];
 
 export function panelSearch(query: string, editor: boolean) {

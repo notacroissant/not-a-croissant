@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { resolvePanelSection } from "@/lib/panelSearch";
-import type { Section } from "@/lib/panelNav";
+import { PANEL_NAVIGATION_EVENT, type Section } from "@/lib/panelNav";
 
 /** URL owns the current section; storage only supplies a default on return. */
 export function usePanelNavigation(editor: boolean, uid?: string) {
@@ -14,7 +14,9 @@ export function usePanelNavigation(editor: boolean, uid?: string) {
       const url = new URL(window.location.href);
       let saved: string | null = null;
       try { saved = sessionStorage.getItem(key); } catch { /* optional */ }
-      const next = resolvePanelSection(url.searchParams.get("s") ?? saved, editor, url.hash);
+      const requested = url.searchParams.get("s") ?? saved;
+      const next = resolvePanelSection(requested, editor, url.hash);
+      if (!editor && requested === "correos") url.hash = "automaticos";
       updateSection(next);
       setRestoredFor(`${uid}:${editor}`);
       url.searchParams.set("s", next);
@@ -31,6 +33,7 @@ export function usePanelNavigation(editor: boolean, uid?: string) {
     url.searchParams.set("s", next);
     url.hash = hash ?? "";
     if (url.href !== window.location.href) window.history.pushState(null, "", url);
+    window.dispatchEvent(new Event(PANEL_NAVIGATION_EVENT));
     updateSection(next);
     try { sessionStorage.setItem(key, next); } catch { /* optional */ }
     if (hash) requestAnimationFrame(() => document.getElementById(hash)?.scrollIntoView({ block: "start" }));

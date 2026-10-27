@@ -1,6 +1,10 @@
 {
   "crons": [
     {
+      "path": "/api/cron/email-campaigns",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/recovery-backup",
       "schedule": "0 6 * * *"
     },

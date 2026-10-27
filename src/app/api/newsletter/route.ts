@@ -1,52 +1,64 @@
 import { checkShopper } from "@/lib/botProtection";
 import { NextResponse } from "next/server";
-import { FieldValue } from "firebase-admin/firestore";
+import { sendEmail } from "@/lib/email";
+import { namedEmailId } from "@/lib/emailDelivery";
 import { adminDb } from "@/lib/firebase/admin";
-import { sendEmail, newsletterWelcomeEmail } from "@/lib/email";
+import { newsletterConfirmationEmail, NEWSLETTER_CONSENT_VERSION, normalizeNewsletterEmail } from "@/lib/newsletter";
+import { markNewsletterLifecycleEnqueued, newsletterRecipientHash, requestNewsletterSubscription } from "@/lib/newsletterServer";
 import { unsubscribeUrl } from "@/lib/unsubscribe";
 import { normalizeLocale } from "@/lib/i18n";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const headers = { "Cache-Control": "private, no-store" };
+const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
 
 export async function POST(req: Request) {
   const blocked = await checkShopper();
   if (blocked) return blocked;
-  // Anti-spam: max 10 signups per IP every 10 minutes.
-  const rl = await rateLimit(`newsletter:${clientIp(req)}`, 10, 10 * 60 * 1000);
-  if (!rl.ok) return tooManyRequests(rl.retryAfterSec);
-
-  let email: string;
-  let requestedLocale: unknown;
+  const ipLimit = await rateLimit(`newsletter:ip:${newsletterRecipientHash(clientIp(req))}`, 10, 10 * 60 * 1000);
+  if (!ipLimit.ok) return tooManyRequests(ipLimit.retryAfterSec);
+  let body: Record<string, unknown>;
   try {
-    ({ email, locale: requestedLocale } = await req.json());
+    const raw = await req.text();
+    if (raw.length > 4096) return json({ error: "Solicitud demasiado larga." }, 413);
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== "object" || Array.isArray(value)) return json({ error: "Solicitud inválida." }, 400);
+    body = value as Record<string, unknown>;
+  } catch { return json({ error: "JSON inválido." }, 400); }
+  const email = normalizeNewsletterEmail(body.email);
+  if (!email) return json({ error: "Email inválido." }, 400);
+  if (body.consentVersion !== NEWSLETTER_CONSENT_VERSION) return json({ error: "Actualiza la página y acepta la suscripción desde el formulario." }, 400);
+  if (body.locale !== undefined && body.locale !== "es" && body.locale !== "en") return json({ error: "Idioma inválido." }, 400);
+  const locale = normalizeLocale(typeof body.locale === "string" ? body.locale : null) ?? normalizeLocale(req.headers.get("accept-language")) ?? "es";
+  const emailLimit = await rateLimit(`newsletter:email:${newsletterRecipientHash(email)}`, 3, 60 * 60 * 1000);
+  if (!emailLimit.ok) return tooManyRequests(emailLimit.retryAfterSec);
+  try {
+    const dispatch = await requestNewsletterSubscription(email, locale);
+    if (dispatch) {
+      try {
+        await sendEmail({
+          to: dispatch.email,
+          ...newsletterConfirmationEmail(dispatch.url, dispatch.locale),
+          unsubscribeUrl: unsubscribeUrl(dispatch.email, dispatch.locale),
+          dedupeKey: dispatch.dedupeKey,
+          newsletter: { kind: "confirmation", confirmationId: dispatch.confirmationId },
+        });
+        const delivery = await adminDb().doc(`emailDeliveries/${namedEmailId(undefined, dispatch.dedupeKey)}`).get();
+        if (delivery.exists && dispatch.lifecycleId) await markNewsletterLifecycleEnqueued(dispatch.lifecycleId);
+      } catch {
+        // The durable request is already committed. Recovery owns the unsent
+        // task; provider failures must not reveal whether an address was active.
+        console.error("[newsletter] confirmation delivery deferred");
+      }
+    }
+    // This acknowledges the durable request, not provider acceptance. Use the
+    // same response for active, pending and suppressed addresses.
+    return json({ ok: true, status: "check-email" });
   } catch {
-    return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
+    console.error("[newsletter] subscription request unavailable");
+    return json({ error: locale === "en" ? "We could not process your request. Please try again later." : "No pudimos procesar la solicitud. Inténtalo de nuevo más tarde." }, 503);
   }
-
-  email = String(email ?? "").trim().toLowerCase().slice(0, 200);
-  if (!EMAIL_RE.test(email)) {
-    return NextResponse.json({ error: "Email inválido" }, { status: 400 });
-  }
-
-  // Use the email as the doc id to dedupe subscriptions. Only welcome brand-new
-  // subscribers (don't re-email on a repeat submit).
-  const ref = adminDb().doc(`subscribers/${encodeURIComponent(email)}`);
-  const existing = await ref.get();
-  const locale = normalizeLocale(typeof requestedLocale === "string" ? requestedLocale : null) ?? normalizeLocale(req.headers.get("accept-language")) ?? "es";
-  await ref.set({ email, locale, createdAt: FieldValue.serverTimestamp() }, { merge: true });
-
-  if (!existing.exists) {
-    const mail = newsletterWelcomeEmail(locale);
-    // Con enlace de baja, como el resto de los correos de lista. Cualquiera
-    // puede escribir aquí el correo de otro —esto es un formulario público— así
-    // que el primer correo que reciba tiene que traer la salida puesta; si no,
-    // el que llega por error se queda en la lista para siempre.
-    await sendEmail({ to: email, ...mail, unsubscribeUrl: unsubscribeUrl(email) });
-  }
-
-  return NextResponse.json({ ok: true });
 }
 

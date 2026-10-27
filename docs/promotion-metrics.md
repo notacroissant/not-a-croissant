@@ -1,6 +1,6 @@
 # Códigos de promoción
 
-Panel → Promociones reúne tres vistas: **Códigos**, **Resultados** y **Email**.
+Panel → Promociones reúne dos vistas: **Códigos** y **Resultados**.
 Los códigos se muestran en tarjetas con vigencia, usos/reservas y cobros del
 período elegido. Hay filtros por campaña y estado, búsqueda y orden por ingresos,
 usos o fecha. Resultados compara códigos, permite abrir sus pedidos y exportar
@@ -13,8 +13,10 @@ solas. Duplicar requiere un código nuevo y comienza en pausa. Editar conserva
 el código y el contador de disponibilidad que protege el servidor. Los códigos
 con pedidos asociados conservan su historial y se pueden pausar.
 
-Email conserva el envío existente a suscriptores, con confirmación antes de
-enviar. Este rediseño no manda mensajes ni crea campañas automáticamente.
+Los anuncios a suscriptores se gestionan en **Email → Campañas**, con borrador,
+vista previa y confirmación antes de enviar o programar. Consulta su
+[funcionamiento, seguridad y límites](email-system.md).
+Promociones no envía correos ni crea campañas de email automáticamente.
 Los SMS registrados son avisos de pedidos, no mensajes promocionales.
 
 Los códigos se comparten sin solicitar carnet. «Campaña (interno)» es una
