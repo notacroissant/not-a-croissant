@@ -30,7 +30,11 @@
 .landing-seal-unit { font-family: var(--font-serif), Georgia, serif; font-size: .75em; font-style: italic; margin-left: 3px; }
 .landing-photo-seal small { font-size: 8px; letter-spacing: .1em; font-weight: 700; margin-top: 6px; }
 .landing-photo-caption { position: absolute; right: 0; bottom: 0; font-size: 12px; letter-spacing: .01em; }
-.landing-brand-strip { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 16px clamp(20px, 4vw, 64px); padding: 22px 20px; background: var(--brand-champagne); color: var(--brand-mahogany); border-bottom: 1px solid var(--line-strong); text-align: center; font-size: 12px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+.landing-brand-strip { padding-inline: clamp(20px, 4.5vw, 64px); background: var(--brand-champagne); color: var(--brand-mahogany); border-bottom: 1px solid var(--line-strong); }
+.landing-brand-strip-inner { display: grid; grid-template-columns: minmax(0, 1fr) 36px minmax(0, 1fr) 36px minmax(0, 1fr); align-items: center; gap: clamp(14px, 2.8vw, 40px); max-width: 1120px; min-height: 82px; margin-inline: auto; padding-block: 20px; }
+.landing-brand-claim, .landing-brand-signature { min-width: 0; text-align: center; font-size: 11px; font-weight: 700; line-height: 1.6; letter-spacing: .1em; text-transform: uppercase; text-wrap: balance; }
+.landing-brand-mark { display: block; width: 36px; height: 28px; object-fit: contain; }
+.landing-brand-signature { font-family: var(--font-display); font-size: 13px; font-weight: 900; letter-spacing: .025em; }
 
 /* Real catalog photographs, prices and variety links; no illustrative product photos. */
 .landing-menu-section { background: var(--brand-paper); }
@@ -167,8 +171,11 @@
   .landing-order-cta { min-height: 60px; font-size: 25px; padding: 15px 25px; }
   .landing-hero-copy > .landing-guest-note { font-size: 11px; }
   .landing-hero-photo { height: 80vw; min-height: 260px; max-height: 440px; }
-  .landing-brand-strip { gap: 10px 18px; font-size: 9px; padding: 18px; }
-  .landing-brand-strip > span:nth-last-child(-n+2) { display: none; }
+  .landing-brand-strip { padding-inline: 20px; }
+  .landing-brand-strip-inner { grid-template-columns: minmax(0, 1fr) 30px minmax(0, 1fr); gap: 14px; min-height: 78px; padding-block: 16px; }
+  .landing-brand-claim { font-size: 10px; letter-spacing: .075em; }
+  .landing-brand-mark { width: 30px; height: 24px; }
+  .landing-brand-mark--last, .landing-brand-signature { display: none; }
   .landing-section-heading { margin-bottom: 28px; }
   .landing-product-grid { gap: 28px 14px; }
   .landing-product h3 { font-size: 19px; letter-spacing: -.025em; }

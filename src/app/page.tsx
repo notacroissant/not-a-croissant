@@ -133,10 +133,14 @@ export default async function HomePage() {
             <span className="landing-photo-caption">{copy.identity}</span>
           </div>
         </div>
-        <div className="landing-brand-strip" aria-label={es ? "Nuestra elaboración" : "Our craft"}>
-          <span>{copy.handmade}</span><span aria-hidden="true">✳</span>
-          <span>{es ? "72 horas de elaboración" : "72 hours in the making"}</span><span aria-hidden="true">✳</span>
-          <span>NOT A CROISSANT.</span>
+        <div className="landing-brand-strip" role="group" aria-label={es ? "Nuestra elaboración" : "Our craft"}>
+          <div className="landing-brand-strip-inner">
+            <span className="landing-brand-claim">{copy.handmade}</span>
+            <Image className="landing-brand-mark" src="/brand-medialuna.svg" width={36} height={28} alt="" aria-hidden="true" unoptimized />
+            <span className="landing-brand-claim">{es ? "72 horas de elaboración" : "72 hours in the making"}</span>
+            <Image className="landing-brand-mark landing-brand-mark--last" src="/brand-medialuna.svg" width={36} height={28} alt="" aria-hidden="true" unoptimized />
+            <span className="landing-brand-signature">NOT A CROISSANT.</span>
+          </div>
         </div>
       </section>
 
