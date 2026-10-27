@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyCampaignContent, normalizeCampaignContent, validateCampaignForSend } from "../emailCampaign";
+import { campaignScheduledTime, emptyCampaignContent, normalizeCampaignContent, validateCampaignForSend } from "../emailCampaign";
 import { emailRetryAllowed, EMAIL_RETRY_WINDOW_MS } from "../emailDeliveryPolicy";
 
 const content = () => ({ es: { subject: "Horneada", message: "Medialunas de esta semana", ctaLabel: "Pedir", ctaUrl: "https://www.notacroissant.com/app" }, en: { subject: "Fresh batch", message: "This week's medialunas", ctaLabel: "Order", ctaUrl: "https://www.notacroissant.com/app" } });
@@ -28,6 +28,12 @@ describe("reviewed bilingual campaigns", () => {
   });
 });
 describe("safe email retry boundary", () => {
+  it("requires an explicit offset and a real calendar date for scheduling", () => {
+    expect(() => campaignScheduledTime("2027-02-30T10:00:00Z")).toThrow("no existe");
+    expect(() => campaignScheduledTime("2027-02-28T24:00:00Z")).toThrow("no existe");
+    expect(() => campaignScheduledTime("2027-02-28T10:00")).toThrow("zona horaria");
+    expect(campaignScheduledTime("2027-02-28T10:00:00-05:00")).toBe(Date.parse("2027-02-28T15:00:00Z"));
+  });
   it("never retries a provider-accepted, opted-out or permanently rejected message", () => {
     expect(emailRetryAllowed({ status: "failed", providerId: "provider" })).toBe(false);
     expect(emailRetryAllowed({ status: "suppressed" })).toBe(false);

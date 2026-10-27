@@ -43,7 +43,8 @@ Las rutas de esta tabla son relativas a la raíz del repositorio.
 | WhatsApp | `src/components/admin/WhatsAppInbox.tsx`, `WhatsAppPanel.tsx`, `src/lib/whatsappInbox.ts`, `src/app/api/whatsapp/` |
 | Perfil y pedidos del chat | `src/lib/whatsappCustomerServer.ts`, `src/components/admin/WhatsAppCustomerCard.tsx`, `src/app/api/admin/whatsapp/customer/route.ts` |
 | Respuestas rápidas | `src/lib/whatsappQuickReplies.ts`, `src/components/admin/WhatsAppQuickReplies.tsx` |
-| Emails y avisos de pedidos | `src/lib/email.ts`, `src/lib/orderEmailEvents.ts`, `src/lib/orderNotifications.ts`, `src/lib/orderWhatsapp.ts`, `src/lib/orderSms.ts` |
+| Centro de Email, campañas y suscriptores | `src/components/admin/email/EmailWorkspace.tsx`, `src/lib/emailCampaign*.ts`, `src/lib/newsletter*.ts`, `src/lib/emailDelivery.ts`; [arquitectura y operación](docs/email-system.md) |
+| Emails transaccionales y avisos de pedidos | `src/lib/email.ts`, `src/lib/orderEmailEvents.ts`, `src/lib/orderNotifications.ts`, `src/lib/orderWhatsapp.ts`, `src/lib/orderSms.ts` |
 | Libro contable | `src/components/admin/accounting/AccountingWorkspace.tsx`, `src/lib/accounting.ts`, `src/lib/accountingServer.ts` |
 | Gastos y comprobantes privados | `src/components/admin/accounting/ExpenseWorkspace.tsx`, `ExpenseForm.tsx`, `ReceiptLink.tsx`, `src/lib/expenseReport.ts`, `src/lib/accountingReceiptServer.ts`; [funcionamiento y controles](docs/expenses-workspace.md) |
 | Formularios del libro | `AccountingDialog.tsx`, `EntryForm.tsx`, `BillForm.tsx`, `LedgerTools.tsx`, `Reconciliation.tsx` en `src/components/admin/accounting/` |
@@ -82,6 +83,28 @@ distintos. Tener un botón visible en la web no concede acceso a la infraestruct
   callbacks y condiciones de permisos. No mezclarla con cambios de negocio.
 - Mantener esta guía y los documentos del área en la misma PR que cambie su funcionamiento.
 
+## Email: centro independiente
+
+Email reúne **Resumen, Campañas, Suscriptores y Automáticos** en
+`/app/admin?s=email`, con autorización administrativa en servidor. Promociones
+conserva los códigos y sus resultados; los anuncios ahora se preparan y confirman
+en Email. El antiguo `POST /api/admin/broadcast` devuelve 410 y no envía mensajes.
+Los enlaces con `s=correos` abren Email → Automáticos y se conservan los enlaces
+firmados de baja de correos anteriores.
+
+Las nuevas altas requieren confirmar la propiedad del email. Las altas anteriores
+siguen activas sin inventar una confirmación histórica. Las bajas se conservan;
+quejas y rebotes bloquean campañas sin desactivar mensajes de pedidos. Solicitudes,
+confirmaciones, tareas duraderas, campañas paginadas e identidades de envío se
+describen en [Email: arquitectura, seguridad y operación](docs/email-system.md).
+
+El webhook firmado `/api/email/webhook` requiere el nuevo
+`RESEND_WEBHOOK_SECRET`; su configuración externa sigue pendiente. El cron de
+Email declarado cada cinco minutos exige un plan de Vercel compatible y validación
+de ejecución. La presencia de claves no acredita entrega ni funcionamiento del
+cron. Las pruebas realizadas son con mocks y emuladores, sin mensajes reales;
+la guía separa esas comprobaciones de la validación pendiente en preview/proveedor.
+
 ## Organización realizada y límites actuales
 
 El panel separa ahora búsqueda global, resumen, pedido manual, catálogo, ajustes y
@@ -96,6 +119,7 @@ cuando se modifiquen. No es necesario renombrar datos ni migrar la base para hac
 
 ## Documentación de áreas
 
+- [Email: campañas, suscriptores, entregas y operación](docs/email-system.md).
 - [Promociones y beneficios](docs/promotion-benefits.md), [enlaces](docs/promotion-links.md) y [métricas](docs/promotion-metrics.md).
 - [WhatsApp: pedidos](docs/whatsapp-order-notifications.md), [contexto del cliente](docs/whatsapp-customer-context.md), [móvil](docs/whatsapp-mobile-workspace.md) y [respuestas rápidas](docs/whatsapp-quick-replies.md).
 - [Costos de ingredientes](docs/ingredient-costs.md) y [lectura de facturas](docs/invoice-reader.md).

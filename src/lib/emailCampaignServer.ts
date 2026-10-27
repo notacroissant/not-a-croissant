@@ -11,7 +11,7 @@ import { recoverNewsletterLifecycle } from "./newsletterServer";
 import { applyCampaignUnsubscribes, updateCampaignRecipient } from "./emailCampaignMetrics";
 import { processEmailProviderEvents } from "./emailProviderWebhook";
 import {
-  emptyCampaignStats, normalizeCampaignContent, validCampaignId, validateCampaignForSend,
+  campaignScheduledTime, emptyCampaignStats, normalizeCampaignContent, validCampaignId, validateCampaignForSend,
   type CampaignAudience, type CampaignDetailResponse, type CampaignListResponse, type CampaignRecipient,
   type CampaignStats, type EmailCampaign, type EmailHealth,
 } from "./emailCampaign";
@@ -112,8 +112,7 @@ export async function actOnEmailCampaign(id: string, input: Record<string, unkno
       validateCampaignForSend(campaignRow(id, old));
       let scheduledAt: number | null = null;
       if (action === "schedule") {
-        if (typeof input.scheduledAt === "string" && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(input.scheduledAt)) throw new CampaignError("La fecha debe incluir su zona horaria.");
-        scheduledAt = typeof input.scheduledAt === "number" ? input.scheduledAt : typeof input.scheduledAt === "string" ? Date.parse(input.scheduledAt) : NaN;
+        try { scheduledAt = campaignScheduledTime(input.scheduledAt); } catch (error) { throw new CampaignError(error instanceof Error ? error.message : "Revisa la fecha de envío."); }
         if (!process.env.CRON_SECRET) throw new CampaignError("La programación automática no está configurada.", 409);
         if (!Number.isSafeInteger(scheduledAt) || scheduledAt < Date.now() + 60_000 || scheduledAt > Date.now() + 366 * 86_400_000) throw new CampaignError("Elige una fecha futura dentro del próximo año.");
       }

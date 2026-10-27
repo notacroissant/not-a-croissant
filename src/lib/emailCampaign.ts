@@ -39,6 +39,15 @@ export const CAMPAIGN_STATUS_LABELS: Record<CampaignStatus, string> = {
   paused: "En pausa", completed: "Procesada", cancelled: "Cancelada", attention: "Necesita revisión",
 };
 export function campaignIsActive(status: CampaignStatus): boolean { return ["scheduled", "preparing", "sending"].includes(status); }
+export function campaignScheduledTime(value: unknown): number {
+  if (typeof value === "number" && Number.isSafeInteger(value)) return value;
+  if (typeof value !== "string") throw new Error("Revisa la fecha de envío.");
+  const match = value.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/);
+  if (!match) throw new Error("La fecha debe incluir su zona horaria.");
+  const day = Date.parse(`${match[1]}T00:00:00Z`), at = Date.parse(value);
+  if (!Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== match[1] || Number(match[2]) > 23 || Number(match[3]) > 59 || Number(match[4] || 0) > 59 || !Number.isFinite(at)) throw new Error("La fecha u hora de envío no existe.");
+  return at;
+}
 export function validCampaignId(value: unknown): value is string { return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value); }
 export function normalizeCampaignContent(input: unknown): Record<CampaignLocale, CampaignContent> {
   if (!input || typeof input !== "object") throw new Error("Completa el contenido de la campaña.");

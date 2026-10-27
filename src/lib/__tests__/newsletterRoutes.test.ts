@@ -44,6 +44,7 @@ beforeEach(() => {
   mocks.confirm.mockResolvedValue({ state: "confirmed", locale: "en", welcome: { email: "person@example.com", locale: "en", dedupeKey: "newsletter-welcome:stable", confirmationId: "a".repeat(32) } });
   mocks.request.mockResolvedValue({ email: "person@example.com", locale: "en", confirmationId: "a".repeat(32), url: "https://example.com/api/newsletter/confirm?token=opaque", dedupeKey: "newsletter-confirmation:stable", lifecycleId: `confirmation-${"a".repeat(32)}` });
   mocks.send.mockResolvedValue(true);
+  mocks.recorded.mockResolvedValue({ exists: true });
   mocks.rate.mockResolvedValue({ ok: true, retryAfterSec: 0 });
 });
 afterEach(() => { vi.unstubAllEnvs(); });
@@ -68,6 +69,14 @@ describe("public newsletter lifecycle", () => {
     const response = await signup.POST(request("/api/newsletter", { email: "person@example.com", locale: "en", consentVersion: NEWSLETTER_CONSENT_VERSION }));
     expect(response.status).toBe(503);
     expect(mocks.send).not.toHaveBeenCalled();
+  });
+  it("keeps recovery pending if the request is saved but no delivery row exists", async () => {
+    mocks.send.mockResolvedValue(false);
+    mocks.recorded.mockResolvedValue({ exists: false });
+    const response = await signup.POST(request("/api/newsletter", { email: "person@example.com", locale: "en", consentVersion: NEWSLETTER_CONSENT_VERSION }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, status: "check-email" });
+    expect(mocks.mark).not.toHaveBeenCalled();
   });
   it("requires the versioned subscription choice", async () => {
     const response = await signup.POST(request("/api/newsletter", { email: "person@example.com" }));
