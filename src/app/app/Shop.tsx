@@ -130,20 +130,18 @@ export default function Shop({ heroUrl }: { heroUrl: string }) {
         </div>}
       />
       <main className={`shop-scroll${hasItems ? " has-order" : ""}`}>
-        <section className="shop-hero" aria-labelledby="shop-title">
+        <section className="shop-hero shop-hero--compact" aria-labelledby="shop-title">
           <div className="shop-hero-inner">
             <div className="shop-hero-copy">
               <span className="shop-eyebrow">NOT A CROISSANT · NEW YORK</span>
-              <h1 id="shop-title" lang="en"><span>IT’S A</span><span>MEDIALUNA.</span></h1>
-              <p>{t("shop.heroTagline")}</p>
-              <a className="shop-hero-link" href="#shop-products">{t("shop.choose")} <Icon name="arrowRight" size={19} /></a>
+              <h1 id="shop-title">{t("shop.choose")}</h1>
+              <p>{locale === "es" ? "Elige tus variedades y cantidades. La próxima caja empieza aquí." : "Choose your varieties and quantities. Your next box starts here."}</p>
             </div>
             <HeroPhoto src={heroUrl} />
           </div>
         </section>
         <div className="shop-layout">
           <div id="shop-products" className="shop-catalog">
-            <div className="shop-catalog-heading"><h2>{t("shop.choose")}</h2><span aria-hidden="true" /></div>
             {!store.loading && !store.error && !store.preordersOpen && (
               <details className="shop-status">
                 <summary><Icon name="moon" size={15} /><strong>{t("store.closedTitle")}</strong><span>{t("shop.readNotice")}</span><Icon name="chevronRight" size={15} /></summary>
@@ -525,7 +523,7 @@ function HeroPhoto({ src }: { src: string }) {
   if (!src || failed) return <div className="shop-hero-art" aria-hidden="true"><Icon name="medialuna" size={200} stroke={.7} /></div>;
   return <div className="shop-hero-photo">
     {canOptimize(src)
-      ? <Image src={src} alt="Medialunas de NOT A CROISSANT" fill sizes="(min-width: 768px) 50vw, 45vw" priority style={{ objectFit: "cover" }} onError={() => setFailed(true)} />
+      ? <Image src={src} alt="Medialunas de NOT A CROISSANT" fill sizes="(min-width: 768px) 140px, 80px" style={{ objectFit: "cover" }} onError={() => setFailed(true)} />
       // eslint-disable-next-line @next/next/no-img-element
       : <img src={src} alt="Medialunas de NOT A CROISSANT" fetchPriority="high" onError={() => setFailed(true)} />}
   </div>;

@@ -7,7 +7,8 @@ import SpecialOrderDetails from "@/components/SpecialOrderDetails";
 import { OrderEntry } from "@/components/OrderInformation";
 import PreorderBadge from "@/components/PreorderBadge";
 import LandingNav from "@/components/LandingNav";
-import Reveal, { CountUp, Stagger } from "@/components/ui/Reveal";
+import Mascot from "@/components/Mascot";
+import Reveal, { Stagger } from "@/components/ui/Reveal";
 import { siteTextData } from "@/lib/i18n/textsServer";
 import { bindText } from "@/lib/i18n/siteText";
 import { getServerLocale } from "@/lib/i18n/server";
@@ -17,7 +18,8 @@ import { MIN_LEAD_HOURS, menuLine, priceLabel, productName } from "@/lib/catalog
 import { MIN_DELIVERY_MEDIALUNAS } from "@/lib/deliveryMinimum";
 import { canOptimize } from "@/lib/imageHost";
 import Icon from "@/components/ui/Icon";
-import { localeHref } from "@/lib/seo";
+import { localeHref, productDescription } from "@/lib/seo";
+import { productOrderHref } from "@/lib/productSelection";
 import "./landing.css";
 
 /**
@@ -70,15 +72,33 @@ export const revalidate = 600;
 
 export default async function HomePage() {
   const locale = await getServerLocale();
-  // Los textos que el obrador cambió desde el panel, ya mezclados con los del
-  // código. Se resuelve AQUÍ, en el servidor, y baja como prop a los
-  // componentes cliente de esta página: así el HTML ya sale con el texto bueno
-  // y el navegador no tiene que corregirlo después.
   const [text, media, products] = await Promise.all([siteTextData(locale), getSiteMedia(), getActiveCatalog()]);
   const { t } = bindText(text);
-  // The carta comes from the real catalog, not from copy written by hand: that
-  // is how the landing ended up advertising last season's prices. A product the
-  // owner deactivates in the panel now disappears from here on its own.
+  const es = locale === "es";
+  const shopHref = localeHref("/app", locale);
+  const copy = es ? {
+    handmade: "Hechas a mano en Nueva York",
+    identity: "Tiene nombre propio. Medialuna.",
+    explore: "Encuentra tu favorita",
+    choose: "Elegir esta variedad",
+    noPhoto: "Fotografía próximamente",
+    storyMore: "Conoce nuestra historia",
+    closing: "Hazle un lugar a una medialuna.",
+    closingBody: "Clásicas, rellenas o para hornear en casa. Elige las tuyas.",
+    shopNote: "Compra como invitado. Sin crear una cuenta.",
+    processNote: "El tiempo se nota en cada capa.",
+  } : {
+    handmade: "Handmade in New York",
+    identity: "A name of its own. Medialuna.",
+    explore: "Find your favorite",
+    choose: "Choose this variety",
+    noPhoto: "Photograph coming soon",
+    storyMore: "More of our story",
+    closing: "Make room for a medialuna.",
+    closingBody: "Classic, filled, or ready to bake at home. Find your kind.",
+    shopNote: "Order as a guest. No account needed.",
+    processNote: "Time goes into every layer.",
+  };
   return (
     <main className="landing-page">
       <LandingNav text={text} />
@@ -87,331 +107,156 @@ export default async function HomePage() {
         <div className="landing-hero-inner">
           <div className="landing-hero-copy">
             <span className="brand-eyebrow">NOT A CROISSANT™ · NEW YORK</span>
-            <h1 className="display">{t("landing.hero.title")}<br />{t("landing.hero.better")}</h1>
+            <h1 className="display">
+              <span>{t("landing.hero.title")}</span>
+              <em className="landing-hero-punch">{t("landing.hero.better")}</em>
+            </h1>
             <p>{t("landing.hero.subtitle")}</p>
             <div className="landing-hero-actions">
-              <Link href={localeHref("/app", locale)} className="btn btn-cream landing-order-cta">{locale === "es" ? "PEDIR" : "ORDER"}<Icon name="arrowRight" size={23} /></Link>
-              <a href="#how">{t("landing.hero.howItWorks")}<Icon name="chevronDown" size={16} /></a>
+              <Link href={shopHref} className="btn btn-cream landing-order-cta">{es ? "PEDIR" : "ORDER"}<Icon name="arrowRight" size={23} /></Link>
+              <a href="#order">{copy.explore}<Icon name="chevronDown" size={16} /></a>
             </div>
+            <p className="landing-guest-note">{copy.shopNote}</p>
             <PreorderBadge text={text} />
           </div>
-          <div className="landing-hero-photo">
-            {HERO_VIDEO ? <video autoPlay muted loop playsInline poster={media.heroUrl}><source src={HERO_VIDEO} /></video> :
-              <Photo src={media.heroUrl} alt={locale === "es" ? "Medialunas de NOT, recién hechas en Nueva York" : "NOT medialunas, made in New York"} sizes="(min-width: 861px) 50vw, 100vw" priority />}
-            <span className="landing-photo-label">72H · HANDMADE IN NYC</span>
+          <div className="landing-hero-visual">
+            <div className="landing-hero-photo">
+              {HERO_VIDEO ? <video autoPlay muted loop playsInline poster={media.heroUrl}><source src={HERO_VIDEO} /></video> :
+                <Photo src={media.heroUrl} alt={es ? "Medialuna artesanal de NOT, hecha en Nueva York" : "A handmade NOT medialuna, made in New York"} sizes="(min-width: 861px) 48vw, 100vw" priority />}
+            </div>
+            <div className="landing-photo-seal" aria-label={es ? "72 horas de elaboración" : "72 hours in the making"}>
+              <span>72<span className="landing-seal-unit">h</span></span>
+              <small>{es ? "HECHAS A MANO" : "MADE BY HAND"}</small>
+            </div>
+            <span className="landing-photo-caption">{copy.identity}</span>
           </div>
+        </div>
+        <div className="landing-brand-strip" aria-label={es ? "Nuestra elaboración" : "Our craft"}>
+          <span>{copy.handmade}</span><span aria-hidden="true">✳</span>
+          <span>{es ? "72 horas de elaboración" : "72 hours in the making"}</span><span aria-hidden="true">✳</span>
+          <span>NOT A CROISSANT.</span>
         </div>
       </section>
 
-      {/* ORDER */}
-      <section id="order" style={{ padding: "100px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", background: "var(--cream)" }}>
-        <Reveal>
-          <div className="brand-eyebrow" style={{ marginBottom: 16 }}>
-            {t("landing.order.eyebrow")}
-          </div>
-          <h2 className="display" style={{ margin: "0 0 18px", fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
-            {t("ordering.menuTitle")}
-          </h2>
-          <p style={{ margin: "0 0 32px", fontSize: 16, lineHeight: 1.6, maxWidth: 560 }}>
-            {t("ordering.menuBody")}
-          </p>
-        </Reveal>
-        <div className="order-grid">
-          <Stagger style={{ display: "flex", flexDirection: "column", gap: 16 }} step={60}>
-            {[
-              ...products.map((p) => ({
-                key: p.id,
-                photo: p.imageUrl || "",
-                title: productName(p, locale),
-                sub: priceLabel(p, locale),
-              })),
-            ].map((row, i) => (
-              <div
-                key={row.key}
-                className="landing-menu-row"
-              >
-                {row.photo ? <div className="nac-carta-photo nac-zoom"><Photo src={row.photo} alt={row.title} sizes="76px" /></div> :
-                  <span className="landing-menu-number" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>}
-                {/* minWidth 0: a flex child won't shrink past its own content
-                    either, and this text is what was making the row too wide. */}
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 17 }}>{row.title}</div>
-                  <div style={{ fontSize: 14, color: "rgb(var(--ink-rgb) / .7)", marginTop: 3 }}>{row.sub}</div>
-                </div>
-              </div>
-            ))}
-          </Stagger>
+      <section id="order" className="landing-section landing-menu-section" aria-labelledby="landing-menu-title">
+        <div className="landing-section-heading">
           <div>
+            <div className="brand-eyebrow">{t("landing.order.eyebrow")}</div>
+            <h2 id="landing-menu-title" className="display">{t("ordering.menuTitle")}</h2>
+          </div>
+          <Link href={shopHref} className="landing-text-link">{t("ordering.cta")}<Icon name="arrowRight" size={21} /></Link>
+        </div>
+        <div className="landing-product-grid">
+          {products.map((product, i) => (
+            <Link className="landing-product" href={productOrderHref(product.id, locale)} key={product.id}>
+              <div className={`landing-product-image${product.imageUrl ? "" : " is-placeholder"}`}>
+                {product.imageUrl
+                  ? <Photo src={product.imageUrl} alt={productName(product, locale)} sizes="(max-width: 600px) 46vw, (max-width: 960px) 44vw, 30vw" />
+                  : <div className="landing-product-placeholder"><Mascot size={104} title="" /><span>{copy.noPhoto}</span></div>}
+                <span className="landing-product-index" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
+              </div>
+              <div className="landing-product-copy">
+                <h3>{productName(product, locale)}</h3>
+                <p className="landing-product-price">{priceLabel(product, locale)}</p>
+                <p className="landing-product-description">{productDescription(product, locale)}</p>
+                <span className="landing-product-action">{copy.choose}<Icon name="arrowRight" size={18} /></span>
+              </div>
+            </Link>
+          ))}
+        </div>
+        <div className="landing-order-help">
+          <div id="how" className="landing-how">
+            <div className="brand-eyebrow">{t("landing.how.eyebrow")}</div>
+            <h2 className="display">{t("landing.how.title")}</h2>
+            <ol className="landing-steps">
+              {[
+                { title: t("ordering.step1Title"), body: t("ordering.step1Body", { minimum: MIN_DELIVERY_MEDIALUNAS }) },
+                { title: t("ordering.step2Title"), body: t("ordering.step2Body", { hours: MIN_LEAD_HOURS }) },
+                { title: t("ordering.step3Title"), body: t("ordering.step3Body") },
+              ].map((step, i) => <li key={step.title}><span aria-hidden="true">0{i + 1}</span><div><h3>{step.title}</h3><p>{step.body}</p></div></li>)}
+            </ol>
+          </div>
+          <div className="landing-order-information">
             <OrderEntry locale={locale} />
             <SpecialOrderDetails label={t("ordering.specialTitle")} text={text} menu={products.map((p) => menuLine(p, locale))} />
           </div>
         </div>
-
-        {/* CÓMO SE PIDE, en tres pasos. Vivía en su propia sección por encima
-            de ésta, y eran 1.360px —una pantalla y media de teléfono— entre la
-            persona y el formulario. Explicar cómo se pide justo antes de dejar
-            pedir suena razonable y no lo es: quien llega desde Instagram ya
-            viene decidido, y quien duda tiene los tres pasos aquí mismo, a un
-            dedo del formulario en vez de por encima de él.
-
-            Conserva el id="how": el botón "Cómo funciona" del hero apunta aquí,
-            y ahora aterriza al lado del formulario en vez de lejos de él. */}
-        {/* scrollMarginTop: la barra de arriba es fija y tapaba la mitad del
-            titular al saltar hasta aquí. */}
-        <div id="how" style={{ marginTop: 90, scrollMarginTop: 92 }}>
-          <Reveal>
-            <div className="brand-eyebrow" style={{ marginBottom: 16 }}>
-              {t("landing.how.eyebrow")}
-            </div>
-            {/* Un punto por debajo del titular de la sección: aquí es un
-                subtítulo, no el encabezado que compite con "¿Quieres una?". */}
-            <h2 className="display" style={{ margin: "0 0 40px", fontSize: "clamp(32px,5vw,44px)", lineHeight: 1 }}>
-              {t("landing.how.title")}
-            </h2>
-          </Reveal>
-        <Stagger className="three-col">
-          {[
-            {
-              n: "01",
-              title: t("ordering.step1Title"),
-              body: t("ordering.step1Body", { minimum: MIN_DELIVERY_MEDIALUNAS }),
-            },
-            {
-              n: "02",
-              title: t("ordering.step2Title"),
-              body: t("ordering.step2Body", { hours: MIN_LEAD_HOURS }),
-            },
-            {
-              n: "03",
-              title: t("ordering.step3Title"),
-              body: t("ordering.step3Body"),
-            },
-          ].map((c) => (
-            <div
-              key={c.n}
-              style={{
-                border: "1px solid rgb(var(--ink-rgb) / .2)",
-                borderRadius: "var(--radius-card)",
-                padding: 34,
-                height: "100%",
-                display: "flex",
-                flexDirection: "column",
-                gap: 14,
-              }}
-            >
-              <div className="display" style={{ fontSize: 15, color: "var(--terracotta)" }}>{c.n}</div>
-              <h3 style={{ margin: 0, fontSize: 21, fontWeight: 700 }}>{c.title}</h3>
-              <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: "rgb(var(--ink-rgb) / .75)" }}>{c.body}</p>
-            </div>
-          ))}
-        </Stagger>
-        </div>
       </section>
 
-
-      {/* STORY */}
-      <Reveal as="section" id="story" className="two-col" style={{ padding: "100px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
-        <div>
-          <div className="brand-eyebrow" style={{ marginBottom: 16 }}>
-            {t("landing.story.eyebrow")}
-          </div>
-          <h2 className="display" style={{ margin: 0, fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
-            {t("landing.story.title1")}
-            <br />
-            {t("landing.story.title2")}
-          </h2>
-          <p style={{ margin: "26px 0 0", fontSize: 17, lineHeight: 1.65, color: "rgb(var(--ink-rgb) / .8)", maxWidth: 480 }}>
-            {t("landing.story.origin")}
-          </p>
-          <p style={{ margin: "18px 0 0", fontSize: 17, lineHeight: 1.65, color: "rgb(var(--ink-rgb) / .8)", maxWidth: 480 }}>
-            {t("landing.story.body2")}
-          </p>
-          <p style={{ margin: "18px 0 0", fontSize: 17, lineHeight: 1.65, color: "rgb(var(--ink-rgb) / .8)", maxWidth: 480 }}>
-            {t("landing.story.body3")}
-          </p>
-        </div>
-        <div className="nac-zoom landing-feature-photo">
-          <Photo src={media.storyUrl} alt="Medialuna detail" sizes="(min-width: 860px) 50vw, 100vw" />
+      <Reveal as="section" id="process" className="landing-section landing-process">
+        <div className="landing-process-image nac-zoom"><Photo src={media.processUrl} alt={es ? "Preparación de la masa de nuestras medialunas" : "Preparing the dough for our medialunas"} sizes="(min-width: 861px) 45vw, 100vw" /></div>
+        <div className="landing-process-copy">
+          <div className="brand-eyebrow">{t("landing.process.eyebrow")}</div>
+          <h2 className="display">{t("landing.process.title1")}<br /><span>{t("landing.process.title2")}</span></h2>
+          <p className="landing-editorial-line">{copy.processNote}</p>
+          <p>{t("landing.process.body")}</p>
+          <dl className="landing-process-facts">
+            <div><dt>72h</dt><dd>{t("landing.process.stat1")}</dd></div>
+            <div><dt>0</dt><dd>{t("landing.process.stat2")}</dd></div>
+            <div><dt>100%</dt><dd>{t("landing.process.stat3")}</dd></div>
+          </dl>
+          <Link href={shopHref} className="landing-text-link">{t("ordering.cta")}<Icon name="arrowRight" size={20} /></Link>
         </div>
       </Reveal>
 
-      {/* GALLERY — real photos uploaded from the admin ("Fotos de la página") */}
-      {media.gallery.length > 0 && (
-        <section id="gallery" style={{ padding: "90px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
-          <Reveal>
-            <div className="brand-eyebrow" style={{ marginBottom: 16 }}>
-              {t("landing.gallery.eyebrow")}
-            </div>
-            <h2 className="display" style={{ margin: "0 0 34px", fontSize: "clamp(34px,5vw,50px)", lineHeight: 1 }}>
-              {t("landing.gallery.title")}
-            </h2>
-          </Reveal>
-          <Stagger
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))",
-              gap: 14,
-            }}
-          >
-            {media.gallery.map((url, i) => (
-              <div key={url} className="nac-zoom" style={{ position: "relative", height: 280 }}>
-                <Photo src={url} alt={`Not a Croissant ${i + 1}`} sizes="(min-width: 900px) 300px, 100vw" />
-              </div>
-            ))}
-          </Stagger>
-        </section>
-      )}
-
-      {/* PROCESS */}
-      <Reveal as="section" id="process" className="two-col" style={{ padding: "100px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", background: "var(--maroon)", color: "var(--cream)" }}>
-        <div className="nac-zoom landing-feature-photo">
-          <Photo src={media.processUrl} alt="Dough being prepared" sizes="(min-width: 860px) 50vw, 100vw" />
-        </div>
-        <div>
-          <div className="brand-eyebrow" style={{ marginBottom: 16 }}>
-            {t("landing.process.eyebrow")}
-          </div>
-          <h2 className="display" style={{ margin: 0, fontSize: "clamp(40px,6vw,58px)", lineHeight: 1 }}>
-            {t("landing.process.title1")}
-            <br />
-            {t("landing.process.title2")}
-          </h2>
-          <p style={{ margin: "26px 0 0", fontSize: 17, lineHeight: 1.65, color: "rgb(var(--cream-rgb) / .8)", maxWidth: 460 }}>
-            {t("landing.process.body")}
-          </p>
-          {/* The three figures climb to their value when they reach the screen.
-              Two exceptions: the 0, which is the punchline and doesn't count to
-              anything, and the 100%, which IS the claim — counting up from zero,
-              the page spent half a second saying "59% from scratch". */}
-          <div style={{ display: "flex", gap: 44, marginTop: 40, flexWrap: "wrap" }}>
-            {[
-              { n: 72, suffix: "h", still: false, label: t("landing.process.stat1") },
-              { n: 0, suffix: "", still: false, label: t("landing.process.stat2") },
-              { n: 100, suffix: "%", still: true, label: t("landing.process.stat3") },
-            ].map((s) => (
-              <div key={s.label}>
-                <div className="display" style={{ fontSize: 40, color: "var(--gold)" }}>
-                  <CountUp value={s.n} suffix={s.suffix} still={s.still} />
-                </div>
-                <div style={{ fontSize: 13, fontWeight: 600, letterSpacing: ".1em", textTransform: "uppercase", opacity: 0.75, marginTop: 4 }}>
-                  {s.label}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </Reveal>
-
-      <section id="testimonials" className="landing-testimonials" aria-labelledby="testimonials-title">
+      <section id="testimonials" className="landing-section landing-testimonials" aria-labelledby="testimonials-title">
         <h2 id="testimonials-title" className="brand-eyebrow">{t("landing.testimonials.title")}</h2>
         <div className="landing-testimonials-quotes">
           {CUSTOMER_TESTIMONIALS.map((review) => (
             <figure className="landing-testimonial" key={review.id}>
               <blockquote className="serif-italic" lang={locale}><p>“{t(review.key)}”</p></blockquote>
-              <figcaption>
-                {t("landing.testimonials.source")}
-                {review.originalLanguage !== locale && <span className="landing-testimonial-translation">{t("landing.testimonials.translated")}</span>}
-              </figcaption>
+              <figcaption>{t("landing.testimonials.source")}{review.originalLanguage !== locale && <span className="landing-testimonial-translation">{t("landing.testimonials.translated")}</span>}</figcaption>
             </figure>
           ))}
         </div>
-        <a className="landing-testimonials-link" href="https://www.instagram.com/notacroissantnyc/" target="_blank" rel="noopener noreferrer">
-          {t("landing.testimonials.instagram")}<Icon name="arrowRight" size={18} />
-        </a>
+        <a className="landing-text-link" href="https://www.instagram.com/notacroissantnyc/" target="_blank" rel="noopener noreferrer">{t("landing.testimonials.instagram")}<Icon name="arrowRight" size={18} /></a>
       </section>
 
-      {/* NEWSLETTER */}
-      <Reveal as="section" style={{ padding: "90px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2))", textAlign: "center", borderBottom: "1px solid rgb(var(--ink-rgb) / .15)" }}>
-        <div className="brand-eyebrow" style={{ marginBottom: 16 }}>
-          {t("landing.news.eyebrow")}
+      <Reveal as="section" id="story" className="landing-section landing-story">
+        <div className="landing-story-copy">
+          <div className="brand-eyebrow">{t("landing.story.eyebrow")}</div>
+          <h2 className="display">{t("landing.story.title1")}<br />{t("landing.story.title2")}</h2>
+          <p>{t("landing.story.origin")}</p>
+          <details className="landing-story-more">
+            <summary>{copy.storyMore}<Icon name="plus" size={18} /></summary>
+            <p>{t("landing.story.body2")}</p><p>{t("landing.story.body3")}</p>
+          </details>
         </div>
-        <h2 className="display" style={{ margin: 0, fontSize: "clamp(34px,5vw,46px)", lineHeight: 1 }}>
-          {t("landing.news.title")}
-        </h2>
-        <p style={{ margin: "20px auto 32px", maxWidth: 460, fontSize: 16, lineHeight: 1.6, color: "rgb(var(--ink-rgb) / .75)" }}>
-          {t("landing.news.body")}
-        </p>
-        <NewsletterForm text={text} />
-        <p style={{ margin: "18px 0 0", fontSize: 12, color: "var(--text-faint)" }}>
-          {t("landing.news.disclaimer")}
-        </p>
+        <div className="landing-story-image nac-zoom"><Photo src={media.storyUrl} alt={es ? "Detalle de una medialuna de NOT" : "A closer look at a NOT medialuna"} sizes="(min-width: 861px) 45vw, 100vw" /></div>
       </Reveal>
 
-      {/* FAQ — two readable columns on desktop, stacked on small screens. */}
-      <section id="faq" className="landing-faq-section" aria-labelledby="landing-faq-title">
+      {media.gallery.length > 0 && <section id="gallery" className="landing-section landing-gallery">
+        <div className="brand-eyebrow">{t("landing.gallery.eyebrow")}</div>
+        <h2 className="display">{t("landing.gallery.title")}</h2>
+        <Stagger className="landing-gallery-grid">{media.gallery.map((url, i) => <div key={url} className="nac-zoom"><Photo src={url} alt={`Not a Croissant ${i + 1}`} sizes="(min-width: 900px) 30vw, 90vw" /></div>)}</Stagger>
+      </section>}
+
+      <section id="faq" className="landing-section landing-faq-section" aria-labelledby="landing-faq-title">
         <div className="landing-faq-layout">
-          <Reveal className="landing-faq-heading">
-            <div className="brand-eyebrow" style={{ marginBottom: 16 }}>
-              {t("landing.faq.eyebrow")}
-            </div>
-            <h2 id="landing-faq-title" className="display landing-faq-title">
-              {t("landing.faq.title")}
-            </h2>
-          </Reveal>
-          <div className="landing-faq-list">
-            <Faq text={text} />
-          </div>
+          <div className="landing-faq-heading"><div className="brand-eyebrow">{t("landing.faq.eyebrow")}</div><h2 id="landing-faq-title" className="display landing-faq-title">{t("landing.faq.title")}</h2></div>
+          <div className="landing-faq-list"><Faq text={text} /></div>
         </div>
       </section>
 
-      {/* FOOTER */}
-      <footer className="landing-footer" style={{ background: "var(--maroon)", color: "var(--cream)", padding: "64px max(clamp(20px,5vw,56px), calc((100% - var(--page-max)) / 2)) 36px" }}>
-        <div className="footer-grid">
-          <div>
-            <Image
-              src="/logo-wordmark-cream.svg"
-              unoptimized
-              alt="Not a Croissant™"
-              width={131}
-              height={44}
-              style={{ display: "block", margin: "0 0 18px" }}
-            />
-            <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: "rgb(var(--cream-rgb) / .7)" }}>
-              {t("landing.footer.tagline1")}
-              <br />
-              {t("landing.footer.tagline2")}
-            </p>
-          </div>
-          <div className="tap-rows" style={{ display: "flex", flexDirection: "column", gap: 12, fontSize: 14 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color: "rgb(var(--cream-rgb) / .75)", marginBottom: 4 }}>
-              {t("landing.footer.navigate")}
-            </div>
-            <a href="#story" style={{ color: "var(--cream)" }}>{t("landing.nav.story")}</a>
-            <a href="#process" style={{ color: "var(--cream)" }}>{t("landing.nav.process")}</a>
-            <a href="#order" style={{ color: "var(--cream)" }}>{t("landing.nav.order")}</a>
-            <a href="#faq" style={{ color: "var(--cream)" }}>{t("landing.nav.faq")}</a>
-          </div>
-          <div className="tap-rows" style={{ display: "flex", flexDirection: "column", gap: 12, fontSize: 14 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color: "rgb(var(--cream-rgb) / .75)", marginBottom: 4 }}>
-              {t("landing.footer.follow")}
-            </div>
-            <a href="https://instagram.com/notacroissantnyc" style={{ color: "var(--cream)" }}>@notacroissantnyc</a>
-            <Link href={localeHref("/app", locale)} style={{ color: "var(--gold)" }}>{t("ordering.cta")}</Link>
-          </div>
+      <section className="landing-section landing-newsletter">
+        <div><div className="brand-eyebrow">{t("landing.news.eyebrow")}</div><h2 className="display">{t("landing.news.title")}</h2><p>{t("landing.news.body")}</p></div>
+        <div><NewsletterForm text={text} /><p className="landing-news-disclaimer">{t("landing.news.disclaimer")}</p></div>
+      </section>
+
+      <section className="landing-section landing-closing">
+        <div className="landing-closing-mascot" aria-hidden="true"><Mascot size={144} title="" /></div>
+        <div><h2 className="display">{copy.closing}</h2><p>{copy.closingBody}</p></div>
+        <Link href={shopHref} className="btn btn-cream landing-order-cta">{es ? "PEDIR" : "ORDER"}<Icon name="arrowRight" size={23} /></Link>
+      </section>
+
+      <footer className="landing-footer">
+        <div className="landing-footer-main">
+          <div><Image src="/logo-wordmark-cream.svg" unoptimized alt="Not a Croissant™" width={180} height={60} /><p>{t("landing.footer.tagline1")}<br />{t("landing.footer.tagline2")}</p></div>
+          <div className="landing-footer-links"><span className="brand-eyebrow">{t("landing.footer.navigate")}</span><a href="#story">{t("landing.nav.story")}</a><a href="#process">{t("landing.nav.process")}</a><Link href={shopHref}>{t("landing.nav.order")}</Link><a href="#faq">{t("landing.nav.faq")}</a></div>
+          <div className="landing-footer-links"><span className="brand-eyebrow">{t("landing.footer.follow")}</span><a href="https://instagram.com/notacroissantnyc">@notacroissantnyc</a><Link href={shopHref}>{t("ordering.cta")}</Link></div>
         </div>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            marginTop: 52,
-            paddingTop: 24,
-            borderTop: "1px solid rgb(var(--cream-rgb) / .15)",
-            fontSize: 13,
-            color: "rgb(var(--cream-rgb) / .75)",
-            flexWrap: "wrap",
-            gap: 8,
-          }}
-        >
-          <span>{t("landing.footer.rights")}</span>
-          <span className="tap-inline" style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-            <Link href="/terms" style={{ color: "rgb(var(--cream-rgb) / .7)" }}>{t("landing.footer.terms")}</Link>
-            <Link href="/privacy" style={{ color: "rgb(var(--cream-rgb) / .7)" }}>{t("landing.footer.privacy")}</Link>
-            <PrivacyButton en={locale === "en"} footer />
-            <Link href="/refunds" style={{ color: "rgb(var(--cream-rgb) / .7)" }}>{t("landing.footer.refunds")}</Link>
-          </span>
-        </div>
+        <div className="landing-footer-legal"><span>{t("landing.footer.rights")}</span><div><Link href="/terms">{t("landing.footer.terms")}</Link><Link href="/privacy">{t("landing.footer.privacy")}</Link><PrivacyButton en={locale === "en"} footer /><Link href="/refunds">{t("landing.footer.refunds")}</Link></div></div>
       </footer>
     </main>
   );
 }
-
