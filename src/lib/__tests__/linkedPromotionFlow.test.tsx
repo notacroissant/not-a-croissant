@@ -8,7 +8,8 @@ import { publicStoreConfig } from "../storeConfig";
 import CheckoutPage from "@/app/app/checkout/page";
 import { clearPromotionLink, getPromotionLink, selectPromotionLink } from "../promotionLinkClient";
 const m = vi.hoisted(() => ({
-  id: "member-a" as string | null, qty: 1, authLoading: false,
+  id: "member-a" as string | null, qty: 1, authLoading: false, guest: false,
+  locale: "en" as "en" | "es", email: "guest@example.test", name: "Guest Customer",
   push: vi.fn(), clear: vi.fn(),
   validate: vi.fn(async (code: string, _id: string | null): Promise<Record<string, unknown>> => ({ valid: true, code, type: "fixed", value: 500, discountCents: 500, gifts: [] })),
 }));
@@ -16,11 +17,11 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/app/checkout", useSearc
 vi.mock("next/dynamic", () => ({ default: () => ({ totalCents }: { totalCents: number }) => createElement("div", { "data-payment-total": totalCents }, "Payment") }));
 vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({
   user: m.id ? { uid: m.id, emailVerified: true } : null,
-  profile: m.id ? { uid: m.id, name: "Member", phone: "2125551234" } : null,
-  loading: m.authLoading, isGuest: false,
-  getToken: async () => m.id ? `token-${m.id}` : null, beginGuest: async () => "guest-token",
+  profile: m.id ? { uid: m.id, name: m.guest ? m.name : "Member", phone: "2125551234", guest: m.guest, guestContactEmail: m.guest ? m.email : undefined } : null,
+  loading: m.authLoading, isGuest: m.guest,
+  getToken: async () => m.id ? `token-${m.id}` : null, beginGuest: async () => { m.id = "guest_new"; m.guest = true; return "token-guest_new"; },
 }) }));
-vi.mock("@/context/I18nContext", () => ({ useI18n: () => ({ locale: "en", t: (key: Parameters<typeof t>[1], vars?: Record<string, string | number>) => t("en", key, vars) }) }));
+vi.mock("@/context/I18nContext", () => ({ useI18n: () => ({ locale: m.locale, t: (key: Parameters<typeof t>[1], vars?: Record<string, string | number>) => t(m.locale, key, vars) }) }));
 vi.mock("@/context/CartContext", () => ({ useCart: () => ({
   lines: [{ productId: "cf", name: "Clásicas", unit: "dozen", qty: m.qty, lineTotalCents: m.qty * 3000 }], totalCents: m.qty * 3000, hasItems: m.qty > 0, clear: m.clear,
   catalog: [{ id: "cf", nameEn: "Classic", nameEs: "Clásicas", dozenFactor: 1, unit: "dozen", priceCents: 3000 }],
@@ -38,7 +39,7 @@ let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   window.history.replaceState(null, "", "/app/checkout");
   vi.useFakeTimers(); vi.clearAllMocks(); sessionStorage.clear(); localStorage.clear(); clearPromotionLink();
-  m.id = "member-a"; m.qty = 1; m.authLoading = false;
+  m.id = "member-a"; m.qty = 1; m.authLoading = false; m.guest = false; m.locale = "en";
   m.validate.mockReset().mockImplementation(async code => ({ valid: true, code, type: "fixed", value: 500, discountCents: 500, gifts: [] }));
   vi.stubGlobal("crypto", { randomUUID, subtle: { digest: async (_algorithm: string, data: Uint8Array) => createHash("sha256").update(data).digest() } });
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -96,4 +97,80 @@ it("ignores an older validation after a different promotion link replaces it", a
   expect(submit().disabled).toBe(true); await tick();
   expect(m.validate).toHaveBeenLastCalledWith("REDHOOK", "member-a"); expect(host.textContent).toContain("REDHOOK · Promotion applied");
   expect(orders()).toHaveLength(0);
+});
+
+async function fillGuest(selector: string, value: string) {
+  const input = host.querySelector<HTMLInputElement>(selector)!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+const clickText = async (label: string) => act(async () => [...host.querySelectorAll("button")].find(b => b.textContent?.trim() === label)!.click());
+
+it.each(["en", "es"] as const)("verifies a guest inside checkout, preserves the cart and recovers an expired proof without replaying its failed order (%s)", async locale => {
+  m.id = null; m.locale = locale;
+  let verified = false, expired = false;
+  m.validate.mockImplementation(async code => verified ? { valid: true, code, type: "fixed", value: 500, discountCents: 500 } : { valid: false, requiresEmailVerification: true });
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const path = String(input);
+    if (path.startsWith("/api/coupons/validate?")) return new Response(JSON.stringify(await m.validate("ONEMORE10", m.id)));
+    if (path === "/api/guest/promotion-verification") {
+      const b = JSON.parse(String(init?.body));
+      expect(init?.headers).toMatchObject({ Authorization: "Bearer token-guest_new" });
+      if (b.action === "send") return Response.json({ challengeId: "challenge" });
+      expect(b.code).toBe("123456"); verified = true;
+      return Response.json({ verified: true });
+    }
+    if (path === "/api/orders") {
+      if (!expired) { expired = true; verified = false; return Response.json({ requiresEmailVerification: true }, { status: 400 }); }
+      return Response.json({ orderId: "linked-order", orderNum: "TEST-LINK", totalCents: 2500, requiresPayment: true, clientSecret: "test-secret" });
+    }
+    throw new Error(`Unexpected request: ${path}`);
+  });
+  selectPromotionLink("ONEMORE10"); await render(); await tick();
+  await fillGuest('input[autocomplete="name"]', m.name);
+  await fillGuest('input[type="email"]', m.email);
+  await fillGuest('input[type="tel"]', "2125551234");
+  await tick();
+  expect(submit().disabled).toBe(true);
+  const verify = async () => {
+    await clickText(locale === "en" ? "Email me a code" : "Enviarme un código");
+    await tick();
+    expect(host.textContent).toContain(m.email);
+    expect(host.querySelector('input[autocomplete="one-time-code"]')).not.toBeNull();
+    await fillGuest('input[autocomplete="one-time-code"]', "123456");
+    await clickText(locale === "en" ? "Verify and apply" : "Verificar y aplicar");
+    await tick();
+  };
+  await verify();
+  expect(getPromotionLink().code).toBe("ONEMORE10");
+  expect(m.qty).toBe(1); expect(m.clear).not.toHaveBeenCalled();
+  expect(submit().disabled).toBe(false);
+  await act(async () => submit().click());
+  expect(submit().disabled).toBe(true);
+  expect(sessionStorage.getItem("nac_checkout_attempt_v1")).toBeNull();
+  expect(m.clear).not.toHaveBeenCalled();
+  await verify();
+  await act(async () => submit().click());
+  const attempts = orders().map(call => JSON.parse(String(call[1]?.body)));
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1].requestId).not.toBe(attempts[0].requestId);
+  for (const attempt of attempts) expect(attempt).toMatchObject({ couponCode: "ONEMORE10", items: [{ productId: "cf", qty: 1 }] });
+  expect(host.querySelector('[data-payment-total="2500"]')).not.toBeNull();
+});
+
+it("requires an explicit removal before continuing without a manually entered guest promotion", async () => {
+  m.id = null;
+  m.validate.mockResolvedValue({ valid: false, requiresEmailVerification: true });
+  await render();
+  await fillGuest('input[autocomplete="name"]', m.name);
+  await fillGuest('input[type="email"]', m.email);
+  await fillGuest('input[type="tel"]', "2125551234");
+  await fillGuest('input[autocapitalize="characters"]', "ONEMORE10");
+  await clickText("Apply");
+  expect(submit().disabled).toBe(true); expect(orders()).toHaveLength(0);
+  await clickText("Continue without promotion");
+  expect(submit().disabled).toBe(false);
+  expect(host.querySelector('input[autocapitalize="characters"]')).toHaveProperty("value", "");
 });

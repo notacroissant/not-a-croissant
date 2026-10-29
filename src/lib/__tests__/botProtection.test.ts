@@ -8,6 +8,7 @@ import { checkShopper } from "../botProtection";
 const routes = {
   orders: () => import("../../app/api/orders/route"),
   "guest/session": () => import("../../app/api/guest/session/route"),
+  "guest/promotion-verification": () => import("../../app/api/guest/promotion-verification/route"),
   "orders/zelle-proof": () => import("../../app/api/orders/zelle-proof/route"),
   preorder: () => import("../../app/api/preorder/route"),
   newsletter: () => import("../../app/api/newsletter/route"),

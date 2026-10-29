@@ -322,7 +322,8 @@ export default function CheckoutPage() {
         : (locale === "en" ? "Your account changed. Check your promotion again." : "Tu cuenta cambió. Comprueba de nuevo la promoción."));
     }
   }, [coupon, couponCartKey, couponOwnerKey, locale]);
-  const linkedPromotionPending = !promotion.ready || !!promotion.code && applicableCoupon?.code !== promotion.code;
+  const linkedPromotionPending = !promotion.ready || !!promotion.code && applicableCoupon?.code !== promotion.code
+    || needsGuestVerification && (!user || isGuest);
   const discountCents = applicableCoupon
     ? applicableCoupon.discountCents ?? discountFor({ type: applicableCoupon.type, value: applicableCoupon.value } as import("@/lib/types").Coupon, totalCents, deliveryFee)
     : 0;
@@ -517,6 +518,10 @@ export default function CheckoutPage() {
       const data = await res.json();
       if (!res.ok) {
         if (data.requiresEmailVerification) {
+          // The server completed this attempt with a terminal rejection. A new
+          // verified submission must not replay that cached rejection forever.
+          setOrderAttempt(null);
+          clearCheckoutAttempt();
           setNeedsGuestVerification(true);
           setCoupon(null);
           setCouponError(locale === "en" ? "Verify your email again to apply this promotion." : "Verifica tu correo de nuevo para aplicar esta promoción.");
@@ -736,6 +741,7 @@ export default function CheckoutPage() {
                       clearPromotionLink(promotion.code);
                       setCouponInput(e.target.value.toUpperCase());
                       setCoupon(null);
+                      setNeedsGuestVerification(false);
                       setCouponError("");
                       setPendingCouponOrder(null);
                     }}
@@ -756,7 +762,10 @@ export default function CheckoutPage() {
                 if (invalidContact.length) { focusMissingDetails(); return null; }
                 return !user || (isGuest && (guestEmail.trim().toLowerCase() !== profile?.guestContactEmail || guestName.trim() !== profile?.name))
                   ? beginGuest({ name: guestName, email: guestEmail, phone, locale }) : getToken();
-              }} onVerified={() => { setNeedsGuestVerification(false); void applyCouponRef.current(); }} />}
+              }} onVerified={() => { void applyCouponRef.current(); }} />}
+              {needsGuestVerification && (!user || isGuest) && <button type="button" className="btn" onClick={removeCoupon}>
+                {locale === "en" ? "Continue without promotion" : "Continuar sin promoción"}
+              </button>}
               {couponError && <div role="alert" style={{ fontSize: 11.5, color: "var(--terracotta)", marginTop: 5 }}>{couponError}</div>}
             </div>
 

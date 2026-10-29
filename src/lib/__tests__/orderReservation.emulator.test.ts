@@ -11,7 +11,9 @@ vi.mock("@/lib/firebase/admin", () => ({
       ?? initializeApp({ projectId: "demo-nac-reservation" }, "reservation-test");
     return getFirestore(app);
   },
-  adminAuth: () => ({ getUser: async () => ({ email: "test@example.com", emailVerified: true, providerData: [{ providerId: "password" }] }) }),
+  adminAuth: () => ({ getUser: async (uid: string) => uid.startsWith("guest_")
+    ? { disabled: false, providerData: [] }
+    : { email: "test@example.com", emailVerified: true, providerData: [{ providerId: "password" }] } }),
   verifyBearer: async (header: string | null) => header?.startsWith("Bearer ")
     ? { uid: header.slice(7), email: "test@example.com", name: header.slice(7) === "renamed-customer" ? "Old token name" : undefined, email_verified: false, guest: header.slice(7).startsWith("guest_") } : null,
 }));
@@ -51,7 +53,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   if (!emulator) return;
-  for (const collection of ["orders", "counters", "products", "coupons", "orderNums", "orderRequests", "emailDeliveries", "memberships", "referralRedemptions", "customerFirstPayments", "promotionCustomerUses"]) {
+  for (const collection of ["orders", "counters", "products", "coupons", "orderNums", "orderRequests", "emailDeliveries", "memberships", "referralRedemptions", "customerFirstPayments", "promotionCustomerUses", "guestPromotionChallenges", "guestPromotionIdentities"]) {
     const docs = await db.collection(collection).get();
     await Promise.all(docs.docs.map((d) => d.ref.delete()));
   }
@@ -79,6 +81,56 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
       tx.update(ref, { paymentStatus: "paid", chargedCents: snap.data()!.totalCents, paidAt: Date.now() }); apply();
     });
   }
+
+  async function proveGuest(uid: string, email = "guest-coupon@example.test") {
+    await db.doc(`users/${uid}`).set({ guest: true, role: "customer", name: "Guest", email: "", guestContactEmail: email });
+    const { sendGuestPromotionCode, verifyGuestPromotionCode } = await import("../guestPromotionVerification");
+    const challenge = await sendGuestPromotionCode(uid, "en");
+    const code = String(external.mail.mock.calls.at(-1)![0]!.body).match(/<strong>(\d{6})<\/strong>/)![1];
+    await verifyGuestPromotionCode(uid, challenge.challengeId, code);
+  }
+
+  it("rejects an unverified guest, then reserves a verified promotion without granting access to another guest's orders", async () => {
+    await combinedCoupon({ perCustomerLimit: 1 });
+    await db.doc("users/guest_coupon").set({ guest: true, role: "customer", name: "Guest", guestContactEmail: "guest-coupon@example.test" });
+    const failed = await request("guest_coupon", { requestId: "guest-unverified-123456", couponCode: "FIRST5" });
+    expect(failed.status).toBe(400);
+    expect(await failed.json()).toMatchObject({ requiresEmailVerification: true });
+    expect((await db.collection("orders").get()).size).toBe(0);
+    expect((await db.doc("coupons/FIRST5").get()).data()?.usedCount).toBe(0);
+    await proveGuest("guest_coupon");
+    const success = await request("guest_coupon", { requestId: "guest-verified-123456", couponCode: "FIRST5" });
+    expect(success.status).toBe(200);
+    const result = await success.json();
+    expect((await db.doc(`orders/${result.orderId}`).get()).data()).toMatchObject({ userId: "guest_coupon", customerEmail: "guest-coupon@example.test", totalCents: 2500 });
+    // A different verified session shares the email quota, but never receives
+    // the old session's private order identifier as a recovery shortcut.
+    await proveGuest("guest_coupon_other");
+    const blocked = await request("guest_coupon_other", { requestId: "guest-other-123456", couponCode: "FIRST5" });
+    expect(blocked.status).toBe(400);
+    expect(await blocked.json()).not.toHaveProperty("pendingOrderId");
+    expect((await db.collection("orders").get()).size).toBe(1);
+  });
+
+  it("serializes concurrent verified guest sessions against the same email promotion limit", async () => {
+    await combinedCoupon({ perCustomerLimit: 1 });
+    await proveGuest("guest_race_one"); await proveGuest("guest_race_two");
+    const responses = await Promise.all(["one", "two"].map(id => request(`guest_race_${id}`, { requestId: `guest-race-${id}-123456`, couponCode: "FIRST5" })));
+    expect(responses.map(r => r.status).sort()).toEqual([200, 400]);
+    expect((await db.collection("orders").get()).size).toBe(1);
+    expect((await db.doc("coupons/FIRST5").get()).data()?.usedCount).toBe(1);
+  });
+
+  it("consumes an email challenge once even with simultaneous verification requests", async () => {
+    const uid = "guest_parallel_code";
+    await db.doc(`users/${uid}`).set({ guest: true, role: "customer", name: "Guest", guestContactEmail: "parallel@example.test" });
+    const { sendGuestPromotionCode, verifyGuestPromotionCode } = await import("../guestPromotionVerification");
+    const challenge = await sendGuestPromotionCode(uid, "en");
+    const code = String(external.mail.mock.calls.at(-1)![0]!.body).match(/<strong>(\d{6})<\/strong>/)![1];
+    const results = await Promise.allSettled([1, 2].map(() => verifyGuestPromotionCode(uid, challenge.challengeId, code)));
+    expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter(r => r.status === "rejected")).toHaveLength(1);
+  });
 
   it("gives one welcome gift but keeps $5 off pending and subsequent paid purchases", async () => {
     await combinedCoupon({ giftsFirstPurchaseOnly: true });
