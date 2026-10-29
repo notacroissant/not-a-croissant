@@ -90,6 +90,19 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
     await verifyGuestPromotionCode(uid, challenge.challengeId, code);
   }
 
+  it("enforces account-only promotions against direct guest orders, even with a valid email proof", async () => {
+    await combinedCoupon({ requireAccount: true });
+    await proveGuest("guest_account_only");
+    const blocked = await request("guest_account_only", { requestId: "account-only-guest-123456", couponCode: "FIRST5" });
+    expect(blocked.status).toBe(400);
+    expect(await blocked.json()).toMatchObject({ requiresAccount: true });
+    expect((await db.collection("orders").get()).size).toBe(0);
+    expect((await db.doc("coupons/FIRST5").get()).data()?.usedCount).toBe(0);
+    expect((await request("registered_account", { requestId: "account-only-registered-123456", couponCode: "FIRST5" })).status).toBe(200);
+    await db.doc("coupons/FIRST5").update({ requireAccount: false });
+    expect((await request("guest_account_only", { requestId: "account-optional-guest-123456", couponCode: "FIRST5" })).status).toBe(200);
+  });
+
   it("rejects an unverified guest, then reserves a verified promotion without granting access to another guest's orders", async () => {
     await combinedCoupon({ perCustomerLimit: 1 });
     await db.doc("users/guest_coupon").set({ guest: true, role: "customer", name: "Guest", guestContactEmail: "guest-coupon@example.test" });

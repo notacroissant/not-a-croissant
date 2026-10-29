@@ -174,3 +174,20 @@ it("requires an explicit removal before continuing without a manually entered gu
   expect(submit().disabled).toBe(false);
   expect(host.querySelector('input[autocapitalize="characters"]')).toHaveProperty("value", "");
 });
+
+it("shows registration instead of guest verification and blocks silent full-price checkout", async () => {
+  m.id = null;
+  m.validate.mockResolvedValue({ valid: false, requiresAccount: true });
+  await render();
+  await fillGuest('input[autocomplete="name"]', m.name);
+  await fillGuest('input[type="email"]', m.email);
+  await fillGuest('input[type="tel"]', "2125551234");
+  await fillGuest('input[autocapitalize="characters"]', "ONEMORE10");
+  await clickText("Apply");
+  expect(host.textContent).toContain("Sign in or create an account");
+  expect(host.textContent).not.toContain("Email me a code");
+  expect(host.textContent).not.toContain("No account needed");
+  expect(submit().disabled).toBe(true);
+  await clickText("Continue without promotion");
+  expect(submit().disabled).toBe(false);
+});

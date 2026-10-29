@@ -42,7 +42,7 @@ import { checkoutRequestId, clearCheckoutAttempt, hasRecoverableCheckoutAttempt,
 import { checkoutCartIdentity, consumeCheckoutOrder, rememberCheckoutOrder } from "@/lib/checkoutCart";
 import { checkoutResumeTarget, rememberCheckoutLocation } from "@/lib/checkoutResume";
 import PromotionLinkNotice from "@/components/PromotionLinkNotice";
-import { clearPromotionLink, getPromotionLink, usePromotionLink } from "@/lib/promotionLinkClient";
+import { selectPromotionLink, clearPromotionLink, getPromotionLink, usePromotionLink } from "@/lib/promotionLinkClient";
 import { useLinkedPromotionCheckout } from "@/components/portal/useLinkedPromotionCheckout";
 
 /** Map a stored delivery address to the editable checkout field state. */
@@ -167,6 +167,7 @@ export default function CheckoutPage() {
   const [couponError, setCouponError] = useState("");
   const [pendingCouponOrder, setPendingCouponOrder] = useState<{ orderId: string; userId: string; code: string } | null>(null);
   const couponUserId = user?.uid ?? null;
+  const [needsCouponAccount, setNeedsCouponAccount] = useState(false);
   const [needsGuestVerification, setNeedsGuestVerification] = useState(false);
   const applyCouponRef = useRef<() => Promise<void>>(async () => {});
   const couponOwnerKey = `${couponUserId ?? "guest"}:${user?.emailVerified === true ? "verified" : "unverified"}:${!user || isGuest ? guestEmail.trim().toLowerCase() : ""}`;
@@ -323,7 +324,7 @@ export default function CheckoutPage() {
     }
   }, [coupon, couponCartKey, couponOwnerKey, locale]);
   const linkedPromotionPending = !promotion.ready || !!promotion.code && applicableCoupon?.code !== promotion.code
-    || needsGuestVerification && (!user || isGuest);
+    || needsCouponAccount || needsGuestVerification && (!user || isGuest);
   const discountCents = applicableCoupon
     ? applicableCoupon.discountCents ?? discountFor({ type: applicableCoupon.type, value: applicableCoupon.value } as import("@/lib/types").Coupon, totalCents, deliveryFee)
     : 0;
@@ -432,6 +433,7 @@ export default function CheckoutPage() {
         return;
       }
       if (!res.ok || !data.valid) {
+        setNeedsCouponAccount(data.requiresAccount === true);
         setNeedsGuestVerification(data.requiresEmailVerification === true);
         setCoupon(null);
         const reservedId = pendingOrderId(data.pendingOrderId);
@@ -439,10 +441,10 @@ export default function CheckoutPage() {
           setPendingCouponOrder({ orderId: reservedId, userId, code });
           return;
         }
-        setCouponError(data.requiresEmailVerification ? (locale === "en" ? "Verify your email below to apply this promotion." : "Verifica tu correo debajo para aplicar esta promoción.") : customerErrorMessage(data.reason || data.error, locale, t("checkout.couponInvalid")));
+        setCouponError(data.requiresAccount ? (locale === "en" ? "This promotion requires an account with a verified email. Sign in or register." : "Esta promoción requiere una cuenta con correo verificado. Inicia sesión o regístrate.") : data.requiresEmailVerification ? (locale === "en" ? "Verify your email below to apply this promotion." : "Verifica tu correo debajo para aplicar esta promoción.") : customerErrorMessage(data.reason || data.error, locale, t("checkout.couponInvalid")));
         return;
       }
-      setNeedsGuestVerification(false);
+      setNeedsGuestVerification(false); setNeedsCouponAccount(false);
       setCoupon({ code: data.code, type: data.type as CouponType, value: Number(data.value) || 0, cartKey, ownerKey,
         ...(Number.isSafeInteger(data.discountCents) && data.discountCents >= 0 ? { discountCents: data.discountCents } : {}), gifts: Array.isArray(data.gifts) ? data.gifts : [], giftsFirstPurchaseOnly: data.giftsFirstPurchaseOnly === true });
     } catch {
@@ -470,7 +472,7 @@ export default function CheckoutPage() {
     clearPromotionLink(promotion.code);
     setCoupon(null);
     setCouponInput("");
-    setNeedsGuestVerification(false);
+    setNeedsGuestVerification(false); setNeedsCouponAccount(false);
     setCouponError("");
     setPendingCouponOrder(null);
   }
@@ -517,14 +519,15 @@ export default function CheckoutPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        if (data.requiresEmailVerification) {
+        if (data.requiresEmailVerification || data.requiresAccount) {
           // The server completed this attempt with a terminal rejection. A new
           // verified submission must not replay that cached rejection forever.
           setOrderAttempt(null);
           clearCheckoutAttempt();
-          setNeedsGuestVerification(true);
+          setNeedsGuestVerification(data.requiresEmailVerification === true);
+          setNeedsCouponAccount(data.requiresAccount === true);
           setCoupon(null);
-          setCouponError(locale === "en" ? "Verify your email again to apply this promotion." : "Verifica tu correo de nuevo para aplicar esta promoción.");
+          setCouponError(data.requiresAccount ? (locale === "en" ? "This promotion requires an account with a verified email. Sign in or register." : "Esta promoción requiere una cuenta con correo verificado. Inicia sesión o regístrate.") : locale === "en" ? "Verify your email again to apply this promotion." : "Verifica tu correo de nuevo para aplicar esta promoción.");
           return;
         }
         if (!data.retryable) {
@@ -657,7 +660,7 @@ export default function CheckoutPage() {
           <section className="quick-section" aria-labelledby="checkout-contact-title">
             <h2 id="checkout-contact-title">{locale === "en" ? "Who is it for?" : "¿Para quién es?"}</h2>
             {(!user || isGuest) ? <>
-              <p>{locale === "en" ? "No account needed. Your order link arrives by email." : "Sin crear cuenta. El enlace de tu pedido llega por correo."}</p>
+              <p>{needsCouponAccount ? (locale === "en" ? "Sign in or create an account to use this promotion." : "Inicia sesión o crea una cuenta para usar esta promoción.") : (locale === "en" ? "No account needed. Your order link arrives by email." : "Sin crear cuenta. El enlace de tu pedido llega por correo.")}</p>
               <label>{locale === "en" ? "Name" : "Nombre"}<input className="field" data-checkout-field="name" autoComplete="name" maxLength={100} aria-required="true" aria-invalid={fieldInvalid("name")} aria-describedby={fieldInvalid("name") ? "checkout-name-error" : undefined} value={guestName} onChange={e => setGuestName(e.target.value)} /></label>
               {fieldInvalid("name") && <p id="checkout-name-error" role="alert" className="quick-field-error">{t("checkout.nameError")}</p>}
               <label>{locale === "en" ? "Email" : "Correo"}<input className="field" data-checkout-field="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} aria-required="true" aria-invalid={fieldInvalid("email")} aria-describedby={fieldInvalid("email") ? "checkout-email-error" : undefined} value={guestEmail} onChange={e => setGuestEmail(e.target.value)} /></label>
@@ -741,7 +744,7 @@ export default function CheckoutPage() {
                       clearPromotionLink(promotion.code);
                       setCouponInput(e.target.value.toUpperCase());
                       setCoupon(null);
-                      setNeedsGuestVerification(false);
+                      setNeedsGuestVerification(false); setNeedsCouponAccount(false);
                       setCouponError("");
                       setPendingCouponOrder(null);
                     }}
@@ -758,12 +761,13 @@ export default function CheckoutPage() {
                   </button>
                 </div>
               )}
+              {needsCouponAccount && <Link className="btn" onClick={() => selectPromotionLink(couponInput)} href={zelleOnly ? "/login?next=%2Fapp%2Forder" : "/login?next=%2Fapp%2Fcheckout"}>{locale === "en" ? "Sign in or create an account" : "Iniciar sesión o crear cuenta"}</Link>}
               {needsGuestVerification && (!user || isGuest) && <GuestPromotionVerification key={guestEmail.trim().toLowerCase()} locale={locale} email={guestEmail.trim()} token={async () => {
                 if (invalidContact.length) { focusMissingDetails(); return null; }
                 return !user || (isGuest && (guestEmail.trim().toLowerCase() !== profile?.guestContactEmail || guestName.trim() !== profile?.name))
                   ? beginGuest({ name: guestName, email: guestEmail, phone, locale }) : getToken();
               }} onVerified={() => { void applyCouponRef.current(); }} />}
-              {needsGuestVerification && (!user || isGuest) && <button type="button" className="btn" onClick={removeCoupon}>
+              {(needsCouponAccount || needsGuestVerification && (!user || isGuest)) && <button type="button" className="btn" onClick={removeCoupon}>
                 {locale === "en" ? "Continue without promotion" : "Continuar sin promoción"}
               </button>}
               {couponError && <div role="alert" style={{ fontSize: 11.5, color: "var(--terracotta)", marginTop: 5 }}>{couponError}</div>}
@@ -794,7 +798,7 @@ export default function CheckoutPage() {
           {quickStep === 0 ? <>
             {!productsReady && <p role="status" className="quick-dock-hint">{storeClosed ? store.closedMessage : store.error ? t("ordering.unavailable") : !hasItems ? (locale === "en" ? "Choose a product to get started." : "Elige un producto para comenzar.") : !ruleOk ? t("store.halfRule") : t("ordering.loading")}</p>}
             <div className="quick-dock-action"><div><span>{t("checkout.subtotal")}</span><strong>{fmtCents(totalCents)}</strong></div><button type="button" className="btn btn-terracotta" disabled={!productsReady} onClick={() => setQuickStep(1)}>{locale === "en" ? "Continue to my details →" : "Continuar con mis datos →"}</button></div>
-            <small>{locale === "en" ? "No account needed" : "Sin crear cuenta"}</small>
+            <small>{needsCouponAccount ? (locale === "en" ? "Account required for this promotion" : "Esta promoción requiere cuenta") : (locale === "en" ? "No account needed" : "Sin crear cuenta")}</small>
           </> : <>
             {canRecoverAttempt ? <p className="quick-dock-hint" role="status">{t("checkout.previousAttemptHint")}</p> : !canSubmit && missing ? <p className="quick-dock-hint" role="status">{missing}</p> : null}
             <div className="quick-dock-action"><div><span>{t("common.total")}</span><strong>{fmtCents(grandTotal)}</strong></div>

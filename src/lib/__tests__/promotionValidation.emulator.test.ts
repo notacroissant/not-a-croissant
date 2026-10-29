@@ -19,6 +19,19 @@ beforeEach(async () => {
   await db.doc("coupons/COMBO5").set({ active: true, type: "fixed", value: 500, gifts: [{ productId: "cf", units: 1 }] });
 });
 describe.skipIf(!enabled)("promotion preview from the public validation API", () => {
+  it("requires a registered verified identity only when configured, and permits switching back", async () => {
+    const ref = emulatorDb("promo-preview").doc("coupons/COMBO5");
+    await ref.update({ requireAccount: true });
+    expect(await (await validate()).json()).toMatchObject({ valid: false, requiresAccount: true });
+    identity.uid = "guest_verified"; identity.guest = true;
+    expect(await (await validate({}, true)).json()).toMatchObject({ valid: false, requiresAccount: true });
+    identity.uid = "buyer"; identity.guest = false; identity.verified = false;
+    expect(await (await validate({}, true)).json()).toMatchObject({ valid: false, requiresAccount: true });
+    identity.verified = true;
+    expect(await (await validate({}, true)).json()).toMatchObject({ valid: true });
+    await ref.update({ requireAccount: false });
+    expect(await (await validate()).json()).toMatchObject({ valid: true });
+  });
   it("keeps $5 off after the first payment while removing only the welcome gift", async () => {
     const db = emulatorDb("promo-preview");
     await db.doc("coupons/COMBO5").update({ giftsFirstPurchaseOnly: true });

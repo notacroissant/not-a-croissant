@@ -81,3 +81,13 @@ it('configures the first-purchase combination as an editable paused draft', asyn
   await act(async () => node.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
   expect(actions.save).toHaveBeenCalledWith(expect.objectContaining({ active: false, type: 'fixed', value: 500, gifts: [{ productId: 'cf', units: 1 }], firstPurchaseOnly: false, giftsFirstPurchaseOnly: true, perCustomerLimit: 0 }));
 });
+
+it('lets the owner require registration and sends that condition when saving', async () => {
+  await click('Editar');
+  const select = [...node.querySelectorAll('select')].find(s => s.closest('label')?.textContent?.includes('¿Requiere cuenta?'))!;
+  expect(select.value).toBe('guest');
+  await act(async () => { select.value = 'required'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+  expect(node.textContent).toContain('Un código de invitado no permite');
+  await act(async () => node.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  expect(actions.save).toHaveBeenCalledWith(expect.objectContaining({ requireAccount: true }));
+});
