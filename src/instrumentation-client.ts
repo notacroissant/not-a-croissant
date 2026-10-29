@@ -6,6 +6,7 @@ initBotId({
   protect: [
     "/api/auth/password-reset",
     "/api/guest/session",
+    "/api/guest/promotion-verification",
     "/api/orders",
     "/api/orders/zelle-proof",
     "/api/preorder",

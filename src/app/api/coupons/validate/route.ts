@@ -39,7 +39,8 @@ export async function GET(req: Request) {
   const referrerUid = snap.data()?.referrerUid;
   const coupon = couponFromData(code, snap.data() as Record<string, unknown>);
   const decoded = promotionNeedsAccount(coupon, referrerUid) ? await verifyBearer(req.headers.get("authorization")) : null;
-  const account = decoded && decoded.guest !== true ? await verifiedCustomerAccount(decoded.uid) : null;
+  const account = decoded ? await verifiedCustomerAccount(decoded.uid) : null;
+  if (promotionNeedsAccount(coupon, referrerUid) && !account && (!decoded || decoded.guest === true)) return NextResponse.json({ valid: false, requiresEmailVerification: true, reason: "Verifica tu correo para aplicar esta promoción sin crear una cuenta." });
   let releasedUses = 0;
   let releasedGiftOrderIds: string[] = [];
   if (coupon.giftsFirstPurchaseOnly && coupon.gifts?.length && !coupon.firstPurchaseOnly && !referrerUid) {
@@ -98,3 +99,4 @@ export async function GET(req: Request) {
     perCustomerLimit: coupon.perCustomerLimit,
   });
 }
+

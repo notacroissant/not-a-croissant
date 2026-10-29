@@ -26,7 +26,7 @@ export default function PromotionLinkNotice({ checkout = false, applied = false,
         ? (es ? "No se ha aplicado ningún beneficio desde este enlace. Puedes continuar en la tienda." : "No benefit was applied from this link. You can continue shopping.")
         : applied ? (es ? "Revisa tu descuento y regalos en el resumen del pedido." : "Review your discount and gifts in the order summary.")
         : busy ? (es ? "Comprobando los requisitos de tu promoción…" : "Checking your promotion's requirements…")
-        : checkout ? (reason || (es ? "Comprobaremos el código con tus productos y tu cuenta. Si no aplica, quítalo para continuar sin promoción." : "We will check the code against your cart and account. If it does not apply, remove it to continue without the promotion."))
+        : checkout ? (reason || (es ? "Comprobaremos el código con tus productos y tus datos. Si no aplica, quítalo para continuar sin promoción." : "We will check the code against your cart and details. If it does not apply, remove it to continue without the promotion."))
         : (es ? "Elige tus medialunas. Comprobaremos los beneficios y requisitos al completar tu pedido." : "Choose your medialunas. We will check benefits and requirements at checkout.")}</p>
       {checkout && !applied && loginHref && <a href={loginHref} style={{ display: "inline-block", marginTop: 6, textDecoration: "underline" }}>{es ? "Inicia sesión para comprobar beneficios personales" : "Sign in to check account-specific benefits"}</a>}
     </div>
@@ -36,3 +36,4 @@ export default function PromotionLinkNotice({ checkout = false, applied = false,
     </div>
   </aside>;
 }
+

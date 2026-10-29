@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { emulatorDb } from "./emulatorDb";
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/firebase/admin", () => ({ adminDb: () => emulatorDb("promo-preview"), verifyBearer: async (header: string | null) => header ? { uid: "buyer" } : null }));
-vi.mock("@/lib/verifiedCustomerAccount", () => ({ verifiedCustomerAccount: async () => ({ uid: "buyer", email: "buyer@example.test" }) }));
+const identity = vi.hoisted(() => ({ uid: "buyer", guest: false, verified: true }));
+vi.mock("@/lib/firebase/admin", () => ({ adminDb: () => emulatorDb("promo-preview"), verifyBearer: async (header: string | null) => header ? { uid: identity.uid, guest: identity.guest } : null }));
+vi.mock("@/lib/verifiedCustomerAccount", () => ({ verifiedCustomerAccount: async () => identity.verified ? ({ uid: identity.uid, email: "buyer@example.test" }) : null }));
 vi.mock("@/lib/rateLimit", () => ({ rateLimit: async () => ({ ok: true }), clientIp: () => "test", tooManyRequests: () => new Response(null, { status: 429 }) }));
 import { GET } from "@/app/api/coupons/validate/route";
 const enabled = !!process.env.FIRESTORE_EMULATOR_HOST;
 const validate = (query: Record<string, string> = {}, auth = false) => GET(new Request("https://example.test/api/coupons/validate?" + new URLSearchParams({ code: "COMBO5", itemsCents: "3000", feeCents: "0", fulfillment: "pickup", cart: JSON.stringify([{ productId: "cf", qty: 1 }]), ...query }), { headers: auth ? { Authorization: "Bearer buyer" } : {} }));
 beforeEach(async () => {
+  identity.uid = "buyer"; identity.guest = false; identity.verified = true;
   if (!enabled) return;
   const db = emulatorDb("promo-preview");
   for (const collection of ["coupons", "products", "orders", "customerFirstPayments", "referralRedemptions", "promotionCustomerUses"]) {
@@ -47,4 +49,16 @@ describe.skipIf(!enabled)("promotion preview from the public validation API", ()
     await db.doc("orders/previous-paid").set({ userId: "buyer", customerEmail: "buyer@example.test", paymentStatus: "paid", chargedCents: 3000 });
     expect(await (await validate({}, true)).json()).toMatchObject({ valid: false });
   });
+  it("accepts verified guests but rejects the same email's prior payment from a new guest session", async () => {
+    const db = emulatorDb("promo-preview");
+    identity.uid = "guest_new"; identity.guest = true; identity.verified = false;
+    await db.doc("coupons/COMBO5").update({ firstPurchaseOnly: true });
+    expect(await (await validate({}, true)).json()).toMatchObject({ valid: false, requiresEmailVerification: true });
+    identity.verified = true;
+    expect(await (await validate({}, true)).json()).toMatchObject({ valid: true });
+    await db.doc("orders/previous-guest-paid").set({ userId: "guest_old", customerEmail: "buyer@example.test", paymentStatus: "paid", chargedCents: 3000 });
+    expect(await (await validate({}, true)).json()).toMatchObject({ valid: false });
+  });
+
 });
+
