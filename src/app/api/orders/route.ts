@@ -397,7 +397,10 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     const couponRef = adminDb().doc(`coupons/${rawCoupon}`);
     const initialCoupon = (await couponRef.get()).data();
     const priorAttempt = request ? (await request.ref.get()).data() : null;
-    const account = (initialCoupon && promotionNeedsAccount(couponFromData(rawCoupon, initialCoupon), initialCoupon.referrerUid) || priorAttempt?.referralClaimKeys?.length || priorAttempt?.promotionClaimKeys?.length) && decoded.guest !== true ? await verifiedCustomerAccount(decoded.uid) : null;
+    const account = (initialCoupon && promotionNeedsAccount(couponFromData(rawCoupon, initialCoupon), initialCoupon.referrerUid) || priorAttempt?.referralClaimKeys?.length || priorAttempt?.promotionClaimKeys?.length) ? await verifiedCustomerAccount(decoded.uid) : null;
+    if (decoded.guest === true && initialCoupon && promotionNeedsAccount(couponFromData(rawCoupon, initialCoupon), initialCoupon.referrerUid) && !account) {
+      return NextResponse.json({ error: "Verifica tu correo para aplicar esta promoción.", requiresEmailVerification: true }, { status: 400 });
+    }
     let reserveError: string | null = null;
     let pendingOrderId: string | undefined;
     const reserved = await adminDb().runTransaction(async (tx) => {
@@ -749,5 +752,6 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     requiresPayment: isOnline,
   });
 }
+
 
 
