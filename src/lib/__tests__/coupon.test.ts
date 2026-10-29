@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { normalizeCode, checkCoupon, discountFor, couponFromData, couponDateBoundary, couponDate, couponStatus, validCouponCode } from "../coupon";
+import { promotionConfig, promotionNeedsAccount, normalizeCode, checkCoupon, discountFor, couponFromData, couponDateBoundary, couponDate, couponStatus, validCouponCode } from "../coupon";
 import type { Coupon } from "../types";
 
 function mk(o: Partial<Coupon>): Coupon {
@@ -91,4 +91,13 @@ describe("coupon scheduling and input safety", () => {
     expect(couponDate(couponDateBoundary("2026-11-01", true))).toBe("2026-11-01");
     expect(couponDateBoundary("2026-02-30")).toBeNaN();
   });
+});
+
+it("preserves account policy on old-editor updates and validates the owner setting", () => {
+  expect(promotionConfig({})).not.toHaveProperty("requireAccount");
+  expect(promotionConfig({ requireAccount: true })).toMatchObject({ requireAccount: true });
+  expect(promotionConfig({ requireAccount: false })).toMatchObject({ requireAccount: false });
+  expect(() => promotionConfig({ requireAccount: "false" })).toThrow();
+  expect(couponFromData("OLD", {}).requireAccount).toBe(false);
+  expect(promotionNeedsAccount(mk({ requireAccount: true }))).toBe(true);
 });

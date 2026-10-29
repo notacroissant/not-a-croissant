@@ -40,6 +40,7 @@ export async function GET(req: Request) {
   const coupon = couponFromData(code, snap.data() as Record<string, unknown>);
   const decoded = promotionNeedsAccount(coupon, referrerUid) ? await verifyBearer(req.headers.get("authorization")) : null;
   const account = decoded ? await verifiedCustomerAccount(decoded.uid) : null;
+  if (coupon.requireAccount && (!account || decoded?.guest === true || decoded?.uid.startsWith("guest_"))) return NextResponse.json({ valid: false, requiresAccount: true, reason: "Esta promoción requiere una cuenta con correo verificado. Inicia sesión o regístrate." });
   if (promotionNeedsAccount(coupon, referrerUid) && !account && (!decoded || decoded.guest === true)) return NextResponse.json({ valid: false, requiresEmailVerification: true, reason: "Verifica tu correo para aplicar esta promoción sin crear una cuenta." });
   let releasedUses = 0;
   let releasedGiftOrderIds: string[] = [];

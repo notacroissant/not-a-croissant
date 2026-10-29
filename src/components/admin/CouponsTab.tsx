@@ -19,7 +19,7 @@ export interface CouponActions {
   metrics?: boolean;
 }
 const empty = { code: "", type: "fixed" as CouponType, value: "", min: "", limit: "", start: "", end: "", partner: "", active: false,
-  freeShipping: false, firstPurchaseOnly: false, giftsFirstPurchaseOnly: false, customerLimit: "", maxDiscount: "", fulfillment: "any" as "any" | "pickup" | "delivery", discountProductIds: [] as string[], gifts: [] as { productId: string; units: string }[] };
+  requireAccount: false, freeShipping: false, firstPurchaseOnly: false, giftsFirstPurchaseOnly: false, customerLimit: "", maxDiscount: "", fulfillment: "any" as "any" | "pickup" | "delivery", discountProductIds: [] as string[], gifts: [] as { productId: string; units: string }[] };
 const states = ["Todos", "Activo", "Programado", "Pausado", "Agotado", "Vencido"];
 const deal = (c: Pick<Coupon, "type" | "value" | "freeShipping" | "gifts">) => [c.type === "shipping" ? "Delivery gratis" : c.type === "none" ? "" : c.type === "percent" ? `${c.value}% de descuento` : `${fmtCents(c.value)} de descuento`, c.freeShipping && c.type !== "shipping" ? "delivery gratis" : "", c.gifts?.length ? `${c.gifts.reduce((n, g) => n + g.units, 0)} u de regalo` : ""].filter(Boolean).join(" + ") || "Elige un beneficio";
 const cents = (value: string) => Number.isFinite(Number(value)) ? Math.max(0, Math.round(Number(value) * 100)) : 0;
@@ -79,7 +79,7 @@ export default function CouponsTab({ actions, announcement, catalog = CATALOG }:
     opener.current = document.activeElement as HTMLElement;
     setError(""); setNotice(""); setEditing(c && !duplicate ? c.code : null);
     setForm(c ? { code: duplicate ? "" : c.code, type: c.type, value: String(c.type === "fixed" ? c.value / 100 : c.value), min: String(c.minCents / 100), limit: String(c.usageLimit), start: couponDate(c.startsAt), end: couponDate(c.expiresAt), partner: c.partner || "", active: duplicate ? false : c.active,
-      freeShipping: !!c.freeShipping, firstPurchaseOnly: !!c.firstPurchaseOnly, giftsFirstPurchaseOnly: !!c.giftsFirstPurchaseOnly, customerLimit: String(c.perCustomerLimit || ""), maxDiscount: c.maxDiscountCents ? String(c.maxDiscountCents / 100) : "", fulfillment: c.fulfillment || "any", discountProductIds: [...(c.discountProductIds ?? [])], gifts: (c.gifts ?? []).map(g => ({ productId: g.productId, units: String(g.units) })) } : { ...empty, ...template });
+      requireAccount: c.requireAccount === true, freeShipping: !!c.freeShipping, firstPurchaseOnly: !!c.firstPurchaseOnly, giftsFirstPurchaseOnly: !!c.giftsFirstPurchaseOnly, customerLimit: String(c.perCustomerLimit || ""), maxDiscount: c.maxDiscountCents ? String(c.maxDiscountCents / 100) : "", fulfillment: c.fulfillment || "any", discountProductIds: [...(c.discountProductIds ?? [])], gifts: (c.gifts ?? []).map(g => ({ productId: g.productId, units: String(g.units) })) } : { ...empty, ...template });
     setExample("30"); setEligibleExample("30"); setDelivery("10"); setOpen(true);
   }
   async function save(e: React.FormEvent) {
@@ -90,7 +90,7 @@ export default function CouponsTab({ actions, announcement, catalog = CATALOG }:
         minCents: Math.round(Number(form.min) * 100), usageLimit: Number(form.limit),
         startsAt: couponDateBoundary(form.start), expiresAt: couponDateBoundary(form.end, true),
         partner: form.partner, active: form.active, createOnly: !editing, editOnly: !!editing,
-        freeShipping: form.freeShipping, firstPurchaseOnly: form.firstPurchaseOnly, giftsFirstPurchaseOnly: form.giftsFirstPurchaseOnly && form.gifts.length > 0, perCustomerLimit: Number(form.customerLimit), maxDiscountCents: cents(form.maxDiscount), fulfillment: form.fulfillment,
+        requireAccount: form.requireAccount, freeShipping: form.freeShipping, firstPurchaseOnly: form.firstPurchaseOnly, giftsFirstPurchaseOnly: form.giftsFirstPurchaseOnly && form.gifts.length > 0, perCustomerLimit: Number(form.customerLimit), maxDiscountCents: cents(form.maxDiscount), fulfillment: form.fulfillment,
         discountProductIds: form.discountProductIds, gifts: form.gifts.map(g => ({ productId: g.productId, units: Number(g.units) })),
       });
       if (!ok) throw new Error("No se pudo guardar el cupón.");

@@ -18,6 +18,15 @@ beforeEach(async () => {
   }
 });
 describe.skipIf(!enabled)("coupon administration safety", () => {
+  it("persists the account selector, preserves omitted policies and allows returning to guests", async () => {
+    expect((await save({ ...payload, requireAccount: true })).status).toBe(200);
+    expect((await save({ ...payload, editOnly: true })).status).toBe(200);
+    const ref = emulatorDb("coupon-admin").doc("coupons/PARTNER5");
+    expect((await ref.get()).data()?.requireAccount).toBe(true);
+    expect((await save({ ...payload, requireAccount: false, editOnly: true })).status).toBe(200);
+    expect((await ref.get()).data()?.requireAccount).toBe(false);
+    expect((await save({ ...payload, requireAccount: "false", editOnly: true })).status).toBe(400);
+  });
   it("saves a repeatable discount with a first-purchase gift independently and preserves that rule on partial edits", async () => {
     expect((await save({ ...payload, gifts: [{ productId: "cf", units: 1 }], firstPurchaseOnly: false, giftsFirstPurchaseOnly: true, perCustomerLimit: 0 })).status).toBe(200);
     expect((await save({ ...payload, editOnly: true })).status).toBe(200);

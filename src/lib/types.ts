@@ -322,6 +322,7 @@ export interface Coupon {
   /** Additional benefits and conditions. Absent fields retain legacy coupon behavior. */
   freeShipping?: boolean;
   gifts?: CouponGift[];
+  requireAccount?: boolean;
   firstPurchaseOnly?: boolean;
   /** Only gifts require first-purchase eligibility; monetary benefits remain repeatable. */
   giftsFirstPurchaseOnly?: boolean;

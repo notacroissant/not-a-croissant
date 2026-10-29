@@ -42,3 +42,16 @@ while guest verification is pending; removing the promotion is an explicit actio
 
 Live mailbox delivery and a real paid checkout are separate commercial checks;
 unit mocks and emulator results do not prove actual email delivery or a charge.
+
+## Cuenta opcional u obligatoria
+
+En Promos → editar o crear → «¿Requiere cuenta?», el propietario puede elegir
+«No, permitir invitados» o «Sí, cuenta obligatoria». El valor se guarda por cupón
+y se conserva al duplicarlo. Los cupones existentes sin `requireAccount` permiten
+invitados, sin migración ni cambios en sus beneficios o límites.
+
+Con cuenta obligatoria, la validación pública y la reserva transaccional del pedido
+exigen una cuenta registrada, activa y con correo verificado. Una prueba de correo
+de invitado no cumple ese requisito. El checkout ofrece iniciar sesión o crear
+cuenta, conserva el código al seguir ese enlace y permite quitar la promoción.
+Cambiar la opción no modifica pedidos ya creados.
