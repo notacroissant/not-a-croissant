@@ -186,6 +186,7 @@ it("shows registration instead of guest verification and blocks silent full-pric
   await clickText("Apply");
   expect(host.textContent).toContain("Sign in or create an account");
   expect(host.textContent).not.toContain("Email me a code");
+  expect(host.textContent).not.toContain("No account needed");
   expect(submit().disabled).toBe(true);
   await clickText("Continue without promotion");
   expect(submit().disabled).toBe(false);

@@ -660,7 +660,7 @@ export default function CheckoutPage() {
           <section className="quick-section" aria-labelledby="checkout-contact-title">
             <h2 id="checkout-contact-title">{locale === "en" ? "Who is it for?" : "¿Para quién es?"}</h2>
             {(!user || isGuest) ? <>
-              <p>{locale === "en" ? "No account needed. Your order link arrives by email." : "Sin crear cuenta. El enlace de tu pedido llega por correo."}</p>
+              <p>{needsCouponAccount ? (locale === "en" ? "Sign in or create an account to use this promotion." : "Inicia sesión o crea una cuenta para usar esta promoción.") : (locale === "en" ? "No account needed. Your order link arrives by email." : "Sin crear cuenta. El enlace de tu pedido llega por correo.")}</p>
               <label>{locale === "en" ? "Name" : "Nombre"}<input className="field" data-checkout-field="name" autoComplete="name" maxLength={100} aria-required="true" aria-invalid={fieldInvalid("name")} aria-describedby={fieldInvalid("name") ? "checkout-name-error" : undefined} value={guestName} onChange={e => setGuestName(e.target.value)} /></label>
               {fieldInvalid("name") && <p id="checkout-name-error" role="alert" className="quick-field-error">{t("checkout.nameError")}</p>}
               <label>{locale === "en" ? "Email" : "Correo"}<input className="field" data-checkout-field="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} aria-required="true" aria-invalid={fieldInvalid("email")} aria-describedby={fieldInvalid("email") ? "checkout-email-error" : undefined} value={guestEmail} onChange={e => setGuestEmail(e.target.value)} /></label>
@@ -798,7 +798,7 @@ export default function CheckoutPage() {
           {quickStep === 0 ? <>
             {!productsReady && <p role="status" className="quick-dock-hint">{storeClosed ? store.closedMessage : store.error ? t("ordering.unavailable") : !hasItems ? (locale === "en" ? "Choose a product to get started." : "Elige un producto para comenzar.") : !ruleOk ? t("store.halfRule") : t("ordering.loading")}</p>}
             <div className="quick-dock-action"><div><span>{t("checkout.subtotal")}</span><strong>{fmtCents(totalCents)}</strong></div><button type="button" className="btn btn-terracotta" disabled={!productsReady} onClick={() => setQuickStep(1)}>{locale === "en" ? "Continue to my details →" : "Continuar con mis datos →"}</button></div>
-            <small>{locale === "en" ? "No account needed" : "Sin crear cuenta"}</small>
+            <small>{needsCouponAccount ? (locale === "en" ? "Account required for this promotion" : "Esta promoción requiere cuenta") : (locale === "en" ? "No account needed" : "Sin crear cuenta")}</small>
           </> : <>
             {canRecoverAttempt ? <p className="quick-dock-hint" role="status">{t("checkout.previousAttemptHint")}</p> : !canSubmit && missing ? <p className="quick-dock-hint" role="status">{missing}</p> : null}
             <div className="quick-dock-action"><div><span>{t("common.total")}</span><strong>{fmtCents(grandTotal)}</strong></div>
