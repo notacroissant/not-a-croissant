@@ -33,8 +33,12 @@ export function quoteManualCoupon(args: {
     return reject("Este cupón necesita verificar al cliente. Envíale el enlace de la promoción para que lo use en la tienda.");
   if (coupon.gifts?.length) return reject("Este cupón incluye regalos. Debe aplicarlo el cliente en la tienda.");
   if (coupon.usageLimit > 0) return reject("Este cupón tiene usos limitados. Para respetar su disponibilidad, debe aplicarlo el cliente en la tienda.");
-  if (coupon.bundle && fulfillment !== "delivery") return reject("Este combo promocional es exclusivamente para delivery.");
-  const check = checkCoupon(coupon, itemsCents, args.now ?? Date.now(), fulfillment);
+  // The bakery may prepare the Thanksgiving combo for pickup on the same
+  // event date. This manual-order exception does not change the public coupon
+  // settings or allow pickup with unrelated delivery-only promotions.
+  const thanksgivingPickup = coupon.code === "THANKSNOT35" && !!coupon.bundle && fulfillment === "pickup";
+  const check = checkCoupon(coupon, itemsCents, args.now ?? Date.now(),
+    thanksgivingPickup ? "delivery" : fulfillment);
   if (!check.ok) return reject(check.reason || "La promoción no está disponible.");
   const bundle = checkBundle(coupon, items, date);
   if (!bundle.ok) return reject(bundle.reason || "El carrito no cumple los requisitos del combo.");
