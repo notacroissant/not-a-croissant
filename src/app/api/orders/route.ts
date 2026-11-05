@@ -1,3 +1,4 @@
+import { validContactPhone } from "@/lib/contactPhone";
 import { orderWhatsappConsent, orderNotificationChannel } from "@/lib/whatsappConsent";
 import { whatsappAutomationEpoch } from "@/lib/orderWhatsapp";
 import { validFunnelId } from "@/lib/funnel";
@@ -206,6 +207,7 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
   // Validate delivery details: a full address + phone are required to deliver.
   let address: DeliveryAddress | null = null;
   const customerPhone: string | null = cleanStr(body.customerPhone) || null;
+  if (!validContactPhone(customerPhone)) return NextResponse.json({ error: "Necesitamos un teléfono de contacto válido.", field: "phone" }, { status: 400 });
   let smsConsent, whatsappConsent, notificationChannel;
   try {
     smsConsent = orderSmsConsent(body.smsConsent, customerPhone, body.smsConsentLocale, body.checkoutMode === "zelle-link" ? "/app/order" : "/app/checkout", Date.now(), body.smsConsentVersion);
@@ -761,6 +763,7 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     requiresPayment: isOnline,
   });
 }
+
 
 
 

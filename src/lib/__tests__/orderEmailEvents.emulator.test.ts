@@ -41,6 +41,14 @@ beforeEach(async () => {
 afterAll(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe.skipIf(!enabled)("durable payment and expiration notifications", () => {
+  it("ignores a delayed failure from the old intent after changing payment method", async () => {
+    await seed("switched", { paymentMethod: "zelle", stripePaymentIntentId: null });
+    const response = await webhook(new Request("http://local/api/stripe-webhook", { method: "POST", headers: { "stripe-signature": "synthetic" }, body: JSON.stringify({
+      type: "payment_intent.payment_failed", data: { object: { id: "pi_old", metadata: { orderId: "switched" } } },
+    }) }));
+    expect(response.status).toBe(200);
+    expect((await db.doc("orders/switched").get()).data()).toMatchObject({ paymentMethod: "zelle", paymentStatus: "pending", stripePaymentIntentId: null });
+  });
   it("sends once when Stripe confirms first, without any browser callback; later callbacks and retries cannot duplicate it", async () => {
     await seed("paid");
     const responses = await Promise.all([paid("paid"), paid("paid"), paid("paid")]);

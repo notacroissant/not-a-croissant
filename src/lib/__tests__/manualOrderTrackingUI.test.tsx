@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import type { Order } from "../types";
@@ -7,6 +7,8 @@ import { customerOrderSummary } from "../customerOrderSummary";
 const mocks = vi.hoisted(() => ({ locale: "es" as "es" | "en" }));
 vi.mock("@/context/I18nContext", () => ({ useI18n: () => ({ locale: mocks.locale }) }));
 vi.mock("@/lib/imageCompress", () => ({ DOC_OPTS: {}, compressImage: async (file: File) => file }));
+vi.mock("next/dynamic", () => ({ default: () => (props: { totalCents: number }) => createElement("div", { "data-stripe-total": props.totalCents }, "Stripe") }));
+vi.mock("@/components/portal/ZelleInstructions", () => ({ default: () => createElement("div", null, "Zelle instructions") }));
 import Page from "@/app/complete-order/page";
 const source = { id: "manual-1", orderNum: "NOT-TEST", userId: "manual", source: "manual", customerName: "Test Buyer", customerEmail: "test@example.test", customerPhone: "2125550100", status: 1, fulfillment: "delivery", pickupDate: "2026-10-25", confirmedDate: "2026-10-25", timeSlot: "midday", totalCents: 3500, deliveryFeeCents: 500, paymentMethod: "zelle", paymentStatus: "pending", items: [{ name: "Classics", qty: 1, unit: "dozen", lineTotalCents: 3000 }], address: { line1: "10 Original St", city: "New York", zip: "10001" } } as unknown as Order;
 let value = customerOrderSummary(source), host: HTMLDivElement, root: Root;
@@ -86,4 +88,36 @@ it("clears the previous customer's content on an invalid fragment", async () => 
   });
   expect(host.textContent).not.toContain("Test Buyer");
   expect(host.textContent).not.toContain("10 Original St");
+});
+
+it.each(["es", "en"] as const)("requires a usable phone when editing details (%s)", async locale => {
+  mocks.locale = locale; value = customerOrderSummary({ ...source, customerPhone: "" });
+  await act(async () => root.render(<Page />));
+  await act(async () => button(locale === "en" ? "Edit my details" : "Editar mis datos").click());
+  const phone = host.querySelector<HTMLInputElement>('input[type="tel"]')!;
+  expect(phone.required).toBe(true); expect(phone.checkValidity()).toBe(false);
+  expect(phone.closest("label")?.textContent).toContain(locale === "en" ? "required" : "obligatorio");
+  await act(async () => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  expect(vi.mocked(fetch).mock.calls.some(([, init]) => JSON.parse(String(init?.body)).action === "save")).toBe(false);
+});
+it("changes payment on the existing private order and displays the server total", async () => {
+  await act(async () => root.render(<Page />));
+  await act(async () => button("Cambiar método de pago / Pagar").click());
+  vi.mocked(fetch).mockImplementation(async url => {
+    if (url === "/api/manual-order-pay") {
+      value = customerOrderSummary({ ...source, paymentMethod: "card", totalCents: 3605, cardFeeCents: 105 });
+      return new Response(JSON.stringify({ totalCents: 3605, cardFeeCents: 105, clientSecret: "test_secret" }));
+    }
+    return new Response(JSON.stringify(value));
+  });
+  await act(async () => button("Tarjeta / Apple Pay").click());
+  expect(host.querySelector("[data-stripe-total]")?.getAttribute("data-stripe-total")).toBe("3605");
+  const call = vi.mocked(fetch).mock.calls.find(([url]) => url === "/api/manual-order-pay")!;
+  expect(JSON.parse(String(call[1]?.body))).toEqual({ orderId: "manual-1", token: "a".repeat(43), method: "card" });
+  expect(host.textContent).toContain("El pago sigue pendiente");
+});
+it.each([{ paymentStatus: "paid" as const }, { zelleProofUrl: "receipt" }, { confirmedDate: null }])("hides payment switching when unsafe %j", async patch => {
+  value = customerOrderSummary({ ...source, ...patch });
+  await act(async () => root.render(<Page />));
+  expect(button("Cambiar método de pago / Pagar")).toBeUndefined();
 });

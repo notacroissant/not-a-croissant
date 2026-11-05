@@ -7,7 +7,7 @@
 export const es = {
   "checkout.nameError": "Escribe tu nombre (entre 2 y 100 caracteres).",
   "checkout.emailError": "Escribe un correo válido, por ejemplo nombre@correo.com.",
-  "checkout.phoneError": "Escribe un teléfono válido con al menos 7 dígitos.",
+  "checkout.phoneError": "Escribe un teléfono completo. Incluye el prefijo del país si es internacional.",
   "orders.active": "Pedidos activos",
   "orders.receiptAccepted": "Comprobante aceptado · pago por verificar",
   "orders.coordinationTitle": "Pendiente de coordinar la entrega",

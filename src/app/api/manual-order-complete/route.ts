@@ -1,3 +1,4 @@
+import { validContactPhone } from "@/lib/contactPhone";
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
 import { manualOrderFromLink, manualOrderPublicSummary, ManualLinkError, safeManualOrderLinkOrigin } from "@/lib/manualOrderLink";
@@ -12,7 +13,7 @@ const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-r
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
 const text = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max + 1) : "";
 const emailOk = (s: string) => !s || s.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
-const phoneOk = (s: string) => !s || s.length <= 40 && s.replace(/\D/g, "").length >= 7;
+
 
 export async function POST(req: Request) {
   if (!safeManualOrderLinkOrigin(req)) return json({ error: "Origen no autorizado" }, 403);
@@ -34,7 +35,7 @@ export async function POST(req: Request) {
     const saveLimit = await rateLimit(`manual-complete-order:${verified.order.id}`, 10, 60 * 60_000);
     if (!saveLimit.ok) return json({ error: "Demasiados cambios. Inténtalo más tarde." }, 429);
     const customerName = text(body?.customerName, 100), customerEmail = text(body?.customerEmail, 254).toLowerCase(), customerPhone = text(body?.customerPhone, 40);
-    if (customerName.length < 2 || customerName.length > 100 || !emailOk(customerEmail) || !phoneOk(customerPhone)) return json({ error: "Revisa el nombre, correo y teléfono." }, 400);
+    if (customerName.length < 2 || customerName.length > 100 || !emailOk(customerEmail) || !validContactPhone(customerPhone)) return json({ error: "Revisa el nombre, correo y teléfono." }, 400);
     const a = body?.address;
     let proposal: { line1: string; line2: string | null; city: string; zip: string; instructions: string | null } | null = null;
     if (verified.order.fulfillment === "delivery" && a && typeof a === "object" && !Array.isArray(a)) {

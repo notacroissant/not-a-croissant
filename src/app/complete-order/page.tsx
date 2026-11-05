@@ -1,6 +1,10 @@
 "use client";
 import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
+import { validContactPhone } from "@/lib/contactPhone";
+import ZelleInstructions from "@/components/portal/ZelleInstructions";
+const StripePayment = dynamic(() => import("@/components/portal/StripePayment"), { ssr: false });
 import { useI18n } from "@/context/I18nContext";
 import { compressImage, DOC_OPTS } from "@/lib/imageCompress";
 import { fmtCents } from "@/lib/format";
@@ -24,6 +28,9 @@ export default function CompleteOrderPage() {
   const [error, setError] = useState(""), [message, setMessage] = useState("");
   const [updatedAt, setUpdatedAt] = useState<number | null>(null), [editOpen, setEditOpen] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
+  const [paying, setPaying] = useState(false), [paymentOpen, setPaymentOpen] = useState(false);
+  const [payment, setPayment] = useState<{ method: "card" | "zelle"; totalCents: number; clientSecret?: string } | null>(null);
+  const currentAccess = useRef(access); currentAccess.current = access;
   const [name, setName] = useState(""), [email, setEmail] = useState(""), [phone, setPhone] = useState(""), [note, setNote] = useState("");
   const [address, setAddress] = useState(EMPTY), [file, setFile] = useState<File | null>(null);
   const dirty = useRef(false), writing = useRef(false), refresh = useRef<() => Promise<void>>(async () => {});
@@ -59,7 +66,7 @@ export default function CompleteOrderPage() {
   useEffect(() => {
     if (!access) return;
     let active = true, inFlight = false, denied = false, lastAttempt = 0;
-    dirty.current = false; setOrder(null); setLoading(true); setInvalidLink(false); setReadError(false); setEditOpen(false); setMessage(""); setError("");
+    dirty.current = false; setPayment(null); setPaymentOpen(false); setOrder(null); setLoading(true); setInvalidLink(false); setReadError(false); setEditOpen(false); setMessage(""); setError("");
     async function read(force = false) {
       if (!active || denied || inFlight || writing.current || document.visibilityState === "hidden" && !force) return;
       if (!force && Date.now() - lastAttempt < 5000) return;
@@ -79,6 +86,7 @@ export default function CompleteOrderPage() {
         if (!res.ok) throw new Error("Read unavailable");
         const value = await res.json() as CustomerOrderSummary;
         if (!active || current !== revision.current) return;
+        setPayment(previous => previous && value.canChangePayment && value.paymentMethod === previous.method && value.totalCents === previous.totalCents ? previous : null);
         setOrder(value); setUpdatedAt(Date.now()); setReadError(false);
         if (!dirty.current) {
           setName(value.customerName || ""); setEmail(value.customerEmail || ""); setPhone(value.customerPhone || ""); setNote(value.submittedNote || "");
@@ -98,6 +106,7 @@ export default function CompleteOrderPage() {
 
   async function save() {
     if (!access || !order?.canEditDetails || writing.current) return;
+    if (!validContactPhone(phone)) { setError(en ? "Enter a valid phone number, including the country code for international numbers." : "Introduce un teléfono válido, con prefijo de país si es internacional."); return; }
     writing.current = true; revision.current++; abortRead.current?.abort(); setSaving(true); setError(""); setMessage("");
     try {
       const res = await fetch("/api/manual-order-complete", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -108,6 +117,24 @@ export default function CompleteOrderPage() {
       setMessage(en ? "Details saved. Address changes require our approval." : "Datos guardados. Los cambios de dirección requieren nuestra aprobación.");
     } catch (e) { if (mounted.current) setError(e instanceof Error ? e.message : "Error"); }
     finally { writing.current = false; if (mounted.current) { setSaving(false); await refresh.current(); } }
+  }
+  async function changePayment(method: "card" | "zelle") {
+    if (!access || !order?.canChangePayment || writing.current) return;
+    const scope = access;
+    const current = () => mounted.current && currentAccess.current?.orderId === scope.orderId && currentAccess.current?.token === scope.token;
+    writing.current = true; revision.current++; abortRead.current?.abort(); setPaying(true); setPayment(null); setError(""); setMessage("");
+    try {
+      const res = await fetch("/api/manual-order-pay", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...scope, method }) });
+      const data = await res.json();
+      if (!current()) return;
+      if (!res.ok) throw new Error(en ? "We could not change the payment method. Refresh your order; if you already paid, do not pay again." : "No pudimos cambiar el método. Actualiza el pedido; si ya pagaste, no vuelvas a pagar.");
+      if (!Number.isSafeInteger(data.totalCents) || data.totalCents <= 0 || !Number.isSafeInteger(data.cardFeeCents) || data.cardFeeCents < 0 || method === "card" && typeof data.clientSecret !== "string") throw new Error(en ? "Could not open payment. Refresh your order." : "No pudimos abrir el pago. Actualiza el pedido.");
+      setOrder(previous => previous ? { ...previous, paymentMethod: method, paymentStatus: "pending", totalCents: data.totalCents, cardFeeCents: data.cardFeeCents, canUploadProof: method === "zelle" } : previous);
+      setPayment({ method, totalCents: data.totalCents, clientSecret: data.clientSecret });
+      setMessage(en ? "Payment method updated for this order. Payment is still pending." : "Método actualizado en este pedido. El pago sigue pendiente.");
+    } catch (e) { if (current()) setError(e instanceof Error ? e.message : "Error"); }
+    finally { writing.current = false; if (mounted.current) { setPaying(false); await refresh.current(); } }
   }
   async function upload() {
     if (!access || !order?.canUploadProof || !file || writing.current) return;
@@ -165,7 +192,7 @@ export default function CompleteOrderPage() {
             <span aria-hidden="true">{step < order.status ? "✓" : "●"}</span>{customerOrderStatus({ ...order, status: step as CustomerOrderSummary["status"] }, locale)}
           </li>)}
         </ol>}
-        <div className={styles.refresh}><small>{readError ? (en ? "Could not refresh. Showing the last saved view." : "No se pudo actualizar. Mostramos la última consulta.") : updatedAt ? (en ? "Updated " : "Actualizado ") + new Date(updatedAt).toLocaleTimeString(en ? "en-US" : "es-US", { hour: "2-digit", minute: "2-digit" }) : ""}</small><button className="btn" disabled={refreshing || saving || uploading} onClick={() => void refresh.current()}>{refreshing ? (en ? "Updating…" : "Actualizando…") : (en ? "Refresh" : "Actualizar")}</button></div>
+        <div className={styles.refresh}><small>{readError ? (en ? "Could not refresh. Showing the last saved view." : "No se pudo actualizar. Mostramos la última consulta.") : updatedAt ? (en ? "Updated " : "Actualizado ") + new Date(updatedAt).toLocaleTimeString(en ? "en-US" : "es-US", { hour: "2-digit", minute: "2-digit" }) : ""}</small><button className="btn" disabled={refreshing || saving || uploading || paying} onClick={() => void refresh.current()}>{refreshing ? (en ? "Updating…" : "Actualizando…") : (en ? "Refresh" : "Actualizar")}</button></div>
         <small>{en ? "Refreshes every minute while this page is visible." : "Se actualiza cada minuto mientras esta página está visible."}</small>
       </section>
       <section className={styles.card} aria-label={en ? "Delivery or pickup" : "Entrega o retiro"}>
@@ -182,13 +209,28 @@ export default function CompleteOrderPage() {
       <section id="order-payment" className={styles.card} aria-label={en ? "Payment" : "Pago"}><h2>{en ? "Payment" : "Pago"}</h2><p><strong>{paymentLabels[order.paymentStatus] || order.paymentStatus}</strong> · {methods[order.paymentMethod] || order.paymentMethod}</p>
         {order.balanceDueCents > 0 && <p className={styles.notice}>{en ? "Additional balance due: " : "Diferencia pendiente: "}{fmtCents(order.balanceDueCents)}</p>}
         {order.paymentStatus === "paid" ? <p>{en ? "Payment is confirmed. No further receipt is needed." : "El pago está confirmado. No necesitas enviar otro comprobante."}</p> : order.proofReceived && order.paymentStatus === "pending" ? <p>{en ? "Receipt received · awaiting bank verification. Do not pay again." : "Comprobante recibido · pendiente de verificación bancaria. No vuelvas a pagar."}</p> : null}
-        {order.canUploadProof && <details className={styles.disclosure}><summary>{en ? "Already paid with Zelle? Upload receipt" : "¿Ya pagaste por Zelle? Adjuntar comprobante"}</summary><p>{en ? "Attach your transfer screenshot. Uploading it does not mark the bank payment as verified." : "Adjunta la captura de tu transferencia. Subirla no marca el pago bancario como verificado."}</p><label className={styles.field}>{en ? "Receipt image" : "Foto del comprobante"}<input type="file" accept="image/*" disabled={uploading || saving} onChange={event => setFile(event.target.files?.[0] || null)} /></label><button className="btn btn-terracotta" disabled={!file || uploading || saving} onClick={() => void upload()}>{uploading ? (en ? "Uploading…" : "Subiendo…") : (en ? "Send receipt" : "Enviar comprobante")}</button></details>}
+        {order.canChangePayment && <div className={styles.form}>
+          <button className="btn" disabled={paying || saving || uploading} aria-expanded={paymentOpen} onClick={() => setPaymentOpen(open => !open)}>{en ? "Change payment method / Pay" : "Cambiar método de pago / Pagar"}</button>
+          {paymentOpen && <>
+            <p>{en ? "Choose how to pay for this order. Only continue if you have not paid yet. Any card fee is included in the total shown before you pay." : "Elige cómo pagar este pedido. Continúa solo si todavía no pagaste. Cualquier cargo por tarjeta se incluye en el total antes de pagar."}</p>
+            <button className="btn" disabled={paying || saving || uploading} onClick={() => void changePayment("zelle")}>Zelle</button>
+            <button className="btn btn-terracotta" disabled={paying || saving || uploading} onClick={() => void changePayment("card")}>{en ? "Card / Apple Pay" : "Tarjeta / Apple Pay"}</button>
+            <small>{en ? "Apple Pay appears on compatible devices." : "Apple Pay aparece en dispositivos compatibles."}</small>
+          </>}
+          {paying && <p role="status">{en ? "Updating payment…" : "Actualizando pago…"}</p>}
+          {payment?.method === "zelle" && <ZelleInstructions orderNum={order.orderNum} totalCents={payment.totalCents} />}
+          {payment?.method === "card" && payment.clientSecret && access && <StripePayment key={payment.clientSecret} clientSecret={payment.clientSecret} totalCents={payment.totalCents}
+            returnUrl={manualOrderPrivateUrl(access, window.location.origin, locale)} onSuccess={() => { setPayment(null); setPaymentOpen(false); setMessage(en ? "Payment submitted. Waiting for confirmation; do not pay again." : "Pago enviado. Esperando confirmación; no vuelvas a pagar."); void refresh.current(); }} />}
+        </div>}
+        {order.paymentBlocker === "phone" && <button className="btn" onClick={edit}>{en ? "Add your phone to continue to payment" : "Añade tu teléfono para continuar al pago"}</button>}
+        {order.paymentBlocker === "invoice" && <p>{en ? "This order has a Stripe invoice. Contact us to change the payment method without paying twice." : "Este pedido tiene una factura de Stripe. Contáctanos para cambiar el método sin duplicar el pago."}</p>}
+        {order.canUploadProof && <details className={styles.disclosure}><summary>{en ? "Already paid with Zelle? Upload receipt" : "¿Ya pagaste por Zelle? Adjuntar comprobante"}</summary><p>{en ? "Attach your transfer screenshot. Uploading it does not mark the bank payment as verified." : "Adjunta la captura de tu transferencia. Subirla no marca el pago bancario como verificado."}</p><label className={styles.field}>{en ? "Receipt image" : "Foto del comprobante"}<input type="file" accept="image/*" disabled={uploading || saving || paying} onChange={event => setFile(event.target.files?.[0] || null)} /></label><button className="btn btn-terracotta" disabled={!file || uploading || saving || paying} onClick={() => void upload()}>{uploading ? (en ? "Uploading…" : "Subiendo…") : (en ? "Send receipt" : "Enviar comprobante")}</button></details>}
       </section>
       <section className={styles.card}><h2>{en ? "Your details" : "Tus datos"}</h2><p>{order.customerName || "—"}</p>{order.customerEmail && <p className={styles.wrap}>{order.customerEmail}</p>}{order.customerPhone && <p>{order.customerPhone}</p>}{order.customerNote && <p><strong>{en ? "Order note: " : "Nota del pedido: "}</strong>{order.customerNote}</p>}{order.submittedNote && <p><strong>{en ? "Your message: " : "Tu mensaje: "}</strong>{order.submittedNote}</p>}
         {order.canEditDetails && <><button className="btn" onClick={() => editOpen ? setEditOpen(false) : edit()} aria-expanded={editOpen}>{editOpen ? (en ? "Close editing" : "Cerrar edición") : (en ? "Edit my details" : "Editar mis datos")}</button>{editOpen && <form className={styles.form} onSubmit={event => { event.preventDefault(); void save(); }}><label className={styles.field}>{en ? "Name" : "Nombre"}<input ref={nameInput} className="field" autoComplete="name" required minLength={2} maxLength={100} value={name} onChange={event => { dirty.current = true; setName(event.target.value); }} /></label>
-          {field(en ? "Email (optional)" : "Correo electrónico (opcional)", email, setEmail, { type: "email", autoComplete: "email", maxLength: 254 })}{field(en ? "Phone (optional)" : "Teléfono (opcional)", phone, setPhone, { type: "tel", autoComplete: "tel", maxLength: 40 })}
+          {field(en ? "Email (optional)" : "Correo electrónico (opcional)", email, setEmail, { type: "email", autoComplete: "email", maxLength: 254 })}{field(en ? "Phone (required)" : "Teléfono (obligatorio)", phone, setPhone, { type: "tel", autoComplete: "tel", inputMode: "tel", required: true, maxLength: 40, placeholder: "+1 212 555 0100" })}
           {order.fulfillment === "delivery" && <>{field(en ? "Street and number" : "Calle y número", address.line1, value => changeAddress("line1", value), { required: true, maxLength: 140 })}{field(en ? "Apartment / floor" : "Apartamento / piso", address.line2, value => changeAddress("line2", value), { maxLength: 80 })}{field(en ? "City" : "Ciudad", address.city, value => changeAddress("city", value), { required: true, maxLength: 80 })}{field(en ? "ZIP code" : "Código postal", address.zip, value => changeAddress("zip", value), { required: true, inputMode: "numeric", pattern: "[0-9]{5}(-[0-9]{4})?" })}{field(en ? "Delivery instructions" : "Instrucciones de entrega", address.instructions, value => changeAddress("instructions", value), { maxLength: 240 })}<small>{en ? "Address changes need our approval before affecting delivery." : "Los cambios de dirección necesitan nuestra aprobación antes de modificar la entrega."}</small></>}
-          <label className={styles.field}>{en ? "Message (optional)" : "Mensaje (opcional)"}<textarea className="field" rows={3} maxLength={600} value={note} onChange={event => { dirty.current = true; setNote(event.target.value); }} /></label><button type="submit" className="btn btn-terracotta" disabled={saving || uploading}>{saving ? (en ? "Saving…" : "Guardando…") : (en ? "Save my details" : "Guardar mis datos")}</button>
+          <label className={styles.field}>{en ? "Message (optional)" : "Mensaje (opcional)"}<textarea className="field" rows={3} maxLength={600} value={note} onChange={event => { dirty.current = true; setNote(event.target.value); }} /></label><button type="submit" className="btn btn-terracotta" disabled={saving || uploading || paying}>{saving ? (en ? "Saving…" : "Guardando…") : (en ? "Save my details" : "Guardar mis datos")}</button>
         </form>}</>}
       </section>
       {message && <p role="status" className={styles.notice}>{message}</p>}{error && <p role="alert" className={styles.notice}>{error}</p>}

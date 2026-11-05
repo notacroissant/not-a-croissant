@@ -1,3 +1,5 @@
+import { manualPaymentBlocker } from "./manualOrderPaymentPolicy";
+import { validContactPhone } from "./contactPhone";
 import type { Order } from "./types";
 import { effectiveTimeSlot } from "./serviceSchedule";
 
@@ -33,12 +35,14 @@ export function customerOrderSummary(order: Order) {
     refundedCents: money(order.refundedCents), balanceDueCents: money(order.balanceDueCents),
     items, paymentMethod: order.paymentMethod,
     canEditDetails,
+    canChangePayment: manualPaymentBlocker(order) === null,
+    paymentBlocker: manualPaymentBlocker(order),
     canUploadProof: !closed && order.paymentMethod === "zelle" && order.paymentStatus === "pending" && !order.zelleProofUrl,
     proofReceived: Boolean(order.zelleProofUrl),
     // A proposed address must not masquerade as the accepted delivery address.
     address: address(order.address), pendingAddress: address(order.manualCustomerAddressPending),
     detailsReceived: Boolean(order.manualCustomerDetailsAt),
-    needsDetails: canEditDetails && (!order.customerName?.trim() || !order.customerPhone?.trim() ||
+    needsDetails: canEditDetails && (!order.customerName?.trim() || !validContactPhone(order.customerPhone) ||
       order.fulfillment === "delivery" && !order.address?.line1 && !order.manualCustomerAddressPending?.line1),
     customerNote: order.notes || null, submittedNote: order.manualCustomerNote || null,
   };

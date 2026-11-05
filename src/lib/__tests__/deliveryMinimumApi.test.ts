@@ -47,3 +47,12 @@ it('still allows a smaller pickup cart to reach the ordinary store checks', asyn
   expect(response.status).toBe(409);
   expect(await response.json()).toMatchObject({ closed: true });
 });
+
+it.each(["pickup", "delivery"])("requires a phone on the server for %s", async fulfillment => {
+  for (const customerPhone of [undefined, "", "   ", "123", "not a phone"]) {
+    const response = await submit([{ productId: "cf", qty: 1 }], { fulfillment, customerPhone });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ field: "phone" });
+    expect(mocks.reserve).not.toHaveBeenCalled();
+  }
+});

@@ -58,6 +58,7 @@ async function pedir(over: Record<string, unknown> = {}) {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer t" },
       body: JSON.stringify({
+        customerPhone: "2125550100",
         customerName: "Ana",
         customerEmail: "ana@example.com",
         items: [{ productId: "cf", qty: 1 }],
