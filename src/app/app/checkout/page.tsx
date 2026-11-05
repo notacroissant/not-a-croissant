@@ -42,7 +42,7 @@ import { checkoutRequestId, clearCheckoutAttempt, hasRecoverableCheckoutAttempt,
 import { checkoutCartIdentity, consumeCheckoutOrder, rememberCheckoutOrder } from "@/lib/checkoutCart";
 import { checkoutResumeTarget, rememberCheckoutLocation } from "@/lib/checkoutResume";
 import PromotionLinkNotice from "@/components/PromotionLinkNotice";
-import { couponFailureCopy } from "@/lib/couponFeedback";
+import { couponFailureCopy, couponRequiredDeliveryDate } from "@/lib/couponFeedback";
 import { selectPromotionLink, clearPromotionLink, getPromotionLink, usePromotionLink } from "@/lib/promotionLinkClient";
 import { useLinkedPromotionCheckout } from "@/components/portal/useLinkedPromotionCheckout";
 
@@ -163,6 +163,7 @@ export default function CheckoutPage() {
 
   // Discount coupon. A preview belongs to this cart AND this account.
   const [couponInput, setCouponInput] = useState("");
+  const fixedPromotionDate = couponRequiredDeliveryDate(couponInput || promotion.code || "");
   const [coupon, setCoupon] = useState<{ code: string; type: CouponType; value: number; cartKey: string; ownerKey: string; discountCents?: number; gifts?: import("@/lib/types").OrderItem[]; giftsFirstPurchaseOnly?: boolean } | null>(null);
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponError, setCouponError] = useState("");
@@ -241,6 +242,18 @@ export default function CheckoutPage() {
     stepHeading.current?.focus({ preventScroll: true });
   }, [quickStep, phase, zelleOnly]);
 
+  // A selected Thanksgiving code chooses its required service date even before
+  // the cart has the right products. Keep the date locked until the code is removed.
+  // Server-side coupon/order validation remains authoritative.
+  useEffect(() => {
+    if (!fixedPromotionDate || phase !== "form") return;
+    if (fulfillment !== "delivery") setFulfillment("delivery");
+    if (pickupDate !== fixedPromotionDate) {
+      setDateEdited(true);
+      setPreferredDate(fixedPromotionDate);
+    }
+  }, [fixedPromotionDate, phase, fulfillment, pickupDate, setFulfillment, setPreferredDate]);
+
   const dateOk = isPickupDateValid(pickupDate, dateNow);
   const invalidContact = contactErrors({ name: guestName, email: guestEmail, phone }, !user || isGuest);
   const contactValue = { name: guestName, email: guestEmail, phone };
@@ -299,6 +312,7 @@ export default function CheckoutPage() {
   function chooseFulfillment(next: "pickup" | "delivery") {
     // A fulfillment change must never silently replace the customer's selected date.
     // The schedule warning and date choices explain and resolve any incompatibility.
+    if (fixedPromotionDate && next !== "delivery") return;
     setFulfillment(next);
   }
 
@@ -686,7 +700,7 @@ export default function CheckoutPage() {
             <h2 id="checkout-delivery-title">{locale === "en" ? "How would you like it?" : "¿Cómo lo recibes?"}</h2>
             <div className="nac-seg" style={{ "--nac-seg-i": fulfillment === "delivery" ? 1 : 0 } as React.CSSProperties}>
               <span className="nac-seg-thumb" aria-hidden />
-              <FulfillmentButton active={fulfillment === "pickup"} onClick={() => chooseFulfillment("pickup")} title={<IconLabel name="pin" size={16}>{t("checkout.pickupTitle")}</IconLabel>} sub={locale === "en" ? "No delivery fee" : "Sin coste de envío"} />
+              <FulfillmentButton active={fulfillment === "pickup"} disabled={!!fixedPromotionDate} onClick={() => chooseFulfillment("pickup")} title={<IconLabel name="pin" size={16}>{t("checkout.pickupTitle")}</IconLabel>} sub={locale === "en" ? "No delivery fee" : "Sin coste de envío"} />
               <FulfillmentButton active={fulfillment === "delivery"} onClick={() => chooseFulfillment("delivery")} title={<IconLabel name="truck" size={16}>{t("checkout.deliveryTitle")}</IconLabel>} sub={`${fmtCents(store.deliveryFeeCents)} · ${locale === "en" ? "min." : "mín."} ${MIN_DELIVERY_MEDIALUNAS}`} />
             </div>
             {fulfillment === "pickup" && store.pickupPoints.length > 0 && <p className="quick-location"><Icon name="pin" size={15} />{store.pickupPoints.join(" · ")}</p>}
@@ -698,10 +712,11 @@ export default function CheckoutPage() {
             </>}
             <div className="quick-date">
               <h3>{locale === "en" ? "Choose a date" : "Elige una fecha"}</h3>
-              <div className="quick-date-choices">{dateChoices.map(date => <button key={date} type="button" aria-pressed={date === pickupDate} onClick={() => setPickupDate(date)}>{new Date(`${date}T12:00:00Z`).toLocaleDateString(locale === "en" ? "en-US" : "es-US", { weekday: "short", day: "numeric", month: "short" })}</button>)}</div>
-              <label>{t("checkout.preferredDate")}<input type="date" data-checkout-field="date" aria-label={t("checkout.preferredDate")} className="field" value={pickupDate} min={minDate} aria-invalid={!!displayedDateWarning} aria-describedby={displayedDateWarning ? "checkout-date-error" : undefined} onChange={e => setPickupDate(e.target.value)} /></label>
+              {!fixedPromotionDate && <div className="quick-date-choices">{dateChoices.map(date => <button key={date} type="button" aria-pressed={date === pickupDate} onClick={() => setPickupDate(date)}>{new Date(`${date}T12:00:00Z`).toLocaleDateString(locale === "en" ? "en-US" : "es-US", { weekday: "short", day: "numeric", month: "short" })}</button>)}</div>}
+              {fixedPromotionDate && <p id="checkout-promotion-date" role="status" className="quick-hint" style={{ fontWeight: 600 }}>{locale === "en" ? "Thanksgiving Special · Delivery: Thursday, November 26, 2026. To choose another day, remove THANKSNOT35." : "Especial Thanksgiving · Entrega: jueves 26 de noviembre de 2026. Para elegir otro día, quita THANKSNOT35."}</p>}
+              <label>{t("checkout.preferredDate")}<input type="date" data-checkout-field="date" aria-label={t("checkout.preferredDate")} className="field" value={pickupDate} min={minDate} aria-invalid={!!displayedDateWarning} aria-describedby={displayedDateWarning ? "checkout-date-error" : fixedPromotionDate ? "checkout-promotion-date" : undefined} readOnly={!!fixedPromotionDate} onChange={e => { if (!fixedPromotionDate) setPickupDate(e.target.value); }} /></label>
               <small>{t("ordering.availableDatesNotice", { hours: MIN_LEAD_HOURS })}</small>
-              {displayedDateWarning && <div id="checkout-date-error" className="quick-field-error" role="status">{displayedDateWarning}{otrosDias.length > 0 && <div className="quick-date-choices">{otrosDias.map(date => <button key={date} type="button" onClick={() => setPickupDate(date)}>{new Date(`${date}T12:00:00Z`).toLocaleDateString(locale === "en" ? "en-US" : "es-US", { weekday: "short", day: "numeric", month: "short" })}</button>)}</div>}</div>}
+              {displayedDateWarning && <div id="checkout-date-error" className="quick-field-error" role="status">{displayedDateWarning}{!fixedPromotionDate && otrosDias.length > 0 && <div className="quick-date-choices">{otrosDias.map(date => <button key={date} type="button" onClick={() => setPickupDate(date)}>{new Date(`${date}T12:00:00Z`).toLocaleDateString(locale === "en" ? "en-US" : "es-US", { weekday: "short", day: "numeric", month: "short" })}</button>)}</div>}</div>}
             </div>
             <TimeSlotPicker value={timeSlot} onChange={setTimeSlot} locale={locale} />
             <details className="quick-info"><summary>{locale === "en" ? "Pickup & delivery details" : "Detalles de retiro y delivery"}</summary><FulfillmentInfo store={store} locale={locale} zelleOnly={zelleOnly} /></details>
@@ -743,7 +758,14 @@ export default function CheckoutPage() {
                     value={couponInput}
                     onChange={(e) => {
                       clearPromotionLink(promotion.code);
-                      setCouponInput(e.target.value.toUpperCase());
+                      const nextCode = e.target.value.toUpperCase();
+                      setCouponInput(nextCode);
+                      const mandatoryDate = couponRequiredDeliveryDate(nextCode);
+                      if (mandatoryDate) {
+                        setDateEdited(true);
+                        setPreferredDate(mandatoryDate);
+                        setFulfillment("delivery");
+                      }
                       setCoupon(null);
                       setNeedsGuestVerification(false); setNeedsCouponAccount(false);
                       setCouponError("");
