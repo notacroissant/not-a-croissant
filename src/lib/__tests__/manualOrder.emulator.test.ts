@@ -193,7 +193,7 @@ describe.skipIf(!HAY_EMULADOR)("manual-order coupon uses trusted totals", () => 
     });
     await db.doc("coupons/THANKSNOT35").set({
       type: "fixed", value: 100, active: true, createdAt: Date.now(),
-      usageLimit: 0, usedCount: 0,
+      usageLimit: 0, usedCount: 0, fulfillment: "delivery",
       bundle: { priceCents: 3500, deliveryDate: "2026-11-26", classicProductId: "cf", filledProductIds: ["dl"] },
     });
   });
@@ -211,6 +211,23 @@ describe.skipIf(!HAY_EMULADOR)("manual-order coupon uses trusted totals", () => 
     expect(res.status).toBe(200);
     expect(json).toMatchObject({ valid: true, discountCents: 850, totalCents: 4200 });
     expect((await db.doc("coupons/THANKSNOT35").get()).data()?.usedCount).toBe(0);
+  });
+  it("previews and creates Thanksgiving pickup without a delivery fee", async () => {
+    const previewResult = await preview({ fulfillment: "pickup" });
+    expect(previewResult.res.status).toBe(200);
+    expect(previewResult.json).toMatchObject({
+      valid: true, discountCents: 850, deliveryFeeCents: 0, totalCents: 3500,
+    });
+    const { res, json } = await crear({
+      items: lines, date: "2026-11-26", couponCode: "THANKSNOT35",
+      fulfillment: "pickup", address: null,
+    });
+    expect(res.status).toBe(200);
+    expect(await pedidoCreado(json.orderId!)).toMatchObject({
+      couponCode: "THANKSNOT35", fulfillment: "pickup", discountCents: 850,
+      deliveryFeeCents: 0, totalCents: 3500, paymentStatus: "pending",
+    });
+    expect((await db.doc("coupons/THANKSNOT35").get()).data()?.usedCount).toBe(1);
   });
   it("creates a single discounted manual order with one counted use", async () => {
     const { res, json } = await crear({ items: lines, date: "2026-11-26", couponCode: "THANKSNOT35" });
