@@ -16,7 +16,7 @@ describe("actionable coupon feedback", () => {
   it("explains excluded products without suggesting they qualify", () => {
     const reason = "El combo requiere exactamente 6 clásicas fresh y 6 rellenas surtidas (sin otros productos).";
     const message = couponFailureCopy({ ...base, locale: "es", lines: [{ productId: "cf", qty: 0.5 }, { productId: "cp", qty: 6 }], reason });
-    expect(message).toContain("Quita los demás productos");
+    expect(message).toContain("Quita las demás variedades");
   });
   it("names the required delivery date in the language used at checkout", () => {
     const message = couponFailureCopy({ ...base, date: "2026-11-25", lines: [], reason: "Esta promoción es solo para entrega el 2026-11-26." });

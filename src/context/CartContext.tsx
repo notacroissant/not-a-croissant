@@ -13,6 +13,7 @@ export type CartQty = Record<string, number>;
 const STORAGE_KEY = "nac_cart_v1";
 const EMPTY: CartQty = { cf: 0, cz: 0, dl: 0, jq: 0 };
 interface CartContextValue {
+  hydrated: boolean;
   qty: CartQty;
   preferredDate: string;
   timeSlot: TimeSlot | null;
@@ -139,7 +140,7 @@ export function CartProvider({ children, initialCatalog, initialPreparations }: 
     return { count, totalCents, lines };
   }, [qty, catalog]);
   const value: CartContextValue = {
-    qty, preferredDate,
+    hydrated, qty, preferredDate,
     setPreferredDate: value => { if (value !== preferredDate) invalidateCheckoutCart(); setPreferredDate(value); },
     timeSlot, setTimeSlot: value => { if (value !== timeSlot) invalidateCheckoutCart(); setTimeSlot(value); },
     fulfillment, setFulfillment: value => { if (value !== fulfillment) invalidateCheckoutCart(); setFulfillment(value); },

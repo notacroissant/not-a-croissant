@@ -18,6 +18,19 @@ describe("Thanksgiving fixed-price bundle", () => {
     expect(checkBundle(bundle, validItems, "2026-11-26").ok).toBe(true);
     expect(promotionDiscount(bundle, validItems, 1200)).toBe(850);
   });
+  it("accepts two complete 6+6 bundles for $70, including filled-dozen catalog pricing", () => {
+    const two = [item("cf", 1, "dozen", 3000), item("dl", 12, "unit", 5000)];
+    expect(checkBundle(bundle, two, "2026-11-26").ok).toBe(true);
+    expect(8000 - promotionDiscount(bundle, two, 1800)).toBe(7000);
+    const mixed = [item("cf", 1, "dozen", 3000), item("dl", 6, "unit", 2850), item("jq", 6, "unit", 2850)];
+    expect(checkBundle(bundle, mixed, "2026-11-26").ok).toBe(true);
+    expect(8700 - promotionDiscount(bundle, mixed, 1800)).toBe(7000);
+  });
+  it("accepts three complete sets for $105, never discounts the delivery fee", () => {
+    const three = [item("cf", 1.5, "dozen", 4500), item("dl", 18, "unit", 7850)];
+    expect(checkBundle(bundle, three, "2026-11-26").ok).toBe(true);
+    expect(12350 - promotionDiscount(bundle, three, 2300)).toBe(10500);
+  });
   it("never discounts the delivery fee", () => {
     expect(promotionDiscount(bundle, validItems, 0)).toBe(promotionDiscount(bundle, validItems, 2000));
   });
