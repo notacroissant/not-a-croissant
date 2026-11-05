@@ -12,6 +12,8 @@ describe("Thanksgiving low-touch checkout", () => {
     expect(THANKSGIVING_PRESET).toEqual({ cf: 0.5, dl: 3, jq: 3 });
     expect(isThanksgivingBasket(Object.entries(THANKSGIVING_PRESET).map(([productId, qty]) => ({ productId, qty })))).toBe(true);
     expect(isThanksgivingBasket([{ productId: "cf", qty: 0.5 }, { productId: "dl", qty: 6 }])).toBe(true);
+    expect(isThanksgivingBasket([{ productId: "cf", qty: 1 }, { productId: "dl", qty: 12 }])).toBe(true);
+    expect(isThanksgivingBasket([{ productId: "cf", qty: 1.5 }, { productId: "jq", qty: 18 }])).toBe(true);
   });
   it("does not mistake extra items or incomplete combos for an eligible cart", () => {
     for (const lines of [
