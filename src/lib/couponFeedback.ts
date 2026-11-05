@@ -3,7 +3,6 @@ import { customerErrorMessage } from "./i18n/customerError";
 type Locale = "es" | "en";
 type Line = { productId: string; qty: number };
 const THANKSGIVING = "THANKSNOT35";
-const SPECIAL_DATE = "2026-11-26";
 
 function thanksgivingQuantities(lines: Line[]) {
   const classics = lines.filter(l => l.productId === "cf").reduce((sum, l) => sum + l.qty * 12, 0);
