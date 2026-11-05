@@ -42,6 +42,7 @@ import { checkoutRequestId, clearCheckoutAttempt, hasRecoverableCheckoutAttempt,
 import { checkoutCartIdentity, consumeCheckoutOrder, rememberCheckoutOrder } from "@/lib/checkoutCart";
 import { checkoutResumeTarget, rememberCheckoutLocation } from "@/lib/checkoutResume";
 import PromotionLinkNotice from "@/components/PromotionLinkNotice";
+import { isThanksgivingCode, isThanksgivingBasket, thanksgivingPresetAvailable, THANKSGIVING_PRESET, THANKSGIVING_DELIVERY_DATE } from "@/lib/thanksgivingCheckout";
 import { couponFailureCopy } from "@/lib/couponFeedback";
 import { selectPromotionLink, clearPromotionLink, getPromotionLink, usePromotionLink } from "@/lib/promotionLinkClient";
 import { useLinkedPromotionCheckout } from "@/components/portal/useLinkedPromotionCheckout";
@@ -91,7 +92,7 @@ export default function CheckoutPage() {
   const formPane = useRef<HTMLDivElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const [showFieldErrors, setShowFieldErrors] = useState(false);
-  const { lines, totalCents, hasItems, clear, catalog, preferredDate, setPreferredDate, fulfillment, setFulfillment, timeSlot, setTimeSlot } = useCart();
+  const { lines, totalCents, hasItems, hydrated: cartHydrated, setCart, clear, catalog, preferredDate, setPreferredDate, fulfillment, setFulfillment, timeSlot, setTimeSlot } = useCart();
   const currentCart = useRef({ lines, clear });
   currentCart.current = { lines, clear };
   const clearOrderedCart = (orderId: string) => {
@@ -163,6 +164,29 @@ export default function CheckoutPage() {
 
   // Discount coupon. A preview belongs to this cart AND this account.
   const [couponInput, setCouponInput] = useState("");
+  const thanksgivingSelected = isThanksgivingCode(couponInput);
+  const thanksgivingBasketReady = isThanksgivingBasket(lines);
+  const thanksgivingPresetReady = thanksgivingPresetAvailable(catalog);
+  // A selected holiday offer chooses the single eligible date automatically.
+  // Existing baskets are NEVER replaced without an explicit action.
+  const preparedThanksgiving = useRef(false);
+  useEffect(() => {
+    if (!thanksgivingSelected || !cartHydrated) {
+      if (!thanksgivingSelected) preparedThanksgiving.current = false;
+      return;
+    }
+    if (fulfillment !== "delivery") setFulfillment("delivery");
+    if (pickupDate !== THANKSGIVING_DELIVERY_DATE || !dateEdited) {
+      setDateEdited(true);
+      setPreferredDate(THANKSGIVING_DELIVERY_DATE);
+    }
+    if (!preparedThanksgiving.current) {
+      preparedThanksgiving.current = true;
+      if (!hasItems && thanksgivingPresetReady) setCart({ ...THANKSGIVING_PRESET });
+      if (timeSlot !== null) setTimeSlot(null);
+      if (!zelleOnly) setQuickStep(1);
+    }
+  }, [thanksgivingSelected, cartHydrated, fulfillment, pickupDate, dateEdited, hasItems, thanksgivingPresetReady, setFulfillment, setPreferredDate, setCart, setTimeSlot, timeSlot, zelleOnly]);
   const [coupon, setCoupon] = useState<{ code: string; type: CouponType; value: number; cartKey: string; ownerKey: string; discountCents?: number; gifts?: import("@/lib/types").OrderItem[]; giftsFirstPurchaseOnly?: boolean } | null>(null);
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponError, setCouponError] = useState("");
@@ -297,6 +321,7 @@ export default function CheckoutPage() {
   );
 
   function chooseFulfillment(next: "pickup" | "delivery") {
+    if (thanksgivingSelected && next !== "delivery") return;
     // A fulfillment change must never silently replace the customer's selected date.
     // The schedule warning and date choices explain and resolve any incompatibility.
     setFulfillment(next);
@@ -460,7 +485,7 @@ export default function CheckoutPage() {
   useLinkedPromotionCheckout({
     promotion, input: couponInput, appliedCode: applicableCoupon?.code,
     validationKey: JSON.stringify([couponCartKey, couponOwnerKey]),
-    ready: phase === "form" && hasItems && !store.loading && !store.error && !authLoading && !busy,
+    ready: phase === "form" && hasItems && !store.loading && !store.error && !authLoading && !busy && (!thanksgivingSelected || (fulfillment === "delivery" && pickupDate === THANKSGIVING_DELIVERY_DATE)),
     busy: couponBusy,
     select: code => {
       setCouponInput(code); setCoupon(null); setCouponError(""); setPendingCouponOrder(null);
