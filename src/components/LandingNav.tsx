@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import Icon from "@/components/ui/Icon";
 import LangToggle from "./LangToggle";
+import ThanksgivingCampaign from "./ThanksgivingCampaign";
 import { ScrollSpy } from "./ui/Reveal";
 import { bindText, type SiteTextData } from "@/lib/i18n/siteText";
 import { localeHref } from "@/lib/seo";
@@ -23,6 +24,7 @@ export default function LandingNav({ text }: { text: SiteTextData }) {
     { href: "#faq", label: t("landing.nav.faq") },
   ];
   return <>
+    <ThanksgivingCampaign />
     <a className="landing-skip" href="#hero">{es ? "Saltar al contenido" : "Skip to content"}</a>
     <nav className="landing-nav" aria-label={es ? "Navegación principal" : "Main navigation"}>
       <a href="#hero" className="nav-logo"><Image src="/logo-wordmark-cream.svg" unoptimized alt="Not a Croissant™" width={125} height={42} priority style={{ display: "block", height: "100%", width: "auto" }} /></a>
