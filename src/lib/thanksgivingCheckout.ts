@@ -14,7 +14,8 @@ export function isThanksgivingBasket(lines: { productId: string; qty: number }[]
   if (lines.some(l => !["cf", "dl", "jq"].includes(l.productId))) return false;
   const classics = lines.filter(l => l.productId === "cf").reduce((n, l) => n + l.qty * 12, 0);
   const filled = lines.filter(l => l.productId === "dl" || l.productId === "jq").reduce((n, l) => n + l.qty, 0);
-  return Math.abs(classics - 6) < 0.001 && Math.abs(filled - 6) < 0.001;
+  const count = Math.round(classics / 6);
+  return count >= 1 && Math.abs(classics - filled) < 0.001 && Math.abs(classics - count * 6) < 0.001;
 }
 
 /** Presets must not quietly add inactive or sold-out products. */
