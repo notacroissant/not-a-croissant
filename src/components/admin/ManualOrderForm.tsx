@@ -270,8 +270,8 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
     setCouponQuote(null);
     setCouponError("");
     if (isThanksgivingCode(code)) {
+      // Thanksgiving's date is fixed, but pickup is a valid admin choice.
       setDate(THANKSGIVING_DELIVERY_DATE);
-      setFulfillment("delivery");
     }
   }
 
