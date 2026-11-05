@@ -311,7 +311,7 @@ export default function CheckoutPage() {
     : avisoFecha || (storeClosed ? store.closedMessage : store.error ? t("ordering.unavailable") : store.loading ? t("ordering.loading") : "");
   const isOnline = payment === "card";
   const deliveryFee = fulfillment === "delivery" ? store.deliveryFeeCents : 0;
-  const couponCartKey = JSON.stringify([totalCents, deliveryFee, fulfillment, lines.map(l => [l.productId, l.qty]).sort(([a], [b]) => String(a).localeCompare(String(b)))]);
+  const couponCartKey = JSON.stringify([totalCents, deliveryFee, fulfillment, pickupDate, lines.map(l => [l.productId, l.qty]).sort(([a], [b]) => String(a).localeCompare(String(b)))]);
   const latestCouponCart = useRef(couponCartKey);
   latestCouponCart.current = couponCartKey;
   const applicableCoupon = coupon?.cartKey === couponCartKey && coupon.ownerKey === couponOwnerKey && coupon.code === normalizeCode(couponInput) ? coupon : null;
