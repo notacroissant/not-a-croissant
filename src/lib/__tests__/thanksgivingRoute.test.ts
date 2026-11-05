@@ -10,7 +10,7 @@ const request = (body: unknown) => new Request("https://www.notacroissant.com/ap
 });
 
 describe("Thanksgiving order guard", () => {
-  beforeEach(() => original.mockClear());
+  beforeEach(() => { original.mockClear(); });
   it("preserves the full original body for ordinary order processing", async () => {
     const body = { items: [{ productId: "cf", qty: 1 }], couponCode: "NORMAL", requestId: "existing-id", pickupDate: "2026-12-01" };
     const response = await POST(request(body));
