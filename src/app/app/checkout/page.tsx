@@ -423,7 +423,7 @@ export default function CheckoutPage() {
       const token = isGuest && guestEmail.trim().toLowerCase() !== profile?.guestContactEmail ? null : await getToken();
       if (!isCurrentOwner()) return;
       const res = await fetch(
-        `/api/coupons/validate?code=${encodeURIComponent(code)}&itemsCents=${totalCents}&feeCents=${deliveryFee}&fulfillment=${fulfillment}&cart=${encodeURIComponent(JSON.stringify(lines.map(l => ({ productId: l.productId, qty: l.qty }))))}`,
+        `/api/coupons/validate?code=${encodeURIComponent(code)}&itemsCents=${totalCents}&feeCents=${deliveryFee}&fulfillment=${fulfillment}&pickupDate=${encodeURIComponent(pickupDate || "")}&cart=${encodeURIComponent(JSON.stringify(lines.map(l => ({ productId: l.productId, qty: l.qty }))))}`,
         { headers: token ? { Authorization: `Bearer ${token}` } : {} }
       );
       const data = await res.json();
