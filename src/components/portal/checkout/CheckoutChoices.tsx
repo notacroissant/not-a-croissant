@@ -5,8 +5,10 @@ export function FulfillmentButton({
   onClick,
   title,
   sub,
+  disabled = false,
 }: {
   active: boolean;
+  disabled?: boolean;
   onClick: () => void;
   title: React.ReactNode;
   sub: string;
@@ -14,6 +16,7 @@ export function FulfillmentButton({
   return (
     <button
       onClick={onClick}
+      disabled={disabled}
       // No background of its own: the sliding thumb behind it is the selection,
       // and an opaque one here would simply cover it up.
       className="nac-seg-item"
@@ -25,6 +28,7 @@ export function FulfillmentButton({
         fontSize: 12.5,
         fontWeight: 700,
         color: active ? "var(--cream)" : "rgb(var(--ink-rgb) / .7)",
+        opacity: disabled ? 0.5 : 1,
       }}
     >
       {title}
