@@ -45,6 +45,7 @@ import type { Order } from "../types";
 
 let db: FirebaseFirestore.Firestore;
 let POST: (req: Request) => Promise<Response>;
+let PREVIEW: (req: Request) => Promise<Response>;
 
 const DIR = { line1: "120 Bedford Ave", line2: "", city: "Brooklyn", zip: "11211", instructions: "" };
 /** La tarifa plana de la casa en esta prueba. */
@@ -79,6 +80,7 @@ beforeAll(async () => {
   const { adminDb } = await import("../firebase/admin");
   db = adminDb();
   ({ POST } = await import("@/app/api/admin/manual-order/route"));
+  ({ POST: PREVIEW } = await import("@/app/api/admin/manual-order/coupon-preview/route"));
 });
 
 beforeEach(async () => {
@@ -180,5 +182,53 @@ describe.skipIf(!HAY_EMULADOR)('WhatsApp AI draft confirmation', () => {
     expect((await crear(body)).res.status).toBe(409);
     await db.doc(`whatsappThreads/${threadId}`).update({ orderId: null, assignedUid: 'another' });
     expect((await crear(body)).res.status).toBe(409);
+  });
+});
+
+describe.skipIf(!HAY_EMULADOR)("manual-order coupon uses trusted totals", () => {
+  beforeEach(async () => {
+    await db.doc("products/dl").set({
+      id: "dl", nameEs: "Dulce de leche", nameEn: "Dulce de leche", emoji: "", unit: "unit",
+      priceCents: 475, active: true, order: 2,
+    });
+    await db.doc("coupons/THANKSNOT35").set({
+      type: "fixed", value: 100, active: true, createdAt: Date.now(),
+      usageLimit: 0, usedCount: 0,
+      bundle: { priceCents: 3500, deliveryDate: "2026-11-26", classicProductId: "cf", filledProductIds: ["dl"] },
+    });
+  });
+  const lines = [{ productId: "cf", qty: .5 }, { productId: "dl", qty: 6 }];
+  async function preview(overrides: Record<string, unknown> = {}) {
+    const res = await PREVIEW(new Request("http://x/api/admin/manual-order/coupon-preview", {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer t" },
+      body: JSON.stringify({ couponCode: "THANKSNOT35", items: lines, fulfillment: "delivery",
+        date: "2026-11-26", ...overrides }),
+    }));
+    return { res, json: (await res.json()) as { valid?: boolean; discountCents?: number; totalCents?: number; reason?: string } };
+  }
+  it("previews without creating an order or incrementing uses", async () => {
+    const { res, json } = await preview();
+    expect(res.status).toBe(200);
+    expect(json).toMatchObject({ valid: true, discountCents: 850, totalCents: 4200 });
+    expect((await db.doc("coupons/THANKSNOT35").get()).data()?.usedCount).toBe(0);
+  });
+  it("creates a single discounted manual order with one counted use", async () => {
+    const { res, json } = await crear({ items: lines, date: "2026-11-26", couponCode: "THANKSNOT35" });
+    expect(res.status).toBe(200);
+    const order = await pedidoCreado(json.orderId!);
+    expect(order).toMatchObject({ couponCode: "THANKSNOT35", discountCents: 850,
+      deliveryFeeCents: 700, totalCents: 4200, paymentStatus: "pending" });
+    expect((await db.doc("coupons/THANKSNOT35").get()).data()?.usedCount).toBe(1);
+  });
+  it("rejects wrong dates and incomplete bundles without consuming the coupon", async () => {
+    expect((await crear({ items: lines, date: "2026-11-25", couponCode: "THANKSNOT35" })).res.status).toBe(400);
+    expect((await crear({ items: lines.slice(0, 1), date: "2026-11-26", couponCode: "THANKSNOT35" })).res.status).toBe(400);
+    expect((await db.doc("coupons/THANKSNOT35").get()).data()?.usedCount).toBe(0);
+  });
+  it("rejects customer-specific promos and wholesale stacking", async () => {
+    expect((await crear({ items: lines, date: "2026-11-26", wholesale: true, couponCode: "THANKSNOT35" })).res.status).toBe(400);
+    await db.doc("coupons/THANKSNOT35").update({ firstPurchaseOnly: true });
+    expect((await crear({ items: lines, date: "2026-11-26", couponCode: "THANKSNOT35" })).res.status).toBe(400);
+    expect((await db.doc("coupons/THANKSNOT35").get()).data()?.usedCount).toBe(0);
   });
 });
