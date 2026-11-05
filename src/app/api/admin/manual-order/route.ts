@@ -6,6 +6,8 @@ import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { lineTotalCents, MAX_QTY, snapQtyAdmin, wholesaleById } from "@/lib/catalog";
+import { normalizeCode, validCouponCode, couponFromData } from "@/lib/coupon";
+import { quoteManualCoupon } from "@/lib/manualOrderCoupon";
 import { fmtCents } from "@/lib/format";
 import { nextOrderNum } from "@/lib/orderNum";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
@@ -14,7 +16,7 @@ import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
 import { comprobarDireccion, textoDeDireccion } from "@/lib/direccionServer";
 import { prepareFirstPayment } from "@/lib/referralServer";
 import { prepaidAttempt, prepaidReplay, createPrepaidPlan, PrepaidPlanError } from "@/lib/prepaidPlanServer";
-import type { DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
+import type { Coupon, DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
 
 export const runtime = "nodejs";
 
@@ -43,6 +45,7 @@ interface Body {
   /** Sólo se mira en un pedido mayorista a domicilio. Ver más abajo. */
   deliveryFeeCents?: unknown;
   notes?: string;
+  couponCode?: string | null;
 }
 
 /** Admin creates a manual order (came via IG / word of mouth). Flows through the normal pipeline. */
@@ -190,6 +193,28 @@ export async function POST(req: Request) {
   const deliveryFeeCents = envioCents(paraEnvio, configuredFee, body.deliveryFeeCents);
   totalCents += deliveryFeeCents;
 
+  // An admin may use a public, unlimited coupon on a single manual order.
+  // The total is computed from trusted catalog prices, never from an input discount.
+  const couponCode = normalizeCode(body.couponCode);
+  let discountCents = 0;
+  let promotionSnapshot: Coupon | null = null;
+  const couponRef = couponCode ? adminDb().doc(`coupons/${couponCode}`) : null;
+  if (couponCode) {
+    if (!validCouponCode(couponCode)) return NextResponse.json({ error: "Código de cupón inválido." }, { status: 400 });
+    const couponSnap = await couponRef!.get();
+    if (!couponSnap.exists) return NextResponse.json({ error: "Ese cupón no existe." }, { status: 400 });
+    const couponData = couponSnap.data() as Record<string, unknown>;
+    const coupon = couponFromData(couponCode, couponData);
+    const result = quoteManualCoupon({
+      coupon, referrerUid: couponData.referrerUid, items: orderItems, itemsCents: totalCents - deliveryFeeCents,
+      deliveryFeeCents, fulfillment, date, wholesale, prepaid: !!attempt,
+    });
+    if (!result.valid) return NextResponse.json({ error: result.reason }, { status: 400 });
+    discountCents = result.discountCents;
+    promotionSnapshot = coupon;
+    totalCents -= discountCents;
+  }
+
   const paymentMethod: PaymentMethod = MANUAL_METHODS.includes(body.paymentMethod as PaymentMethod)
     ? (body.paymentMethod as PaymentMethod)
     : "cash";
@@ -212,6 +237,9 @@ export async function POST(req: Request) {
     customerPhone: cleanStr(body.customerPhone) || null,
     customerPhoneE164: normalizeWhatsappPhone(body.customerPhone),
     items: orderItems,
+    couponCode: couponCode || null,
+    discountCents,
+    ...(promotionSnapshot ? { promotionSnapshot } : {}),
     status: 0,
     fulfillment,
     // The date is already agreed by hand → store it as confirmed.
@@ -248,15 +276,34 @@ export async function POST(req: Request) {
   try { replay = await adminDb().runTransaction(async tx => {
     const aiCommit = aiAttempt ? await prepareWhatsappCommit(tx, aiAttempt, orderRef.id, orderNum) : null;
     if (aiCommit?.existing) return aiCommit.existing;
+    // Reserve the public coupon use atomically with this order. Re-read inside
+    // the transaction so a paused/edited coupon cannot silently change the total.
+    let latestUsedCount = 0;
+    if (couponRef) {
+      const latestSnap = await tx.get(couponRef);
+      if (!latestSnap.exists) throw new Error("MANUAL_COUPON:Este cupón ya no existe.");
+      const latestData = latestSnap.data() as Record<string, unknown>;
+      const latestCoupon = couponFromData(couponCode, latestData);
+      const latest = quoteManualCoupon({
+        coupon: latestCoupon, referrerUid: latestData.referrerUid,
+        items: orderItems, itemsCents: totalCents + discountCents - deliveryFeeCents,
+        deliveryFeeCents, fulfillment, date, wholesale, prepaid: false,
+      });
+      if (!latest.valid) throw new Error(`MANUAL_COUPON:${latest.reason || "La promoción ya no está disponible."}`);
+      if (latest.discountCents !== discountCents) throw new Error("MANUAL_COUPON:El descuento cambió. Vuelve a revisar el total antes de crear el pedido.");
+      latestUsedCount = latestCoupon.usedCount;
+    }
     const applyFirstPayment = await prepareFirstPayment(tx, { ...doc, id: orderRef.id }, {
       amountCents: paid ? totalCents : 0, paidAt: doc.paidAt, source: "manual",
     });
     tx.create(orderRef, doc);
+    if (couponRef) tx.update(couponRef, { usedCount: latestUsedCount + 1 });
     applyFirstPayment();
     aiCommit?.apply();
     return null;
   }); } catch (error) {
     if (error instanceof DraftCommitError) return NextResponse.json({ error: error.message }, { status: error.status });
+    if (error instanceof Error && error.message.startsWith("MANUAL_COUPON:")) return NextResponse.json({ error: error.message.slice("MANUAL_COUPON:".length) }, { status: 409 });
     throw error;
   }
   if (replay) return NextResponse.json({ ok: true, ...replay });
@@ -282,9 +329,9 @@ export async function POST(req: Request) {
     summary: `Creó el pedido manual ${orderNum} de ${customerName} (${fmtCents(totalCents)}${
       wholesale ? ", a precio mayorista" : ""
     }), ${paid ? "marcado como cobrado" : "pendiente de cobro"}`,
-    meta: { orderId: orderRef.id, orderNum, customerName, totalCents, paid, paymentMethod, fulfillment, wholesale, deliveryFeeCents },
+    meta: { orderId: orderRef.id, orderNum, customerName, totalCents, paid, paymentMethod, fulfillment, wholesale, deliveryFeeCents, couponCode: couponCode || null, discountCents },
     // Marking it already collected declares money taken outside the system.
-    flagged: paid,
+    flagged: paid || !!couponCode,
   });
 
   // El calendario, sin esperarlo: crear un pedido no puede tardar más porque

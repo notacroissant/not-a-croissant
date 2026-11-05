@@ -8,6 +8,9 @@ import PrepaidPlanFields from "@/components/admin/PrepaidPlanFields";
 import ShareOrderLink from "@/components/admin/ShareOrderLink";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
+import { normalizeCode } from "@/lib/coupon";
+import { isThanksgivingCode, THANKSGIVING_DELIVERY_DATE } from "@/lib/thanksgivingCheckout";
 import {
   lineTotalCents,
   missingWholesale,
@@ -114,6 +117,7 @@ function ListaDePrecios({
 
 export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, onCreated, aiDraft }: { aiDraft?: WhatsappOrderDraft; showTrigger?: boolean; onCreated?: (id: string) => void; onCreate: (payload: Record<string, unknown>) => Promise<string | null>; autoOpen?: number; orders?: Order[] }) {
   const { catalog } = useCart();
+  const { getToken } = useAuth();
   const store = useStoreConfig();
   // A precio mayorista, el catálogo entero se cuenta con la otra lista. No hay
   // una segunda aritmética: es el MISMO producto con otros precios, así que
@@ -198,6 +202,10 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
   const [paid, setPaid] = useState(false);
   const [method, setMethod] = useState("cash");
   const [notes, setNotes] = useState("");
+  const [couponInput, setCouponInput] = useState("");
+  const [couponQuote, setCouponQuote] = useState<{ code: string; signature: string; discountCents: number } | null>(null);
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponError, setCouponError] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [weeklyPlan, setWeeklyPlan] = useState(false);
@@ -215,15 +223,64 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
   const envioAMano = wholesale && fulfillment === "delivery";
   const envioCents = Math.max(0, Math.round((Number(envio.replace(",", ".")) || 0) * 100));
   const fee = fulfillment === "delivery" ? (envioAMano ? envioCents : store.deliveryFeeCents) : 0;
-  const total = itemsCents + fee;
+  const normalizedCoupon = normalizeCode(couponInput);
+  const couponItems = products.filter(p => (qty[p.id] || 0) > 0).map(p => ({ productId: p.id, qty: qty[p.id] }));
+  const couponSignature = JSON.stringify([normalizedCoupon, couponItems, itemsCents, fee, date, fulfillment, wholesale, weeklyPlan]);
+  const couponSignatureRef = useRef(couponSignature);
+  couponSignatureRef.current = couponSignature;
+  const appliedCoupon = couponQuote?.signature === couponSignature && couponQuote.code === normalizedCoupon ? couponQuote : null;
+  const couponReady = !normalizedCoupon || !!appliedCoupon;
+  const total = Math.max(0, itemsCents + fee - (appliedCoupon?.discountCents ?? 0));
   const hasItems = itemsCents > 0;
+
+  async function previewCoupon() {
+    if (couponBusy || !normalizedCoupon) return;
+    const signature = couponSignature;
+    setCouponBusy(true);
+    setCouponError("");
+    setCouponQuote(null);
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Tu sesión ha caducado. Vuelve a iniciar sesión.");
+      const res = await fetch("/api/admin/manual-order/coupon-preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ couponCode: normalizedCoupon, items: couponItems, fulfillment, date, wholesale, prepaid: weeklyPlan }),
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (couponSignatureRef.current !== signature) return;
+      if (!res.ok || data.valid !== true || !Number.isSafeInteger(data.discountCents)) {
+        setCouponError(data.reason || data.error || "Este cupón no aplica al pedido.");
+        return;
+      }
+      if (data.totalCents !== itemsCents + fee - data.discountCents) {
+        setCouponError("El total cambió. Actualiza el pedido y vuelve a aplicar el código.");
+        return;
+      }
+      setCouponQuote({ code: normalizedCoupon, signature, discountCents: data.discountCents });
+    } catch (error) {
+      if (couponSignatureRef.current === signature) setCouponError(error instanceof Error ? error.message : "No pudimos verificar el cupón.");
+    } finally { setCouponBusy(false); }
+  }
+
+  function changeCoupon(raw: string) {
+    const code = raw.toUpperCase();
+    setCouponInput(code);
+    setCouponQuote(null);
+    setCouponError("");
+    if (isThanksgivingCode(code)) {
+      // Thanksgiving's date is fixed, but pickup is a valid admin choice.
+      setDate(THANKSGIVING_DELIVERY_DATE);
+    }
+  }
 
 
   function reset() {
     setWeeklyPlan(false); setWeeks(4); setReceived(""); setPlanPaidAt(newYorkDateTime(Date.now())); planAttempt.current = null;
     setName(""); setPhone(""); setEmail(""); setQty({}); setFulfillment("pickup");
     setAddr({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
-    setDate(today); setTimeSlot(null); setPaid(false); setMethod("cash"); setNotes(""); setWholesale(false); setAutorrellenado(""); setEnvio(""); setComprobante(null);
+    setDate(today); setTimeSlot(null); setPaid(false); setMethod("cash"); setNotes(""); setCouponInput(""); setCouponQuote(null); setCouponError(""); setWholesale(false); setAutorrellenado(""); setEnvio(""); setComprobante(null);
   }
 
   async function submit() {
@@ -232,6 +289,7 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
     if (aiDraft && (!aiReviewed || !validLedgerDate(date) || !fulfillment || paid || weeklyPlan)) { setMsg("Revisa fecha y modalidad, y confirma la revisión. Este borrador se crea pendiente de pago."); return; }
     if (!name.trim()) { setMsg("Falta el nombre."); return; }
     if (!hasItems) { setMsg("Agrega al menos un producto."); return; }
+    if (couponBusy || !couponReady) { setMsg("Comprueba el código promocional con «Aplicar» antes de crear el pedido."); return; }
     if (fulfillment === "delivery" && (!addr.line1.trim() || !addr.city.trim() || !addr.zip.trim())) {
       setMsg("Para delivery: calle, ciudad y código postal."); return;
     }
@@ -261,6 +319,7 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
         paid,
         paymentMethod: method,
         wholesale,
+        ...(appliedCoupon ? { couponCode: appliedCoupon.code } : {}),
         ...(envioAMano ? { deliveryFeeCents: envioCents } : {}),
         notes: notes.trim() || null,
         ...(weeklyPlan ? { prepaid: { deliveries: weeks, requestId: planAttempt.current, amountCents: receivedCents, paidAt: collectedAt } } : {}),
@@ -319,12 +378,17 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
               <span>{weeklyPlan ? `Total · ${Number.isInteger(weeks) ? weeks : "—"} entregas` : "Total"}{fee > 0 ? " (con envío)" : ""}</span>
               <span style={{ color: "var(--terracotta)" }}>{fmtCents(total * (weeklyPlan ? (Number.isInteger(weeks) ? weeks : 0) : 1))}</span>
             </div>
+            {appliedCoupon && <div role="status" style={{ fontSize: 12, display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8 }}>
+              <span>{appliedCoupon.code} · Descuento −{fmtCents(appliedCoupon.discountCents)}</span>
+              <strong>{fmtCents(itemsCents)} + {fmtCents(fee)} envío − {fmtCents(appliedCoupon.discountCents)}</strong>
+            </div>}
+            {normalizedCoupon && !appliedCoupon && <small role="status" style={{ color: "var(--terracotta)" }}>Cupón pendiente de validar: no se puede crear el pedido hasta aplicarlo.</small>}
             {msg && <div style={{ fontSize: 13, color: msg.startsWith("✓") ? "#2e7d32" : "var(--terracotta)", fontWeight: 700 }}>{msg}</div>}
             <div style={{ display: "flex", gap: 8 }}>
               <button disabled={busy} onClick={() => setOpen(false)} className="btn" style={{ flex: 1, padding: 13, fontSize: 13, background: "#fff", border: "1px solid var(--line-strong)", color: "var(--text-faint)", fontWeight: 700 }}>
                 Cancelar
               </button>
-              <button onClick={submit} className="btn btn-terracotta" disabled={busy || !name.trim() || !hasItems || (!!aiDraft && (!aiReviewed || !validLedgerDate(date) || !fulfillment || paid || weeklyPlan))} style={{ flex: 2, padding: 13, fontSize: 14, opacity: busy || !name.trim() || !hasItems ? 0.5 : 1 }}>
+              <button onClick={submit} className="btn btn-terracotta" disabled={busy || couponBusy || !couponReady || !name.trim() || !hasItems || (!!aiDraft && (!aiReviewed || !validLedgerDate(date) || !fulfillment || paid || weeklyPlan))} style={{ flex: 2, padding: 13, fontSize: 14, opacity: busy || !name.trim() || !hasItems ? 0.5 : 1 }}>
                 {busy ? "Creando…" : weeklyPlan ? `Crear ${Number.isInteger(weeks) ? weeks : "—"} entregas pagadas` : "Crear pedido"}
               </button>
             </div>
@@ -458,6 +522,29 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-faint)" }}>Fecha</span>
         <input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} style={{ flex: 1 }} />
+      </div>
+
+      <div className="card" style={{ padding: 13, border: "1px solid var(--line-strong)", display: "grid", gap: 8 }}>
+        <label htmlFor="manual-coupon-code" style={{ fontSize: 13, fontWeight: 700 }}>Código promocional (opcional)</label>
+        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+          <input id="manual-coupon-code" className="field" autoCapitalize="characters" maxLength={40}
+            placeholder="Ej. THANKSNOT35" value={couponInput} style={{ flex: "1 1 150px", minWidth: 0 }}
+            onChange={e => changeCoupon(e.target.value)}
+            onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void previewCoupon(); } }} />
+          <button type="button" className="btn btn-terracotta" disabled={busy || couponBusy || !normalizedCoupon || !hasItems || !!appliedCoupon}
+            onClick={() => void previewCoupon()} style={{ minHeight: 44 }}>
+            {couponBusy ? "Comprobando…" : appliedCoupon ? "✓ Aplicado" : "Aplicar"}
+          </button>
+          {normalizedCoupon && <button className="btn" type="button" disabled={busy || couponBusy} onClick={() => changeCoupon("")}>Quitar</button>}
+        </div>
+        {isThanksgivingCode(couponInput) && <small role="status" style={{ fontWeight: 600 }}>
+          Thanksgiving · 26 de noviembre: pickup sin cargo de envío o delivery con la tarifa habitual. Elige la modalidad arriba.
+        </small>}
+        {appliedCoupon ? <p role="status" style={{ color: "var(--terracotta)", fontSize: 12, margin: 0 }}>
+          ✓ {appliedCoupon.code} aplicado: −{fmtCents(appliedCoupon.discountCents)}. Total con envío: {fmtCents(total)}.
+        </p> : couponError ? <p role="alert" style={{ color: "var(--terracotta)", fontSize: 12, margin: 0 }}>{couponError}</p>
+          : normalizedCoupon ? <small>Si cambias cantidades, modalidad o fecha, vuelve a aplicar el código.</small>
+          : <small>Valida el código antes de guardar. Los cupones de bienvenida y referidos se aplican desde la cuenta del cliente.</small>}
       </div>
 
       {!aiDraft && <PrepaidPlanFields weeks={weeks} onWeeks={value => { setWeeks(value); setPaid(false); }} active={weeklyPlan} onToggle={value => { setWeeklyPlan(value); setPaid(false); if (value && !["cash", "zelle"].includes(method)) setMethod("zelle"); }} date={date} total={total} amount={received} onAmount={setReceived} paidAt={planPaidAt} onPaidAt={setPlanPaidAt} />}
