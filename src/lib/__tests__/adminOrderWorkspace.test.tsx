@@ -150,7 +150,12 @@ it('never duplicates customer links across live updates, address proposals and t
   try {
     await open();
     await data({ ...sample, userId: 'manual', source: 'manual' });
-    expect(document.querySelector('[aria-label="Enlace del pedido para el cliente"]')).toBeNull();
+    // Share actions must be visible in the main summary, before opening any task tab.
+    const visibleShare = document.querySelector('[aria-label="Enlace del pedido para el cliente"]');
+    expect(visibleShare).not.toBeNull();
+    expect(visibleShare?.closest('[aria-label="Resumen del pedido"]')).not.toBeNull();
+    expect(btn('Copiar enlace')).toBeTruthy();
+    expect(btn('Enviar enlace')).toBeTruthy();
     await act(async () => tab('Notas y avisos').click());
     for (let update = 0; update < 8; update++) {
       await data({ ...sample, userId: 'manual', source: 'manual',
@@ -278,12 +283,13 @@ it('brings the payment panel into view rather than only focusing its tab', async
  } finally { HTMLElement.prototype.scrollIntoView = original; }
 });
 
-it('retains a form opened directly from another work area and keeps sharing with notes', async () => {
+it('retains a form opened directly from another work area while sharing stays in the primary order summary', async () => {
  await act(async () => root.render(<OrderWorkspace orderId="old" initialTab="notas" onClose={vi.fn()} actions={actions} onVerify={verify} />));
  await data();
  const draft = document.querySelector<HTMLTextAreaElement>('[aria-label="Nota interna"]')!;
  await act(async () => input(draft, 'Mi borrador directo'));
- expect(draft.closest('[role="tabpanel"]')?.textContent).toContain('Compartir enlace del pedido');
+ expect(document.querySelector('[aria-label="Resumen del pedido"] [aria-label="Enlace del pedido para el cliente"]')).not.toBeNull();
+ expect(draft.closest('[role="tabpanel"]')?.textContent).not.toContain('Compartir pedido con el cliente');
  await act(async () => tab('Pedido y entrega').click());
  expect(draft.isConnected).toBe(true);
  await act(async () => tab('Notas y avisos').click());
