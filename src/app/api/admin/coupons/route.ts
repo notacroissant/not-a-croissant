@@ -71,9 +71,11 @@ export async function POST(req: Request) {
     if (body.editOnly === true && !snap.exists) return null;
     const effective = couponFromData(code, { ...snap.data(), ...extra, type, value, active });
     if (type === "none" && !effective.freeShipping && !effective.gifts?.length) throw new Error("PROMO:Elige al menos un beneficio: descuento, delivery gratis o productos de regalo.");
-    for (const id of [...(effective.gifts ?? []).map(g => g.productId), ...(effective.discountProductIds ?? [])]) {
+    for (const id of [...(effective.gifts ?? []).map(g => g.productId), ...(effective.discountProductIds ?? []), ...(effective.bundle ? [effective.bundle.classicProductId, ...effective.bundle.filledProductIds] : [])]) {
       if (!catalog[id]) throw new Error("PROMO:Uno de los productos de la promoción ya no existe.");
     }
+    if (effective.bundle && (type !== "fixed" || effective.freeShipping || effective.gifts?.length || effective.discountProductIds?.length || effective.maxDiscountCents)) throw new Error("PROMO:El combo requiere un descuento fijo sin otros beneficios acumulados.");
+    if (effective.bundle && (!catalog[effective.bundle.classicProductId]?.active || effective.bundle.filledProductIds.some(id => !catalog[id]?.active))) throw new Error("PROMO:Los productos del combo deben estar activos.");
     if (active && effective.gifts?.some(g => !catalog[g.productId].active)) throw new Error("PROMO:Activa los productos de regalo o guarda esta promoción en pausa.");
     // Never overwrite a redemption count from an earlier read while an order is using it.
     tx.set(ref, {
