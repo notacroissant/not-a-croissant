@@ -81,6 +81,7 @@ export async function POST(req: Request) {
     tx.set(ref, {
       type, value, active, minCents, expiresAt, usageLimit,
       ...extra,
+      ...(body.bundle === null ? { bundle: FieldValue.delete() } : {}),
       memberGroupId: FieldValue.delete(),
       ...(body.partner !== undefined || !snap.exists ? { partner } : {}),
       ...(body.startsAt !== undefined || !snap.exists ? { startsAt } : {}),
