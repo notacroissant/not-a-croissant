@@ -476,7 +476,7 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
       const discount = promotionDiscount(coupon, orderItems, deliveryFeeCents);
       try { promotionGifts = promotionGiftItems(coupon, catalogById); }
       catch (error) { reserveError = (error as Error).message; applyReleases(); return null; }
-      if (!discount && !promotionGifts.length) { reserveError = "Ese cupón no aplica a este pedido."; applyReleases(); return null; }
+      if (!discount && !promotionGifts.length && !coupon.bundle) { reserveError = "Ese cupón no aplica a este pedido."; applyReleases(); return null; }
       releaseLegacy();
       usage?.reserve();
       promotionClaimKeys = usage?.keys ?? [];

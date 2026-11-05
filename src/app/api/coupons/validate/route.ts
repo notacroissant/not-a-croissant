@@ -90,7 +90,7 @@ export async function GET(req: Request) {
   try { gifts = promotionGiftItems(coupon, catalog); }
   catch (error) { return NextResponse.json({ valid: false, reason: (error as Error).message }); }
   const discountCents = paidItems ? promotionDiscount(coupon, paidItems, feeCents) : discountFor(coupon, itemsCents, feeCents);
-  if (!discountCents && !gifts.length) return NextResponse.json({ valid: false, reason: coupon.type === "shipping" ? "Este cupón necesita un pedido con delivery." : "Este cupón no aplica al carrito actual." });
+  if (!discountCents && !gifts.length && !coupon.bundle) return NextResponse.json({ valid: false, reason: coupon.type === "shipping" ? "Este cupón necesita un pedido con delivery." : "Este cupón no aplica al carrito actual." });
   return NextResponse.json({
     valid: true,
     code,
