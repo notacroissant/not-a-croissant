@@ -7,6 +7,7 @@ import SpecialOrderDetails from "@/components/SpecialOrderDetails";
 import { OrderEntry } from "@/components/OrderInformation";
 import PreorderBadge from "@/components/PreorderBadge";
 import LandingNav from "@/components/LandingNav";
+import ThanksgivingBanner from "@/components/ThanksgivingBanner";
 import Mascot from "@/components/Mascot";
 import Reveal, { Stagger } from "@/components/ui/Reveal";
 import { siteTextData } from "@/lib/i18n/textsServer";
@@ -103,6 +104,7 @@ export default async function HomePage() {
   };
   return (
     <main className="landing-page">
+      <ThanksgivingBanner />
       <LandingNav text={text} />
 
       <section id="hero" tabIndex={-1} className="landing-hero">
