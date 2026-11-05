@@ -22,16 +22,17 @@ export function couponFailureCopy(args: {
   // Only show requirements for a known special promotion; other coupons keep their own rules.
   if (code.toUpperCase() === THANKSGIVING && (
     message.includes("El combo requiere exactamente") ||
+    message.includes("El combo requiere cantidades iguales") ||
     message.includes("Actualiza el carrito para aplicar") ||
     message.includes("Actualiza el carrito y vuelve")
   )) {
     const { classics, filled, extras } = thanksgivingQuantities(lines);
     if (extras) return en
-      ? "This offer is only for 6 fresh classics and 6 dulce de leche/ham & cheese filled medialunas. Remove the other products to use this code."
-      : "Esta oferta solo incluye 6 clásicas fresh y 6 rellenas de dulce de leche/jamón y queso. Quita los demás productos para aplicar el código.";
+      ? "Each $35 bundle includes 6 fresh classics and 6 dulce de leche/ham & cheese filled medialunas. Remove other varieties to use this code."
+      : "Cada combo de $35 incluye 6 clásicas fresh y 6 rellenas de dulce de leche/jamón y queso. Quita las demás variedades para aplicar el código.";
     return en
-      ? `To use ${THANKSGIVING}, add exactly 6 classics and 6 filled medialunas. Your cart has ${classics} classics and ${filled} filled. Choose delivery on November 26.`
-      : `Para usar ${THANKSGIVING}, añade exactamente 6 clásicas y 6 rellenas. Tu carrito tiene ${classics} clásicas y ${filled} rellenas. Selecciona delivery el 26 de noviembre.`;
+      ? `To use ${THANKSGIVING}, add 6 classics and 6 filled for each $35 bundle (12+12 = $70). Your cart has ${classics} classics and ${filled} filled. Delivery is November 26.`
+      : `Para usar ${THANKSGIVING}, añade 6 clásicas y 6 rellenas por cada combo de $35 (12+12 = $70). Tu carrito tiene ${classics} clásicas y ${filled} rellenas. Entrega el 26 de noviembre.`;
   }
   if (code.toUpperCase() === THANKSGIVING && message.includes("Esta promoción es solo para entrega")) return en
     ? `This offer is exclusively for delivery on November 26, 2026. Your selected date is ${date || "not selected"}. Change the delivery date to apply it.`
@@ -45,8 +46,8 @@ export function couponFailureCopy(args: {
 /** Shown before a linked promotion has enough information to be validated. */
 export function couponPreparationCopy(code: string, locale: Locale): string {
   if (code.toUpperCase() === THANKSGIVING) return locale === "en"
-    ? "To unlock $35 + delivery: choose 6 fresh classics, 6 dulce de leche/ham & cheese filled medialunas, and delivery on November 26. The code will apply once your cart matches."
-    : "Para conseguir $35 + delivery: elige 6 clásicas fresh, 6 rellenas de dulce de leche/jamón y queso y entrega el 26 de noviembre. Aplicaremos el código al completar el combo.";
+    ? "Each 6 classics + 6 filled is $35 plus delivery (12+12 = $70). Delivery is November 26. The code will apply to complete bundles."
+    : "Cada 6 clásicas + 6 rellenas cuestan $35 más delivery (12+12 = $70). Entrega el 26 de noviembre. El código se aplica a los combos completos.";
   return locale === "en"
     ? "Choose your items and delivery date. We'll check the promotion requirements before checkout."
     : "Elige tus productos y la fecha. Comprobaremos los requisitos de la promoción antes de pagar.";
