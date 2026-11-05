@@ -537,6 +537,9 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
           </button>
           {normalizedCoupon && <button className="btn" type="button" disabled={busy || couponBusy} onClick={() => changeCoupon("")}>Quitar</button>}
         </div>
+        {isThanksgivingCode(couponInput) && <small role="status" style={{ fontWeight: 600 }}>
+          Thanksgiving · 26 de noviembre: pickup sin cargo de envío o delivery con la tarifa habitual. Elige la modalidad arriba.
+        </small>}
         {appliedCoupon ? <p role="status" style={{ color: "var(--terracotta)", fontSize: 12, margin: 0 }}>
           ✓ {appliedCoupon.code} aplicado: −{fmtCents(appliedCoupon.discountCents)}. Total con envío: {fmtCents(total)}.
         </p> : couponError ? <p role="alert" style={{ color: "var(--terracotta)", fontSize: 12, margin: 0 }}>{couponError}</p>
