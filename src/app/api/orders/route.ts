@@ -16,7 +16,7 @@ import { stripe } from "@/lib/stripe";
 import { guestHash } from "@/lib/guest";
 import { orderSmsConsent } from "@/lib/smsConsent";
 import { claimOrderRequest, finishOrderRequest, OrderRequestConflict, readOrderRequest, requestOrderNumber, type OrderRequest } from "@/lib/orderRequest";
-import { normalizeCode, validCouponCode, couponFromData, checkCoupon, promotionDiscount, promotionGiftItems, promotionNeedsAccount } from "@/lib/coupon";
+import { normalizeCode, validCouponCode, couponFromData, checkCoupon, promotionDiscount, promotionGiftItems, promotionNeedsAccount, checkBundle } from "@/lib/coupon";
 import { checkPromotionUsage, preparePromotionRelease } from "@/lib/promotionUsage";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { describeItems, fmtQtyUnit, isPickupDateValid } from "@/lib/format";
@@ -471,10 +471,12 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
       const applyReleases = () => { releaseLegacy(); usage?.applyReleases(); if (usage?.releasedUses) tx.update(couponRef, { usedCount: coupon.usedCount }); };
       const check = checkCoupon(coupon, itemsCents, Date.now(), fulfillment);
       if (!check.ok) { reserveError = check.reason ?? "Cupón inválido"; applyReleases(); return null; }
+      const bundleCheck = checkBundle(coupon, orderItems, pickupDate);
+      if (!bundleCheck.ok) { reserveError = bundleCheck.reason ?? "Combo no válido"; applyReleases(); return null; }
       const discount = promotionDiscount(coupon, orderItems, deliveryFeeCents);
       try { promotionGifts = promotionGiftItems(coupon, catalogById); }
       catch (error) { reserveError = (error as Error).message; applyReleases(); return null; }
-      if (!discount && !promotionGifts.length) { reserveError = "Ese cupón no aplica a este pedido."; applyReleases(); return null; }
+      if (!discount && !promotionGifts.length && !coupon.bundle) { reserveError = "Ese cupón no aplica a este pedido."; applyReleases(); return null; }
       releaseLegacy();
       usage?.reserve();
       promotionClaimKeys = usage?.keys ?? [];

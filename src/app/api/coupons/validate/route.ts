@@ -2,7 +2,7 @@ import { checkReferral } from "@/lib/referralServer";
 import { NextResponse } from "next/server";
 import { verifiedCustomerAccount } from "@/lib/verifiedCustomerAccount";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
-import { normalizeCode, validCouponCode, couponFromData, checkCoupon, discountFor, promotionDiscount, promotionGiftItems, promotionNeedsAccount } from "@/lib/coupon";
+import { normalizeCode, validCouponCode, couponFromData, checkCoupon, discountFor, promotionDiscount, promotionGiftItems, promotionNeedsAccount, checkBundle } from "@/lib/coupon";
 import { checkPromotionUsage } from "@/lib/promotionUsage";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { lineTotalCents, snapQty, MAX_QTY } from "@/lib/catalog";
@@ -78,16 +78,19 @@ export async function GET(req: Request) {
       });
       itemsCents = paidItems!.reduce((sum, i) => sum + i.lineTotalCents, 0);
     } catch { return NextResponse.json({ valid: false, reason: "Actualiza el carrito y vuelve a aplicar la promoción." }); }
-  } else if (coupon.discountProductIds?.length) return NextResponse.json({ valid: false, reason: "Actualiza la página para aplicar esta promoción a sus productos." });
+  } else if (coupon.bundle) return NextResponse.json({ valid: false, reason: "Actualiza el carrito para aplicar esta promoción." });
+  else if (coupon.discountProductIds?.length) return NextResponse.json({ valid: false, reason: "Actualiza la página para aplicar esta promoción a sus productos." });
   coupon.usedCount = Math.max(0, coupon.usedCount - releasedUses);
   const check = checkCoupon(coupon, itemsCents, Date.now(), fulfillment);
+  const bundleCheck = coupon.bundle ? checkBundle(coupon, paidItems ?? [], url.searchParams.get("pickupDate")) : { ok: true };
   if (!check.ok) return NextResponse.json({ valid: false, reason: check.reason });
+  if (!bundleCheck.ok) return NextResponse.json({ valid: false, reason: bundleCheck.reason });
 
   let gifts: OrderItem[];
   try { gifts = promotionGiftItems(coupon, catalog); }
   catch (error) { return NextResponse.json({ valid: false, reason: (error as Error).message }); }
   const discountCents = paidItems ? promotionDiscount(coupon, paidItems, feeCents) : discountFor(coupon, itemsCents, feeCents);
-  if (!discountCents && !gifts.length) return NextResponse.json({ valid: false, reason: coupon.type === "shipping" ? "Este cupón necesita un pedido con delivery." : "Este cupón no aplica al carrito actual." });
+  if (!discountCents && !gifts.length && !coupon.bundle) return NextResponse.json({ valid: false, reason: coupon.type === "shipping" ? "Este cupón necesita un pedido con delivery." : "Este cupón no aplica al carrito actual." });
   return NextResponse.json({
     valid: true,
     code,

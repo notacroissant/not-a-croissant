@@ -75,6 +75,9 @@
     },
     "jsdom": {
       "undici": "8.12.2"
-    }
+    },
+    "follow-redirects": "1.16.2",
+    "glob": "14.0.2",
+    "minimatch": "11.0.1"
   }
 }

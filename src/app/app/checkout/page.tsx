@@ -311,7 +311,7 @@ export default function CheckoutPage() {
     : avisoFecha || (storeClosed ? store.closedMessage : store.error ? t("ordering.unavailable") : store.loading ? t("ordering.loading") : "");
   const isOnline = payment === "card";
   const deliveryFee = fulfillment === "delivery" ? store.deliveryFeeCents : 0;
-  const couponCartKey = JSON.stringify([totalCents, deliveryFee, fulfillment, lines.map(l => [l.productId, l.qty]).sort(([a], [b]) => String(a).localeCompare(String(b)))]);
+  const couponCartKey = JSON.stringify([totalCents, deliveryFee, fulfillment, pickupDate, lines.map(l => [l.productId, l.qty]).sort(([a], [b]) => String(a).localeCompare(String(b)))]);
   const latestCouponCart = useRef(couponCartKey);
   latestCouponCart.current = couponCartKey;
   const applicableCoupon = coupon?.cartKey === couponCartKey && coupon.ownerKey === couponOwnerKey && coupon.code === normalizeCode(couponInput) ? coupon : null;
@@ -423,7 +423,7 @@ export default function CheckoutPage() {
       const token = isGuest && guestEmail.trim().toLowerCase() !== profile?.guestContactEmail ? null : await getToken();
       if (!isCurrentOwner()) return;
       const res = await fetch(
-        `/api/coupons/validate?code=${encodeURIComponent(code)}&itemsCents=${totalCents}&feeCents=${deliveryFee}&fulfillment=${fulfillment}&cart=${encodeURIComponent(JSON.stringify(lines.map(l => ({ productId: l.productId, qty: l.qty }))))}`,
+        `/api/coupons/validate?code=${encodeURIComponent(code)}&itemsCents=${totalCents}&feeCents=${deliveryFee}&fulfillment=${fulfillment}&pickupDate=${encodeURIComponent(pickupDate || "")}&cart=${encodeURIComponent(JSON.stringify(lines.map(l => ({ productId: l.productId, qty: l.qty }))))}`,
         { headers: token ? { Authorization: `Bearer ${token}` } : {} }
       );
       const data = await res.json();

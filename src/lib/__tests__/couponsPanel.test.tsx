@@ -25,7 +25,7 @@ it('shows remaining uses and protects used coupons from deletion', () => {
 it('duplicates as a paused draft with an empty code', async () => {
   await click('Duplicar');
   expect((node.querySelector('input[pattern]') as HTMLInputElement).value).toBe('');
-  expect((node.querySelector('input[type=checkbox]') as HTMLInputElement).checked).toBe(false);
+  expect((node.querySelector('input[name=promotion-active]') as HTMLInputElement).checked).toBe(false);
   expect((node.querySelector('input[type=number]') as HTMLInputElement).value).toBe('5');
   expect(actions.save).not.toHaveBeenCalled();
 });
@@ -40,7 +40,7 @@ it('opens a campaign template without saving or activating it', async () => {
   const button = [...node.querySelectorAll('button')].find(b => b.textContent?.includes('10% · mínimo $30 · 50 usos'))!;
   await act(async () => button.click());
   expect((node.querySelector('input[pattern]') as HTMLInputElement).value).toBe('');
-  expect((node.querySelector('input[type=checkbox]') as HTMLInputElement).checked).toBe(false);
+  expect((node.querySelector('input[name=promotion-active]') as HTMLInputElement).checked).toBe(false);
   expect((node.querySelector('input[value=percent]') as HTMLInputElement).checked).toBe(true);
   expect(node.textContent).toContain('$27.00');
   expect(actions.save).not.toHaveBeenCalled();
@@ -90,4 +90,20 @@ it('lets the owner require registration and sends that condition when saving', a
   expect(node.textContent).toContain('Un código de invitado no permite');
   await act(async () => node.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
   expect(actions.save).toHaveBeenCalledWith(expect.objectContaining({ requireAccount: true }));
+});
+
+
+it('prepares a Thanksgiving fixed-price combo without advertising a one-dollar discount', async () => {
+  const button = [...node.querySelectorAll('button')].find(b => b.textContent?.includes('Thanksgiving 2026'))!;
+  await act(async () => button.click());
+  expect((node.querySelector('input[name=promotion-active]') as HTMLInputElement).checked).toBe(false);
+  expect(node.querySelector('dialog')?.textContent).toContain('Combo 6 + 6 por $35.00');
+  expect(node.querySelector('dialog')?.textContent).toContain('2026-11-26');
+  expect(node.querySelector('dialog dl')?.textContent).toContain('$35.00');
+  expect(actions.save).not.toHaveBeenCalled();
+  await act(async () => node.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  expect(actions.save).toHaveBeenCalledWith(expect.objectContaining({
+    code: 'THANKSNOT35', active: false, fulfillment: 'delivery', requireAccount: false,
+    bundle: { priceCents: 3500, deliveryDate: '2026-11-26', classicProductId: 'cf', filledProductIds: ['dl', 'jq'] },
+  }));
 });
