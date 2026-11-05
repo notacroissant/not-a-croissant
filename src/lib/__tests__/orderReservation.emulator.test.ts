@@ -319,7 +319,7 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
     const { referralKeys } = await import("../referralServer");
     const uid = "welcome-resume";
     const extra = { requestId: "welcome-preparation-resume-123456", couponCode: "WELCOME10", paymentMethod: "card" };
-    const payload = { items: [{ productId: "cf", qty: 1 }], fulfillment: "pickup", pickupDate: DAY, ...extra };
+    const payload = { items: [{ productId: "cf", qty: 1 }], fulfillment: "pickup", pickupDate: DAY, customerPhone: "2125550100", ...extra };
     const claimed = (await claimOrderRequest(uid, payload)).request!;
     const keys = referralKeys({ uid, email: "test@example.com" });
     await db.doc("coupons/WELCOME10").update({ usedCount: 1 });
