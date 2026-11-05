@@ -180,7 +180,7 @@ export function promotionConfig(body: Record<string, unknown>): Partial<Coupon> 
     out.discountProductIds = ids;
   }
   if ("bundle" in body) {
-    if (body.bundle === null) out.bundle = undefined;
+    if (body.bundle === null) { /* Clearing is handled with FieldValue.delete in the admin route. */ }
     else {
       const b = body.bundle as Record<string, unknown> | undefined;
       if (!b || typeof b !== "object" || Array.isArray(b) || !Number.isSafeInteger(b.priceCents) || Number(b.priceCents) <= 0 || Number(b.priceCents) > 100000 || typeof b.deliveryDate !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(b.deliveryDate) || Number.isNaN(Date.parse(b.deliveryDate)) || typeof b.classicProductId !== "string" || !Array.isArray(b.filledProductIds) || !b.filledProductIds.length || b.filledProductIds.length > 10 || b.filledProductIds.some(id => typeof id !== "string" || !/^[A-Za-z0-9_-]{1,120}$/.test(id))) throw new Error("Revisa el precio, fecha y productos del combo.");
