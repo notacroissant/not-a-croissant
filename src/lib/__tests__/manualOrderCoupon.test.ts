@@ -22,10 +22,19 @@ describe("manual order coupon guard", () => {
     const double = [ { ...items[0], qty: 1, lineTotalCents: 3000 }, { ...items[1], qty: 12, lineTotalCents: 5700 } ];
     expect(quoteManualCoupon({ ...base, items: double, itemsCents: 8700 })).toMatchObject({ valid: true, discountCents: 1700 });
   });
-  it("rejects invalid date, wrong quantities, pickup and non-eligible goods", () => {
+  it("allows Thanksgiving pickup with no shipping fee and keeps the November 26 date", () => {
+    const pickup = { ...base, fulfillment: "pickup" as const, deliveryFeeCents: 0 };
+    expect(quoteManualCoupon(pickup)).toEqual({ valid: true, discountCents: 850 });
+    expect(pickup.itemsCents - quoteManualCoupon(pickup).discountCents).toBe(3500);
+    expect(quoteManualCoupon({ ...pickup, date: "2026-11-25" }).valid).toBe(false);
+  });
+  it("does not allow pickup for unrelated delivery-only coupons", () => {
+    const deliveryOnly = couponFromData("DELIVERY10", { type: "percent", value: 10, active: true, fulfillment: "delivery" });
+    expect(quoteManualCoupon({ ...base, coupon: deliveryOnly, fulfillment: "pickup", deliveryFeeCents: 0 }).valid).toBe(false);
+  });
+  it("rejects invalid date, wrong quantities and non-eligible goods", () => {
     expect(quoteManualCoupon({ ...base, date: "2026-11-25" }).valid).toBe(false);
     expect(quoteManualCoupon({ ...base, items: items.slice(0, 1) }).valid).toBe(false);
-    expect(quoteManualCoupon({ ...base, fulfillment: "pickup" }).valid).toBe(false);
     expect(quoteManualCoupon({ ...base, items: [...items, { ...items[1], productId: "cp" }] }).valid).toBe(false);
   });
   it("blocks wholesale and prepaid stacking", () => {
