@@ -25,7 +25,7 @@ export function readPromotionSelection(raw: string | null, now = Date.now()): Pr
   } catch { return null; }
 }
 export function promotionDestination(raw: unknown, search: URLSearchParams): string {
-  const target = new URL("/app", PROMOTION_ORIGIN);
+  const target = new URL(promotionCode(raw) === "THANKSNOT35" ? "/app/checkout" : "/app", PROMOTION_ORIGIN);
   const code = promotionCode(raw);
   if (code) target.searchParams.set("promo", code);
   else target.searchParams.set("promo_error", "invalid");
