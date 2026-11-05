@@ -5,7 +5,7 @@ import type { Messages } from "../index";
 export const en: Messages = {
   "checkout.nameError": "Enter your name (2 to 100 characters).",
   "checkout.emailError": "Enter a valid email, for example name@example.com.",
-  "checkout.phoneError": "Enter a valid phone number with at least 7 digits.",
+  "checkout.phoneError": "Enter a complete phone number. Include the country code for international numbers.",
   "orders.active": "Active orders",
   "orders.receiptAccepted": "Receipt accepted · payment awaiting verification",
   "orders.coordinationTitle": "Delivery coordination pending",
