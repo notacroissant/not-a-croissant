@@ -1,3 +1,4 @@
+import { ThanksgivingPreviewTitle, ThanksgivingPreviewSubtitle } from "@/components/ThanksgivingVisualPreview";
 import Link from "next/link";
 import Image from "next/image";
 import { PrivacyButton } from "@/components/FunnelPrivacy";
@@ -110,10 +111,9 @@ export default async function HomePage() {
           <div className="landing-hero-copy">
             <span className="brand-eyebrow">NOT A CROISSANT™ · NEW YORK</span>
             <h1 className="display">
-              <span>{t("landing.hero.title")}</span>
-              <em className="landing-hero-punch">{t("landing.hero.better")}</em>
+              <ThanksgivingPreviewTitle title={t("landing.hero.title")} punch={t("landing.hero.better")} />
             </h1>
-            <p>{t("landing.hero.subtitle")}</p>
+            <p><ThanksgivingPreviewSubtitle text={t("landing.hero.subtitle")} /></p>
             <div className="landing-hero-actions">
               <Link href={shopHref} className="btn btn-cream landing-order-cta">{es ? "PEDIR" : "ORDER"}<Icon name="arrowRight" size={23} /></Link>
               <a href="#order">{copy.explore}<Icon name="chevronDown" size={16} /></a>

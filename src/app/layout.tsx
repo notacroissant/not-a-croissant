@@ -3,6 +3,8 @@ import { headers } from "next/headers";
 import localFont from "next/font/local";
 import "./globals.css";
 import "./brand.css";
+import "./thanksgiving-preview.css";
+import { ThanksgivingVisualPreview } from "@/components/ThanksgivingVisualPreview";
 import CookieBanner from "@/components/CookieBanner";
 import OptionalAnalytics from "@/components/OptionalAnalytics";
 import { AuthProvider } from "@/context/AuthContext";
@@ -50,6 +52,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const [locale, requestHeaders] = await Promise.all([getServerLocale(), headers()]);
   const path = requestHeaders.get("x-nac-seo-path") || "";
   const catalog = path === "/app" ? await getPublicCatalog() : null;
+  const thanksgivingPreview = process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "preview/thanksgiving-theme-20261105";
+  const previewMedia = thanksgivingPreview ? await getSiteMedia() : null;
   return (
     <html lang={locale} className={`${archivo.variable} ${archivoBlack.variable} ${instrumentSerif.variable}`}>
       <body>
@@ -61,7 +65,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <AuthProvider>
           <I18nProvider initialLocale={locale}>
             <CartProvider initialCatalog={path === "/app" ? catalog?.products ?? [] : undefined} initialPreparations={catalog?.preparations}>
-              {children}<FunnelTracker /><OptionalAnalytics /><CookieBanner />
+              <ThanksgivingVisualPreview enabled={thanksgivingPreview} imageUrl={previewMedia?.heroUrl || ""}>{children}</ThanksgivingVisualPreview><FunnelTracker /><OptionalAnalytics /><CookieBanner />
             </CartProvider>
           </I18nProvider>
         </AuthProvider>
