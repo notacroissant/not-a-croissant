@@ -61,8 +61,28 @@ export function couponFromData(code: string, d: Record<string, unknown>): Coupon
     maxDiscountCents: Math.max(0, Math.floor(Number(d.maxDiscountCents) || 0)),
     fulfillment: d.fulfillment === "pickup" || d.fulfillment === "delivery" ? d.fulfillment : "any",
     discountProductIds: Array.isArray(d.discountProductIds) ? d.discountProductIds.filter((id): id is string => typeof id === "string").slice(0, 40) : [],
+    bundle: d.bundle && typeof d.bundle === "object" && !Array.isArray(d.bundle) ? (() => {
+      const b = d.bundle as Record<string, unknown>;
+      return Number.isSafeInteger(b.priceCents) && Number(b.priceCents) > 0 && typeof b.deliveryDate === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(b.deliveryDate) && typeof b.classicProductId === "string" && Array.isArray(b.filledProductIds)
+        ? { priceCents: Number(b.priceCents), deliveryDate: b.deliveryDate, classicProductId: b.classicProductId, filledProductIds: b.filledProductIds.filter((id): id is string => typeof id === "string") }
+        : undefined;
+    })() : undefined,
     gifts: Array.isArray(d.gifts) ? d.gifts.filter(g => g && typeof g.productId === "string" && Number.isSafeInteger(g.units) && g.units > 0 && g.units <= 120).map(g => ({ productId: g.productId, units: g.units })).slice(0, 10) : [],
   };
+}
+
+/** A strict 6 classic + 6 filled promotion, never an unrestricted basket discount. */
+export function checkBundle(c: Coupon, items: OrderItem[], date: string | null | undefined): CouponCheck {
+  if (!c.bundle) return { ok: true };
+  if (date !== c.bundle.deliveryDate) return { ok: false, reason: `Esta promoción es solo para entrega el ${c.bundle.deliveryDate}.` };
+  if (items.some(i => i.promotionGift)) return { ok: false, reason: "El combo debe contener solo productos comprados." };
+  const classics = items.filter(i => i.productId === c.bundle!.classicProductId).reduce((n,i) => n + (i.unit === "dozen" ? i.qty * 12 : i.qty), 0);
+  const filled = items.filter(i => c.bundle!.filledProductIds.includes(i.productId)).reduce((n,i) => n + (i.unit === "dozen" ? i.qty * 12 : i.qty), 0);
+  const other = items.filter(i => i.productId !== c.bundle!.classicProductId && !c.bundle!.filledProductIds.includes(i.productId));
+  if (Math.abs(classics - 6) > 0.001 || Math.abs(filled - 6) > 0.001 || other.length) return { ok: false, reason: "El combo requiere exactamente 6 clásicas fresh y 6 rellenas surtidas (sin otros productos)." };
+  const itemsCents = items.reduce((sum, i) => sum + i.lineTotalCents, 0);
+  if (itemsCents < c.bundle.priceCents) return { ok: false, reason: "El precio actual del carrito es inferior al precio del combo." };
+  return { ok: true };
 }
 
 export interface CouponCheck {
@@ -114,6 +134,7 @@ export function discountFor(c: Coupon, itemsCents: number, feeCents: number): nu
 
 /** Product targeting never discounts gifts or changes the paid cart minimum. */
 export function promotionDiscount(c: Coupon, items: OrderItem[], feeCents: number): number {
+  if (c.bundle) return Math.max(0, items.reduce((sum, i) => sum + i.lineTotalCents, 0) - c.bundle.priceCents);
   const ids = c.discountProductIds ?? [];
   const eligible = items.filter(i => !i.promotionGift && (!ids.length || ids.includes(i.productId)))
     .reduce((sum, i) => sum + i.lineTotalCents, 0);
@@ -157,6 +178,14 @@ export function promotionConfig(body: Record<string, unknown>): Partial<Coupon> 
     const ids = body.discountProductIds;
     if (!Array.isArray(ids) || ids.length > 40 || ids.some(id => typeof id !== "string" || !/^[A-Za-z0-9_-]{1,120}$/.test(id)) || new Set(ids).size !== ids.length) throw new Error("Revisa los productos que reciben el descuento.");
     out.discountProductIds = ids;
+  }
+  if ("bundle" in body) {
+    if (body.bundle === null) out.bundle = undefined;
+    else {
+      const b = body.bundle as Record<string, unknown> | undefined;
+      if (!b || typeof b !== "object" || Array.isArray(b) || !Number.isSafeInteger(b.priceCents) || Number(b.priceCents) <= 0 || Number(b.priceCents) > 100000 || typeof b.deliveryDate !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(b.deliveryDate) || Number.isNaN(Date.parse(b.deliveryDate)) || typeof b.classicProductId !== "string" || !Array.isArray(b.filledProductIds) || !b.filledProductIds.length || b.filledProductIds.length > 10 || b.filledProductIds.some(id => typeof id !== "string" || !/^[A-Za-z0-9_-]{1,120}$/.test(id))) throw new Error("Revisa el precio, fecha y productos del combo.");
+      out.bundle = { priceCents: Number(b.priceCents), deliveryDate: b.deliveryDate, classicProductId: b.classicProductId, filledProductIds: b.filledProductIds as string[] };
+    }
   }
   if ("gifts" in body) {
     const gifts = body.gifts;
