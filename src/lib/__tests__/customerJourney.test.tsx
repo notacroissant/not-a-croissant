@@ -44,8 +44,9 @@ it("never treats a receipt or a date as payment and gives terminal states preced
 it("keeps the server's contact constraints, including international and formatted phones", () => {
   const value = { name: "QA Buyer", email: "buyer@example.invalid", phone: "abc" };
   expect(contactErrors(value)).toEqual(["phone"]);
-  for (const phone of ["+34 612 345 678", "(212) 555-0100", "1234567"]) expect(contactErrors({ ...value, phone })).toEqual([]);
+  for (const phone of ["+34 612 345 678", "(212) 555-0100"]) expect(contactErrors({ ...value, phone })).toEqual([]);
   expect(contactErrors({ ...value, name: "A", email: "bad" })).toEqual(["name", "email", "phone"]);
+  expect(contactErrors({ ...value, phone: "1234567" })).toEqual(["phone"]);
   expect(contactErrors(null)).toEqual(["name", "email", "phone"]);
 });
 

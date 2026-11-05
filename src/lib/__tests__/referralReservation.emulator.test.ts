@@ -38,7 +38,7 @@ let POST: (req: Request) => Promise<Response>;
 let GET: (req: Request) => Promise<Response>;
 let referral: typeof import('../referralServer');
 let requests: typeof import('../orderRequest');
-const body = (requestId: string) => ({ requestId, items: [{ productId: 'cf', qty: 1 }], fulfillment: 'pickup',
+const body = (requestId: string) => ({ requestId, customerPhone: '2125550100', items: [{ productId: 'cf', qty: 1 }], fulfillment: 'pickup',
   pickupDate: DAY, paymentMethod: 'zelle', couponCode: 'WELCOME' });
 const post = (requestId: string, uid = ACCOUNT.uid) => POST(new Request('http://test/api/orders', {
   method: 'POST', headers: { Authorization: `Bearer ${uid}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body(requestId)),

@@ -119,6 +119,8 @@ async function updateOrderPayment(pi: Stripe.PaymentIntent, status: "paid" | "fa
     const snap = await tx.get(ref);
     if (!snap.exists) return;
     const current = snap.data()?.paymentStatus as PaymentStatus | undefined;
+    // A delayed failure from a cancelled/replaced intent cannot undo a method change.
+    if (status === "failed" && snap.data()?.stripePaymentIntentId !== pi.id) return;
     // A real partial payment also ends first-payment eligibility. Recording it
     // does not mean that the current order's full balance has been settled.
     if (status === "paid" && pi.currency === "usd" && Number.isSafeInteger(pi.amount_received) && pi.amount_received > 0) {

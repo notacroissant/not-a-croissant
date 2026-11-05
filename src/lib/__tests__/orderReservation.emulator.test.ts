@@ -42,7 +42,7 @@ const DAY = "2099-03-10";
 const request = (uid: string, extra: Record<string, unknown> = {}) => POST(new Request("http://test/api/orders", {
   method: "POST", headers: { Authorization: `Bearer ${uid}`, "Content-Type": "application/json" },
   body: JSON.stringify({
-    items: [{ productId: "cf", qty: 1 }], fulfillment: "pickup", pickupDate: DAY, paymentMethod: "zelle", ...extra,
+    items: [{ productId: "cf", qty: 1 }], fulfillment: "pickup", pickupDate: DAY, paymentMethod: "zelle", customerPhone: "2125550100", ...extra,
   }),
 }));
 
@@ -560,7 +560,7 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
 
   it("takes over an expired claim while fencing off the original worker", async () => {
     const { claimOrderRequest, readOrderRequest } = await import("../orderRequest");
-    const body = { requestId: "expired-claim-123456", items: [{ productId: "cf", qty: 1 }], fulfillment: "pickup", pickupDate: DAY, paymentMethod: "zelle" };
+    const body = { requestId: "expired-claim-123456", items: [{ productId: "cf", qty: 1 }], fulfillment: "pickup", pickupDate: DAY, paymentMethod: "zelle", customerPhone: "2125550100" };
     const first = await claimOrderRequest("u1", body);
     expect(first.request).toBeTruthy();
     await first.request!.ref.update({ leaseUntil: 0, orderNum: "NOT-RETRY" });
@@ -610,7 +610,7 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
     const { claimOrderRequest } = await import("../orderRequest");
     const { saveReservedOrder } = await import("../orderReservation");
     const { sendTrackedEmail } = await import("../emailDelivery");
-    const body = { requestId: "email-recovery-123456", items: [{ productId: "cf", qty: 1 }], fulfillment: "pickup", pickupDate: DAY, paymentMethod: "zelle" };
+    const body = { requestId: "email-recovery-123456", items: [{ productId: "cf", qty: 1 }], fulfillment: "pickup", pickupDate: DAY, paymentMethod: "zelle", customerPhone: "2125550100" };
     const claim = await claimOrderRequest("guest_recovery", body);
     const attempt = claim.request!;
     const response = { orderId: attempt.orderId, orderNum: "NOT-RECOVER", totalCents: 3000, clientSecret: null, requiresPayment: false };
