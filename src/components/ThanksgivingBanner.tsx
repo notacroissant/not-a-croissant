@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useI18n } from "@/context/I18nContext";
 import "./ThanksgivingBanner.css";
 
@@ -95,7 +96,7 @@ export default function ThanksgivingBanner() {
           </button>
           <div className="nac-thanks-card__top">
             {/* The existing brand mascot, not an AI-generated product photo. */}
-            <img src="/mascot.svg" alt="" width="56" height="56" aria-hidden="true" />
+            <Image src="/mascot.svg" alt="" width={56} height={56} aria-hidden="true" />
             <div className="nac-thanks-eyebrow">
               {es ? "UNA CAJA PARA COMPARTIR" : "A BOX MADE TO SHARE"}
             </div>

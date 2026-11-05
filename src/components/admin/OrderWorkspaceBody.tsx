@@ -165,6 +165,8 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
         <div className={styles.nextCopy}><span className={styles.eyebrow}>Siguiente paso</span><strong>{attention.title}</strong><p>{attention.detail}</p></div>
         {attention.tab && <button type="button" className="btn btn-terracotta" disabled={!!actionBusy} onClick={() => openTask(attention.tab!)}>{attention.tab === "pago" ? "Ir a pago" : attention.tab === "editar" ? "Completar datos" : "Ir a pedido y entrega"}</button>}
       </div>
+      {/* A customer link is a primary order action, not a note hidden in a task tab. */}
+      <ManualOrderCustomerLink key={`customer-link:${o.id}`} order={o} />
       <dl className={styles.facts}>
         <div><dt>Total · {PAY_LABEL[o.paymentMethod] ?? o.paymentMethod}</dt><dd>{fmtCents(o.totalCents)}<small>{payment.dueCents > 0 ? `Por cobrar ${fmtCents(payment.dueCents)}` : payment.label}</small></dd></div>
         <div><dt>{fulfillment === "delivery" ? "A domicilio" : "Retiro"} · {o.confirmedDate ? "confirmado" : "por coordinar"}</dt><dd>{o.confirmedDate || o.pickupDate || "Sin fecha"}<small>{timeSlotLabel(effectiveSlot) || "Franja por confirmar"}</small></dd></div>
@@ -341,7 +343,6 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
             {noteSaved && !noteDraft.conflict && <p role="status" className={styles.saveStatus}>Nota guardada.</p>}
           </div>
 
-        <details className={styles.share}><summary>Compartir enlace del pedido</summary><ManualOrderCustomerLink key={`customer-link:${o.id}`} order={o} /></details>
         {o.createdAt > 0 && <p className={styles.products}>Pedido creado el {formatOrderDate(o.createdAt)}.</p>}
         <EmailHistory key={o.id} orderId={o.id} />
       </> },

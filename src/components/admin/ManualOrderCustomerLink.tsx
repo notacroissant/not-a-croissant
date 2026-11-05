@@ -107,9 +107,9 @@ function LinkActions({ uid, cacheKey, order, getToken }: { uid: string; cacheKey
     } finally { if (alive.current) { inFlight.current = false; setBusy(false); } }
   }
 
-  return <section className="card" aria-label="Enlace del pedido para el cliente" style={{ padding: 14, marginBottom: 12, display: "grid", gap: 9 }}>
-    <strong style={{ fontSize: 14 }}>Enlace del pedido</strong>
-    <small style={{ color: "var(--text-faint)", lineHeight: 1.5 }}>Comparte los detalles y el estado de este pedido con su cliente.</small>
+  return <section className="card" aria-label="Enlace del pedido para el cliente" style={{ padding: 14, marginBottom: 0, display: "grid", gap: 9 }}>
+    <strong style={{ fontSize: 14 }}>Compartir pedido con el cliente</strong>
+    <small style={{ color: "var(--text-faint)", lineHeight: 1.5 }}>Copia o envía el enlace privado de esta orden. El cliente podrá verla y completar sus datos pendientes sin crear otro pedido.</small>
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
       <button type="button" className="btn btn-terracotta" style={{ flex: 1, minHeight: 44 }} disabled={busy} onClick={() => void act("copy")}>{busy ? "Preparando…" : "Copiar enlace"}</button>
       <button type="button" className="btn" style={{ flex: 1, minHeight: 44 }} disabled={busy} aria-expanded={menu} aria-controls={menuId} onClick={() => menu ? setMenu(false) : void act("send")}>Enviar enlace</button>
