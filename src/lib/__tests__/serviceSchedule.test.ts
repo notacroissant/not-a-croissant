@@ -14,6 +14,12 @@ describe("delivery calendar", () => {
     expect(isDeliveryDate("2026-09-18", config)).toBe(false);
     expect(deliveryDateWarning("2026-09-18", "pickup", config)).toBeNull();
   });
+  it("enables only Thanksgiving Thursday 2026 and respects an explicit closure", () => {
+    expect(isDeliveryDate("2026-11-26", deliverySchedule())).toBe(true);
+    expect(isDeliveryDate("2026-11-19", deliverySchedule())).toBe(false);
+    expect(isDeliveryDate("2026-12-03", deliverySchedule())).toBe(false);
+    expect(isDeliveryDate("2026-11-26", deliverySchedule({ deliveryExceptions: { "2026-11-26": false } }))).toBe(false);
+  });
   it("can open a weekday and close one weekend date", () => {
     const config = deliverySchedule({ deliveryExceptions: { "2026-09-18": true, "2026-09-19": false } });
     expect(isDeliveryDate("2026-09-18", config)).toBe(true);
