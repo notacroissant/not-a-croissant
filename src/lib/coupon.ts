@@ -82,17 +82,33 @@ export function couponFromData(code: string, d: Record<string, unknown>): Coupon
   };
 }
 
-/** A strict 6 classic + 6 filled promotion, never an unrestricted basket discount. */
+/** Number of complete 6-classic + 6-filled combos. An incomplete or mixed cart earns none. */
+export function bundleCount(c: Coupon, items: OrderItem[]): number {
+  if (!c.bundle || items.some(i => i.promotionGift)) return 0;
+  const classicId = c.bundle.classicProductId;
+  const filledIds = c.bundle.filledProductIds;
+  let classics = 0;
+  let filled = 0;
+  for (const item of items) {
+    const units = item.unit === "dozen" ? item.qty * 12 : item.qty;
+    if (!Number.isFinite(units) || units <= 0) return 0;
+    if (item.productId === classicId) classics += units;
+    else if (filledIds.includes(item.productId)) filled += units;
+    else return 0;
+  }
+  const count = Math.round(classics / 6);
+  if (count < 1 || Math.abs(classics - count * 6) > 0.001 || Math.abs(filled - count * 6) > 0.001) return 0;
+  return count;
+}
+
+/** A coupon applies to one or more complete bundles on its fixed delivery date. */
 export function checkBundle(c: Coupon, items: OrderItem[], date: string | null | undefined): CouponCheck {
   if (!c.bundle) return { ok: true };
   if (date !== c.bundle.deliveryDate) return { ok: false, reason: `Esta promoción es solo para entrega el ${c.bundle.deliveryDate}.` };
-  if (items.some(i => i.promotionGift)) return { ok: false, reason: "El combo debe contener solo productos comprados." };
-  const classics = items.filter(i => i.productId === c.bundle!.classicProductId).reduce((n,i) => n + (i.unit === "dozen" ? i.qty * 12 : i.qty), 0);
-  const filled = items.filter(i => c.bundle!.filledProductIds.includes(i.productId)).reduce((n,i) => n + (i.unit === "dozen" ? i.qty * 12 : i.qty), 0);
-  const other = items.filter(i => i.productId !== c.bundle!.classicProductId && !c.bundle!.filledProductIds.includes(i.productId));
-  if (Math.abs(classics - 6) > 0.001 || Math.abs(filled - 6) > 0.001 || other.length) return { ok: false, reason: "El combo requiere exactamente 6 clásicas fresh y 6 rellenas surtidas (sin otros productos)." };
+  const count = bundleCount(c, items);
+  if (!count) return { ok: false, reason: "Esta promoción requiere combos completos de 6 clásicas y 6 rellenas por combo (6+6, 12+12, 18+18...), sin otros productos." };
   const itemsCents = items.reduce((sum, i) => sum + i.lineTotalCents, 0);
-  if (itemsCents < c.bundle.priceCents) return { ok: false, reason: "El precio actual del carrito es inferior al precio del combo." };
+  if (itemsCents < count * c.bundle.priceCents) return { ok: false, reason: "El precio actual del carrito es inferior al precio de los combos." };
   return { ok: true };
 }
 
@@ -145,7 +161,11 @@ export function discountFor(c: Coupon, itemsCents: number, feeCents: number): nu
 
 /** Product targeting never discounts gifts or changes the paid cart minimum. */
 export function promotionDiscount(c: Coupon, items: OrderItem[], feeCents: number): number {
-  if (c.bundle) return Math.max(0, items.reduce((sum, i) => sum + i.lineTotalCents, 0) - c.bundle.priceCents);
+  if (c.bundle) {
+    const count = bundleCount(c, items);
+    if (!count) return 0;
+    return Math.max(0, items.reduce((sum, i) => sum + i.lineTotalCents, 0) - count * c.bundle.priceCents);
+  }
   const ids = c.discountProductIds ?? [];
   const eligible = items.filter(i => !i.promotionGift && (!ids.length || ids.includes(i.productId)))
     .reduce((sum, i) => sum + i.lineTotalCents, 0);
