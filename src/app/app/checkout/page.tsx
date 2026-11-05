@@ -42,6 +42,7 @@ import { checkoutRequestId, clearCheckoutAttempt, hasRecoverableCheckoutAttempt,
 import { checkoutCartIdentity, consumeCheckoutOrder, rememberCheckoutOrder } from "@/lib/checkoutCart";
 import { checkoutResumeTarget, rememberCheckoutLocation } from "@/lib/checkoutResume";
 import PromotionLinkNotice from "@/components/PromotionLinkNotice";
+import { couponFailureCopy } from "@/lib/couponFeedback";
 import { selectPromotionLink, clearPromotionLink, getPromotionLink, usePromotionLink } from "@/lib/promotionLinkClient";
 import { useLinkedPromotionCheckout } from "@/components/portal/useLinkedPromotionCheckout";
 
@@ -441,7 +442,7 @@ export default function CheckoutPage() {
           setPendingCouponOrder({ orderId: reservedId, userId, code });
           return;
         }
-        setCouponError(data.requiresAccount ? (locale === "en" ? "This promotion requires an account with a verified email. Sign in or register." : "Esta promoción requiere una cuenta con correo verificado. Inicia sesión o regístrate.") : data.requiresEmailVerification ? (locale === "en" ? "Verify your email below to apply this promotion." : "Verifica tu correo debajo para aplicar esta promoción.") : customerErrorMessage(data.reason || data.error, locale, t("checkout.couponInvalid")));
+        setCouponError(data.requiresAccount ? (locale === "en" ? "This promotion requires an account with a verified email. Sign in or register." : "Esta promoción requiere una cuenta con correo verificado. Inicia sesión o regístrate.") : data.requiresEmailVerification ? (locale === "en" ? "Verify your email below to apply this promotion." : "Verifica tu correo debajo para aplicar esta promoción.") : couponFailureCopy({ code, reason: data.reason || data.error, locale, lines: lines.map(l => ({ productId: l.productId, qty: l.qty })), date: pickupDate, fulfillment, fallback: t("checkout.couponInvalid") }));
         return;
       }
       setNeedsGuestVerification(false); setNeedsCouponAccount(false);
