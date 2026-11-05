@@ -22,6 +22,13 @@ describe("shareable promotion URLs", () => {
     expect(res.headers.get("x-robots-tag")).toContain("noindex");
     expect(res.headers.get("set-cookie")).toBeNull();
   });
+  it("opens the Thanksgiving offer directly at checkout without losing attribution", async () => {
+    const url = promotionDestination("thanksnot35", new URLSearchParams("lang=en&utm_source=instagram"));
+    expect(url).toBe("/app/checkout?promo=THANKSNOT35&lang=en&utm_source=instagram");
+    const response = await GET(new Request("https://www.notacroissant.com/promo/THANKSNOT35"), { params: Promise.resolve({ code: "THANKSNOT35" }) });
+    expect(response.headers.get("location")).toBe("https://www.notacroissant.com/app/checkout?promo=THANKSNOT35");
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
   it("redirects invalid codes with an honest error instead of a truncated offer", async () => {
     const res = await GET(new Request("https://www.notacroissant.com/promo/invalid"), { params: Promise.resolve({ code: "A".repeat(41) }) });
     expect(res.headers.get("location")).toBe("https://www.notacroissant.com/app?promo_error=invalid");
