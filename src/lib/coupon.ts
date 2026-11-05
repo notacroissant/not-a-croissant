@@ -36,8 +36,24 @@ export function couponDateBoundary(day: string, end = false): number | null {
   return result;
 }
 
+/** One strict decoder for admin input and persisted bundles. Invalid bundles must fail closed. */
+function readBundle(raw: unknown): Coupon["bundle"] {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const b = raw as Record<string, unknown>;
+  const productId = (id: unknown): id is string => typeof id === "string" && /^[A-Za-z0-9_-]{1,120}$/.test(id);
+  if (!Number.isSafeInteger(b.priceCents) || Number(b.priceCents) <= 0 || Number(b.priceCents) > 100000
+    || typeof b.deliveryDate !== "string" || !Number.isFinite(couponDateBoundary(b.deliveryDate))
+    || !productId(b.classicProductId) || !Array.isArray(b.filledProductIds)
+    || b.filledProductIds.length < 1 || b.filledProductIds.length > 10
+    || !b.filledProductIds.every(productId) || new Set(b.filledProductIds).size !== b.filledProductIds.length
+    || b.filledProductIds.includes(b.classicProductId)) return undefined;
+  return { priceCents: Number(b.priceCents), deliveryDate: b.deliveryDate, classicProductId: b.classicProductId, filledProductIds: [...b.filledProductIds] };
+}
+
 /** Coerce a Firestore doc into a Coupon (with safe defaults). */
 export function couponFromData(code: string, d: Record<string, unknown>): Coupon {
+  const bundle = readBundle(d.bundle);
+  const invalidBundle = d.bundle != null && !bundle;
   const type = (["percent", "fixed", "shipping", "none"] as CouponType[]).includes(d.type as CouponType)
     ? (d.type as CouponType)
     : "percent";
@@ -47,7 +63,7 @@ export function couponFromData(code: string, d: Record<string, unknown>): Coupon
     startsAt: typeof d.startsAt === "number" ? d.startsAt : null,
     type,
     value: Number(d.value) || 0,
-    active: d.active !== false,
+    active: d.active !== false && !invalidBundle,
     minCents: Number(d.minCents) || 0,
     expiresAt: typeof d.expiresAt === "number" ? d.expiresAt : null,
     usageLimit: Number(d.usageLimit) || 0,
@@ -61,12 +77,7 @@ export function couponFromData(code: string, d: Record<string, unknown>): Coupon
     maxDiscountCents: Math.max(0, Math.floor(Number(d.maxDiscountCents) || 0)),
     fulfillment: d.fulfillment === "pickup" || d.fulfillment === "delivery" ? d.fulfillment : "any",
     discountProductIds: Array.isArray(d.discountProductIds) ? d.discountProductIds.filter((id): id is string => typeof id === "string").slice(0, 40) : [],
-    bundle: d.bundle && typeof d.bundle === "object" && !Array.isArray(d.bundle) ? (() => {
-      const b = d.bundle as Record<string, unknown>;
-      return Number.isSafeInteger(b.priceCents) && Number(b.priceCents) > 0 && typeof b.deliveryDate === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(b.deliveryDate) && typeof b.classicProductId === "string" && Array.isArray(b.filledProductIds)
-        ? { priceCents: Number(b.priceCents), deliveryDate: b.deliveryDate, classicProductId: b.classicProductId, filledProductIds: b.filledProductIds.filter((id): id is string => typeof id === "string") }
-        : undefined;
-    })() : undefined,
+    ...(bundle ? { bundle } : {}),
     gifts: Array.isArray(d.gifts) ? d.gifts.filter(g => g && typeof g.productId === "string" && Number.isSafeInteger(g.units) && g.units > 0 && g.units <= 120).map(g => ({ productId: g.productId, units: g.units })).slice(0, 10) : [],
   };
 }
@@ -182,9 +193,9 @@ export function promotionConfig(body: Record<string, unknown>): Partial<Coupon> 
   if ("bundle" in body) {
     if (body.bundle === null) { /* Clearing is handled with FieldValue.delete in the admin route. */ }
     else {
-      const b = body.bundle as Record<string, unknown> | undefined;
-      if (!b || typeof b !== "object" || Array.isArray(b) || !Number.isSafeInteger(b.priceCents) || Number(b.priceCents) <= 0 || Number(b.priceCents) > 100000 || typeof b.deliveryDate !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(b.deliveryDate) || Number.isNaN(Date.parse(b.deliveryDate)) || typeof b.classicProductId !== "string" || !Array.isArray(b.filledProductIds) || !b.filledProductIds.length || b.filledProductIds.length > 10 || b.filledProductIds.some(id => typeof id !== "string" || !/^[A-Za-z0-9_-]{1,120}$/.test(id))) throw new Error("Revisa el precio, fecha y productos del combo.");
-      out.bundle = { priceCents: Number(b.priceCents), deliveryDate: b.deliveryDate, classicProductId: b.classicProductId, filledProductIds: b.filledProductIds as string[] };
+      const bundle = readBundle(body.bundle);
+      if (!bundle) throw new Error("Revisa el precio, fecha y productos del combo.");
+      out.bundle = bundle;
     }
   }
   if ("gifts" in body) {
