@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { couponFailureCopy, couponPreparationCopy } from "../couponFeedback";
+import { couponFailureCopy, couponPreparationCopy, couponRequiredDeliveryDate } from "../couponFeedback";
 
 const base = {
   code: "THANKSNOT35", locale: "en" as const, date: "2026-11-26",
@@ -7,6 +7,11 @@ const base = {
 };
 
 describe("actionable coupon feedback", () => {
+  it("requires November 26 for Thanksgiving but not other codes", () => {
+    expect(couponRequiredDeliveryDate(" thanksnot35 ")).toBe("2026-11-26");
+    expect(couponRequiredDeliveryDate("WELCOME5")).toBeNull();
+    expect(couponRequiredDeliveryDate("THANKSNOT350")).toBeNull();
+  });
   it("guides an empty or incomplete Thanksgiving cart instead of saying invalid", () => {
     const reason = "El combo requiere exactamente 6 clásicas fresh y 6 rellenas surtidas (sin otros productos).";
     const message = couponFailureCopy({ ...base, lines: [{ productId: "cf", qty: 0.5 }], reason });
