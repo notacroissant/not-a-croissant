@@ -33,6 +33,7 @@ export function quoteManualCoupon(args: {
     return reject("Este cupón necesita verificar al cliente. Envíale el enlace de la promoción para que lo use en la tienda.");
   if (coupon.gifts?.length) return reject("Este cupón incluye regalos. Debe aplicarlo el cliente en la tienda.");
   if (coupon.usageLimit > 0) return reject("Este cupón tiene usos limitados. Para respetar su disponibilidad, debe aplicarlo el cliente en la tienda.");
+  if (coupon.bundle && fulfillment !== "delivery") return reject("Este combo promocional es exclusivamente para delivery.");
   const check = checkCoupon(coupon, itemsCents, args.now ?? Date.now(), fulfillment);
   if (!check.ok) return reject(check.reason || "La promoción no está disponible.");
   const bundle = checkBundle(coupon, items, date);
