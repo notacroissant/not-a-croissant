@@ -4,6 +4,11 @@ type Locale = "es" | "en";
 type Line = { productId: string; qty: number };
 const THANKSGIVING = "THANKSNOT35";
 
+/** Date required by the currently offered Thanksgiving code (customer-side convenience only; the order API remains authoritative). */
+export function couponRequiredDeliveryDate(raw: string): string | null {
+  return raw.trim().toUpperCase() === THANKSGIVING ? "2026-11-26" : null;
+}
+
 function thanksgivingQuantities(lines: Line[]) {
   const classics = lines.filter(l => l.productId === "cf").reduce((sum, l) => sum + l.qty * 12, 0);
   const filled = lines.filter(l => ["dl", "jq"].includes(l.productId)).reduce((sum, l) => sum + l.qty, 0);
