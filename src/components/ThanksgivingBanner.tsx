@@ -44,8 +44,8 @@ export default function ThanksgivingBanner() {
       <p style={{lineHeight:1.6}}>{es ? "6 medialunas clásicas + 6 rellenas de dulce de leche. Una caja para compartir." : "6 classic medialunas + 6 dulce de leche filled. One box to share."}</p>
       <div style={{fontSize:39,fontWeight:800,margin:"18px 0"}}>$35</div>
       <p style={{fontSize:13,lineHeight:1.6}}>{es ? "Entrega el 26 de noviembre · Delivery aparte · Manhattan y Brooklyn sujetos a confirmación" : "November 26 delivery · Delivery fee extra · Manhattan & Brooklyn subject to confirmation"}</p>
-      <p style={{fontSize:12,marginTop:14}}>{es ? "Código promocional:" : "Promo code:"} <strong>{offer.code}</strong></p>
-      <Link href={"/app?lang=" + locale} onClick={() => setOpen(false)} style={{display:"block",background:"#490000",color:"#F6DDBE",padding:"15px",fontWeight:700,marginTop:22,textDecoration:"none"}}>{es ? "RESERVAR MI CAJA" : "PRE-ORDER YOUR BOX"}</Link>
+      <p style={{fontSize:12,marginTop:14}}>{es ? "La promoción se seleccionará al entrar en la tienda. Elige las 12 medialunas y la fecha de entrega." : "The promotion will be selected in the shop. Choose your 12 medialunas and delivery date."}</p>
+      <Link href={"/app?lang=" + locale + "&promo=" + encodeURIComponent(offer.code)} onClick={() => setOpen(false)} style={{display:"block",background:"#490000",color:"#F6DDBE",padding:"15px",fontWeight:700,marginTop:22,textDecoration:"none"}}>{es ? "RESERVAR MI CAJA" : "PRE-ORDER YOUR BOX"}</Link>
       <button type="button" onClick={() => setOpen(false)} style={{marginTop:18,border:0,background:"none",color:"#490000",textDecoration:"underline",cursor:"pointer"}}>{es ? "Seguir mirando" : "Keep browsing"}</button>
     </dialog>
     <style>{'dialog::backdrop{background:rgba(25,0,0,.66)}'}</style>
