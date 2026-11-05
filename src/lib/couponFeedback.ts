@@ -34,7 +34,7 @@ export function couponFailureCopy(args: {
     const { classics, filled, extras } = thanksgivingQuantities(lines);
     if (extras) return en
       ? "This offer only includes complete sets of 6 fresh classics + 6 dulce de leche/ham & cheese filled medialunas per bundle. Remove other products to use the code."
-      : "Esta oferta solo incluye 6 clásicas fresh y 6 rellenas de dulce de leche/jamón y queso. Quita los demás productos para aplicar el código.";
+      : "Esta oferta solo incluye combos de 6 clásicas fresh + 6 rellenas de dulce de leche/jamón y queso. Quita los demás productos para aplicar el código.";
     return en
       ? `Each Thanksgiving bundle needs 6 classics + 6 filled medialunas ($35). You can order 2 bundles (12+12 for $70) or more. Your cart has ${classics} classics and ${filled} filled. Choose delivery on November 26.`
       : `Cada combo de Thanksgiving lleva 6 clásicas + 6 rellenas ($35). Puedes pedir 2 combos (12+12 por $70) o más. Tu carrito tiene ${classics} clásicas y ${filled} rellenas. Selecciona delivery el 26 de noviembre.`;
