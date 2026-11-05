@@ -38,6 +38,9 @@ export function deliverySchedule(raw: Partial<Record<keyof DeliverySchedule, unk
       if (validServiceDate(date) && typeof open === "boolean") deliveryExceptions[date] = open;
     }
   }
+  // Thanksgiving 2026: one explicit holiday delivery day, not every Thursday.
+  // An admin-saved false exception remains authoritative and can close the date.
+  if (!Object.hasOwn(deliveryExceptions, "2026-11-26")) deliveryExceptions["2026-11-26"] = true;
   return { deliveryDays, deliveryExceptions };
 }
 export function isDeliveryDate(date: string, schedule: DeliverySchedule): boolean {
