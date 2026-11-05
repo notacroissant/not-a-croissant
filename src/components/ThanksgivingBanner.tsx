@@ -1,53 +1,156 @@
 "use client";
+
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useI18n } from "@/context/I18nContext";
+import "./ThanksgivingBanner.css";
 
 type Offer = { available: true; code: string; price: number; deliveryDate: string };
+
 export default function ThanksgivingBanner() {
   const { locale } = useI18n();
   const es = locale === "es";
   const [offer, setOffer] = useState<Offer | null>(null);
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
     const refresh = async () => {
       try {
-        const response = await fetch("/api/campaigns/thanksgiving-banner", { cache: "no-store", signal: controller.signal });
+        const response = await fetch("/api/campaigns/thanksgiving-banner", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
         if (!response.ok) throw new Error("Campaign unavailable");
         const data = await response.json();
-        if (active) setOffer(data.available === true ? data as Offer : null);
-      } catch { if (active) setOffer(null); }
+        if (active) setOffer(data.available === true ? (data as Offer) : null);
+      } catch {
+        if (active) setOffer(null);
+      }
     };
     void refresh();
-    const id = window.setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 60000);
-    return () => { active = false; controller.abort(); clearInterval(id); };
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 60_000);
+    return () => {
+      active = false;
+      controller.abort();
+      window.clearInterval(id);
+    };
   }, []);
+
   useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    if (open && !element.open) element.showModal();
-    if (!open && element.open) element.close();
-  }, [open]);
-  useEffect(() => { if (!offer) setOpen(false); }, [offer]);
+    const node = dialog.current;
+    if (!node) return;
+    if (open && !node.open) node.showModal();
+    if (!open && node.open) node.close();
+  }, [open, offer]);
+
+  useEffect(() => {
+    if (!offer) setOpen(false);
+  }, [offer]);
+
   if (!offer) return null;
-  return <>
-    <button type="button" onClick={() => setOpen(true)} style={{ width:"100%",background:"#F6DDBE",color:"#490000",border:0,borderBottom:"1px solid rgba(73,0,0,.24)",fontSize:12,letterSpacing:".045em",fontWeight:700,padding:"12px 14px",cursor:"pointer",textAlign:"center",fontFamily:"inherit" }}>
-      {es ? "THANKSGIVING BOX · 12 MEDIALUNAS POR $35 · VER PROMO ↗" : "THANKSGIVING BOX · 12 MEDIALUNAS FOR $35 · VIEW OFFER ↗"}
-    </button>
-    <dialog ref={dialog} onClose={() => setOpen(false)} onClick={e => { if (e.target === dialog.current) setOpen(false); }} aria-labelledby="thanksgiving-title" style={{ border:"1px solid #490000",borderRadius:8,maxWidth:440,width:"calc(100% - 32px)",padding:"36px 26px",background:"#F6DDBE",color:"#490000",textAlign:"center",boxShadow:"0 22px 70px rgba(35,0,0,.3)" }}>
-      <button type="button" onClick={() => setOpen(false)} aria-label={es ? "Cerrar" : "Close"} style={{ position:"absolute",top:8,right:9,border:0,background:"none",color:"#490000",fontSize:26,cursor:"pointer",padding:"5px 12px" }}>×</button>
-      <p style={{fontSize:11,letterSpacing:".14em",fontWeight:700}}>NOT A CROISSANT™ · THANKSGIVING</p>
-      <h2 id="thanksgiving-title" style={{fontFamily:"Georgia,serif",fontSize:"clamp(26px,6vw,37px)",lineHeight:1.1,margin:"20px 0"}}>NOT YOUR ORDINARY THANKSGIVING.</h2>
-      <p style={{lineHeight:1.6}}>{es ? "6 medialunas clásicas + 6 rellenas de dulce de leche. Una caja para compartir." : "6 classic medialunas + 6 dulce de leche filled. One box to share."}</p>
-      <div style={{fontSize:39,fontWeight:800,margin:"18px 0"}}>$35</div>
-      <p style={{fontSize:13,lineHeight:1.6}}>{es ? "Entrega el 26 de noviembre · Delivery aparte · Manhattan y Brooklyn sujetos a confirmación" : "November 26 delivery · Delivery fee extra · Manhattan & Brooklyn subject to confirmation"}</p>
-      <p style={{fontSize:12,marginTop:14}}>{es ? "La promoción se seleccionará al entrar en la tienda. Elige las 12 medialunas y la fecha de entrega." : "The promotion will be selected in the shop. Choose your 12 medialunas and delivery date."}</p>
-      <Link href={"/app?lang=" + locale + "&promo=" + encodeURIComponent(offer.code)} onClick={() => setOpen(false)} style={{display:"block",background:"#490000",color:"#F6DDBE",padding:"15px",fontWeight:700,marginTop:22,textDecoration:"none"}}>{es ? "RESERVAR MI CAJA" : "PRE-ORDER YOUR BOX"}</Link>
-      <button type="button" onClick={() => setOpen(false)} style={{marginTop:18,border:0,background:"none",color:"#490000",textDecoration:"underline",cursor:"pointer"}}>{es ? "Seguir mirando" : "Keep browsing"}</button>
-    </dialog>
-    <style>{'dialog::backdrop{background:rgba(25,0,0,.66)}'}</style>
-  </>;
+
+  return (
+    <>
+      <button
+        type="button"
+        className="nac-thanks-banner"
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        aria-label={es ? "Ver la oferta especial de Thanksgiving" : "View our Thanksgiving special"}
+      >
+        <span className="nac-thanks-banner__label">
+          {es ? "THANKSGIVING · EDICIÓN ESPECIAL" : "THANKSGIVING · LIMITED EDITION"}
+        </span>
+        <span className="nac-thanks-banner__price">
+          {es ? "12 medialunas por $35" : "12 medialunas for $35"}
+        </span>
+        <span className="nac-thanks-banner__action">
+          {es ? "6 clásicas + 6 rellenas · Ver oferta" : "6 classic + 6 filled · See offer"}
+          <span aria-hidden="true"> ↗</span>
+        </span>
+      </button>
+
+      <dialog
+        ref={dialog}
+        className="nac-thanks-dialog"
+        aria-labelledby="nac-thanks-title"
+        onClose={() => setOpen(false)}
+        onClick={(event) => {
+          if (event.target === dialog.current) setOpen(false);
+        }}
+      >
+        <div className="nac-thanks-card">
+          <button
+            type="button"
+            className="nac-thanks-close"
+            onClick={() => setOpen(false)}
+            aria-label={es ? "Cerrar oferta" : "Close offer"}
+          >
+            ×
+          </button>
+          <div className="nac-thanks-card__top">
+            {/* The existing brand mascot, not an AI-generated product photo. */}
+            <img src="/mascot.svg" alt="" width="56" height="56" aria-hidden="true" />
+            <div className="nac-thanks-eyebrow">
+              {es ? "UNA CAJA PARA COMPARTIR" : "A BOX MADE TO SHARE"}
+            </div>
+            <div className="nac-thanks-brand">NOT A CROISSANT™ · NYC</div>
+            <h2 id="nac-thanks-title">NOT YOUR ORDINARY THANKSGIVING.</h2>
+            <p className="nac-thanks-intro">
+              {es
+                ? "Esta vez, lleva algo diferente a la mesa."
+                : "This year, bring something different to the table."}
+            </p>
+          </div>
+
+          <div className="nac-thanks-offer">
+            <div className="nac-thanks-offer__price">$35</div>
+            <div className="nac-thanks-offer__caption">
+              {es ? "La caja especial de 12" : "The special box of 12"}
+            </div>
+            <div className="nac-thanks-offer__divider" aria-hidden="true" />
+            <div className="nac-thanks-offer__contents">
+              <div><strong>6</strong><span>{es ? "clásicas" : "classics"}</span></div>
+              <div className="nac-thanks-offer__plus" aria-hidden="true">+</div>
+              <div><strong>6</strong><span>{es ? "rellenas" : "filled"}</span></div>
+            </div>
+          </div>
+
+          <div className="nac-thanks-details">
+            <div>
+              <span className="nac-thanks-details__label">{es ? "DÍA DE ENTREGA" : "DELIVERY DAY"}</span>
+              <strong>{es ? "26 de noviembre" : "November 26"}</strong>
+            </div>
+            <div>
+              <span className="nac-thanks-details__label">{es ? "ENTREGA" : "DELIVERY"}</span>
+              <strong>{es ? "Cargo aparte" : "Fee extra"}</strong>
+            </div>
+          </div>
+
+          <p className="nac-thanks-footnote">
+            {es
+              ? "Entrega en Manhattan y Brooklyn sujeta a confirmación. En la tienda, elige 6 clásicas, 6 rellenas y la fecha del 26 de noviembre; el código se llevará automáticamente."
+              : "Manhattan and Brooklyn delivery subject to confirmation. In the shop, choose 6 classics, 6 filled and November 26; the promo code carries over automatically."}
+          </p>
+
+          <Link
+            className="nac-thanks-cta"
+            href={"/app?lang=" + locale + "&promo=" + encodeURIComponent(offer.code)}
+            onClick={() => setOpen(false)}
+          >
+            {es ? "RESERVAR MI CAJA" : "PRE-ORDER MY BOX"}
+            <span aria-hidden="true"> ↗</span>
+          </Link>
+          <button className="nac-thanks-dismiss" type="button" onClick={() => setOpen(false)}>
+            {es ? "Seguir mirando" : "Keep browsing"}
+          </button>
+        </div>
+      </dialog>
+    </>
+  );
 }
