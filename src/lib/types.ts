@@ -330,6 +330,8 @@ export interface Coupon {
   maxDiscountCents?: number;
   discountProductIds?: string[];
   fulfillment?: "any" | "pickup" | "delivery";
+  /** Fixed-price combo: only exact matching paid items and service date qualify. */
+  bundle?: { priceCents: number; deliveryDate: string; classicProductId: string; filledProductIds: string[] };
 }
 
 /** A business expense logged by the obrador (Administración → Gastos). */
