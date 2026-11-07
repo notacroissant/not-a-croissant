@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import { agenda, esFecha, masDias, normalizarBloqueadas, type PedidoDelDia } from "@/lib/agenda";
+import { newYorkDateInput } from "@/lib/format";
 
 export const runtime = "nodejs";
 
@@ -28,7 +29,8 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const desdeParam = url.searchParams.get("desde");
-  const desde = esFecha(desdeParam) ? desdeParam : new Date().toISOString().slice(0, 10);
+  // Use the bakery’s calendar day: after 8 PM in New York UTC is already tomorrow.
+  const desde = esFecha(desdeParam) ? desdeParam : newYorkDateInput(new Date());
   const hasta = masDias(desde, DIAS - 1);
 
   const cfgSnap = await adminDb().doc("config/store").get();
