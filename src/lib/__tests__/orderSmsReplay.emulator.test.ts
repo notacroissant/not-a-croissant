@@ -125,11 +125,11 @@ describe.skipIf(!enabled)("retired SMS fields preserve order idempotency", () =>
     expect(external.create).not.toHaveBeenCalled();
   });
 
-  it("does not turn an expired, uncommitted legacy attempt into a new reservation past the cutoff", async () => {
+  it("does not turn an expired, uncommitted legacy attempt into a new reservation for a past service date", async () => {
     const saved = await seedLegacy(true, "es", { leaseUntil: 1 });
     const response = await post();
     expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ error: expect.stringContaining("24 horas") });
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining("hoy o posterior") });
     expect((await saved.ref.get()).data()).toMatchObject({ status: 400, leaseUntil: 0, fingerprint: hash(originalCanonical(currentBody())) });
     expect((await db.collection("orders").get()).empty).toBe(true);
     expect(external.create).not.toHaveBeenCalled(); expect(external.recovery).not.toHaveBeenCalled();
