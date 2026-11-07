@@ -10,6 +10,7 @@ const messages: Record<string, string> = {
   "El carrito está vacío": "Your cart is empty.",
   "Revisa los productos y cantidades del carrito": "Please check the products and quantities in your cart.",
   "Elige una fecha con al menos 24 horas antes del inicio del día en Nueva York": "Choose a date at least 24 hours before that day begins in New York.",
+  "Elige una fecha de hoy o posterior según el calendario de Nueva York": "Choose today or a later date using the New York calendar.",
   "Para delivery necesitamos calle, ciudad y código postal": "For delivery, please enter the street, city and ZIP code.",
   "Para delivery necesitamos un teléfono de contacto": "For delivery, please enter a contact phone number.",
   "No pudimos confirmar esa dirección. Revísala y elige una de las sugerencias": "We couldn't confirm that address. Please check it and select one of the suggestions.",
