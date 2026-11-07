@@ -32,8 +32,8 @@ describe("catalog data", () => {
     expect(Object.keys(CATALOG_BY_ID).sort()).toEqual(["cf", "cp", "cz", "dl", "jq"]);
   });
 
-  it("requires 24h lead time", () => {
-    expect(MIN_LEAD_HOURS).toBe(24);
+  it("allows same-day orders with no advance notice requirement", () => {
+    expect(MIN_LEAD_HOURS).toBe(0);
   });
 });
 
