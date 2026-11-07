@@ -12,7 +12,7 @@ let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   Object.assign(store, { preordersOpen: true, loading: false, error: false });
   vi.useFakeTimers();
-  vi.setSystemTime(new Date("2026-10-05T03:59:59.999Z"));
+  vi.setSystemTime(new Date("2026-10-07T03:59:59.998Z"));
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true }))));
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
@@ -40,12 +40,12 @@ async function submit() {
   await act(async () => { host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
 }
 
-it.each<Locale>(["es", "en"])("rechecks %s inquiry submission after a missed cutoff, and accepts an explicitly corrected date", async locale => {
+it.each<Locale>(["es", "en"])("rechecks %s inquiry submission after New York midnight, and accepts an explicitly corrected date", async locale => {
   await ready(locale);
   const button = () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
   expect(button().disabled).toBe(false);
   // A suspended browser may deliver the submit event before its overdue timeout.
-  vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
+  vi.setSystemTime(new Date("2026-10-07T04:00:00.001Z"));
   expect(host.querySelector<HTMLInputElement>('input[type="date"]')!.min).toBe("2026-10-06");
   await submit();
   expect(fetch).not.toHaveBeenCalled();
@@ -65,7 +65,7 @@ it.each<Locale>(["es", "en"])("rechecks %s inquiry submission after a missed cut
   expect(JSON.parse(String(request[1]?.body)).date).toBe("2026-10-07");
 });
 
-it("updates an open inquiry at the cutoff before another user action", async () => {
+it("updates an open inquiry at midnight before another user action", async () => {
   await ready();
   await act(async () => { await vi.advanceTimersByTimeAsync(2); });
   const date = host.querySelector<HTMLInputElement>('input[type="date"]')!;
