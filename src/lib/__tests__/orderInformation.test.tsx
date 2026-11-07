@@ -103,7 +103,7 @@ it.each(['focus', 'pageshow', 'visibilitychange'])('refreshes a suspended tab on
   expect(input.min).toBe('2026-10-07');
   expect(input.value).toBe('2026-10-06');
   expect(host.textContent).toContain('2026-10-07');
-  expect(host.querySelector('[aria-label="Próximas fechas para retiro"]')!.textContent).toContain('7 oct');
+  expect(host.querySelector('[aria-label="Próximas fechas para retiro"]')!.textContent).toContain('7 de oct');
 });
 
 it('rolls over at New York midnight after the DST fall-back day', async () => {
