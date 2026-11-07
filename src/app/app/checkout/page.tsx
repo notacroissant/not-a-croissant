@@ -29,7 +29,7 @@ import { useI18n } from "@/context/I18nContext";
 import { fmtCents, fmtQtyUnit, isPickupDateValid, minPickupDate } from "@/lib/format";
 import { useAgenda, avisoDeFecha, primerosLibres } from "@/components/useAgenda";
 import { deliveryMinimumMissing, deliveryMinimumMessage, MIN_DELIVERY_MEDIALUNAS } from "@/lib/deliveryMinimum";
-import { halfDozenRuleOk, MIN_LEAD_HOURS, soloHalfOk } from "@/lib/catalog";
+import { halfDozenRuleOk, soloHalfOk } from "@/lib/catalog";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import { usePickupDateLimit } from "@/components/usePickupDateLimit";
 import type { CouponType, DeliveryAddress, Order } from "@/lib/types";
@@ -743,7 +743,7 @@ export default function CheckoutPage() {
               </> : <>
                 <div className="quick-date-choices">{dateChoices.map(date => <button key={date} type="button" aria-pressed={date === pickupDate} onClick={() => setPickupDate(date)}>{new Date(`${date}T12:00:00Z`).toLocaleDateString(locale === "en" ? "en-US" : "es-US", { weekday: "short", day: "numeric", month: "short" })}</button>)}</div>
                 <label>{t("checkout.preferredDate")}<input type="date" data-checkout-field="date" aria-label={t("checkout.preferredDate")} className="field" value={pickupDate} min={minDate} aria-invalid={!!displayedDateWarning} aria-describedby={displayedDateWarning ? "checkout-date-error" : undefined} onChange={e => setPickupDate(e.target.value)} /></label>
-                <small>{t("ordering.availableDatesNotice", { hours: MIN_LEAD_HOURS })}</small>
+                <small>{t("ordering.availableDatesNotice")}</small>
                 {displayedDateWarning && <div id="checkout-date-error" className="quick-field-error" role="status">{displayedDateWarning}{otrosDias.length > 0 && <div className="quick-date-choices">{otrosDias.map(date => <button key={date} type="button" onClick={() => setPickupDate(date)}>{new Date(`${date}T12:00:00Z`).toLocaleDateString(locale === "en" ? "en-US" : "es-US", { weekday: "short", day: "numeric", month: "short" })}</button>)}</div>}</div>}
               </>}
             </div>
