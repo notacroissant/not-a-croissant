@@ -70,7 +70,7 @@ it('labels the selected shop calendar and hides date suggestions on lookup failu
 });
 
 it('updates suggestions at the exact cutoff and preserves an expired selected date with a warning', async () => {
-  vi.setSystemTime(new Date('2026-10-05T03:59:59.999Z'));
+  vi.setSystemTime(new Date('2026-10-07T03:59:59.998Z'));
   state.date = '2026-10-06';
   await render(true);
   const input = () => host.querySelector<HTMLInputElement>('input[type="date"]')!;
@@ -92,7 +92,7 @@ it.each(['focus', 'pageshow', 'visibilitychange'])('refreshes a suspended tab on
   state.date = '2026-10-06';
   await render(true, 'es');
   vi.setSystemTime(new Date('2026-10-07T16:00:00Z'));
-  expect(host.querySelector<HTMLInputElement>('input[type="date"]')!.min).toBe('2026-10-06');
+  expect(host.querySelector<HTMLInputElement>('input[type="date"]')!.min).toBe('2026-10-04');
   await act(async () => {
     if (event === 'visibilitychange') {
       vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
@@ -100,21 +100,21 @@ it.each(['focus', 'pageshow', 'visibilitychange'])('refreshes a suspended tab on
     } else window.dispatchEvent(new Event(event));
   });
   const input = host.querySelector<HTMLInputElement>('input[type="date"]')!;
-  expect(input.min).toBe('2026-10-09');
+  expect(input.min).toBe('2026-10-07');
   expect(input.value).toBe('2026-10-06');
-  expect(host.textContent).toContain('2026-10-09');
-  expect(host.querySelector('[aria-label="Próximas fechas para retiro"]')!.textContent).not.toContain('7 oct');
+  expect(host.textContent).toContain('2026-10-07');
+  expect(host.querySelector('[aria-label="Próximas fechas para retiro"]')!.textContent).toContain('7 de oct');
 });
 
-it('uses the shifted cutoff during the New York fall-back day instead of waiting for local midnight', async () => {
-  vi.setSystemTime(new Date('2026-11-01T04:59:59.999Z'));
-  state.date = '2026-11-02';
+it('rolls over at New York midnight after the DST fall-back day', async () => {
+  vi.setSystemTime(new Date('2026-11-02T04:59:59.998Z'));
+  state.date = '2026-11-01';
   await render(true);
-  expect(host.querySelector<HTMLInputElement>('input[type="date"]')!.min).toBe('2026-11-02');
+  expect(host.querySelector<HTMLInputElement>('input[type="date"]')!.min).toBe('2026-11-01');
   await act(async () => { await vi.advanceTimersByTimeAsync(2); });
   const input = host.querySelector<HTMLInputElement>('input[type="date"]')!;
-  expect(input.min).toBe('2026-11-03');
-  expect(input.value).toBe('2026-11-02');
+  expect(input.min).toBe('2026-11-02');
+  expect(input.value).toBe('2026-11-01');
   expect(input.getAttribute('aria-invalid')).toBe('true');
-  expect(host.textContent).toContain('2026-11-03');
+  expect(host.textContent).toContain('2026-11-02');
 });

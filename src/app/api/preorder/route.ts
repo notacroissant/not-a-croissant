@@ -42,7 +42,7 @@ export async function POST(req: Request) {
   const parsedDate = new Date(date + "T12:00:00Z");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsedDate.getTime())
     || parsedDate.toISOString().slice(0, 10) !== date || !isPickupDateValid(date, new Date(Date.now()))) {
-    return NextResponse.json({ error: "Elige una fecha con al menos 24 horas antes del inicio del día en Nueva York." }, { status: 400 });
+    return NextResponse.json({ error: "Elige una fecha de hoy o posterior según el calendario de Nueva York." }, { status: 400 });
   }
   if (body.fulfillment !== "pickup" && body.fulfillment !== "delivery") {
     return NextResponse.json({ error: "Elige retiro o entrega" }, { status: 400 });
@@ -58,12 +58,12 @@ export async function POST(req: Request) {
   };
   const db = adminDb();
   const ref = db.collection("preorders").doc();
-  // Check closure and lead time in the same transaction as the write,
+  // Check closure and that the selected date is not in the past in the same transaction,
   // including forms left open and delayed or retried transactions.
   const unavailable = await db.runTransaction(async (tx) => {
     const cfg = (await tx.get(db.doc("config/store"))).data() ?? {};
     if (cfg.preordersOpen === false) return "No estamos recibiendo solicitudes en este momento.";
-    if (!isPickupDateValid(date, new Date(Date.now()))) return "Elige una fecha con al menos 24 horas antes del inicio del día en Nueva York.";
+    if (!isPickupDateValid(date, new Date(Date.now()))) return "Elige una fecha de hoy o posterior según el calendario de Nueva York.";
     tx.create(ref, data);
     return null;
   });
