@@ -34,11 +34,6 @@ export default async function BakeAtHomePage({ searchParams }: GuideProps) {
     step1a: "Saca las medialunas del congelador cuando vayas a empezar. Colócalas sobre una bandeja fría con papel de horno, separadas unos 5 cm.",
     step1b: "Cúbrelas con una tapa o film holgado que no toque la masa. Déjalas en un lugar templado, idealmente a 24 °C (75 °F), unas 5–6 horas como referencia.",
     step1c: "Estarán listas cuando estén infladas, casi hayan duplicado su tamaño y tiemblen ligeramente al mover con cuidado la bandeja. Si la habitación está más fría, necesitarán más tiempo.",
-    before: "ANTES",
-    beforeSub: "Pequeñas y compactas",
-    after: "LISTAS PARA EL HORNO",
-    afterSub: "Infladas y con ligero movimiento",
-    photoNote: "Imágenes ilustrativas provisionales; se sustituirán por fotografías reales de NOT.",
     step2: "HORNEAR",
     step2a: "Precalienta bien el horno a 175 °C (350 °F). Retira la cubierta, coloca la bandeja en la rejilla central y hornea entre 15 y 20 minutos, hasta que estén uniformemente doradas.",
     step2b: "Opcional: pincela suavemente con huevo batido antes de hornear para conseguir más brillo. Cada horno es diferente: observa el color en los últimos minutos.",
@@ -53,7 +48,6 @@ export default async function BakeAtHomePage({ searchParams }: GuideProps) {
     footerTitle: "¿Cómo quedaron?",
     footerSub: "Enséñanos tu horneada: etiqueta a @notacroissantnyc.",
     shop: "Volver a la tienda",
-    photoDisclaimer: "Fotos provisionales creadas como referencia visual.",
   } : {
     eyebrow: "NOT A CROISSANT · AT-HOME GUIDE",
     title: "YOUR OVEN. OUR MEDIALUNAS.",
@@ -69,11 +63,6 @@ export default async function BakeAtHomePage({ searchParams }: GuideProps) {
     step1a: "Remove the medialunas from the freezer when you are ready to begin. Place on a cool, parchment-lined baking tray, about 2 in (5 cm) apart.",
     step1b: "Cover with a roomy lid or loose wrap that does not touch the dough. Let rise in a warm spot, ideally 75 °F (24 °C), for approximately 5–6 hours as a guide.",
     step1c: "They are ready when puffy, nearly doubled in size and gently wobbling when you carefully shake the tray. A cooler room may require more time.",
-    before: "BEFORE",
-    beforeSub: "Small and firm",
-    after: "READY TO BAKE",
-    afterSub: "Puffy, with a gentle wobble",
-    photoNote: "Temporary illustrative images; these will be replaced with actual NOT photos.",
     step2: "BAKE",
     step2a: "Fully preheat the oven to 350 °F (175 °C). Remove the cover, place the tray on the middle rack and bake for about 15–20 minutes until evenly golden brown.",
     step2b: "Optional: brush lightly with beaten egg before baking for a shinier finish. Ovens vary, so keep an eye on the color near the end.",
@@ -88,7 +77,6 @@ export default async function BakeAtHomePage({ searchParams }: GuideProps) {
     footerTitle: "How did yours turn out?",
     footerSub: "Show us your bake: tag @notacroissantnyc.",
     shop: "Back to the shop",
-    photoDisclaimer: "Temporary generated photos for visual reference.",
   };
 
   return (
@@ -132,17 +120,6 @@ export default async function BakeAtHomePage({ searchParams }: GuideProps) {
             <h2>{c.step1}</h2>
             <p>{c.step1a}</p><p>{c.step1b}</p><p>{c.step1c}</p>
           </div>
-          <div className="bake-photo-grid">
-            <figure>
-              <Image src="/bake-at-home/before.webp" width={320} height={218} alt={es ? "Tres medialunas crudas, pequeñas, antes de leudar (imagen ilustrativa)" : "Three smaller raw medialunas before proofing (illustrative image)"} unoptimized />
-              <figcaption><b>{c.before}</b><span>{c.beforeSub}</span></figcaption>
-            </figure>
-            <figure>
-              <Image src="/bake-at-home/after.webp" width={320} height={218} alt={es ? "Tres medialunas crudas visiblemente infladas tras leudar (imagen ilustrativa)" : "Three puffed raw medialunas after proofing (illustrative image)"} unoptimized />
-              <figcaption><b>{c.after}</b><span>{c.afterSub}</span></figcaption>
-            </figure>
-          </div>
-          <p className="bake-photo-note">{c.photoNote}</p>
         </article>
 
         <div className="bake-small-steps">
@@ -177,7 +154,6 @@ export default async function BakeAtHomePage({ searchParams }: GuideProps) {
             <Link href="/app">{c.shop} ↗</Link>
           </div>
         </div>
-        <p className="bake-final-note">{c.photoDisclaimer}</p>
       </footer>
     </main>
   );
