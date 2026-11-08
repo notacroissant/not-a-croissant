@@ -78,6 +78,27 @@ describe.skipIf(!enabled)("durable payment and expiration notifications", () => 
     const payload = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
     expect(payload.text).toContain("Please do not pay this cancelled order"); expect(payload.reply_to).toBe("orders@notacroissant.com");
   });
+  it("includes the Bake at Home link once for a paid frozen cart, including webhook retries", async () => {
+    await seed("frozen", { items: [{ productId: "cz", name: "Classic frozen", emoji: "❄️",
+      unit: "dozen", qty: 1, unitPriceCents: 3000, lineTotalCents: 3000 }] });
+    const responses = await Promise.all([paid("frozen"), paid("frozen")]);
+    expect(responses.every(r => r.status === 200)).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const payload = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+    expect(payload.text).toContain("https://www.notacroissant.com/bake-at-home?lang=en");
+    const saved = (await db.doc(`orderEmailEvents/${events.orderEmailEventId("frozen", "payment-confirmed")}`).get()).data();
+    expect(saved?.hasFrozenClassics).toBe(true);
+  });
+
+  it("never includes the guide link in a paid fresh-only cart", async () => {
+    await seed("fresh", { items: [{ productId: "cf", name: "Classic fresh", emoji: "🥐",
+      unit: "dozen", qty: 1, unitPriceCents: 3000, lineTotalCents: 3000 }] });
+    await paid("fresh");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const payload = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+    expect(payload.text).not.toContain("/bake-at-home");
+  });
+
   it("keeps uncertain sends visible and never retries them after provider deduplication expires", async () => {
     vi.mocked(fetch).mockRejectedValueOnce(new Error("synthetic timeout"));
     await seed("uncertain"); await paid("uncertain");
