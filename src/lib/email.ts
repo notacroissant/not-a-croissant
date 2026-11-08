@@ -1,4 +1,5 @@
 import { orderItemName } from './catalog';
+import { frozenBakeGuideEmailSection } from "./frozenBakeGuide";
 import { serviceDateLabel, timeSlotLabel, type TimeSlot } from './serviceSchedule';
 import "server-only";
 import { guestLinkForEmail } from "./guest";
@@ -211,7 +212,7 @@ export const escapeHtml = (s: string) =>
 
 // ── Ready-made templates ─────────────────────────────────────────────
 
-export function orderConfirmationEmail(orderNum: string, totalCents: number, isZelle: boolean, locale: Locale = "es", fulfillment?: "pickup" | "delivery") {
+export function orderConfirmationEmail(orderNum: string, totalCents: number, isZelle: boolean, locale: Locale = "es", fulfillment?: "pickup" | "delivery", hasFrozenClassics = false) {
   const en = locale === "en";
   const next = fulfillment === "delivery"
     ? (en ? "We will check your address and confirm the delivery date before requesting payment. Please do not pay yet." : "Revisaremos tu dirección y confirmaremos la fecha de entrega antes de solicitar el pago. Todavía no envíes el pago.")
@@ -225,7 +226,7 @@ export function orderConfirmationEmail(orderNum: string, totalCents: number, isZ
     body: `<p>${en ? "Thanks for your order! We received order" : "¡Gracias por tu pedido! Recibimos el pedido"} <b>${escapeHtml(orderNum)}</b> · <b>${money(totalCents)}</b>.</p>
       <p>${next}</p>
       <p>${cta(siteUrl() + "/app/orders", en ? "View my order" : "Ver mi pedido")}</p>
-      <p style="font-size:13px">${en ? "Keep this email to return to your order and upload your receipt later." : "Guarda este correo para volver a tu pedido y subir el comprobante más tarde."}</p>`,
+      <p style="font-size:13px">${en ? "Keep this email to return to your order and upload your receipt later." : "Guarda este correo para volver a tu pedido y subir el comprobante más tarde."}</p>${hasFrozenClassics ? frozenBakeGuideEmailSection(locale) : ""}`,
   };
 }
 
@@ -305,7 +306,7 @@ export function orderExpiredEmail(orderNum: string, locale: Locale = "es") {
   };
 }
 
-export function paymentConfirmedEmail(orderNum: string, totalCents: number, locale: Locale = "es") {
+export function paymentConfirmedEmail(orderNum: string, totalCents: number, locale: Locale = "es", hasFrozenClassics = false) {
   if (locale === "en") {
     return {
     correo: "pago-confirmado" as const,
@@ -313,7 +314,7 @@ export function paymentConfirmedEmail(orderNum: string, totalCents: number, loca
       subject: `Payment confirmed — order ${orderNum} ✓`,
       preview: `We confirmed your ${money(totalCents)} payment for order ${orderNum}.`,
       body: `<p style="margin:0 0 12px">✓ We confirmed your payment of <b>${money(totalCents)}</b> for order <b>${orderNum}</b>.</p>
-      <p style="margin:0">You can check the date and fulfillment details in your order.</p>`,
+      <p style="margin:0">You can check the date and fulfillment details in your order.</p>${hasFrozenClassics ? frozenBakeGuideEmailSection(locale) : ""}`,
     };
   }
   return {
@@ -322,7 +323,7 @@ export function paymentConfirmedEmail(orderNum: string, totalCents: number, loca
     subject: `Pago confirmado — pedido ${orderNum} ✓`,
     preview: `Confirmamos tu pago de ${money(totalCents)} del pedido ${orderNum}.`,
     body: `<p style="margin:0 0 12px">✓ Confirmamos tu pago de <b>${money(totalCents)}</b> para el pedido <b>${orderNum}</b>.</p>
-      <p style="margin:0">Puedes consultar la fecha y los datos de entrega o retiro en tu pedido.</p>`,
+      <p style="margin:0">Puedes consultar la fecha y los datos de entrega o retiro en tu pedido.</p>${hasFrozenClassics ? frozenBakeGuideEmailSection(locale) : ""}`,
   };
 }
 
