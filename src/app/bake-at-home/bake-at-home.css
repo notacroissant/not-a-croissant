@@ -29,13 +29,6 @@
 .bake-step-copy { min-width: 0; }
 .bake-step-copy h2 { font-family: var(--font-display), sans-serif; font-size: clamp(23px,2.4vw,32px); letter-spacing: -.04em; line-height: 1.12; margin: 0 0 22px; }
 .bake-step-copy p { max-width: 730px; line-height: 1.75; font-size: 15px; margin: 0 0 15px; color: #4f1d1d; }
-.bake-photo-grid { grid-column: 2; display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 21px; }
-.bake-photo-grid figure { margin: 0; min-width: 0; background: #f6ddbe; }
-.bake-photo-grid img { width: 100%; aspect-ratio: 320 / 218; object-fit: cover; display: block; }
-.bake-photo-grid figcaption { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; row-gap: 3px; padding: 12px 14px 14px; }
-.bake-photo-grid figcaption b { font-size: 12px; letter-spacing: .07em; }
-.bake-photo-grid figcaption span { font-size: 12px; color: #6c4242; }
-.bake-photo-note { grid-column: 2; font-size: 11px; margin: 11px 0 0; color: #765346; }
 .bake-small-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 19px; margin-top: 19px; }
 .bake-small-steps .bake-step { grid-template-columns: 1fr; gap: 16px; align-content: start; }
 .bake-small-steps .bake-step-index { font-size: 37px; }
@@ -54,7 +47,6 @@
 .bake-footer-eyebrow { opacity: .77; margin-bottom: 16px !important; font-size: 10px !important; }
 .bake-footer-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 13px; flex: none; }
 .bake-footer-actions a { color: #f6ddbe; font-weight: 700; font-size: 13px; text-decoration: underline; text-underline-offset: 4px; }
-.bake-footer .bake-final-note { max-width: 1100px; margin: 36px auto 0; width: min(1100px, calc(100% - 48px)); color: rgba(246,221,190,.64); font-size: 10px; }
 @media (max-width: 800px) {
   .bake-hero-grid { grid-template-columns: 1fr; gap: 28px; }
   .bake-metrics { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; padding: 16px; }
@@ -82,11 +74,6 @@
   .bake-step-index { font-size: 32px; }
   .bake-step-copy h2 { font-size: 25px; margin-bottom: 16px; }
   .bake-step-copy p { font-size: 14px; line-height: 1.7; }
-  .bake-photo-grid { grid-column: 1; gap: 8px; margin-top: 12px; }
-  .bake-photo-grid figcaption { padding: 10px; }
-  .bake-photo-grid figcaption b { font-size: 10px; }
-  .bake-photo-grid figcaption span { font-size: 10px; }
-  .bake-photo-note { grid-column: 1; }
   .bake-footer-inner { align-items: start; flex-direction: column; }
   .bake-footer-actions { align-items: flex-start; }
 }
