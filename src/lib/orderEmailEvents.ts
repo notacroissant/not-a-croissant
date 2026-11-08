@@ -4,9 +4,10 @@ import { adminDb } from "./firebase/admin";
 import type { Order } from "./types";
 import type { Locale } from "./i18n";
 import { namedEmailId } from "./emailDelivery";
+import { orderHasFrozenClassics } from "./frozenBakeGuide";
 
 export type OrderEmailKind = "payment-confirmed" | "unpaid-expired";
-type Event = { orderId: string; kind: OrderEmailKind; to: string; orderNum: string; locale: Locale; amountCents: number; createdAt: number; pending: boolean; attempts: number; nextAttemptAt: number; leaseUntil?: number; attempt?: string };
+type Event = { orderId: string; kind: OrderEmailKind; to: string; orderNum: string; locale: Locale; amountCents: number; hasFrozenClassics?: boolean; createdAt: number; pending: boolean; attempts: number; nextAttemptAt: number; leaseUntil?: number; attempt?: string };
 export const orderEmailEventId = (orderId: string, kind: OrderEmailKind) => createHash("sha256").update(`${kind}:${orderId}`).digest("hex");
 
 /** Call only on the state transition, in the same transaction as the order.
@@ -17,6 +18,7 @@ export function queueOrderEmail(tx: FirebaseFirestore.Transaction, order: Order,
   tx.set(adminDb().doc(`orderEmailEvents/${orderEmailEventId(order.id, kind)}`), {
     orderId: order.id, kind, to: order.customerEmail, orderNum: order.orderNum,
     locale: order.locale === "en" ? "en" : "es", amountCents: order.totalCents,
+    hasFrozenClassics: orderHasFrozenClassics(order.items),
     createdAt: now, pending: true, attempts: 0, nextAttemptAt: now, leaseUntil: 0,
   });
 }
@@ -40,7 +42,7 @@ export async function dispatchOrderEmail(orderId: string, kind: OrderEmailKind):
     if (!event) return;
     const mailer = await import("./email");
     const mail = kind === "payment-confirmed"
-      ? mailer.paymentConfirmedEmail(event.orderNum, event.amountCents, event.locale)
+      ? mailer.paymentConfirmedEmail(event.orderNum, event.amountCents, event.locale, event.hasFrozenClassics === true)
       : mailer.orderExpiredEmail(event.orderNum, event.locale);
     const dedupeKey = `order-event:${kind}:v1`;
     const sent = await mailer.sendEmail({ orderId, dedupeKey, to: event.to, ...mail });
