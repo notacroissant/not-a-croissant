@@ -287,6 +287,23 @@ describe("cada plantilla dice qué correo es", () => {
 });
 
 
+describe("Bake at Home emails for frozen purchases", () => {
+  it.each(["es", "en"] as const)("adds the bilingual guide link to frozen order and payment messages (%s)", locale => {
+    const receipt = orderConfirmationEmail("NAC-FROZEN", 3000, false, locale, "pickup", true);
+    const paid = paymentConfirmedEmail("NAC-FROZEN", 3000, locale, true);
+    for (const email of [receipt, paid]) {
+      expect(email.body).toContain(`https://www.notacroissant.com/bake-at-home?lang=${locale}`);
+      expect(email.body).toContain(locale === "en" ? "vacuum-sealed" : "envasadas al vacío");
+      expect(htmlToText(email.body)).toContain("/bake-at-home");
+    }
+  });
+
+  it("does not include a guide in fresh-only receipts or payments", () => {
+    expect(orderConfirmationEmail("NAC-FRESH", 3000, false, "en", "pickup").body).not.toContain("/bake-at-home");
+    expect(paymentConfirmedEmail("NAC-FRESH", 3000, "en").body).not.toContain("/bake-at-home");
+  });
+});
+
 describe("customer email accuracy", () => {
   it.each(["es", "en"] as const)("does not claim payment or a new 72-hour wait on receipt (%s)", locale => {
     for (const isZelle of [true, false]) {
