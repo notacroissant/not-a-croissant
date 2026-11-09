@@ -4,18 +4,19 @@ import type { Order } from "@/lib/types";
 import { isTestOrder, kitchenDate } from "@/lib/kitchen";
 import { sortAdminOrders, type AdminOrderSort } from "@/lib/adminOrderSort";
 import { adminOrderAttention, adminPaymentSummary } from "@/lib/adminOrderAttention";
-import { needsCoordination } from "@/lib/adminWorkQueues";
+import { needsCoordination, awaitingCustomerProof } from "@/lib/adminWorkQueues";
 import { adminOrderDateError, adminOrderDateSummary, DEFAULT_ORDER_DATE_FILTER, matchesAdminOrderDate, type AdminOrderDateField, type AdminOrderDatePeriod } from "@/lib/adminOrderDateFilter";
 import OrderSummaryRow from "./OrderSummaryRow";
 import ShareOrderLink from "./ShareOrderLink";
 import styles from "./ordersList.module.css";
 
-export type OrderListFilter = "new" | "all" | "done" | "active" | "coordinar" | "pending" | "sinfactura" | "cancelled" | "address" | "proof" | "coordinate";
+export type OrderListFilter = "new" | "all" | "done" | "active" | "coordinar" | "pending" | "sinfactura" | "cancelled" | "address" | "proof" | "coordinate" | "waiting";
 function matches(order: Order, filter: OrderListFilter, unread: Set<string>) {
   const real = !isTestOrder(order, order.adminNote || "");
   const open = real && !order.cancelledAt && order.paymentStatus !== "refunded";
   switch (filter) {
     case "coordinate": return needsCoordination(order);
+    case "waiting": return awaitingCustomerProof(order);
     case "active": return open && order.status < 4;
     case "new": return open && order.status < 4 && unread.has(order.id);
     case "pending": return open && adminPaymentSummary(order).dueCents > 0;
@@ -28,7 +29,7 @@ function matches(order: Order, filter: OrderListFilter, unread: Set<string>) {
     default: return true;
   }
 }
-const labels: Record<OrderListFilter, string> = { active: "Activos", coordinate: "Por coordinar", new: "Nuevos", pending: "Por cobrar", all: "Todos", coordinar: "Fecha por confirmar", done: "Entregados", sinfactura: "Sin factura", cancelled: "Cancelados", address: "Revisar dirección", proof: "Revisar comprobantes" };
+const labels: Record<OrderListFilter, string> = { active: "Activos", coordinate: "Por coordinar", new: "Nuevos", pending: "Por cobrar", all: "Todos", coordinar: "Fecha por confirmar", done: "Entregados", sinfactura: "Sin factura", cancelled: "Cancelados", address: "Revisar dirección", proof: "Revisar comprobantes", waiting: "Zelle sin comprobante" };
 const primary: OrderListFilter[] = ["active", "coordinate", "all"];
 
 export default function OrdersList({ orders, unread, onOpen, seed, historyIncomplete = false }: {
