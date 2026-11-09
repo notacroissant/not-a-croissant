@@ -24,7 +24,7 @@ const statusLabel: Record<string, string> = { sending: "Enviando", accepted: "Ac
 const time = (date: number) => new Date(date).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
 const day = (date: number) => new Date(date).toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" });
 const clock = (date: number) => new Date(date).toLocaleString("es", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen = false, onCreateOrder }: { onCreateOrder?: (payload: Record<string, unknown>) => Promise<string | null>; orders: Order[]; onOpenOrder: (id: string, tab?: OrderWorkspaceTab) => void; orderWorkspaceOpen?: boolean }) {
+export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen = false }: { orders: Order[]; onOpenOrder: (id: string, tab?: OrderWorkspaceTab) => void; orderWorkspaceOpen?: boolean }) {
   const { user, profile, getToken } = useAuth();
   const [config, setConfig] = useState<Config | null>(null), [threads, setThreads] = useState<WhatsappThread[]>([]), [selected, setSelected] = useState("");
   const [thread, setThread] = useState<WhatsappThread | null>(null), [messages, setMessages] = useState<WhatsappMessage[]>([]);
