@@ -28,6 +28,16 @@ it("routes priorities to the corresponding work area instead of stacking another
   }
   expect(host.querySelector('[aria-label="Lista de pedidos"]')).toBeNull();
 });
+it("separates Zelle customers who have not uploaded a receipt from urgent payments", async () => {
+  const go = vi.fn(), onOrdersView = vi.fn();
+  const orders = [order("waiting", { status: 0, paymentStatus: "pending", zelleProofUrl: null }),
+    order("proof", { status: 0, paymentStatus: "pending", zelleProofUrl: "proof" })];
+  await act(async () => root.render(<HoyTab orders={orders} go={go} onOrdersView={onOrdersView} preorderCount={0} whatsappUnread={0} />));
+  expect(button("Revisar cobros").textContent).toContain("1");
+  expect(host.textContent).toContain("1 pedido Zelle espera comprobante del cliente");
+  await act(async () => button("Ver pedidos en espera").click());
+  expect(onOrdersView).toHaveBeenCalledWith("waiting");
+});
 it("keeps all prepared deliveries visible and preserves the selected filter on live updates", async () => {
   const onOpen = vi.fn();
   const orders = [order("old", { status: 3, fulfillment: "delivery", confirmedDate: "2026-10-01" }), order("undated", { status: 2, confirmedDate: null }), order("making"), order("done", { status: 4 })];

@@ -1,6 +1,6 @@
 import type { Order } from "./types";
 import { isTestOrder } from "./kitchen";
-import { adminOrderAttention, adminPaymentSummary } from "./adminOrderAttention";
+import { adminOrderAttention, adminPaymentSummary, zelleAwaitingCustomer } from "./adminOrderAttention";
 
 /** Shared display queues. Opening a queue never authorizes a state or payment change. */
 export function operationalOrder(order: Order) {
@@ -13,10 +13,12 @@ export function needsCoordination(order: Order) {
   return kind === "address" || kind === "date";
 }
 
+export function awaitingCustomerProof(order: Order) { return operationalOrder(order) && zelleAwaitingCustomer(order); }
+
 export function needsPaymentReview(order: Order) {
   if (isTestOrder(order, order.adminNote || "")) return false;
   if (order.refundOperation && order.refundOperation.status !== "completed") return true;
-  return operationalOrder(order) && (!!order.stripeInvoiceSyncReview || adminPaymentSummary(order).dueCents > 0);
+  return operationalOrder(order) && (!awaitingCustomerProof(order) || !!order.stripeInvoiceSyncReview) && (!!order.stripeInvoiceSyncReview || adminPaymentSummary(order).dueCents > 0);
 }
 
 export function awaitsHandoff(order: Order) {

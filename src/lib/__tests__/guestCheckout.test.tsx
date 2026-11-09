@@ -166,13 +166,17 @@ it("keeps a valid checkout receipt after cancel or an invalid replacement and se
       Object.defineProperty(input, "files", { configurable: true, value: files });
       await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
     };
-    expect(submit().disabled).toBe(true);
+    expect(submit().disabled).toBe(false);
+    expect(submit().textContent).toContain("Elegir foto del comprobante");
+    expect(host.textContent).toContain("el pago NO está confirmado");
+    expect(host.querySelector('section[aria-label="Datos para la transferencia Zelle"]')?.textContent).toContain(publicStoreConfig().zelleRecipient);
     const file = new File(["synthetic receipt"], "receipt.jpg", { type: "image/jpeg" });
     await choose([file]); await choose([]);
     await choose([new File(["invalid"], "video.mp4", { type: "video/mp4" })]);
     expect(host.querySelector('img[src="blob:checkout-proof"]')).not.toBeNull();
     expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("es", "checkout.zelleImageOnly"));
     expect(submit().disabled).toBe(false);
+    expect(submit().textContent).toContain(t("es", "common.sendProof"));
     expect(mocks.upload).not.toHaveBeenCalled();
     let finish!: () => void;
     mocks.upload.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { fmtCents, formatOrderDate } from "@/lib/format";
 import { formatPhoneDisplay } from "@/lib/phone";
-import { needsPaymentReview } from "@/lib/adminWorkQueues";
+import { needsPaymentReview, awaitingCustomerProof } from "@/lib/adminWorkQueues";
 import OrderSummaryRow from "./OrderSummaryRow";
 import styles from "./dailyWork.module.css";
 import { zelleNeedsReview } from "@/lib/zelleReview";
@@ -14,6 +14,7 @@ export default function PendingPayments({ orders, onOpen }: { orders: Order[]; o
   const [queue, setQueue] = useState("all");
   const [search, setSearch] = useState("");
   const pending = orders.filter(needsPaymentReview);
+  const waiting = orders.filter(awaitingCustomerProof);
   const refunds = pending.filter(o => o.refundOperation && o.refundOperation.status !== "completed");
   const zelle = pending.filter(o => !o.cancelledAt && o.paymentMethod === "zelle" && o.paymentStatus === "pending");
   const invoices = pending.filter(o => !o.cancelledAt && o.stripeInvoiceId && o.stripeInvoiceStatus !== "void" && (o.paymentStatus !== "paid" || o.stripeInvoiceSyncReview));
@@ -22,7 +23,7 @@ export default function PendingPayments({ orders, onOpen }: { orders: Order[]; o
     { key: "all", label: "Todos por revisar", rows: pending },
     { key: "zelle", label: "Zelle con comprobante", rows: zelle.filter(o => o.zelleProofUrl) },
     { key: "review", label: "Comprobantes con avisos", rows: zelle.filter(zelleNeedsReview) },
-    { key: "missing", label: "Zelle sin comprobante", rows: zelle.filter(o => !o.zelleProofUrl) },
+    { key: "missing", label: "Esperando comprobante · cliente", rows: waiting },
     { key: "invoices", label: "Facturas Stripe", rows: invoices },
     { key: "other", label: "Saldos y otros pagos", rows: other },
     { key: "refunds", label: "Devoluciones por resolver", rows: refunds },
@@ -34,7 +35,7 @@ export default function PendingPayments({ orders, onOpen }: { orders: Order[]; o
       <label>Buscar pago<input type="search" className="field" placeholder="Pedido o cliente…" value={search} onChange={e => setSearch(e.target.value)} /></label>
       <label>Qué revisar<select className="field" value={queue} onChange={e => setQueue(e.target.value)}>{queues.map(q => <option key={q.key} value={q.key}>{q.label} · {q.rows.length}</option>)}</select></label>
     </div>
-    <p className={styles.hint}>Abre un pedido para comprobar el pago. Un comprobante de Zelle no confirma que el dinero haya llegado al banco.</p>
+    <p className={styles.hint}>Los pedidos Zelle sin comprobante están en «Esperando comprobante · cliente», separados de los cobros que debes revisar. La captura no confirma que el dinero haya llegado al banco.</p>
     <p role="status" className={styles.hint}>{rows.length} pedidos en esta vista · datos cargados.</p>
     {!rows.length && <p className="card" style={{ padding: 20 }}>No hay pagos en esta vista{query ? " para esa búsqueda" : ""}.</p>}
     {rows.map(order => <OrderSummaryRow key={order.id} order={order} onOpen={onOpen} />)}
