@@ -1,12 +1,20 @@
 import type { Order } from "./types";
 
-export type OrderAttentionKind = "closed" | "refund" | "invoice" | "address" | "date" | "proof" | "payment" | "fulfillment";
+export type OrderAttentionKind = "closed" | "refund" | "invoice" | "address" | "date" | "proof" | "payment" | "fulfillment" | "customer";
 export type OrderAttentionTab = "pedido" | "pago" | "editar";
 export interface OrderAttention {
   kind: OrderAttentionKind;
   title: string;
   detail: string;
   tab: OrderAttentionTab | null;
+}
+
+/** Customer must provide a Zelle receipt; a reservation is not a confirmed sale.
+ * Delivery dates must be agreed before payment is even offered. */
+export function zelleAwaitingCustomer(o: Order): boolean {
+  return !o.cancelledAt && o.status === 0 && o.paymentStatus === "pending"
+    && o.paymentMethod === "zelle" && !o.zelleProofUrl
+    && (o.fulfillment === "pickup" || !!o.confirmedDate);
 }
 
 /** Display-only guidance. Server guards and the production workflow still own all transitions. */
@@ -22,6 +30,7 @@ export function adminOrderAttention(o: Order): OrderAttention {
   if (o.status < 4) {
     if (o.manualCustomerAddressPending) return { kind: "address", title: "Revisar dirección", detail: "El cliente envió una dirección. Todavía no se ha aplicado al pedido.", tab: "pedido" };
     if (o.fulfillment === "delivery" && (!o.address?.line1?.trim() || !o.address?.city?.trim() || !o.address?.zip?.trim())) return { kind: "address", title: "Completar dirección", detail: "Faltan datos de entrega. Confírmalos con el cliente antes de organizar el reparto.", tab: "editar" };
+    if (zelleAwaitingCustomer(o)) return { kind: "customer", title: "Esperando comprobante Zelle", detail: "Pedido registrado, pero sin comprobante ni pago confirmado. El cliente debe subirlo; no preparar todavía.", tab: null };
     if (!o.confirmedDate) return { kind: "date", title: "Confirmar fecha y franja", detail: o.fulfillment === "delivery" ? "Acuerda la entrega con el cliente. La confirmación habilita el pago." : "Confirma la fecha y la franja de retiro acordadas con el cliente.", tab: "pedido" };
   }
   if (o.paymentMethod === "zelle" && o.paymentStatus === "pending" && o.zelleProofUrl) return { kind: "proof", title: "Revisar comprobante", detail: "El comprobante no confirma el ingreso. Comprueba el banco antes de marcar el pago.", tab: "pago" };
@@ -43,6 +52,7 @@ export function adminPaymentSummary(o: Order) {
     : balance > 0 && o.paymentStatus === "paid" ? "Saldo pendiente"
     : o.paymentStatus === "paid" ? "Pago confirmado"
     : o.paymentStatus === "failed" ? "Pago fallido"
-    : o.paymentMethod === "zelle" && o.zelleProofUrl ? "Comprobante por revisar" : "Pago pendiente";
+    : o.paymentMethod === "zelle" && o.zelleProofUrl ? "Comprobante por revisar"
+    : zelleAwaitingCustomer(o) ? "Zelle · sin comprobante" : "Pago pendiente";
   return { label, dueCents };
 }
