@@ -63,6 +63,11 @@ export function ZelleProof({
         <p className="quick-order-number">
           {locale === "en" ? "Order" : "Pedido"} {orderNum}
         </p>
+        <p className="quick-receipt-state" role="status">
+          {locale === "en"
+            ? "Order saved, but payment is NOT confirmed. Send the transfer with your bank and attach the receipt in step 2."
+            : "Pedido registrado, pero el pago NO está confirmado. Haz la transferencia desde tu banco y adjunta el comprobante en el paso 2."}
+        </p>
         <ZelleInstructions orderNum={orderNum} totalCents={totalCents} />
         <section className="quick-section">
           <h2 className="quick-receipt-title">
@@ -132,11 +137,11 @@ export function ZelleProof({
           )}
           <button
             type="button"
-            onClick={upload}
+            onClick={() => { if (file) void upload(); else inputRef.current?.click(); }}
             className="btn btn-terracotta quick-send"
-            disabled={busy || !file}
+            disabled={busy}
           >
-            {busy ? t("orders.uploading") : t("common.sendProof")}
+            {busy ? t("orders.uploading") : file ? t("common.sendProof") : locale === "en" ? "Choose receipt photo" : "Elegir foto del comprobante"}
           </button>
         </div>
       </footer>
