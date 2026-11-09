@@ -16,7 +16,16 @@ it('shows newest active orders first with payment, delivery and the pending task
  const open = vi.fn(); await act(async () => root.render(<OrdersList orders={orders} unread={['newer']} onOpen={open} />));
  expect(rows().map(b => b.getAttribute('aria-label'))).toEqual(['Abrir pedido newer de Cliente newer','Abrir pedido older de Cliente older']);
  expect(rows()[0].textContent).toContain('Revisar comprobante'); expect(rows()[0].textContent).toContain('NUEVO'); expect(rows()[0].textContent).toContain('A domicilio'); expect(rows()[0].textContent).toContain('$30.00');
+ expect(rows()[1].textContent).toContain('EN ESPERA'); expect(rows()[1].textContent).toContain('Zelle · sin comprobante');
  await act(async () => rows()[0].click()); expect(open).toHaveBeenCalledWith(orders[1]); expect(rows()).toHaveLength(2);
+});
+it('provides a distinct waiting-for-Zelle-receipt filter without hiding saved orders', async () => {
+ await act(async () => root.render(<OrdersList orders={orders} unread={[]} onOpen={() => {}} />));
+ await select('Vista','waiting');
+ expect(rows()).toHaveLength(1);
+ expect(rows()[0].textContent).toContain('older');
+ expect(host.textContent).toContain('Zelle sin comprobante');
+ await select('Vista','all'); expect(rows()).toHaveLength(4);
 });
 it('combines delivery filters and views, then restores the active queue', async () => {
  await act(async () => root.render(<OrdersList orders={orders} unread={['newer']} onOpen={() => {}} />));
