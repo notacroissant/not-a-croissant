@@ -546,7 +546,7 @@ export default function AdminPage() {
                 ) : section === "equipo" ? (
                   <EquipoTab actions={teamActions} meUid={user?.uid ?? ""} />
                 ) : section === "whatsapp" ? (
-                  <WhatsAppInbox onCreateOrder={createManualOrder}
+                  <WhatsAppInbox
                     orders={orders}
                     onOpenOrder={openOrderId}
                     orderWorkspaceOpen={!!selectedOrderId}
