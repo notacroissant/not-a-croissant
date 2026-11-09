@@ -352,12 +352,12 @@ export function newOrderAdminEmail(o: {
   const payValue = o.reservation
     ? "Reserva — paga al confirmar la fecha"
     : (payLabel[o.paymentMethod] ?? escapeHtml(o.paymentMethod)) +
-      (o.isZellePending ? " — <b>pendiente de verificar comprobante</b>" : "");
+      (o.isZellePending ? " — <b>cliente todavía no adjuntó comprobante; pago sin confirmar</b>" : "");
   return {
     correo: "nuevo-pedido" as const,
-    subject: `🥐 Nuevo pedido ${o.orderNum} · ${money(o.totalCents)}${o.reservation ? " · confirmar fecha" : o.isZellePending ? " · verificar Zelle" : ""}`,
+    subject: `🥐 Nuevo pedido ${o.orderNum} · ${money(o.totalCents)}${o.reservation ? " · confirmar fecha" : o.isZellePending ? " · falta comprobante Zelle" : ""}`,
     preview: `${name} — ${items}`,
-    body: `<p style="margin:0 0 12px"><b>Nuevo pedido ${o.orderNum}</b></p>
+    body: `<p style="margin:0 0 12px"><b>${o.isZellePending ? "Pedido iniciado · sin comprobante" : "Nuevo pedido"} ${o.orderNum}</b></p>
       <table style="font-size:14px;line-height:1.7">
         <tr><td style="color:#8a6a52;padding-right:12px">Cliente</td><td><b>${name}</b> · ${email}</td></tr>
         <tr><td style="color:#8a6a52;padding-right:12px">Pedido</td><td>${items}</td></tr>
@@ -365,7 +365,7 @@ export function newOrderAdminEmail(o: {
         <tr><td style="color:#8a6a52;padding-right:12px">Pago</td><td>${payValue}</td></tr>
         <tr><td style="color:#8a6a52;padding-right:12px">Entrega</td><td>${o.fulfillment === "delivery" ? "Delivery" : "Pickup"}${o.pickupDate ? " · " + escapeHtml(o.pickupDate) : ""} · ${timeSlotLabel(o.timeSlot)}</td></tr>
       </table>
-      <p style="margin:16px 0 0">${cta(siteUrl() + "/app/admin", "Abrir el obrador")}</p>`,
+      <p style="margin:16px 0 0">${cta(siteUrl() + "/app/admin", o.isZellePending ? "Ver pedido pendiente en el panel" : "Abrir el obrador")}</p>`,
   };
 }
 
