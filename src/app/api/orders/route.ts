@@ -750,8 +750,8 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
 
   // Push to the obrador's phone(s).
   await sendAdminPush(
-    `Nuevo pedido ${orderNum}`,
-    `${orderData.customerName} · $${(totalCents / 100).toFixed(2)}${isReservation ? " · confirmar fecha" : paymentMethod === "zelle" ? " · verificar Zelle" : ""}`,
+    isReservation ? `Reserva para coordinar ${orderNum}` : paymentMethod === "zelle" ? `Zelle sin comprobante ${orderNum}` : `Nuevo pedido ${orderNum}`,
+    `${orderData.customerName} · ${(totalCents / 100).toFixed(2)}${isReservation ? " · confirmar fecha" : paymentMethod === "zelle" ? " · pendiente de acción del cliente; no preparar" : ""}`,
     { url: `/app/admin?s=pedidos&q=${encodeURIComponent(orderNum)}`, type: "order", tag: orderRef.id }
   );
 
