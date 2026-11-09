@@ -5,8 +5,9 @@
 .heading strong { margin-left:auto; font-size:24px; font-variant-numeric:tabular-nums; }
 .hint { margin:10px 0 0; font-size:13px; line-height:1.5; }
 .row { display:block; margin-top:16px; font-size:12px; font-weight:600; }
-.row > div { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
-.row input { flex:1 1 200px; min-width:0; width:100%; border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:8px; font:inherit; font-size:16px; padding:11px 10px; }
-.row button { min-height:44px; padding:10px 12px; background:var(--surface); color:var(--ink); border:1px solid var(--line-strong); border-radius:8px; font:inherit; cursor:pointer; }
+.row > div { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; margin-top:6px; }
+.value { display:block; min-width:0; width:100%; border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:8px; font-size:16px; font-weight:700; line-height:1.5; padding:11px 12px; overflow-wrap:anywhere; word-break:break-word; user-select:text; -webkit-user-select:text; }
+.row button { min-height:44px; padding:10px 12px; background:var(--surface); color:var(--ink); border:1px solid var(--line-strong); border-radius:8px; font:inherit; cursor:pointer; justify-self:start; }
+@media (min-width:640px) { .row > div { grid-template-columns:minmax(0,1fr) auto; } .row button { align-self:stretch; } }
 .row button:focus-visible { outline:3px solid var(--terracotta); outline-offset:3px; }
 .holder { margin:6px 0 0; font-size:12px; }
