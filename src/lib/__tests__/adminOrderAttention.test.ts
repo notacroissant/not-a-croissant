@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Order } from "../types";
-import { adminOrderAttention, adminPaymentSummary } from "../adminOrderAttention";
+import { adminOrderAttention, adminPaymentSummary, zelleAwaitingCustomer } from "../adminOrderAttention";
 
 const order = (patch: Partial<Order> = {}) => ({
   id: "test", status: 0, paymentStatus: "pending", paymentMethod: "zelle",
@@ -13,6 +13,15 @@ describe("the next admin task is independent from payment and delivery labels", 
     expect(adminOrderAttention(order({ address: null, confirmedDate: null })).title).toBe("Completar dirección");
     expect(adminOrderAttention(order({ confirmedDate: null })).title).toBe("Confirmar fecha y franja");
     expect(adminOrderAttention(order({ manualCustomerAddressPending: { line1: "20 Test St", line2: null, city: "New York", zip: "10001", instructions: null } })).title).toBe("Revisar dirección");
+  });
+  it("separates an unpaid Zelle pickup without proof from a real staff payment task", () => {
+    const saved = order({ fulfillment: "pickup", confirmedDate: null, zelleProofUrl: null });
+    expect(zelleAwaitingCustomer(saved)).toBe(true);
+    expect(adminOrderAttention(saved)).toMatchObject({ kind: "customer", title: "Esperando comprobante Zelle", tab: null });
+    expect(adminPaymentSummary(saved)).toEqual({ label: "Zelle · sin comprobante", dueCents: 3000 });
+    expect(zelleAwaitingCustomer(order({ fulfillment: "delivery", confirmedDate: null }))).toBe(false);
+    expect(zelleAwaitingCustomer(order({ paymentStatus: "paid" }))).toBe(false);
+    expect(zelleAwaitingCustomer(order({ zelleProofUrl: "uploaded" }))).toBe(false);
   });
   it("never treats a receipt as a verified bank payment", () => {
     const o = order({ zelleProofUrl: "test-proof" });
