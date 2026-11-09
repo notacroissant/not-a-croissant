@@ -9,7 +9,7 @@ import { useKitchenToday } from "@/components/kitchen/useKitchenToday";
 import type { Section } from "@/lib/panelNav";
 import type { Order } from "@/lib/types";
 import type { OrderListFilter } from "./OrdersList";
-import { awaitsHandoff, needsCoordination, needsPaymentReview } from "@/lib/adminWorkQueues";
+import { awaitsHandoff, needsCoordination, needsPaymentReview, awaitingCustomerProof } from "@/lib/adminWorkQueues";
 import BackupStatus from "./BackupStatus";
 import { useConfigTienda } from "./useConfigTienda";
 import styles from "./dailyWork.module.css";
@@ -43,6 +43,7 @@ export function HoyTab({ orders, go, onOrdersView, preorderCount, whatsappUnread
   const { abierta } = useConfigTienda();
   const coordinate = orders.filter(needsCoordination).length;
   const payments = orders.filter(needsPaymentReview).length;
+  const waitingProof = orders.filter(awaitingCustomerProof).length;
   const deliveries = orders.filter(awaitsHandoff).length;
   const tasks = [
     { key: "coordinate", title: "Coordinar pedidos", detail: "Direcciones y fechas", count: coordinate, icon: "calendar" as const, open: () => onOrdersView("coordinate") },
@@ -56,6 +57,7 @@ export function HoyTab({ orders, go, onOrdersView, preorderCount, whatsappUnread
     <div className={styles.store}><strong>Tienda {abierta ? "abierta" : "cerrada"}</strong><button onClick={() => go("disponibilidad")}>Calendario y apertura →</button></div>
     <header className={styles.heading}><h2>Por atender</h2><p>Elige una tarea para abrir su lista de trabajo.</p></header>
     <section className={styles.priorities} aria-label="Tareas pendientes">{tasks.map(task => <button type="button" className={styles.task} key={task.key} data-empty={task.count === 0} onClick={task.open}><span><Icon name={task.icon} size={20} /><b>{task.count}</b></span><strong>{task.title}</strong><small>{task.detail}</small></button>)}</section>
+    {waitingProof > 0 && <p className={styles.hint} role="status"><strong>{waitingProof} {waitingProof === 1 ? "pedido Zelle espera" : "pedidos Zelle esperan"} comprobante del cliente.</strong> Aún no requieren revisión de cobro ni deben pasar al obrador. <button type="button" className="btn-link" onClick={() => onOrdersView("waiting")}>Ver pedidos en espera</button></p>}
     <section className={styles.workflow} aria-label="Preparar y entregar">
       <button onClick={() => go("produccion")}><Icon name="flame" size={22} /><span><strong>Preparar</strong><small>Cantidades por fecha y acceso al obrador</small></span><span aria-hidden="true">→</span></button>
       <button onClick={() => go("entregas")}><Icon name="truck" size={22} /><span><strong>Entregar · {deliveries}</strong><small>Listos para retirar y en reparto</small></span><span aria-hidden="true">→</span></button>
