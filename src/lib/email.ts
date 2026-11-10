@@ -388,34 +388,36 @@ export function dateConfirmedEmail(
   orderId?: string,
   locale: Locale = "es",
   timeSlot?: TimeSlot | null,
-  zelleOnly = false
+  zelleOnly = false,
+  totalCents?: number
 ) {
   date = escapeHtml(serviceDateLabel(date, locale));
   const slotText = `<p style="margin:0 0 12px">${locale === 'en' ? 'Time of day' : 'Franja'}: <b>${timeSlotLabel(timeSlot, locale)}</b> · ${locale === 'en' ? 'New York time' : 'Hora de Nueva York'}</p>`;
   const payUrl = orderId ? `${siteUrl()}/app/pay?order=${encodeURIComponent(orderId)}` : `${siteUrl()}/app/orders`;
+  const amount = typeof totalCents === "number" && Number.isSafeInteger(totalCents) && totalCents > 0 ? money(totalCents) : null;
   if (locale === "en") {
     return {
     correo: "fecha-confirmada" as const,
       locale,
-      subject: `Date confirmed for your order ${orderNum} 📅`,
+      subject: needsPayment ? `Delivery date confirmed — payment pending (${orderNum})` : `Date confirmed for your order ${orderNum} 📅`,
       preview: `We confirmed ${fulfillment === "delivery" ? "delivery" : "pickup"} for ${date}.`,
       body: `<p style="margin:0 0 12px">Done! We confirmed the date for your order <b>${orderNum}</b>.</p>
       <p style="margin:0 0 12px">📅 <b>${date}</b> — ${fulfillment === "delivery" ? "we'll deliver it that day" : "we'll see you for pickup"}.</p>
       ${slotText}
-      ${needsPayment ? `<p style="margin:0 0 12px">You can now <b>complete the payment</b> ${zelleOnly ? "by Zelle" : "(card or Zelle)"} so your order goes into production.</p>` : ""}
-      <p style="margin:16px 0 0">${cta(needsPayment ? payUrl : siteUrl() + "/app/orders", needsPayment ? "Pay now" : "View my order")}</p>`,
+      ${needsPayment ? `<p style="margin:0 0 12px">The delivery date is confirmed, but <b>payment is still pending</b>${amount ? ` (${amount})` : ""}. You can now pay ${zelleOnly ? "by Zelle" : "(card or Zelle)"}. If you already paid, check the latest status before paying again.</p>` : ""}
+      <p style="margin:16px 0 0">${cta(needsPayment ? payUrl : siteUrl() + "/app/orders", needsPayment ? (zelleOnly ? "View Zelle payment instructions" : "Complete payment") : "View my order")}</p>`,
     };
   }
   return {
     correo: "fecha-confirmada" as const,
     locale,
-    subject: `Fecha confirmada para tu pedido ${orderNum} 📅`,
+    subject: needsPayment ? `Entrega confirmada — pago pendiente (${orderNum})` : `Fecha confirmada para tu pedido ${orderNum} 📅`,
     preview: `Confirmamos ${fulfillment === "delivery" ? "la entrega" : "el retiro"} para el ${date}.`,
     body: `<p style="margin:0 0 12px">¡Listo! Confirmamos la fecha de tu pedido <b>${orderNum}</b>.</p>
       <p style="margin:0 0 12px">📅 <b>${date}</b> — ${fulfillment === "delivery" ? "te lo entregamos ese día" : "te esperamos para el retiro"}.</p>
       ${slotText}
-      ${needsPayment ? `<p style="margin:0 0 12px">Ya puedes <b>completar el pago</b> ${zelleOnly ? "por Zelle" : "(tarjeta o Zelle)"} para que tu pedido entre a producción.</p>` : ""}
-      <p style="margin:16px 0 0">${cta(needsPayment ? payUrl : siteUrl() + "/app/orders", needsPayment ? "Pagar ahora" : "Ver mi pedido")}</p>`,
+      ${needsPayment ? `<p style="margin:0 0 12px">La fecha de entrega está confirmada, pero <b>el pago sigue pendiente</b>${amount ? ` (${amount})` : ""}. Ya puedes pagar ${zelleOnly ? "por Zelle" : "(tarjeta o Zelle)"}. Si ya pagaste, revisa el estado antes de volver a pagar.</p>` : ""}
+      <p style="margin:16px 0 0">${cta(needsPayment ? payUrl : siteUrl() + "/app/orders", needsPayment ? (zelleOnly ? "Ver datos de pago Zelle" : "Completar pago") : "Ver mi pedido")}</p>`,
   };
 }
 
