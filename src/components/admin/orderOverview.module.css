@@ -24,3 +24,34 @@
 .share { border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; }
 .share > summary { min-height: 44px; padding: 12px 0; font-size: 13px; cursor: pointer; }
 @media(max-width:380px) { .next { gap: 8px; padding: 10px; } .next button { max-width: 100px; } .heading h3 { font-size: 16px; } .facts { gap: 6px; } .facts div { padding: 10px; } }
+
+/* Decision-first order workspace: date, actual bank payment, production are distinct. */
+.orderSummary{display:grid;gap:10px}
+.readiness{list-style:none;padding:0;margin:2px 0 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.readiness li{min-width:0;display:grid;align-content:start;gap:5px;padding:12px 10px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface)}
+.readiness li[data-state="done"]{border-left:3px solid #597c56}
+.readiness li[data-state="needs-action"]{border-left:3px solid var(--terracotta)}
+.readiness li[data-state="waiting"]{border-left:3px solid #b89560}
+.readiness li[data-state="blocked"]{border-left:3px solid var(--line-strong);background:var(--cream-alt)}
+.stepName{font-size:10px;letter-spacing:.055em;font-weight:800;color:var(--text-faint)}
+.readiness li strong{font-size:13px;line-height:1.2;color:var(--maroon);overflow-wrap:anywhere}
+.readiness li small{font-size:11px;line-height:1.38;color:var(--text-faint)}
+.next{align-items:stretch;flex-direction:column;gap:12px;padding:16px;background:var(--brand-paper);border:1.5px solid var(--line-strong)}
+.next strong{font-size:18px;line-height:1.2;color:var(--maroon)}
+.next p{font-size:13px;line-height:1.55}
+.next button{width:100%;max-width:none;min-height:48px;font-size:14px;font-weight:750}
+.waitingState{font-size:12px;font-weight:700;color:var(--text-faint)}
+.dateAction{display:grid;gap:10px;margin:12px 0 0;padding:15px;border:1.5px solid var(--maroon);border-radius:13px;background:var(--surface)}
+.dateAction input[type=date]{min-height:48px;font-size:16px}
+.dateAction :global(.btn){width:100%;min-height:48px;font-size:14px;font-weight:750}
+.dateAction :global(.field){width:100%}
+.dateHelp{font-size:12px;line-height:1.55;margin:8px 0 15px;padding:10px 12px;background:var(--cream-alt);border-radius:9px;color:var(--ink)}
+.bankNote{font-size:12px;line-height:1.5;margin:0;padding:10px 12px;border-left:3px solid var(--terracotta);background:var(--cream-alt)}
+.reschedule{justify-self:start;font:inherit;font-size:12px;min-height:40px;font-weight:700;color:var(--maroon);border:0;background:none;text-decoration:underline;cursor:pointer;text-align:left}
+.customerShare{margin:0 0 16px;padding:0 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface)}
+.customerShare summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-size:13px;font-weight:700;color:var(--maroon);list-style:none}
+.customerShare summary::-webkit-details-marker{display:none}
+.customerShare[open] summary span{transform:rotate(45deg)}
+.customerShare>section{margin:0 0 12px}
+@media (max-width:560px){.readiness{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.readiness li{padding:9px 7px}.readiness li strong{font-size:12px}.readiness li small{font-size:10px;line-height:1.35}.stepName{font-size:9px}.dateAction{padding:12px}.next{padding:13px}}
+@media (max-width:350px){.readiness{grid-template-columns:1fr}.readiness li{gap:2px}.facts{grid-template-columns:1fr}}

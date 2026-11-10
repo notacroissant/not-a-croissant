@@ -21,6 +21,7 @@ import WorkTabs from "./WorkTabs";
 import ManualOrderCustomerLink from "./ManualOrderCustomerLink";
 import ManualOrderAddressReview from "./ManualOrderAddressReview";
 import { adminOrderAttention, adminPaymentSummary } from "@/lib/adminOrderAttention";
+import { adminOrderReadiness } from "@/lib/adminOrderReadiness";
 import { useOrderDraft } from "./useOrderDraft";
 import styles from "./orderOverview.module.css";
 const PAY_LABEL: Record<string, string> = { apple: "Apple Pay", google: "Google Pay", card: "Tarjeta", zelle: "Zelle", cash: "Efectivo", other: "Otro" };
@@ -63,6 +64,34 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
   const [invoiceMsg, setInvoiceMsg] = useState("");
 
   const [dateSaved, setDateSaved] = useState(false);
+  const [rescheduleOpen, setRescheduleOpen] = useState(false);
+  const dateField = useRef<HTMLInputElement>(null);
+  const customerShare = useRef<HTMLDetailsElement>(null);
+  const readiness = adminOrderReadiness(o);
+  const addressNeedsReview = !!o.manualCustomerAddressPending ||
+    (o.fulfillment === "delivery" && !(o.address?.line1?.trim() && o.address?.city?.trim() && o.address?.zip?.trim()));
+  const dateEditorVisible = !cancelled && o.paymentStatus !== "refunded" && o.status < 4 && (!o.confirmedDate || rescheduleOpen);
+  function showNextAction() {
+    if (attention.kind === "customer") {
+      if (customerShare.current) customerShare.current.open = true;
+      customerShare.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      return;
+    }
+    if (attention.kind === "date" && dateEditorVisible) {
+      dateField.current?.focus({ preventScroll: true });
+      dateField.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      return;
+    }
+    if (attention.tab) openTask(attention.tab);
+  }
+  const actionLabel = attention.kind === "customer" ? "Compartir enlace de pago"
+    : attention.kind === "date" ? "Elegir y confirmar fecha"
+    : attention.kind === "address" ? "Revisar dirección"
+    : attention.kind === "proof" ? "Revisar Zelle"
+    : attention.kind === "invoice" ? "Revisar factura"
+    : attention.kind === "payment" ? "Revisar pago"
+    : attention.kind === "fulfillment" ? "Acciones del obrador"
+    : "Abrir siguiente paso";
   const effectiveSlot = effectiveTimeSlot(o);
   const deliveryDraft = useOrderDraft({ date: o.confirmedDate ?? o.pickupDate ?? "", slot: effectiveSlot },
     (a, b) => a.date === b.date && a.slot === b.slot);
@@ -91,7 +120,7 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
   }, [initialTab]);
 
   async function confirmDate() {
-    if (!dateVal || actionLock.current || deliveryDraft.conflict) return;
+    if (!dateVal || actionLock.current || deliveryDraft.conflict || addressNeedsReview || cancelled || o.paymentStatus === "refunded") return;
     actionLock.current = true;
     setError("");
     setActionBusy("date");
@@ -161,19 +190,51 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
     <section className={styles.overview} aria-label="Resumen del pedido">
       <div className={styles.heading}><h3>{o.customerName}</h3><OrderStatusBadge order={o} /></div>
       {o.wholesale && <strong className={styles.eyebrow}>Pedido mayorista</strong>}
-      <div className={styles.next}>
-        <div className={styles.nextCopy}><span className={styles.eyebrow}>Siguiente paso</span><strong>{attention.title}</strong><p>{attention.detail}</p></div>
-        {attention.tab && <button type="button" className="btn btn-terracotta" disabled={!!actionBusy} onClick={() => openTask(attention.tab!)}>{attention.tab === "pago" ? "Ir a pago" : attention.tab === "editar" ? "Completar datos" : "Ir a pedido y entrega"}</button>}
+      <div className={styles.orderSummary}>
+        <p className={styles.products}>{describeItems(o.items)}</p>
+        <dl className={styles.facts}>
+          <div><dt>Total · {PAY_LABEL[o.paymentMethod] ?? o.paymentMethod}</dt><dd>{fmtCents(o.totalCents)}<small>{payment.dueCents > 0 ? `Por cobrar ${fmtCents(payment.dueCents)}` : payment.label}</small></dd></div>
+          <div><dt>{fulfillment === "delivery" ? "Entrega" : "Retiro"}</dt><dd>{o.confirmedDate || o.pickupDate || "Sin fecha"}<small>{o.confirmedDate ? "Confirmada" : o.pickupDate ? "Solicitada · sin confirmar" : "Por coordinar"} · {timeSlotLabel(effectiveSlot)}</small></dd></div>
+        </dl>
       </div>
-      {/* A customer link is a primary order action, not a note hidden in a task tab. */}
-      <ManualOrderCustomerLink key={`customer-link:${o.id}`} order={o} />
-      <dl className={styles.facts}>
-        <div><dt>Total · {PAY_LABEL[o.paymentMethod] ?? o.paymentMethod}</dt><dd>{fmtCents(o.totalCents)}<small>{payment.dueCents > 0 ? `Por cobrar ${fmtCents(payment.dueCents)}` : payment.label}</small></dd></div>
-        <div><dt>{fulfillment === "delivery" ? "A domicilio" : "Retiro"} · {o.confirmedDate ? "confirmado" : "por coordinar"}</dt><dd>{o.confirmedDate || o.pickupDate || "Sin fecha"}<small>{timeSlotLabel(effectiveSlot) || "Franja por confirmar"}</small></dd></div>
-      </dl>
-      <p className={styles.products}>{describeItems(o.items)}</p>
-      {zelleOrderConfirmed(o) && <p className={styles.products}>Pedido confirmado automáticamente · ingreso en el banco pendiente de verificar.</p>}
+      <ol className={styles.readiness} aria-label="Dónde está este pedido">
+        {readiness.map(step => <li key={step.id} data-state={step.state}>
+          <span className={styles.stepName}>{step.name}</span>
+          <strong>{step.title}</strong><small>{step.detail}</small>
+        </li>)}
+      </ol>
+      <div className={styles.next} data-action={attention.kind}>
+        <div className={styles.nextCopy}><span className={styles.eyebrow}>QUÉ TOCA HACER</span><strong>{attention.title}</strong><p>{attention.detail}</p></div>
+        {(attention.tab || attention.kind === "customer") && <button type="button" className="btn btn-terracotta" disabled={!!actionBusy} onClick={showNextAction}>{actionLabel} →</button>}
+        {!attention.tab && attention.kind !== "customer" && !cancelled && <span className={styles.waitingState}>Sin acción inmediata</span>}
+      </div>
+      {zelleOrderConfirmed(o) && o.paymentStatus !== "paid" && <p className={styles.bankNote}>Comprobante aceptado para producción; el ingreso bancario sigue pendiente de verificar.</p>}
+      {o.confirmedDate && !cancelled && o.status < 4 && <button type="button" className={styles.reschedule} onClick={() => setRescheduleOpen(open => !open)}>{rescheduleOpen ? "Cerrar cambio de fecha" : "Cambiar fecha confirmada"} · Genera aviso al cliente</button>}
     </section>
+    {dateEditorVisible && <section id="confirm-service-date" className={styles.dateAction} aria-label="Confirmar fecha del pedido">
+            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Fecha y franja {o.confirmedDate ? <Icon name="check" size={13} stroke={2.4} /> : "· a coordinar"} <HelpTip align="left" text="Pon la fecha final acordada. Confirmarla habilita el pago de delivery y NOT intentará avisar por email. No confirma un ingreso bancario." /></span>
+            </div>
+            <input ref={dateField} type="date" aria-label="Fecha acordada" className="field" disabled={!!actionBusy || addressNeedsReview} value={dateVal} onChange={(e) => setDateVal(e.target.value)} style={{ width: "100%" }} />
+            <div style={{ marginTop: 10 }}><TimeSlotPicker value={slotVal} onChange={setSlotVal} confirmed /></div>
+            {fulfillment === "delivery" && <p style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 6 }}>Una fecha fuera del calendario habitual se acuerda como excepción solo para este pedido.</p>}
+            {o.pickupDate && !o.confirmedDate && (
+              <div style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 4 }}>Preferida del cliente: {o.pickupDate}</div>
+            )}
+            {deliveryDraft.conflict && <div className={styles.conflict} role="alert"><p>La fecha o franja cambió mientras editabas. Tu borrador sigue aquí. Elige qué conservar antes de guardar.</p><div><button type="button" className="btn" onClick={() => { deliveryDraft.useRemote(); setDateSaved(false); }}>Cargar fecha guardada</button><button type="button" className="btn" onClick={deliveryDraft.keepDraft}>Conservar mi fecha</button></div></div>}
+            <button onClick={confirmDate} className="btn btn-terracotta" disabled={!!actionBusy || !dateVal || deliveryDraft.conflict || addressNeedsReview} style={{ marginTop: 8, padding: "11px 14px", fontSize: 12 }}>
+              {actionBusy === "date" ? "Guardando…" : dateSaved ? "✓ Fecha guardada" : o.confirmedDate ? "Actualizar y avisar al cliente" : "Confirmar fecha y avisar al cliente"}
+            </button>
+            {dateSaved && !deliveryDraft.conflict && <p role="status" className={styles.saveStatus}>Fecha y franja guardadas.</p>}
+          </section>}
+    {dateEditorVisible && <p className={styles.dateHelp}>{addressNeedsReview
+      ? "Antes debes revisar o completar la dirección. No se puede aprobar aún."
+      : fulfillment === "delivery"
+        ? "Confirmar habilita el pago del delivery y prepara la notificación por email. NO significa que esté pagado."
+        : "Confirmar guarda la fecha y prepara un aviso por email. No verifica ni cambia pagos pendientes."}</p>}
+    <details ref={customerShare} className={styles.customerShare}><summary>Compartir enlace con el cliente <span aria-hidden="true">+</span></summary>
+      <ManualOrderCustomerLink key={`customer-link:${o.id}`} order={o} />
+    </details>
     {error && <p role="alert" style={{ color: "var(--terracotta)" }}>{error}</p>}
     <fieldset disabled={!!actionBusy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
     <div ref={tabs}><WorkTabs compact label="Gestionar pedido" activeKey={active} onSelect={selectTask} disabled={!!actionBusy} items={[
@@ -216,23 +277,9 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
 
 
         {o.notes && <p><strong>Nota del cliente:</strong> {o.notes}</p>}
-        {!cancelled && <PanelOrderWorkflow order={o} />}
-          {!cancelled && o.status > 0 && <div>
-            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Fecha y franja {o.confirmedDate ? <Icon name="check" size={13} stroke={2.4} /> : "· a coordinar"} <HelpTip align="left" text="Pon la fecha final acordada. Al confirmarla se le avisa al cliente y, en los pedidos de delivery, se habilita el pago (hasta ese momento el delivery queda reservado sin pagar)." /></span>
-            </div>
-            <input type="date" aria-label="Fecha acordada" className="field" disabled={!!actionBusy} value={dateVal} onChange={(e) => setDateVal(e.target.value)} style={{ width: "100%" }} />
-            <div style={{ marginTop: 10 }}><TimeSlotPicker value={slotVal} onChange={setSlotVal} confirmed /></div>
-            {fulfillment === "delivery" && <p style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 6 }}>Una fecha fuera del calendario habitual se acuerda como excepción solo para este pedido.</p>}
-            {o.pickupDate && !o.confirmedDate && (
-              <div style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 4 }}>Preferida del cliente: {o.pickupDate}</div>
-            )}
-            {deliveryDraft.conflict && <div className={styles.conflict} role="alert"><p>La fecha o franja cambió mientras editabas. Tu borrador sigue aquí. Elige qué conservar antes de guardar.</p><div><button type="button" className="btn" onClick={() => { deliveryDraft.useRemote(); setDateSaved(false); }}>Cargar fecha guardada</button><button type="button" className="btn" onClick={deliveryDraft.keepDraft}>Conservar mi fecha</button></div></div>}
-            <button onClick={confirmDate} className="btn btn-terracotta" disabled={!!actionBusy || !dateVal || deliveryDraft.conflict} style={{ marginTop: 8, padding: "11px 14px", fontSize: 12 }}>
-              {actionBusy === "date" ? "Guardando…" : dateSaved ? "✓ Guardado" : o.confirmedDate ? "Actualizar fecha y franja" : "Confirmar fecha y franja"}
-            </button>
-            {dateSaved && !deliveryDraft.conflict && <p role="status" className={styles.saveStatus}>Fecha y franja guardadas.</p>}
-          </div>}
+        {!cancelled && (o.status > 0 || !!o.confirmedDate && (o.paymentStatus === "paid" || zelleOrderConfirmed(o)))
+          ? <div id="order-production-action"><PanelOrderWorkflow order={o} /></div>
+          : !cancelled && <p className={styles.bankNote}>El obrador todavía no debe preparar este pedido. Antes confirma la fecha y comprueba el pago.</p>}
 
         {!cancelled && <details><summary>Corregir estado manualmente</summary><EstadoYPago mode="status" order={o} onPayment={actions.payment} onStatus={status => actions.setStatus(o, status)} /></details>}
       </> },

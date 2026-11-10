@@ -17,7 +17,8 @@ describe("the next admin task is independent from payment and delivery labels", 
   it("separates an unpaid Zelle pickup without proof from a real staff payment task", () => {
     const saved = order({ fulfillment: "pickup", confirmedDate: null, zelleProofUrl: null });
     expect(zelleAwaitingCustomer(saved)).toBe(true);
-    expect(adminOrderAttention(saved)).toMatchObject({ kind: "customer", title: "Esperando comprobante Zelle", tab: null });
+    expect(adminOrderAttention(saved)).toMatchObject({ kind: "date", title: "Confirmar fecha y franja", tab: "pedido" });
+    expect(adminOrderAttention(order({ fulfillment: "pickup", confirmedDate: "2026-11-01", zelleProofUrl: null }))).toMatchObject({ kind: "customer", tab: null });
     expect(adminPaymentSummary(saved)).toEqual({ label: "Zelle · sin comprobante", dueCents: 3000 });
     expect(zelleAwaitingCustomer(order({ fulfillment: "delivery", confirmedDate: null }))).toBe(false);
     expect(zelleAwaitingCustomer(order({ paymentStatus: "paid" }))).toBe(false);
