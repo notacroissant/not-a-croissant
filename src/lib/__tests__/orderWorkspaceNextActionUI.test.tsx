@@ -100,6 +100,17 @@ it("opens the payment tab for a Zelle proof while bank verification is pending",
   expect(actions.confirmDate).not.toHaveBeenCalled();
 });
 
+it("opens the customer sharing control when Zelle proof is still missing", async () => {
+  await render(order({fulfillment:"pickup",address:null,confirmedDate:"2026-11-13",zelleProofUrl:null}));
+  const linkDetails = [...host.querySelectorAll("details")].find(el=>el.textContent?.includes("Compartir enlace con el cliente"))!;
+  expect(linkDetails.open).toBe(false);
+  linkDetails.scrollIntoView = vi.fn();
+  await act(async () => button("Compartir enlace de pago").click());
+  expect(linkDetails.open).toBe(true);
+  expect(linkDetails.scrollIntoView).toHaveBeenCalled();
+  expect(actions.confirmDate).not.toHaveBeenCalled();
+});
+
 it("keeps rescheduling optional when a date is already approved", async () => {
   await render(order({confirmedDate:"2026-11-13",paymentStatus:"paid"}));
   expect(host.querySelector('input[aria-label="Fecha acordada"]')).toBeNull();
