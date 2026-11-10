@@ -72,7 +72,7 @@ export default function CustomerOrderCard({ order, onRepeat }: { order: Order; o
         {order.fulfillment === "delivery" && order.status === 3 && <DeliveryTracker order={order} />}
         {order.fulfillment === "delivery" && order.address && <p><strong>{en ? "Delivery address" : "Dirección de entrega"}:</strong> {formatAddress(order.address)}</p>}
         <p><strong>{en ? "Payment method" : "Método de pago"}:</strong> {order.paymentMethod === "zelle" ? "Zelle" : order.paymentMethod === "card" ? (en ? "Card" : "Tarjeta") : order.paymentMethod === "apple" ? "Apple Pay" : order.paymentMethod === "google" ? "Google Pay" : order.paymentMethod}</p>
-        <p><strong>{en ? "Placed" : "Realizado"}:</strong> {order.createdAt > 0 ? new Intl.DateTimeFormat(en ? "en-US" : "es-US", { dateStyle: "medium", timeZone: "America/New_York" }).format(order.createdAt) : "—"}</p>
+        <p><strong>{en ? "Placed" : "Realizado"}:</strong> {order.createdAt > Date.UTC(2020, 0, 1) ? new Intl.DateTimeFormat(en ? "en-US" : "es-US", { dateStyle: "medium", timeZone: "America/New_York" }).format(order.createdAt) : "—"}</p>
         {state.action !== "contact" && <OrderWhatsAppButton orderNum={order.orderNum} compact />}
       </div>
     </details>
@@ -106,6 +106,7 @@ function ZellePaymentPanel({ order }: { order: Order }) {
   function choose(next: File | null) {
     if (!next) return;
     if (!next.type.startsWith("image/")) {
+      setFile(null);
       setError(en ? "Choose a photo or screenshot." : "Selecciona una foto o captura.");
       return;
     }
