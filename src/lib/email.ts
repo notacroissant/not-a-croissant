@@ -225,13 +225,15 @@ export function orderConfirmationEmail(orderNum: string, totalCents: number, isZ
   const requested = details?.requestedDate ? `<p><b>${en ? "Requested date (not confirmed)" : "Fecha solicitada (sin confirmar)"}:</b> ${escapeHtml(serviceDateLabel(details.requestedDate, locale))}${details.timeSlot ? ` · ${escapeHtml(timeSlotLabel(details.timeSlot, locale))}` : ""}</p>` : "";
   const next = fulfillment === "delivery"
     ? (en ? "Your delivery request is saved, but the date is NOT confirmed and no payment is due yet. NOT must approve the delivery date first. Please do not pay yet. We will email you when it is confirmed." : "Tu solicitud de entrega está guardada, pero la fecha NO está confirmada y todavía no tienes que pagar. NOT debe aprobar el día de entrega primero. Todavía no envíes el pago. Te avisaremos por email cuando se confirme.")
+    : totalCents === 0
+      ? (en ? "No payment is required for this $0 order. NOT still needs to confirm the pickup date." : "Este pedido de $0 no requiere pago. NOT aún tiene que confirmar la fecha de retiro.")
     : isZelle
       ? (en ? "This order is NOT paid. Open the same order for Zelle payment details, then upload your receipt. We will verify the bank transfer; do not create a second order." : "El pedido NO está pagado. Entra en este mismo pedido para ver los datos de Zelle y sube el comprobante después de transferir. Verificaremos el ingreso; no hagas otro pedido.")
       : (en ? "Checkout saved this order, but card payment is NOT confirmed. Return to this same order to finish paying. If you already paid, check the latest status before paying again." : "El checkout guardó el pedido, pero el pago con tarjeta NO está confirmado. Vuelve a este mismo pedido para terminar de pagar. Si ya pagaste, revisa el estado antes de pagar otra vez.");
   return {
     correo: "pedido-recibido" as const, locale,
-    subject: fulfillment === "delivery" ? (en ? `Delivery request ${orderNum} saved — date pending` : `Solicitud de entrega ${orderNum} guardada — fecha pendiente`) : (en ? `Order ${orderNum} saved — payment not confirmed` : `Pedido ${orderNum} guardado — pago sin confirmar`),
-    preview: fulfillment === "delivery" ? (en ? "The delivery date is still pending; do not pay yet." : "La fecha de entrega está pendiente; todavía no pagues.") : (en ? "Checkout saved your order, but payment is not confirmed." : "Guardamos el pedido, pero todavía no confirmamos el pago."),
+    subject: fulfillment === "delivery" ? (en ? `Delivery request ${orderNum} saved — date pending` : `Solicitud de entrega ${orderNum} guardada — fecha pendiente`) : totalCents === 0 ? (en ? `Order ${orderNum} saved — no payment needed` : `Pedido ${orderNum} guardado — sin pago requerido`) : (en ? `Order ${orderNum} saved — payment not confirmed` : `Pedido ${orderNum} guardado — pago sin confirmar`),
+    preview: fulfillment === "delivery" ? (en ? "The delivery date is still pending; do not pay yet." : "La fecha de entrega está pendiente; todavía no pagues.") : totalCents === 0 ? (en ? "Your $0 order was saved; the pickup date is still pending." : "Pedido de $0 registrado; la fecha de retiro sigue pendiente.") : (en ? "Checkout saved your order, but payment is not confirmed." : "Guardamos el pedido, pero todavía no confirmamos el pago."),
     body: `<p><b>${en ? "Order saved — not a payment confirmation" : "Pedido guardado — NO confirma el pago"}</b></p><p>${en ? "We saved order" : "Registramos el pedido"} <b>${escapeHtml(orderNum)}</b> · <b>${money(totalCents)}</b>. ${en ? "This email may arrive while you are still finishing checkout." : "Este correo puede llegar mientras todavía terminas el checkout."}</p>
       ${selected ? `<p><b>${en ? "Products selected" : "Productos seleccionados"}:</b></p><ul>${selected}</ul>` : ""}
       ${requested}
@@ -302,7 +304,7 @@ export function zelleOrderConfirmedEmail(orderNum: string, date: string, fulfill
     correo: "comprobante-recibido" as const, locale,
     subject: en ? `Zelle receipt accepted — ${orderNum} (bank pending)` : `Comprobante Zelle aceptado — ${orderNum} (banco por verificar)`,
     preview: en ? "Your Zelle receipt was accepted, but the bank transfer is not yet verified." : "Comprobante aceptado, pero el ingreso bancario sigue por verificar.",
-    body: `<p>${en ? "Your order" : "Tu pedido"} <b>${escapeHtml(orderNum)}</b> ${en ? "is confirmed for" : "está confirmado para"} <b>${escapeHtml(serviceDateLabel(date, locale))}</b> (${en ? fulfillment : fulfillment === "delivery" ? "entrega" : "recogida"}).</p>
+    body: `<p>${en ? "Your order" : "Tu pedido"} <b>${escapeHtml(orderNum)}</b> ${en ? "was scheduled for" : "quedó programado para"} <b>${escapeHtml(serviceDateLabel(date, locale))}</b> (${en ? fulfillment : fulfillment === "delivery" ? "entrega" : "recogida"}).</p>
       <p>${en ? "We accepted your Zelle receipt. You do not need to send another payment. Bank verification is handled separately." : "Aceptamos tu comprobante de Zelle. No necesitas volver a pagar. La verificación del ingreso bancario se realiza por separado."}</p>`,
   };
 }
