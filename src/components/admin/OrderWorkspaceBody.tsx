@@ -202,11 +202,11 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
         {!attention.tab && !cancelled && <span className={styles.waitingState}>Sin acción inmediata</span>}
       </div>
       {zelleOrderConfirmed(o) && o.paymentStatus !== "paid" && <p className={styles.bankNote}>Comprobante aceptado para producción; el ingreso bancario sigue pendiente de verificar.</p>}
-      {o.confirmedDate && !cancelled && o.status < 4 && <button type="button" className={styles.reschedule} onClick={() => setRescheduleOpen(open => !open)}>{rescheduleOpen ? "Cerrar cambio de fecha" : "Cambiar fecha confirmada"} · Se avisará al cliente</button>}}
+      {o.confirmedDate && !cancelled && o.status < 4 && <button type="button" className={styles.reschedule} onClick={() => setRescheduleOpen(open => !open)}>{rescheduleOpen ? "Cerrar cambio de fecha" : "Cambiar fecha confirmada"} · Genera aviso al cliente</button>}}
     </section>
     {dateEditorVisible && <section id="confirm-service-date" className={styles.dateAction} aria-label="Confirmar fecha del pedido">
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Fecha y franja {o.confirmedDate ? <Icon name="check" size={13} stroke={2.4} /> : "· a coordinar"} <HelpTip align="left" text="Pon la fecha final acordada. Al confirmarla se le avisa al cliente y, en los pedidos de delivery, se habilita el pago (hasta ese momento el delivery queda reservado sin pagar)." /></span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Fecha y franja {o.confirmedDate ? <Icon name="check" size={13} stroke={2.4} /> : "· a coordinar"} <HelpTip align="left" text="Pon la fecha final acordada. Confirmarla habilita el pago de delivery y NOT intentará avisar por email. No confirma un ingreso bancario." /></span>
             </div>
             <input ref={dateField} type="date" aria-label="Fecha acordada" className="field" disabled={!!actionBusy || addressNeedsReview} value={dateVal} onChange={(e) => setDateVal(e.target.value)} style={{ width: "100%" }} />
             <div style={{ marginTop: 10 }}><TimeSlotPicker value={slotVal} onChange={setSlotVal} confirmed /></div>
@@ -216,15 +216,15 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
             )}
             {deliveryDraft.conflict && <div className={styles.conflict} role="alert"><p>La fecha o franja cambió mientras editabas. Tu borrador sigue aquí. Elige qué conservar antes de guardar.</p><div><button type="button" className="btn" onClick={() => { deliveryDraft.useRemote(); setDateSaved(false); }}>Cargar fecha guardada</button><button type="button" className="btn" onClick={deliveryDraft.keepDraft}>Conservar mi fecha</button></div></div>}
             <button onClick={confirmDate} className="btn btn-terracotta" disabled={!!actionBusy || !dateVal || deliveryDraft.conflict || addressNeedsReview} style={{ marginTop: 8, padding: "11px 14px", fontSize: 12 }}>
-              {actionBusy === "date" ? "Guardando…" : dateSaved ? "✓ Fecha avisada" : o.confirmedDate ? "Actualizar y avisar al cliente" : "Confirmar fecha y avisar al cliente"}
+              {actionBusy === "date" ? "Guardando…" : dateSaved ? "✓ Fecha guardada" : o.confirmedDate ? "Actualizar y avisar al cliente" : "Confirmar fecha y avisar al cliente"}
             </button>
             {dateSaved && !deliveryDraft.conflict && <p role="status" className={styles.saveStatus}>Fecha y franja guardadas.</p>}
           </section>}
     {dateEditorVisible && <p className={styles.dateHelp}>{addressNeedsReview
       ? "Antes debes revisar o completar la dirección. No se puede aprobar aún."
       : fulfillment === "delivery"
-        ? "Al confirmar, se avisará al cliente y se habilitará el pago del delivery. Esto NO confirma que haya pagado."
-        : "Al confirmar, se avisará al cliente. Esto no verifica ni cambia un pago pendiente."}</p>}
+        ? "Confirmar habilita el pago del delivery y prepara la notificación por email. NO significa que esté pagado."
+        : "Confirmar guarda la fecha y prepara un aviso por email. No verifica ni cambia pagos pendientes."}</p>}
     <details className={styles.customerShare}><summary>Compartir enlace con el cliente <span aria-hidden="true">+</span></summary>
       <ManualOrderCustomerLink key={`customer-link:${o.id}`} order={o} />
     </details>
