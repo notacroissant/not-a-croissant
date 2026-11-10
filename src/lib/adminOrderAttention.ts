@@ -30,8 +30,10 @@ export function adminOrderAttention(o: Order): OrderAttention {
   if (o.status < 4) {
     if (o.manualCustomerAddressPending) return { kind: "address", title: "Revisar dirección", detail: "El cliente envió una dirección. Todavía no se ha aplicado al pedido.", tab: "pedido" };
     if (o.fulfillment === "delivery" && (!o.address?.line1?.trim() || !o.address?.city?.trim() || !o.address?.zip?.trim())) return { kind: "address", title: "Completar dirección", detail: "Faltan datos de entrega. Confírmalos con el cliente antes de organizar el reparto.", tab: "editar" };
+    // Staff can confirm an unapproved date even on a newly received (status 0)
+    // Zelle order. The customer may still owe payment afterwards.
+    if (!o.confirmedDate) return { kind: "date", title: "Confirmar fecha y franja", detail: o.fulfillment === "delivery" ? "Acuerda la entrega con el cliente. La confirmación habilita el pago; no significa que esté pagado." : "Confirma la fecha y la franja de retiro acordadas con el cliente; esto no verifica el pago.", tab: "pedido" };
     if (zelleAwaitingCustomer(o)) return { kind: "customer", title: "Esperando comprobante Zelle", detail: "Pedido registrado, pero sin comprobante ni pago confirmado. El cliente debe subirlo; no preparar todavía.", tab: null };
-    if (!o.confirmedDate) return { kind: "date", title: "Confirmar fecha y franja", detail: o.fulfillment === "delivery" ? "Acuerda la entrega con el cliente. La confirmación habilita el pago." : "Confirma la fecha y la franja de retiro acordadas con el cliente.", tab: "pedido" };
   }
   if (o.paymentMethod === "zelle" && o.paymentStatus === "pending" && o.zelleProofUrl) return { kind: "proof", title: "Revisar comprobante", detail: "El comprobante no confirma el ingreso. Comprueba el banco antes de marcar el pago.", tab: "pago" };
   if ((o.balanceDueCents ?? 0) > 0) return { kind: "payment", title: "Revisar saldo pendiente", detail: "El pedido tiene una diferencia por cobrar. Comprueba el saldo en Pago.", tab: "pago" };
