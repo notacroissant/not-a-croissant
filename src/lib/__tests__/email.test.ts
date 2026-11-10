@@ -19,6 +19,7 @@ import {
   orderConfirmationEmail,
   statusChangeEmail,
   zelleProofReceivedEmail,
+  zelleOrderConfirmedEmail,
   paymentConfirmedEmail,
   dateConfirmedEmail,
   orderCancelledEmail,
@@ -288,19 +289,78 @@ describe("cada plantilla dice qué correo es", () => {
 
 
 describe("Bake at Home emails for frozen purchases", () => {
-  it.each(["es", "en"] as const)("adds the bilingual guide link to frozen order and payment messages (%s)", locale => {
-    const receipt = orderConfirmationEmail("NAC-FROZEN", 3000, false, locale, "pickup", true);
+  it.each(["es", "en"] as const)("only sends the Bake at Home guide after payment is confirmed (%s)", locale => {
+    const saved = orderConfirmationEmail("NAC-FROZEN", 3000, false, locale, "delivery", true);
     const paid = paymentConfirmedEmail("NAC-FROZEN", 3000, locale, true);
-    for (const email of [receipt, paid]) {
-      expect(email.body).toContain(`https://www.notacroissant.com/bake-at-home?lang=${locale}`);
-      expect(email.body).toContain(locale === "en" ? "vacuum-sealed" : "envasadas al vacío");
-      expect(htmlToText(email.body)).toContain("/bake-at-home");
-    }
+    expect(saved.body).not.toContain("/bake-at-home");
+    expect(saved.body).toContain(locale === "en" ? "Bake at Home guide" : "guía Bake at Home");
+    expect(paid.body).toContain(`https://www.notacroissant.com/bake-at-home?lang=${locale}`);
+    expect(paid.body).toContain(locale === "en" ? "vacuum-sealed" : "envasadas al vacío");
+    expect(htmlToText(paid.body)).toContain("/bake-at-home");
   });
 
   it("does not include a guide in fresh-only receipts or payments", () => {
     expect(orderConfirmationEmail("NAC-FRESH", 3000, false, "en", "pickup").body).not.toContain("/bake-at-home");
     expect(paymentConfirmedEmail("NAC-FRESH", 3000, "en").body).not.toContain("/bake-at-home");
+  });
+});
+
+describe("customer checkout / payment lifecycle wording", () => {
+  const orderItems = [{ name: "Clásicas congeladas", productId: "cz", qty: 3.75, unit: "dozen" as const }];
+  it.each(["es", "en"] as const)("saves a delivery request without suggesting payment or confirmed date (%s)", locale => {
+    const mail = orderConfirmationEmail("NAC-REQ45", 15000, false, locale, "delivery", true,
+      { items: orderItems, requestedDate: "2026-11-13", timeSlot: "morning" });
+    expect(mail.subject).toContain(locale === "en" ? "date pending" : "fecha pendiente");
+    expect(mail.body).toContain(locale === "en" ? "Requested date (not confirmed)" : "Fecha solicitada (sin confirmar)");
+    expect(mail.body).toContain(locale === "en" ? "Please do not pay yet" : "Todavía no envíes el pago");
+    expect(mail.body).toContain("45 u");
+    expect(mail.body).toContain("NAC-REQ45");
+    expect(mail.body).not.toContain("https://www.notacroissant.com/bake-at-home");
+    expect(mail.body).not.toMatch(/Order confirmed|Pedido confirmado|payment received|pago confirmado/i);
+  });
+  it.each(["es", "en"] as const)("never describes an unfinished card checkout as paid (%s)", locale => {
+    const mail = orderConfirmationEmail("NAC-CARD", 3500, false, locale, "pickup", false);
+    expect(mail.subject).toContain(locale === "en" ? "payment not confirmed" : "pago sin confirmar");
+    expect(mail.body).toContain(locale === "en" ? "card payment is NOT confirmed" : "pago con tarjeta NO está confirmado");
+    expect(mail.body).toContain(locale === "en" ? "still finishing checkout" : "todavía terminas el checkout");
+  });
+  it("does not request money for a fully discounted $0 order", () => {
+    const mail = orderConfirmationEmail("NAC-ZERO", 0, false, "en", "pickup");
+    expect(mail.subject).toContain("no payment needed");
+    expect(mail.body).toContain("No payment is required");
+    expect(mail.body).toContain("pickup date");
+    expect(mail.body).not.toContain("card payment is NOT confirmed");
+  });
+  it("keeps pending-Zelle pickup separate from proof accepted and verified payment", () => {
+    const saved = orderConfirmationEmail("NAC-ZELLE", 3000, true, "en", "pickup");
+    const proof = zelleProofReceivedEmail("NAC-ZELLE", "en");
+    const accepted = zelleOrderConfirmedEmail("NAC-ZELLE", "2026-11-13", "pickup", "en");
+    const paid = paymentConfirmedEmail("NAC-ZELLE", 3000, "en");
+    expect(saved.body).toContain("NOT paid");
+    expect(proof.body).toContain("not a confirmed bank payment");
+    expect(accepted.subject).toContain("bank pending");
+    expect(accepted.body).toContain("Bank verification is handled separately");
+    expect(paid.subject).toContain("Payment confirmed");
+  });
+  it("correctly says picked up rather than delivered when a pickup closes", () => {
+    expect(statusChangeEmail("NAC-PICK", 4, "pickup", "en").subject).toContain("picked up");
+    expect(statusChangeEmail("NAC-PICK", 4, "pickup", "es").subject).toContain("Retiraste");
+    expect(statusChangeEmail("NAC-DEL", 4, "delivery", "en").subject).toContain("delivered");
+    expect(statusChangeEmail("NAC-READY", 2, "delivery", "en").body).not.toContain("Heading out for delivery soon");
+  });
+  it("date confirmation enables payment but is not bank payment confirmation", () => {
+    const awaiting = dateConfirmedEmail("NAC-DATE", "2026-11-13", "delivery", true, "id", "en", "morning", true, 15000);
+    expect(awaiting.subject).toContain("payment pending");
+    expect(awaiting.body).toContain("$150.00");
+    expect(awaiting.body).toContain("View Zelle payment instructions");
+    expect(awaiting.body).not.toContain("Payment confirmed");
+    const alreadyPaid = dateConfirmedEmail("NAC-DATE", "2026-11-13", "delivery", false, "id", "en");
+    expect(alreadyPaid.subject).not.toContain("payment pending");
+    expect(alreadyPaid.body).not.toContain("Pay now");
+  });
+  it("only says that an extra balance is uncharged, never that the full order is unpaid", () => {
+    expect(orderEditedEmail("NAC-EDIT", [], 4500, { dueCents: 1000 }, "en").body).toContain("not charged this additional amount");
+    expect(orderEditedEmail("NAC-EDIT", [], 4500, { dueCents: 1000 }, "es").body).toContain("No hemos cobrado esa diferencia");
   });
 });
 

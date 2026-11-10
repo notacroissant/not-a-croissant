@@ -65,11 +65,11 @@ export interface DefCorreo {
 export const CORREOS: DefCorreo[] = [
   {
     id: "pedido-recibido",
-    nombre: "Pedido recibido",
+    nombre: "Pedido guardado · sin confirmar pago",
     quien: "cliente",
-    cuando: "Justo después de que alguien termina un pedido en la tienda.",
+    cuando: "Cuando se guarda una orden durante el checkout, aunque falte terminar el pago o confirmar delivery.",
     consecuencia:
-      "El cliente paga y no recibe nada por escrito: se queda sin su número de pedido y sin comprobante de que el pedido existe.",
+      "El cliente pierde el enlace de su orden guardada, los productos seleccionados y la explicación de si debe pagar o esperar la fecha.",
     apagable: true,
   },
   {
@@ -116,7 +116,7 @@ export const CORREOS: DefCorreo[] = [
   },
   {
     id: "estado-entregado",
-    nombre: "Tu pedido fue entregado",
+    nombre: "Pedido entregado o retirado",
     quien: "cliente",
     cuando: "Cuando marcas un pedido como entregado.",
     consecuencia:

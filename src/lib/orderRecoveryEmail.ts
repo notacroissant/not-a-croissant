@@ -11,8 +11,22 @@ export async function ensureOrderRecoveryEmail(orderId: string, userId: string) 
     const order = (await adminDb().doc(`orders/${orderId}`).get()).data();
     if (!order || order.userId !== userId) return;
     await sendOrderNotification(orderId, "order-created");
-    if (order.customerConfirmationEmailAllowed !== true || !order.customerEmail) return;
-    const mail = orderConfirmationEmail(order.orderNum, order.totalCents, order.paymentMethod === "zelle", normalizeLocale(order.locale) ?? "es", order.fulfillment, orderHasFrozenClassics(order.items));
+    // On a fast successful payment or a cancelled order, never send a delayed
+    // "payment pending" email. The payment/cancellation event owns that state.
+    if (order.customerConfirmationEmailAllowed !== true || !order.customerEmail ||
+        order.paymentStatus !== "pending" || order.cancelledAt) return;
+    const items = (Array.isArray(order.items) ? order.items : []).map((item: { name?: string; productId?: string; unit?: string; qty?: number }) => ({
+      name: typeof item.name === "string" ? item.name : "",
+      productId: item.productId,
+      unit: item.unit === "dozen" ? "dozen" as const : "unit" as const,
+      qty: typeof item.qty === "number" ? item.qty : 0,
+    }));
+    const mail = orderConfirmationEmail(order.orderNum, order.totalCents, order.paymentMethod === "zelle", normalizeLocale(order.locale) ?? "es",
+      order.fulfillment, orderHasFrozenClassics(order.items), {
+        items,
+        requestedDate: typeof order.pickupDate === "string" ? order.pickupDate : null,
+        timeSlot: order.timeSlot === "morning" || order.timeSlot === "midday" ? order.timeSlot : null,
+      });
     await sendEmail({ orderId, dedupeKey: "order-created-customer", to: order.customerEmail, ...mail });
   } catch (error) {
     // Checkout must still return its committed order. A later replay or the
