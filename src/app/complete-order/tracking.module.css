@@ -16,3 +16,37 @@
 .uploadStep :global(.btn){width:100%;min-height:52px;font-size:15px;font-weight:700}
 .uploadStep small{font-size:12px;color:var(--text-faint)}
 @media(max-width:380px){.zelleFlow{gap:10px}.uploadStep{padding:13px}.proofField input::file-selector-button{display:block;margin:0 0 8px}}
+
+/* Customer task-first layout. Keep payment and the upload step above secondary order info. */
+.page { max-width: 720px; gap: 13px; padding-top: 18px; }
+.pageTitle { font-size: clamp(24px, 5.3vw, 32px) !important; line-height: 1.14; margin: 0 0 3px !important; }
+.pageTitle small { display: inline-block !important; margin: 0 0 0 12px !important; font-size: 14px !important; font-weight: 700; vertical-align: middle; }
+.status { padding: 22px; gap: 13px; background: #fffaf4; }
+.status h2 { font-size: clamp(24px, 5.5vw, 31px); margin: 0; line-height: 1.18; }
+.nextStep { display: grid; gap: 10px; border: 1px solid #dbc1b0; border-left: 4px solid var(--maroon); border-radius: 12px; background: #fff; padding: 14px 16px; }
+.nextStepTitle { font-size: 11px; font-weight: 800; letter-spacing: .085em; color: var(--maroon); }
+.nextStep p { font-size: 14px; line-height: 1.55; margin: 0; }
+.nextStep :global(.btn) { width: 100%; display: flex; justify-content: center; align-items: center; min-height: 52px; font-size: 15px; font-weight: 750; }
+.progressDisclosure { border-top: 1px solid var(--line-strong); padding: 9px 0 1px; }
+.progressDisclosure summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; padding: 5px 0; font-size: 13px; font-weight: 750; color: var(--maroon); list-style: none; }
+.progressDisclosure summary::-webkit-details-marker { display: none; }
+.progressDisclosure summary span { font-size: 20px; line-height: 1; font-weight: 400; }
+.progressDisclosure[open] summary span { transform: rotate(45deg); }
+.progressDisclosure .steps { padding: 12px 0 8px; }
+.progressDisclosure small { font-size: 12px; color: var(--text-faint); }
+.refresh { border: 0; border-top: 1px solid var(--line-strong); padding-top: 9px; }
+.refresh :global(.btn) { min-height: 40px; padding: 6px 12px; font-size: 12px; }
+.paymentCard { border-color: var(--maroon); scroll-margin-top: 18px; }
+.paymentCard:focus { outline: none; }
+.paymentCard:focus-visible { outline: 3px solid var(--maroon); outline-offset: 3px; }
+.paymentHeading { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+.paymentHeading h2 { margin: 4px 0 0; }
+.paymentHeading > strong { flex: none; white-space: nowrap; font-size: clamp(23px, 5vw, 29px); font-variant-numeric: tabular-nums; color: var(--maroon); }
+.paymentStatus { margin: 0; padding: 0 0 10px; border-bottom: 1px solid var(--line-strong); font-size: 13px; }
+.paymentCard .form { margin-top: 12px; }
+.zelleFlow { margin-top: 5px; border-top: 0; padding-top: 0; }
+.zelleIntro { padding: 12px 14px; }
+.zelleIntro strong { font-size: 14px; }
+.uploadStep { background: #fff; }
+#order-details { scroll-margin-top: 16px; }
+@media(max-width: 420px) { .page { padding: 16px 12px max(30px,env(safe-area-inset-bottom)); gap: 10px; } .status { padding: 17px; } .paymentCard { padding: 17px; } .pageTitle small { display: block !important; margin: 5px 0 0 !important; } .paymentHeading > strong { font-size: 23px; } }
