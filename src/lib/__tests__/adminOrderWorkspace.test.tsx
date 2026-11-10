@@ -150,10 +150,14 @@ it('never duplicates customer links across live updates, address proposals and t
   try {
     await open();
     await data({ ...sample, userId: 'manual', source: 'manual' });
-    // Share actions must be visible in the main summary, before opening any task tab.
+    // Sharing remains one per order but no longer competes with the approval decision.
     const visibleShare = document.querySelector('[aria-label="Enlace del pedido para el cliente"]');
     expect(visibleShare).not.toBeNull();
-    expect(visibleShare?.closest('[aria-label="Resumen del pedido"]')).not.toBeNull();
+    expect(visibleShare?.closest('[aria-label="Resumen del pedido"]')).toBeNull();
+    const sharing = visibleShare?.closest('details')!;
+    expect(sharing.open).toBe(false);
+    await act(async () => sharing.querySelector('summary')!.click());
+    expect(sharing.open).toBe(true);
     expect(btn('Copiar enlace')).toBeTruthy();
     expect(btn('Enviar enlace')).toBeTruthy();
     await act(async () => tab('Notas y avisos').click());
@@ -213,12 +217,14 @@ it('keeps the note editor mounted through a listener failure and retry', async (
 
 it('keeps date and time-slot drafts together and prevents saving over an unseen update', async () => {
  await open(); await data({ ...sample, confirmedDate: '2026-11-01', confirmedTimeSlot: 'morning' });
+ expect(document.querySelector('[aria-label="Fecha acordada"]')).toBeNull();
+ await act(async () => btn('Cambiar fecha confirmada · Genera aviso al cliente').click());
  const date = document.querySelector<HTMLInputElement>('[aria-label="Fecha acordada"]')!;
  await act(async () => input(date, '2026-11-02'));
  await data({ ...sample, confirmedDate: '2026-11-03', confirmedTimeSlot: 'midday' });
- expect(date.value).toBe('2026-11-02'); expect(btn('Actualizar fecha y franja').disabled).toBe(true);
+ expect(date.value).toBe('2026-11-02'); expect(btn('Actualizar y avisar al cliente').disabled).toBe(true);
  await act(async () => btn('Conservar mi fecha').click());
- await act(async () => btn('Actualizar fecha y franja').click());
+ await act(async () => btn('Actualizar y avisar al cliente').click());
  expect(actions.confirmDate).toHaveBeenCalledWith(expect.anything(), '2026-11-02', 'morning');
 });
 
@@ -242,7 +248,7 @@ it('shows the amount still due and navigates to payment without executing a paym
  await open(); await data({ ...sample, status: 4, paymentStatus: 'paid', balanceDueCents: 500 });
  const overview = document.querySelector('[aria-label="Resumen del pedido"]')!;
  expect(overview.textContent).toContain('Por cobrar $5.00');
- await act(async () => btn('Ir a pago').click());
+ await act(async () => btn('Revisar pago →').click());
  expect(tab('Pago').getAttribute('aria-selected')).toBe('true'); expect(actions.payment).not.toHaveBeenCalled(); expect(verify).not.toHaveBeenCalled();
  expect(document.querySelector('details > summary')?.textContent).not.toBe('Cancelar o reembolsar');
 });
@@ -258,8 +264,8 @@ it('accepts the saved trimmed note without inventing a remote editing conflict',
 });
 
 it('retains the payment task opened by the next-step button when switching tabs', async () => {
- await open(); await data({ ...sample, confirmedDate: '2026-11-01' });
- await act(async () => btn('Ir a pago').click());
+ await open(); await data({ ...sample, confirmedDate: '2026-11-01', zelleProofUrl: 'synthetic-receipt' });
+ await act(async () => btn('Revisar Zelle →').click());
  const panel = document.querySelector('[role="tabpanel"][aria-labelledby$="-tab-pago"]')!;
  const content = panel.firstElementChild;
  expect(content).not.toBeNull();
@@ -274,8 +280,8 @@ it('brings the payment panel into view rather than only focusing its tab', async
  const original = HTMLElement.prototype.scrollIntoView;
  HTMLElement.prototype.scrollIntoView = scroll;
  try {
-  await open(); await data({ ...sample, confirmedDate: '2026-11-01' });
-  await act(async () => btn('Ir a pago').click());
+  await open(); await data({ ...sample, confirmedDate: '2026-11-01', zelleProofUrl: 'synthetic-receipt' });
+  await act(async () => btn('Revisar Zelle →').click());
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
   const panel = document.querySelector('[role="tabpanel"][aria-labelledby$="-tab-pago"]');
   expect(scroll.mock.contexts).toContain(panel);
@@ -283,12 +289,13 @@ it('brings the payment panel into view rather than only focusing its tab', async
  } finally { HTMLElement.prototype.scrollIntoView = original; }
 });
 
-it('retains a form opened directly from another work area while sharing stays in the primary order summary', async () => {
+it('retains a form opened directly while customer sharing stays secondary and does not erase drafts', async () => {
  await act(async () => root.render(<OrderWorkspace orderId="old" initialTab="notas" onClose={vi.fn()} actions={actions} onVerify={verify} />));
  await data();
  const draft = document.querySelector<HTMLTextAreaElement>('[aria-label="Nota interna"]')!;
  await act(async () => input(draft, 'Mi borrador directo'));
- expect(document.querySelector('[aria-label="Resumen del pedido"] [aria-label="Enlace del pedido para el cliente"]')).not.toBeNull();
+ expect(document.querySelector('[aria-label="Resumen del pedido"] [aria-label="Enlace del pedido para el cliente"]')).toBeNull();
+ expect(document.querySelector('details [aria-label="Enlace del pedido para el cliente"]')).not.toBeNull();
  expect(draft.closest('[role="tabpanel"]')?.textContent).not.toContain('Compartir pedido con el cliente');
  await act(async () => tab('Pedido y entrega').click());
  expect(draft.isConnected).toBe(true);
