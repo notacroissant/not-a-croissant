@@ -270,7 +270,9 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
 
 
         {o.notes && <p><strong>Nota del cliente:</strong> {o.notes}</p>}
-        {!cancelled && <PanelOrderWorkflow order={o} />}
+        {!cancelled && (o.status > 0 || !!o.confirmedDate && (o.paymentStatus === "paid" || zelleOrderConfirmed(o)))
+          ? <div id="order-production-action"><PanelOrderWorkflow order={o} /></div>
+          : !cancelled && <p className={styles.bankNote}>El obrador todavía no debe preparar este pedido. Antes confirma la fecha y comprueba el pago.</p>}
 
         {!cancelled && <details><summary>Corregir estado manualmente</summary><EstadoYPago mode="status" order={o} onPayment={actions.payment} onStatus={status => actions.setStatus(o, status)} /></details>}
       </> },
