@@ -154,7 +154,8 @@ it('never duplicates customer links across live updates, address proposals and t
     const visibleShare = document.querySelector('[aria-label="Enlace del pedido para el cliente"]');
     expect(visibleShare).not.toBeNull();
     expect(visibleShare?.closest('[aria-label="Resumen del pedido"]')).toBeNull();
-    const sharing = visibleShare?.closest('details')!;
+    const sharing = visibleShare?.closest('details');
+    if (!sharing) throw new Error('Customer share disclosure is missing');
     expect(sharing.open).toBe(false);
     await act(async () => sharing.querySelector('summary')!.click());
     expect(sharing.open).toBe(true);
