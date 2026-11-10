@@ -89,7 +89,9 @@ it("resumes an unconfirmed delivery reservation without offering payment before 
   await publish(order("pending_a", { fulfillment: "delivery" }));
   const card = host.querySelector<HTMLElement>("#order-pending_a")!;
   expect(document.activeElement).toBe(card);
-  expect(card.textContent).toContain(t("es", "orders.reservedNote"));
+  expect(card.textContent).toContain("Fecha de entrega por confirmar");
+  expect(card.textContent).toContain("Todavía no envíes el pago.");
+  expect(card.getAttribute("data-group")).toBe("progress");
   expect(card.querySelector('a[href^="/app/pay?"]')).toBeNull();
 });
 
@@ -98,7 +100,9 @@ it("resumes a Zelle order at its receipt status without asking for a second paym
   await publish(order("pending_a", { paymentMethod: "zelle", zelleProofUrl: "https://example.com/synthetic-proof" }));
   const card = host.querySelector<HTMLElement>("#order-pending_a")!;
   expect(document.activeElement).toBe(card);
-  expect(card.textContent).toContain(t("es", "orders.proofReceived"));
+  expect(card.textContent).toContain("Comprobante en revisión");
+  expect(card.textContent).toContain("no hagas otra transferencia.");
+  expect(card.getAttribute("data-group")).toBe("progress");
   expect(card.querySelector('a[href^="/app/pay?"]')).toBeNull();
 });
 

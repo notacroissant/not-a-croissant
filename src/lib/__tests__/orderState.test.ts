@@ -21,6 +21,10 @@ describe("needsAction", () => {
     expect(needsAction(mk({ paymentStatus: "paid" }))).toBe(false);
   });
 
+  it("Zelle receipt submitted → wait for staff, no further customer action", () => {
+    expect(needsAction(mk({ paymentMethod: "zelle", zelleProofUrl: "private", paymentStatus: "pending" }))).toBe(false);
+  });
+
   it("cancelled → no action", () => {
     expect(needsAction(mk({ cancelledAt: 123 }))).toBe(false);
   });

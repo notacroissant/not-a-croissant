@@ -28,6 +28,7 @@ export function confirmationState(o: Order) {
 export function needsAction(o: Order): boolean {
   if (o.cancelledAt) return false;
   if (o.paymentStatus === "paid" || o.paymentStatus === "refunded" || zelleOrderConfirmed(o)) return false;
+  if (o.paymentMethod === "zelle" && o.zelleProofUrl) return false; // Awaiting staff/bank review, not customer action.
   if (awaitingCoordination(o)) return false;
   return true;
 }
