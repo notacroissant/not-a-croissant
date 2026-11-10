@@ -360,7 +360,7 @@ describe("customer checkout / payment lifecycle wording", () => {
   });
   it("only says that an extra balance is uncharged, never that the full order is unpaid", () => {
     expect(orderEditedEmail("NAC-EDIT", [], 4500, { dueCents: 1000 }, "en").body).toContain("not charged this additional amount");
-    expect(orderEditedEmail("NAC-EDIT", [], 4500, { dueCents: 1000 }, "es").body).toContain("no hemos cobrado esa diferencia");
+    expect(orderEditedEmail("NAC-EDIT", [], 4500, { dueCents: 1000 }, "es").body).toContain("No hemos cobrado esa diferencia");
   });
 });
 
