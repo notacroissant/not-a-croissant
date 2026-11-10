@@ -169,10 +169,10 @@ export default function CompleteOrderPage() {
   const customerHeadline = order ? (
     order.cancelled ? customerOrderStatus(order, locale)
       : nextStep?.action === "details" ? (en ? "Complete your details" : "Completa tus datos")
-      : order.paymentStatus === "pending" && order.proofReceived ? (en ? "Zelle receipt under review" : "Comprobante Zelle en revisión")
-      : order.paymentStatus === "pending" && order.fulfillment === "delivery" && !order.confirmedDate ? (en ? "Delivery date to confirm" : "Entrega por confirmar")
-      : order.paymentStatus === "pending" && order.paymentMethod === "zelle" && order.canUploadProof ? (en ? "Zelle payment pending" : "Pago por Zelle pendiente")
-      : order.paymentStatus === "pending" && order.canChangePayment ? (en ? "Payment pending" : "Pago pendiente")
+      : order.status === 0 && order.paymentStatus === "pending" && order.proofReceived ? (en ? "Zelle receipt under review" : "Comprobante Zelle en revisión")
+      : order.status === 0 && order.paymentStatus === "pending" && order.fulfillment === "delivery" && !order.confirmedDate ? (en ? "Delivery date to confirm" : "Entrega por confirmar")
+      : order.status === 0 && order.paymentStatus === "pending" && order.paymentMethod === "zelle" && order.canUploadProof ? (en ? "Zelle payment pending" : "Pago por Zelle pendiente")
+      : order.status === 0 && order.paymentStatus === "pending" && order.canChangePayment ? (en ? "Payment pending" : "Pago pendiente")
       : order.paymentStatus === "paid" && order.status === 0 ? (en ? "Payment confirmed" : "Pago confirmado")
       : customerOrderStatus(order, locale)
   ) : "";
