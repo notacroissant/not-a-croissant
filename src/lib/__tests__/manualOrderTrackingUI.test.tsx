@@ -39,6 +39,33 @@ it("updates order progress without overwriting a customer's unsaved contact edit
   await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
   expect(host.querySelector('[aria-label="Estado del pedido"] h2')?.textContent).toBe("Listo para entregar"); expect(name.value).toBe("Unsaved Customer");
 });
+it.each(["es", "en"] as const)("makes the Zelle recipient and receipt step immediately visible in the private link (%s)", async locale => {
+  mocks.locale = locale;
+  await act(async () => root.render(<Page />));
+  const payment = host.querySelector('[aria-label="' + (locale === "en" ? "Payment" : "Pago") + '"]')!;
+  const fulfillment = host.querySelector('[aria-label="' + (locale === "en" ? "Delivery or pickup" : "Entrega o retiro") + '"]')!;
+  expect(payment).not.toBeNull();
+  expect(payment.textContent).toContain("Zelle instructions");
+  expect(payment.textContent).toContain(locale === "en" ? "Upload your Zelle receipt" : "Sube tu comprobante de Zelle");
+  expect(payment.querySelector('input[type="file"]')).not.toBeNull();
+  expect(payment.querySelector('details')).toBeNull();
+  expect(host.textContent?.indexOf(locale === "en" ? "Payment" : "Pago")).toBeLessThan(host.textContent!.indexOf(locale === "en" ? "What you ordered" : "Lo que pediste"));
+  expect(payment.compareDocumentPosition(fulfillment) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+it("lets a pickup customer see transfer details even if their pickup date has not been confirmed", async () => {
+  value = customerOrderSummary({ ...source, status: 0, fulfillment: "pickup", confirmedDate: null, address: null });
+  await act(async () => root.render(<Page />));
+  expect(host.textContent).toContain("Zelle instructions");
+  expect(host.textContent).toContain("Consulta abajo el titular");
+  expect(host.querySelector('input[type="file"]')).not.toBeNull();
+});
+it("keeps unapproved delivery reservations away from Zelle instructions and receipt upload", async () => {
+  value = customerOrderSummary({ ...source, status: 0, confirmedDate: null });
+  await act(async () => root.render(<Page />));
+  expect(host.textContent).not.toContain("Zelle instructions");
+  expect(host.querySelector('input[type="file"]')).toBeNull();
+  expect(host.textContent).toContain("antes de pagar");
+});
 it("shows payment verification independently and removes upload once paid", async () => {
   await act(async () => root.render(<Page />));
   value = customerOrderSummary({ ...source, paymentStatus: "paid", zelleProofUrl: "private" });
