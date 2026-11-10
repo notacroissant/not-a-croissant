@@ -169,7 +169,7 @@ it("keeps a valid checkout receipt after cancel or an invalid replacement and se
     expect(submit().disabled).toBe(false);
     expect(submit().textContent).toContain("Elegir foto del comprobante");
     expect(host.textContent).toContain("el pago NO está confirmado");
-    expect(host.querySelector('section[aria-label="Datos para la transferencia Zelle"]')?.textContent).toContain(publicStoreConfig().zelleRecipient);
+    expect(host.querySelector<HTMLInputElement>('section[aria-label="Datos para la transferencia Zelle"] input[readonly]')?.value).toBe(publicStoreConfig().zelleRecipient);
     const file = new File(["synthetic receipt"], "receipt.jpg", { type: "image/jpeg" });
     await choose([file]); await choose([]);
     await choose([new File(["invalid"], "video.mp4", { type: "video/mp4" })]);
