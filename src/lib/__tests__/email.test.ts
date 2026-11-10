@@ -324,6 +324,13 @@ describe("customer checkout / payment lifecycle wording", () => {
     expect(mail.body).toContain(locale === "en" ? "card payment is NOT confirmed" : "pago con tarjeta NO está confirmado");
     expect(mail.body).toContain(locale === "en" ? "still finishing checkout" : "todavía terminas el checkout");
   });
+  it("does not request money for a fully discounted $0 order", () => {
+    const mail = orderConfirmationEmail("NAC-ZERO", 0, false, "en", "pickup");
+    expect(mail.subject).toContain("no payment needed");
+    expect(mail.body).toContain("No payment is required");
+    expect(mail.body).toContain("pickup date");
+    expect(mail.body).not.toContain("card payment is NOT confirmed");
+  });
   it("keeps pending-Zelle pickup separate from proof accepted and verified payment", () => {
     const saved = orderConfirmationEmail("NAC-ZELLE", 3000, true, "en", "pickup");
     const proof = zelleProofReceivedEmail("NAC-ZELLE", "en");
