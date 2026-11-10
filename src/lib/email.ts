@@ -246,18 +246,18 @@ export function statusChangeEmail(orderNum: string, status: 2 | 3 | 4, fulfillme
     en: {
       2: {
         subject: `Your order ${orderNum} is ready 🥐`,
-        msg: fulfillment === "delivery" ? "Your medialunas are ready! Heading out for delivery soon." : "Your medialunas are ready for pickup! Check your order for the agreed pickup details.",
+        msg: fulfillment === "delivery" ? "Your medialunas are ready. We will notify you when they leave for delivery." : "Your medialunas are ready for pickup! Check your order for the agreed pickup details.",
       },
       3: { subject: `Your order ${orderNum} is on the way 🚗`, msg: "Your order is out for delivery — arriving soon at your door." },
-      4: { subject: `Your order ${orderNum} was delivered ✓`, msg: "Delivered! Thanks for choosing Not a Croissant. Enjoy 🥐" },
+      4: { subject: fulfillment === "pickup" ? `Your order ${orderNum} was picked up ✓` : `Your order ${orderNum} was delivered ✓`, msg: fulfillment === "pickup" ? "Picked up! Thanks for choosing Not a Croissant. Enjoy 🥐" : "Delivered! Thanks for choosing Not a Croissant. Enjoy 🥐" },
     },
     es: {
       2: {
         subject: `Tu pedido ${orderNum} está listo 🥐`,
-        msg: fulfillment === "delivery" ? "¡Tus medialunas están listas! Salen a reparto en breve." : "¡Tus medialunas están listas para recoger! Consulta en tu pedido el lugar y horario acordados para retirarlas.",
+        msg: fulfillment === "delivery" ? "¡Tus medialunas están listas! Te avisaremos cuando salgan a reparto." : "¡Tus medialunas están listas para recoger! Consulta en tu pedido el lugar y horario acordados para retirarlas.",
       },
       3: { subject: `Tu pedido ${orderNum} va en camino 🚗`, msg: "Tu pedido salió a reparto — llega pronto a tu puerta." },
-      4: { subject: `Tu pedido ${orderNum} fue entregado ✓`, msg: "¡Entregado! Gracias por elegir Not a Croissant. A disfrutar 🥐" },
+      4: { subject: fulfillment === "pickup" ? `Retiraste tu pedido ${orderNum} ✓` : `Tu pedido ${orderNum} fue entregado ✓`, msg: fulfillment === "pickup" ? "¡Pedido retirado! Gracias por elegir Not a Croissant. A disfrutar 🥐" : "¡Entregado! Gracias por elegir Not a Croissant. A disfrutar 🥐" },
     },
   } as const;
   const m = maps[locale][status];
@@ -283,7 +283,7 @@ export function zelleProofReceivedEmail(orderNum: string, locale: Locale = "es")
       subject: `We received your proof — order ${orderNum}`,
       preview: `We're verifying your Zelle payment for order ${orderNum}.`,
       body: `<p style="margin:0 0 12px">Thanks! We received the proof of your <b>Zelle</b> payment for order <b>${orderNum}</b>.</p>
-      <p style="margin:0">Your receipt needs review. We will contact you if anything is missing; please do not send another payment.</p>`,
+      <p style="margin:0">We received your receipt, not a confirmed bank payment. We will contact you if anything is missing; please do not pay again.</p>`,
     };
   }
   return {
@@ -292,7 +292,7 @@ export function zelleProofReceivedEmail(orderNum: string, locale: Locale = "es")
     subject: `Recibimos tu comprobante — pedido ${orderNum}`,
     preview: `Estamos verificando tu pago por Zelle del pedido ${orderNum}.`,
     body: `<p style="margin:0 0 12px">¡Gracias! Recibimos el comprobante de tu pago por <b>Zelle</b> para el pedido <b>${orderNum}</b>.</p>
-      <p style="margin:0">Tu comprobante necesita revisión. Te contactaremos si falta algún dato; no vuelvas a enviar el pago.</p>`,
+      <p style="margin:0">Recibimos tu comprobante, pero aún no hemos verificado el ingreso bancario. Te contactaremos si falta algún dato; no vuelvas a pagar.</p>`,
   };
 }
 
@@ -300,8 +300,8 @@ export function zelleOrderConfirmedEmail(orderNum: string, date: string, fulfill
   const en = locale === "en";
   return {
     correo: "comprobante-recibido" as const, locale,
-    subject: en ? `Order confirmed — ${orderNum}` : `Pedido confirmado — ${orderNum}`,
-    preview: en ? "Your receipt was accepted. Your order is confirmed." : "Comprobante aceptado. Tu pedido está confirmado.",
+    subject: en ? `Zelle receipt accepted — ${orderNum} (bank pending)` : `Comprobante Zelle aceptado — ${orderNum} (banco por verificar)`,
+    preview: en ? "Your Zelle receipt was accepted, but the bank transfer is not yet verified." : "Comprobante aceptado, pero el ingreso bancario sigue por verificar.",
     body: `<p>${en ? "Your order" : "Tu pedido"} <b>${escapeHtml(orderNum)}</b> ${en ? "is confirmed for" : "está confirmado para"} <b>${escapeHtml(serviceDateLabel(date, locale))}</b> (${en ? fulfillment : fulfillment === "delivery" ? "entrega" : "recogida"}).</p>
       <p>${en ? "We accepted your Zelle receipt. You do not need to send another payment. Bank verification is handled separately." : "Aceptamos tu comprobante de Zelle. No necesitas volver a pagar. La verificación del ingreso bancario se realiza por separado."}</p>`,
   };
@@ -588,8 +588,8 @@ export function orderEditedEmail(
     : "";
   const due = money_.dueCents && money_.dueCents > 0
     ? en
-      ? `<p style="margin:0 0 12px">There's <b>${money(money_.dueCents)}</b> left to pay. <b>We haven't charged you anything</b> — we'll sort it out with you directly.</p>`
-      : `<p style="margin:0 0 12px">Queda una diferencia de <b>${money(money_.dueCents)}</b> por pagar. <b>No te cobramos nada</b> — lo coordinamos contigo.</p>`
+      ? `<p style="margin:0 0 12px">There's <b>${money(money_.dueCents)}</b> left to pay. <b>We have not charged this additional amount automatically</b> — we'll sort it out with you directly.</p>`
+      : `<p style="margin:0 0 12px">Queda una diferencia de <b>${money(money_.dueCents)}</b> por pagar. <b>No hemos cobrado esa diferencia automáticamente</b> — lo coordinamos contigo.</p>`
     : "";
 
   if (en) {
