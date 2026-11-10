@@ -5,7 +5,7 @@ import "server-only";
 import { guestLinkForEmail } from "./guest";
 import { sendTrackedEmail, type EmailMeta } from "./emailDelivery";
 import { siteBaseUrl } from "./site";
-import { fmtQty } from "./format";
+import { fmtQty, fmtQtyUnit } from "./format";
 import type { Locale } from "./i18n";
 import { ROLE_BLURB_EN, ROLE_BLURB_ES, ROLE_EN, ROLE_ES } from "./invites";
 import type { UserRole } from "./types";
@@ -221,7 +221,7 @@ export type SavedOrderDetails = {
 
 export function orderConfirmationEmail(orderNum: string, totalCents: number, isZelle: boolean, locale: Locale = "es", fulfillment?: "pickup" | "delivery", hasFrozenClassics = false, details?: SavedOrderDetails) {
   const en = locale === "en";
-  const selected = (details?.items ?? []).filter(i => Number.isFinite(i.qty) && i.qty > 0).slice(0, 30).map(i => `<li>${escapeHtml(orderItemName(i, locale))}: ${fmtQty(i.qty)} ${i.unit === "dozen" ? (en ? "dozen(s)" : "docena(s)") : (en ? "piece(s)" : "unidad(es)")}</li>`).join("");
+  const selected = (details?.items ?? []).filter(i => Number.isFinite(i.qty) && i.qty > 0).slice(0, 30).map(i => `<li>${escapeHtml(orderItemName(i, locale))}: ${escapeHtml(fmtQtyUnit(i.unit, i.qty, locale))}</li>`).join("");
   const requested = details?.requestedDate ? `<p><b>${en ? "Requested date (not confirmed)" : "Fecha solicitada (sin confirmar)"}:</b> ${escapeHtml(serviceDateLabel(details.requestedDate, locale))}${details.timeSlot ? ` · ${escapeHtml(timeSlotLabel(details.timeSlot, locale))}` : ""}</p>` : "";
   const next = fulfillment === "delivery"
     ? (en ? "Your delivery request is saved, but the date is NOT confirmed and no payment is due yet. NOT must approve the delivery date first. Please do not pay yet. We will email you when it is confirmed." : "Tu solicitud de entrega está guardada, pero la fecha NO está confirmada y todavía no tienes que pagar. NOT debe aprobar el día de entrega primero. Todavía no envíes el pago. Te avisaremos por email cuando se confirme.")
