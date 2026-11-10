@@ -5,7 +5,7 @@
  */
 export const ZELLE = {
   /** Email OR phone registered with Zelle where the customer sends the money. */
-  recipient: process.env.NEXT_PUBLIC_ZELLE_RECIPIENT || "pagos@notacroissant.com",
+  recipient: process.env.NEXT_PUBLIC_ZELLE_RECIPIENT || "hi.notacroissant@gmail.com",
   /** Account holder name the customer will see as the Zelle recipient. */
-  name: process.env.NEXT_PUBLIC_ZELLE_NAME || "Not a Croissant",
+  name: process.env.NEXT_PUBLIC_ZELLE_NAME || "Wilfred Del Pozo",
 } as const;

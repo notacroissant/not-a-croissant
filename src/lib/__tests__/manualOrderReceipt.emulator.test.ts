@@ -38,6 +38,13 @@ describe.skipIf(!enabled)("manual receipt transactional release safeguards", () 
       await expect(attach(id, hash, second, imageHash)).rejects.toMatchObject({ status: 409 });
       expect((await db.doc(`orders/${id}`).get()).data()).toMatchObject({ ...original, ...patch });
     });
+  it("rejects early receipt uploads for a delivery not yet approved", async () => {
+    await db.doc(`orders/${id}`).update({ fulfillment: "delivery", confirmedDate: null });
+    await expect(attach(id, hash, first, imageHash)).rejects.toMatchObject({ status: 409 });
+    expect((await db.doc(`orders/${id}`).get()).data()?.zelleProofUrl).toBeNull();
+    await db.doc(`orders/${id}`).update({ confirmedDate: "2026-11-26" });
+    await expect(attach(id, hash, first, imageHash)).resolves.toMatchObject({ order: expect.any(Object) });
+  });
   it.each(["rotated", "expired", "deleted"])("rejects a %s link at commit time", async change => {
     const ref = db.doc(`manualOrderLinks/${id}`);
     if (change === "deleted") await ref.delete();

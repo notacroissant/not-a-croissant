@@ -2,6 +2,7 @@
 import OrderWhatsAppButton from "@/components/portal/OrderWhatsAppButton";
 
 import ZelleOrderStatus from "@/components/portal/ZelleOrderStatus";
+import ZelleInstructions from "@/components/portal/ZelleInstructions";
 import { zelleOrderConfirmed } from "@/lib/zelleConfirmation";
 
 import { effectiveTimeSlot, timeSlotLabel } from '@/lib/serviceSchedule';
@@ -251,6 +252,8 @@ function ActiveOrderCard({ order: o }: { order: Order }) {
           </div>
         ) : o.paymentMethod === "zelle" && o.zelleProofUrl ? (
           <ChipRow><Chip dark tone="blue" icon={<Icon name="bank" size={13} stroke={2} />}>{t("orders.proofReceived")}</Chip></ChipRow>
+        ) : o.paymentMethod === "zelle" ? (
+          <ZellePending order={o} />
         ) : (
           <PayNowLink id={o.id} totalCents={o.totalCents} />
         )
@@ -300,7 +303,7 @@ function PayNowLink({ id, totalCents }: { id: string; totalCents: number }) {
 
 /** Zelle payment status + inline receipt upload for a pending order. */
 function ZellePending({ order: o }: { order: Order }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const uploadProof = useZelleUpload();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -329,17 +332,32 @@ function ZellePending({ order: o }: { order: Order }) {
   }
 
   return (
-    <div style={{ marginTop: 10 }}>
-      <input ref={inputRef} type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => onFile(e.target.files?.[0] ?? null)} />
-      <button
-        onClick={() => inputRef.current?.click()}
-        className="btn"
-        disabled={busy}
-        style={{ width: "100%", background: "var(--terracotta)", color: "var(--cream)", padding: "10px", fontSize: 12.5, fontWeight: 700 }}
-      >
-        {busy ? t("orders.uploading") : <IconLabel name="bank" size={13}>{t("orders.zelleUpload")}</IconLabel>}
-      </button>
-      {error && <div style={{ fontSize: 11, color: "var(--gold)", marginTop: 6 }}>{error}</div>}
+    <div style={{ marginTop: 16, padding: "14px", borderRadius: 16, background: "var(--cream-alt)", color: "var(--ink)", display: "grid", gap: 12 }} aria-label={t("orders.zelleUpload")}>
+      <div style={{ borderLeft: "4px solid var(--maroon)", paddingLeft: 12 }}>
+        <strong style={{ display: "block", fontSize: 15 }}>{t("orders.zelleUpload")}</strong>
+        <p style={{ margin: "6px 0 0", fontSize: 13, lineHeight: 1.55 }}>
+          {locale === "en"
+            ? "Your order is saved, but Zelle payment is pending. Use the recipient details below. If you've already paid, do not send another transfer."
+            : "Tu pedido está registrado, pero el pago por Zelle está pendiente. Utiliza los datos de abajo. Si ya pagaste, no vuelvas a transferir."}
+        </p>
+      </div>
+      <ZelleInstructions orderNum={o.orderNum} totalCents={o.totalCents} />
+      <div style={{ display: "grid", gap: 8, border: "2px solid var(--maroon)", borderRadius: 12, padding: 14 }}>
+        <strong style={{ fontSize: 16 }}>{locale === "en" ? "2 · Upload your Zelle receipt" : "2 · Sube tu comprobante de Zelle"}</strong>
+        <p style={{ margin: 0, lineHeight: 1.5, fontSize: 13 }}>{locale === "en" ? "After transferring, upload a screenshot showing the recipient, amount, date and confirmation number." : "Después de transferir, adjunta una captura donde se vea el destinatario, importe, fecha y número de confirmación."}</p>
+        <input ref={inputRef} type="file" accept="image/*" aria-label={locale === "en" ? "Zelle receipt photo" : "Foto del comprobante de Zelle"} style={{ width: "100%", fontSize: 13 }} disabled={busy} onChange={(e) => onFile(e.target.files?.[0] ?? null)} />
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          className="btn"
+          disabled={busy}
+          style={{ width: "100%", minHeight: 52, background: "var(--maroon)", color: "var(--cream)", padding: "12px 14px", fontSize: 15, fontWeight: 700 }}
+        >
+          {busy ? t("orders.uploading") : locale === "en" ? "Choose photo and upload receipt" : "Elegir foto y subir comprobante"}
+        </button>
+        <small style={{ fontSize: 12, lineHeight: 1.5 }}>{locale === "en" ? "Uploading a receipt does not confirm bank payment. We will verify it." : "Subir el comprobante no confirma el ingreso. Lo verificaremos en el banco."}</small>
+        {error && <div role="alert" style={{ fontSize: 12, color: "var(--terracotta)" }}>{error}</div>}
+      </div>
     </div>
   );
 }

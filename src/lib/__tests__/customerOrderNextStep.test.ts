@@ -8,6 +8,16 @@ describe("customer's next step", () => {
   it("does not request payment before the date is confirmed", () => {
     expect(guidance({})).toEqual({ message: expect.stringContaining("antes de pagar"), action: null });
   });
+  it("points an unpaid pickup customer to the transfer recipient and receipt even before date coordination", () => {
+    const result = guidance({ source: "manual", userId: "manual", orderNum: "NOT-1",
+      paymentMethod: "zelle", totalCents: 1500, fulfillment: "pickup" });
+    expect(result).toMatchObject({ action: "payment", message: expect.stringContaining("titular") });
+  });
+  it("never invites Zelle payment for an unapproved delivery", () => {
+    const result = guidance({ source: "manual", userId: "manual", orderNum: "NOT-1",
+      paymentMethod: "zelle", totalCents: 1500, fulfillment: "delivery", confirmedDate: null, address: { line1: "123 Test St", line2: null, city: "New York", zip: "10001", lat: null, lng: null, instructions: null } });
+    expect(result).toMatchObject({ action: null, message: expect.stringContaining("antes de pagar") });
+  });
   it("does not tell a paid customer to pay or claim the date is confirmed", () => {
     expect(guidance({ paymentStatus: "paid" }).message).toContain("Todavía estamos coordinando");
   });
