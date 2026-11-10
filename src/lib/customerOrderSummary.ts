@@ -37,7 +37,8 @@ export function customerOrderSummary(order: Order) {
     canEditDetails,
     canChangePayment: manualPaymentBlocker(order) === null,
     paymentBlocker: manualPaymentBlocker(order),
-    canUploadProof: !closed && order.paymentMethod === "zelle" && order.paymentStatus === "pending" && !order.zelleProofUrl,
+    canUploadProof: !closed && order.paymentMethod === "zelle" && order.paymentStatus === "pending" && !order.zelleProofUrl
+      && (order.fulfillment !== "delivery" || !!order.confirmedDate),
     proofReceived: Boolean(order.zelleProofUrl),
     // A proposed address must not masquerade as the accepted delivery address.
     address: address(order.address), pendingAddress: address(order.manualCustomerAddressPending),
