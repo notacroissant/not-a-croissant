@@ -13,6 +13,11 @@ export function customerOrderNextStep(order: CustomerOrderSummary, locale: "es" 
   if (order.balanceDueCents > 0) return result("Hay una diferencia pendiente. Revisa el apartado de pago antes de hacer otra transferencia.", "There is an outstanding balance. Check the payment section before making another transfer.", "payment");
   if (order.proofReceived && order.paymentStatus === "pending") return result("Recibimos tu comprobante y estamos verificando el pago. No vuelvas a pagar.", "We received your receipt and are checking the payment. Do not pay again.");
   if (order.paymentStatus === "failed") return result("No pudimos confirmar el pago. Contacta con nosotros antes de volver a pagar.", "We could not confirm the payment. Contact us before paying again.", "payment");
+  if (!order.confirmedDate && order.status === 0 && order.fulfillment === "pickup"
+    && order.paymentMethod === "zelle" && order.paymentStatus === "pending" && order.canUploadProof) {
+    return result("Tu pedido está registrado, pero el pago Zelle está pendiente. Consulta abajo el titular, correo y referencia; después sube el comprobante.",
+      "Your order is saved, but Zelle payment is pending. See the recipient, email and reference below, then upload your receipt.", "payment");
+  }
   if (!order.confirmedDate && order.status === 0) return result(
     order.paymentStatus === "paid" ? "Tu pago está confirmado. Todavía estamos coordinando la fecha de entrega o retiro." : "Estamos revisando la fecha de entrega o retiro. Espera nuestra confirmación antes de pagar.",
     order.paymentStatus === "paid" ? "Your payment is confirmed. We are still arranging the delivery or pickup date." : "We are reviewing your delivery or pickup date. Wait for our confirmation before paying.");
