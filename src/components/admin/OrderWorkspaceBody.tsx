@@ -66,11 +66,17 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
   const [dateSaved, setDateSaved] = useState(false);
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const dateField = useRef<HTMLInputElement>(null);
+  const customerShare = useRef<HTMLDetailsElement>(null);
   const readiness = adminOrderReadiness(o);
   const addressNeedsReview = !!o.manualCustomerAddressPending ||
     (o.fulfillment === "delivery" && !(o.address?.line1?.trim() && o.address?.city?.trim() && o.address?.zip?.trim()));
   const dateEditorVisible = !cancelled && o.paymentStatus !== "refunded" && o.status < 4 && (!o.confirmedDate || rescheduleOpen);
   function showNextAction() {
+    if (attention.kind === "customer") {
+      if (customerShare.current) customerShare.current.open = true;
+      customerShare.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      return;
+    }
     if (attention.kind === "date" && dateEditorVisible) {
       dateField.current?.focus({ preventScroll: true });
       dateField.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
@@ -78,7 +84,8 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
     }
     if (attention.tab) openTask(attention.tab);
   }
-  const actionLabel = attention.kind === "date" ? "Elegir y confirmar fecha"
+  const actionLabel = attention.kind === "customer" ? "Compartir enlace de pago"
+    : attention.kind === "date" ? "Elegir y confirmar fecha"
     : attention.kind === "address" ? "Revisar dirección"
     : attention.kind === "proof" ? "Revisar Zelle"
     : attention.kind === "invoice" ? "Revisar factura"
@@ -198,8 +205,8 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
       </ol>
       <div className={styles.next} data-action={attention.kind}>
         <div className={styles.nextCopy}><span className={styles.eyebrow}>QUÉ TOCA HACER</span><strong>{attention.title}</strong><p>{attention.detail}</p></div>
-        {attention.tab && <button type="button" className="btn btn-terracotta" disabled={!!actionBusy} onClick={showNextAction}>{actionLabel} →</button>}
-        {!attention.tab && !cancelled && <span className={styles.waitingState}>Sin acción inmediata</span>}
+        {(attention.tab || attention.kind === "customer") && <button type="button" className="btn btn-terracotta" disabled={!!actionBusy} onClick={showNextAction}>{actionLabel} →</button>}
+        {!attention.tab && attention.kind !== "customer" && !cancelled && <span className={styles.waitingState}>Sin acción inmediata</span>}
       </div>
       {zelleOrderConfirmed(o) && o.paymentStatus !== "paid" && <p className={styles.bankNote}>Comprobante aceptado para producción; el ingreso bancario sigue pendiente de verificar.</p>}
       {o.confirmedDate && !cancelled && o.status < 4 && <button type="button" className={styles.reschedule} onClick={() => setRescheduleOpen(open => !open)}>{rescheduleOpen ? "Cerrar cambio de fecha" : "Cambiar fecha confirmada"} · Genera aviso al cliente</button>}
@@ -225,7 +232,7 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
       : fulfillment === "delivery"
         ? "Confirmar habilita el pago del delivery y prepara la notificación por email. NO significa que esté pagado."
         : "Confirmar guarda la fecha y prepara un aviso por email. No verifica ni cambia pagos pendientes."}</p>}
-    <details className={styles.customerShare}><summary>Compartir enlace con el cliente <span aria-hidden="true">+</span></summary>
+    <details ref={customerShare} className={styles.customerShare}><summary>Compartir enlace con el cliente <span aria-hidden="true">+</span></summary>
       <ManualOrderCustomerLink key={`customer-link:${o.id}`} order={o} />
     </details>
     {error && <p role="alert" style={{ color: "var(--terracotta)" }}>{error}</p>}
