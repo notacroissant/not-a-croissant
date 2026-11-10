@@ -313,7 +313,7 @@ describe("customer checkout / payment lifecycle wording", () => {
     expect(mail.subject).toContain(locale === "en" ? "date pending" : "fecha pendiente");
     expect(mail.body).toContain(locale === "en" ? "Requested date (not confirmed)" : "Fecha solicitada (sin confirmar)");
     expect(mail.body).toContain(locale === "en" ? "Please do not pay yet" : "Todavía no envíes el pago");
-    expect(mail.body).toContain("3¾");
+    expect(mail.body).toContain("45 u");
     expect(mail.body).toContain("NAC-REQ45");
     expect(mail.body).not.toContain("https://www.notacroissant.com/bake-at-home");
     expect(mail.body).not.toMatch(/Order confirmed|Pedido confirmado|payment received|pago confirmado/i);
