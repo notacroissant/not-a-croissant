@@ -8,6 +8,14 @@ it("returns status, dates and item/payment detail without leaking internal order
   for (const secret of ["SECRET INTERNAL", "cus_secret", "pi_secret", "private.example", '"lat"', '"lng"', '"userId"']) expect(text).not.toContain(secret);
   expect(summary.address?.line1).toBe("10 Original St"); expect(summary.pendingAddress?.line1).toBe("20 Proposed St");
 });
+it("allows Zelle details and proof for pickup, but not for an unapproved delivery", () => {
+  const pickup = customerOrderSummary({ ...order, status: 0, fulfillment: "pickup", zelleProofUrl: null });
+  expect(pickup.canUploadProof).toBe(true);
+  const awaitingDelivery = customerOrderSummary({ ...order, status: 0, fulfillment: "delivery", confirmedDate: null, zelleProofUrl: null });
+  expect(awaitingDelivery.canUploadProof).toBe(false);
+  const approved = customerOrderSummary({ ...order, status: 0, confirmedDate: "2026-11-26", zelleProofUrl: null });
+  expect(approved.canUploadProof).toBe(true);
+});
 it("keeps order progress separate from payment and receipt verification", () => {
   const summary = customerOrderSummary({ ...order, status: 3 });
   expect(customerOrderStatus(summary, "es")).toBe("En camino"); expect(summary.paymentStatus).toBe("pending"); expect(summary.canEditDetails).toBe(false);
