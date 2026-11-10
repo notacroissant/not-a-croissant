@@ -21,6 +21,10 @@ export function customerOrderNextStep(order: CustomerOrderSummary, locale: "es" 
   if (!order.confirmedDate && order.status === 0) return result(
     order.paymentStatus === "paid" ? "Tu pago está confirmado. Todavía estamos coordinando la fecha de entrega o retiro." : "Estamos revisando la fecha de entrega o retiro. Espera nuestra confirmación antes de pagar.",
     order.paymentStatus === "paid" ? "Your payment is confirmed. We are still arranging the delivery or pickup date." : "We are reviewing your delivery or pickup date. Wait for our confirmation before paying.");
+  if (order.paymentStatus === "pending" && order.paymentMethod === "zelle" && order.canUploadProof) {
+    return result("Tu pedido todavía no está pagado. Consulta el titular, correo y referencia de Zelle a continuación; después envía tu comprobante. Si ya pagaste, no repitas la transferencia.",
+      "Your order is not yet paid. See the Zelle recipient, email and reference below, then upload your receipt. If you already paid, don't transfer again.", "payment");
+  }
   if (order.paymentStatus === "pending") return result("El pago figura pendiente. Revisa sus detalles; si ya pagaste, no lo repitas.", "Payment is listed as pending. Check the details; if you already paid, do not pay again.", "payment");
   if (order.fulfillment === "pickup" && order.status === 2) return result("Tu pedido está listo para retirar. Revisa los detalles de retiro abajo.", "Your order is ready for pickup. Check the pickup details below.");
   if (order.status === 4) return result("Tu pedido figura como entregado. Si algo no está bien, contacta con nosotros.", "Your order is marked as delivered. If something is not right, contact us.");
