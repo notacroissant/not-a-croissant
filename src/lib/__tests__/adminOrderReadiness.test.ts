@@ -50,6 +50,11 @@ describe("staff order acceptance", () => {
     expect(adminOrderReadiness(pendingChange)[0].title).toBe("Falta dirección");
     expect(adminOrderAttention(pendingChange).kind).toBe("address");
   });
+  it("does not hide a failed payment simply because delivery approval is pending", () => {
+    const failed = base({paymentStatus: "failed", paymentMethod: "card", confirmedDate: null});
+    expect(adminOrderReadiness(failed)[1]).toMatchObject({state: "needs-action",title: "Pago fallido"});
+    expect(adminOrderReadiness(failed)[2]).toMatchObject({state: "blocked",title: "No preparar"});
+  });
   it("keeps Zelle pickup date-approval visible even if the customer has not sent proof", () => {
     const pickup = base({fulfillment:"pickup",address: null});
     expect(adminOrderAttention(pickup)).toMatchObject({kind:"date",tab:"pedido"});
