@@ -65,7 +65,8 @@ it("uploads proof once after selection and does not treat a submitted receipt as
   Object.defineProperty(input, "files", { configurable: true, value: [photo] });
   await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
   expect(host.textContent).toContain("receipt.png");
-  await act(async () => { button("Send receipt").click(); button("Send receipt").click(); });
+  const sendButton = button("Send receipt");
+  await act(async () => { sendButton.click(); sendButton.click(); });
   expect(mock.upload).toHaveBeenCalledExactlyOnceWith("order-1", photo);
   expect(host.textContent).toContain("NOT will verify the transfer");
   expect(host.textContent).not.toContain("Payment confirmed");
