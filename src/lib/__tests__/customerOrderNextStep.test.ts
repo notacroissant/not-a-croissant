@@ -15,7 +15,7 @@ describe("customer's next step", () => {
   });
   it("never invites Zelle payment for an unapproved delivery", () => {
     const result = guidance({ source: "manual", userId: "manual", orderNum: "NOT-1",
-      paymentMethod: "zelle", totalCents: 1500, fulfillment: "delivery", confirmedDate: null });
+      paymentMethod: "zelle", totalCents: 1500, fulfillment: "delivery", confirmedDate: null, address: { line1: "123 Test St", line2: null, city: "New York", zip: "10001", lat: null, lng: null, instructions: null } });
     expect(result).toMatchObject({ action: null, message: expect.stringContaining("antes de pagar") });
   });
   it("does not tell a paid customer to pay or claim the date is confirmed", () => {
