@@ -303,7 +303,7 @@ function PayNowLink({ id, totalCents }: { id: string; totalCents: number }) {
 
 /** Zelle payment status + inline receipt upload for a pending order. */
 function ZellePending({ order: o }: { order: Order }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const uploadProof = useZelleUpload();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -336,16 +336,16 @@ function ZellePending({ order: o }: { order: Order }) {
       <div style={{ borderLeft: "4px solid var(--maroon)", paddingLeft: 12 }}>
         <strong style={{ display: "block", fontSize: 15 }}>{t("orders.zelleUpload")}</strong>
         <p style={{ margin: "6px 0 0", fontSize: 13, lineHeight: 1.55 }}>
-          {t("orders.zelleProofReceived") !== "" && (o.locale === "en"
+          {locale === "en"
             ? "Your order is saved, but Zelle payment is pending. Use the recipient details below. If you've already paid, do not send another transfer."
-            : "Tu pedido está registrado, pero el pago por Zelle está pendiente. Utiliza los datos de abajo. Si ya pagaste, no vuelvas a transferir.")}
+            : "Tu pedido está registrado, pero el pago por Zelle está pendiente. Utiliza los datos de abajo. Si ya pagaste, no vuelvas a transferir."}
         </p>
       </div>
       <ZelleInstructions orderNum={o.orderNum} totalCents={o.totalCents} />
       <div style={{ display: "grid", gap: 8, border: "2px solid var(--maroon)", borderRadius: 12, padding: 14 }}>
-        <strong style={{ fontSize: 16 }}>{o.locale === "en" ? "2 · Upload your Zelle receipt" : "2 · Sube tu comprobante de Zelle"}</strong>
-        <p style={{ margin: 0, lineHeight: 1.5, fontSize: 13 }}>{o.locale === "en" ? "After transferring, upload a screenshot showing the recipient, amount, date and confirmation number." : "Después de transferir, adjunta una captura donde se vea el destinatario, importe, fecha y número de confirmación."}</p>
-        <input ref={inputRef} type="file" accept="image/*" aria-label={o.locale === "en" ? "Zelle receipt photo" : "Foto del comprobante de Zelle"} style={{ width: "100%", fontSize: 13 }} disabled={busy} onChange={(e) => onFile(e.target.files?.[0] ?? null)} />
+        <strong style={{ fontSize: 16 }}>{locale === "en" ? "2 · Upload your Zelle receipt" : "2 · Sube tu comprobante de Zelle"}</strong>
+        <p style={{ margin: 0, lineHeight: 1.5, fontSize: 13 }}>{locale === "en" ? "After transferring, upload a screenshot showing the recipient, amount, date and confirmation number." : "Después de transferir, adjunta una captura donde se vea el destinatario, importe, fecha y número de confirmación."}</p>
+        <input ref={inputRef} type="file" accept="image/*" aria-label={locale === "en" ? "Zelle receipt photo" : "Foto del comprobante de Zelle"} style={{ width: "100%", fontSize: 13 }} disabled={busy} onChange={(e) => onFile(e.target.files?.[0] ?? null)} />
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
@@ -353,9 +353,9 @@ function ZellePending({ order: o }: { order: Order }) {
           disabled={busy}
           style={{ width: "100%", minHeight: 52, background: "var(--maroon)", color: "var(--cream)", padding: "12px 14px", fontSize: 15, fontWeight: 700 }}
         >
-          {busy ? t("orders.uploading") : o.locale === "en" ? "Choose photo and upload receipt" : "Elegir foto y subir comprobante"}
+          {busy ? t("orders.uploading") : locale === "en" ? "Choose photo and upload receipt" : "Elegir foto y subir comprobante"}
         </button>
-        <small style={{ fontSize: 12, lineHeight: 1.5 }}>{o.locale === "en" ? "Uploading a receipt does not confirm bank payment. We will verify it." : "Subir el comprobante no confirma el ingreso. Lo verificaremos en el banco."}</small>
+        <small style={{ fontSize: 12, lineHeight: 1.5 }}>{locale === "en" ? "Uploading a receipt does not confirm bank payment. We will verify it." : "Subir el comprobante no confirma el ingreso. Lo verificaremos en el banco."}</small>
         {error && <div role="alert" style={{ fontSize: 12, color: "var(--terracotta)" }}>{error}</div>}
       </div>
     </div>
