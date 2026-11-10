@@ -202,7 +202,7 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
         {!attention.tab && !cancelled && <span className={styles.waitingState}>Sin acción inmediata</span>}
       </div>
       {zelleOrderConfirmed(o) && o.paymentStatus !== "paid" && <p className={styles.bankNote}>Comprobante aceptado para producción; el ingreso bancario sigue pendiente de verificar.</p>}
-      {o.confirmedDate && !cancelled && o.status < 4 && <button type="button" className={styles.reschedule} onClick={() => setRescheduleOpen(open => !open)}>{rescheduleOpen ? "Cerrar cambio de fecha" : "Cambiar fecha confirmada"} · Genera aviso al cliente</button>}}
+      {o.confirmedDate && !cancelled && o.status < 4 && <button type="button" className={styles.reschedule} onClick={() => setRescheduleOpen(open => !open)}>{rescheduleOpen ? "Cerrar cambio de fecha" : "Cambiar fecha confirmada"} · Genera aviso al cliente</button>}
     </section>
     {dateEditorVisible && <section id="confirm-service-date" className={styles.dateAction} aria-label="Confirmar fecha del pedido">
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>
