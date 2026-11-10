@@ -31,6 +31,36 @@ it.each(["es", "en"] as const)("opens the order dashboard, not a mandatory compl
   expect(host.querySelector("form")).toBeNull(); expect(window.location.hash).toBe(""); expect(window.location.search).toContain("lang=es");
   expect(vi.mocked(fetch).mock.calls.every(([url, init]) => url === "/api/manual-order-complete" && JSON.parse(String(init?.body)).action === "read")).toBe(true);
 });
+it.each(["es", "en"] as const)("payment action scrolls safely without destroying private-link access (%s)", async locale => {
+  mocks.locale = locale;
+  value = customerOrderSummary({ ...source, status: 0, fulfillment: "pickup", confirmedDate: null, address: null });
+  await act(async () => root.render(<Page />));
+  const payment = host.querySelector<HTMLElement>('[id="order-payment"]')!;
+  expect(payment).not.toBeNull();
+  expect(host.querySelector('details')?.open).toBe(false);
+  const scrollTo = vi.fn();
+  payment.scrollIntoView = scrollTo;
+  const initialUrl = window.location.href;
+  const action = button(locale === "en" ? "See Zelle payment details" : "Ver datos para pagar por Zelle");
+  expect(action.tagName).toBe("BUTTON");
+  const readsBefore = vi.mocked(fetch).mock.calls.length;
+  await act(async () => action.click());
+  expect(scrollTo).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
+  expect(document.activeElement).toBe(payment);
+  expect(window.location.href).toBe(initialUrl);
+  expect(vi.mocked(fetch).mock.calls.length).toBe(readsBefore);
+  expect(host.textContent).toContain("NOT-TEST");
+  expect(host.textContent).not.toContain("no podemos abrir tu pedido");
+  // Old bookmarks that contain our former #order-payment section must also
+  // remain readable when a same-order token is already in session storage.
+  await act(async () => {
+    window.history.replaceState(null, "", window.location.pathname + window.location.search + "#order-payment");
+    window.dispatchEvent(new Event("hashchange"));
+  });
+  expect(window.location.hash).toBe("");
+  expect(host.textContent).toContain("NOT-TEST");
+  expect(host.textContent).toContain("Zelle instructions");
+});
 it("updates order progress without overwriting a customer's unsaved contact edits", async () => {
   await act(async () => root.render(<Page />)); await act(async () => button("Editar mis datos").click());
   const name = host.querySelector<HTMLInputElement>('input[autocomplete="name"]')!;

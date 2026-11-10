@@ -10,8 +10,10 @@ export function validManualOrderAccess(value: unknown): value is ManualOrderAcce
 export function readManualOrderAccess(url: URL, storage: Storage): ManualOrderAccess | null {
   const match = url.hash.slice(1).match(/^([A-Za-z0-9_-]{1,128})\.([A-Za-z0-9_-]{43})$/);
   if (match) return { orderId: match[1], token: match[2] };
-  // An explicitly invalid fragment must not fall back to a previously opened order.
-  if (url.hash) return null;
+  // Section anchors are navigation, not access tokens. Only allow our known
+  // sections to reuse a *matching* token already stored for this order.
+  // An arbitrary or malformed fragment must still fail closed.
+  if (url.hash && !["#order-payment", "#order-details"].includes(url.hash)) return null;
   const requested = url.searchParams.get("order");
   if (requested && !/^[A-Za-z0-9_-]{1,128}$/.test(requested)) return null;
   try {

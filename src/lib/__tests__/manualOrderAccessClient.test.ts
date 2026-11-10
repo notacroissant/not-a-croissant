@@ -10,6 +10,15 @@ it("keeps independent session access to multiple orders", () => {
   expect(readManualOrderAccess(url("/complete-order?order=order-a"), sessionStorage)).toEqual(access);
   expect(readManualOrderAccess(url("/complete-order?order=order-b"), sessionStorage)?.orderId).toBe("order-b");
 });
+it("preserves only known same-order navigation anchors with a stored private grant", () => {
+  rememberManualOrderAccess(access, sessionStorage);
+  expect(readManualOrderAccess(url("/complete-order?order=order-a#order-payment"), sessionStorage)).toEqual(access);
+  expect(readManualOrderAccess(url("/complete-order?order=order-a#order-details"), sessionStorage)).toEqual(access);
+  expect(readManualOrderAccess(url("/complete-order?order=order-a#unexpected"), sessionStorage)).toBeNull();
+  expect(readManualOrderAccess(url("/complete-order?order=order-b#order-payment"), sessionStorage)).toBeNull();
+  sessionStorage.clear();
+  expect(readManualOrderAccess(url("/complete-order?order=order-a#order-payment"), sessionStorage)).toBeNull();
+});
 it("cannot recover a stripped URL in a different session", () => {
   expect(readManualOrderAccess(url("/complete-order?order=order-a"), sessionStorage)).toBeNull();
 });
