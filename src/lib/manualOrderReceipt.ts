@@ -26,7 +26,8 @@ export async function attachManualOrderReceipt(orderId: string, linkHash: string
     if (!orderSnap.exists) throw new ZelleProofError("Pedido no encontrado.", 404);
     const current = { ...orderSnap.data(), id: orderSnap.id } as Order;
     if (current.source !== "manual" || current.userId !== "manual" || current.cancelledAt ||
-      current.paymentMethod !== "zelle" || current.paymentStatus !== "pending" || current.zelleProofUrl) {
+      current.paymentMethod !== "zelle" || current.paymentStatus !== "pending" || current.zelleProofUrl ||
+      current.fulfillment === "delivery" && !current.confirmedDate) {
       throw new ZelleProofError("El pedido ya tiene un comprobante, un pago registrado o está cerrado.", 409);
     }
     tx.update(ref, {
