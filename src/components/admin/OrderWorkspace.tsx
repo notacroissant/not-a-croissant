@@ -4,7 +4,6 @@ import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import type { Order } from "@/lib/types";
-import { inboxOrderHref } from "@/lib/whatsappWorkspace";
 import Sheet from "@/components/ui/Sheet";
 import { useInvoiceSync } from "@/components/portal/useInvoiceSync";
 import { OrderWorkflowProvider } from "./OrderWorkflow";
@@ -68,7 +67,7 @@ export default function OrderWorkspace({ orderId: initialOrderId, onClose, actio
     {!current && !error && <p role="status">Cargando pedido…</p>}
     {current && <>
       {current.prepaidPlan && <PrepaidPlanSummary plan={current.prepaidPlan} currentId={orderId} onOpen={setOrderId} />}
-      <div style={{ marginBottom: 14 }}>{onReturnToConversation ? <button className="btn" onClick={onReturnToConversation}>Volver a la conversación</button> : <a className="btn" href={inboxOrderHref(current)}>Abrir conversación de WhatsApp · {current.customerName}</a>}</div>
+      {onReturnToConversation && <div style={{ marginBottom: 10 }}><button type="button" className="btn" onClick={onReturnToConversation}>Volver a la conversación</button></div>}
       {!editable && <p role="status">Esperando una lectura actualizada. Las acciones están pausadas.</p>}
       <fieldset disabled={!editable} style={{ padding: 0, margin: 0, border: 0, minWidth: 0 }}>
         <PrepaidFromOrder key={orderId} order={current} />
