@@ -7,6 +7,7 @@ import { useStoreConfig } from "@/components/useStoreConfig";
 import { useZelleUpload } from "@/components/portal/useZelleUpload";
 import OrderWhatsAppButton from "@/components/portal/OrderWhatsAppButton";
 import OrderJourney from "@/components/portal/OrderJourney";
+import DeliveryTracker from "./DeliveryTracker";
 import { customerOrderCardState } from "@/lib/customerOrderCardState";
 import { zelleOrderConfirmed } from "@/lib/zelleConfirmation";
 import { effectiveTimeSlot, serviceDateLabel, timeSlotLabel } from "@/lib/serviceSchedule";
@@ -68,9 +69,10 @@ export default function CustomerOrderCard({ order, onRepeat }: { order: Order; o
       <summary>{en ? "Order details and tracking" : "Detalles y seguimiento"}<span aria-hidden="true">+</span></summary>
       <div className={styles.detailBody}>
         {stage && state.group !== "history" && <div className={styles.progressPanel}><OrderJourney order={order} /></div>}
+        {order.fulfillment === "delivery" && order.status === 3 && <DeliveryTracker order={order} />}
         {order.fulfillment === "delivery" && order.address && <p><strong>{en ? "Delivery address" : "Dirección de entrega"}:</strong> {formatAddress(order.address)}</p>}
         <p><strong>{en ? "Payment method" : "Método de pago"}:</strong> {order.paymentMethod === "zelle" ? "Zelle" : order.paymentMethod === "card" ? (en ? "Card" : "Tarjeta") : order.paymentMethod === "apple" ? "Apple Pay" : order.paymentMethod === "google" ? "Google Pay" : order.paymentMethod}</p>
-        <p><strong>{en ? "Placed" : "Realizado"}:</strong> {new Intl.DateTimeFormat(en ? "en-US" : "es-US", { dateStyle: "medium", timeZone: "America/New_York" }).format(order.createdAt || Date.now())}</p>
+        <p><strong>{en ? "Placed" : "Realizado"}:</strong> {order.createdAt > 0 ? new Intl.DateTimeFormat(en ? "en-US" : "es-US", { dateStyle: "medium", timeZone: "America/New_York" }).format(order.createdAt) : "—"}</p>
         {state.action !== "contact" && <OrderWhatsAppButton orderNum={order.orderNum} compact />}
       </div>
     </details>
