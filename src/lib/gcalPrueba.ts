@@ -40,7 +40,7 @@ export function veredictoDePrueba(r: ResultadoPrueba): Veredicto {
         titulo: "Funciona.",
         detalle:
           "Se escribió un evento de prueba en el calendario y se pudo volver a leer. Míralo: en el día de hoy tiene que aparecer «Prueba — Not a Croissant».",
-        queHacer: "Cuando lo veas, quítalo con el botón de abajo. A partir de ahora cada entrega se escribe sola.",
+        queHacer: "Cuando lo veas, quítalo con el botón de abajo. Los pedidos de delivery y pickup con fecha se escriben solos.",
       };
 
     case "sin-configurar":
@@ -143,3 +143,4 @@ function deCodigo(code: number, motivo?: string): Veredicto {
         : "Mándame una captura de esta pantalla y lo miro.",
   };
 }
+

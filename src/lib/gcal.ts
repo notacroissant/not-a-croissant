@@ -6,7 +6,7 @@ import type { ResultadoPrueba } from "./gcalPrueba";
 import type { Order } from "./types";
 
 /**
- * Las entregas, en el Google Calendar del obrador.
+ * Delivery y pickup, en el Google Calendar del obrador.
  *
  * Sin OAuth y sin llave nueva: escribe con la MISMA cuenta de servicio con la
  * que la aplicación ya habla con Firebase. Lo que hay que hacer una vez es
@@ -104,7 +104,9 @@ function cuerpo(e: EventoEntrega) {
   return {
     id: e.id,
     summary: e.summary,
-    location: e.location || undefined,
+    colorId: e.colorId,
+    // Enviar vacío también limpia la antigua dirección al cambiar a pickup.
+    location: e.location,
     description: e.description,
     // `end.date` es EXCLUSIVO en Google: para un evento de un solo día hay que
     // poner el día siguiente. Con la misma fecha en los dos, Google lo rechaza.
@@ -162,7 +164,7 @@ async function borrar(id: string): Promise<boolean> {
  * tiene que saber si el pedido ya tenía evento, y por eso se puede llamar
  * después de cualquier cambio sin pensarlo.
  *
- * Un pedido que deja de llevar evento —lo cancelaron, pasó a retiro, le
+ * Un pedido que deja de llevar evento —lo cancelaron o le
  * quitaron la fecha— borra el suyo. Es el caso que se olvida siempre, y el que
  * deja a alguien saliendo a repartir a una dirección que ya no toca.
  */
@@ -288,3 +290,4 @@ export async function borrarPrueba(): Promise<boolean> {
   if (!calendarioActivo()) return true;
   return borrar(ID_PRUEBA);
 }
+

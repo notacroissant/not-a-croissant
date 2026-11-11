@@ -105,15 +105,19 @@ describe.skipIf(!HAY_EMULADOR)("las entregas en el calendario", () => {
     expect(e?.date).toBe("2027-03-10");
   });
 
-  it("un pedido de RETIRO no acaba como evento", async () => {
-    // Se sincroniza igual —da lo mismo llamar de más, es idempotente— pero de
-    // ese pedido no sale ningún evento.
-    await post(crearManual, "http://x/api/admin/manual-order", {
+  it("un pedido de RETIRO crea su evento distinguible del delivery", async () => {
+    const res = await post(crearManual, "http://x/api/admin/manual-order", {
       customerName: "Beto", items: [{ productId: "cf", qty: 1 }],
       fulfillment: "pickup", date: "2027-03-10",
     });
+    expect(res.status).toBe(200);
     const o = ultimoSync();
-    expect(o ? eventoDeEntrega(o) : null).toBeNull();
+    expect(o).not.toBeNull();
+    const evento = eventoDeEntrega(o!);
+    expect(evento?.summary).toContain("PICKUP · Beto");
+    expect(evento?.colorId).toBe("10");
+    expect(evento?.date).toBe("2027-03-10");
+    expect(evento?.location).toBe("");
   });
 
   it("CANCELAR deja el pedido sin evento", async () => {
@@ -157,3 +161,4 @@ describe.skipIf(!HAY_EMULADOR)("las entregas en el calendario", () => {
   });
 
 });
+
