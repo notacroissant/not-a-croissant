@@ -72,10 +72,11 @@ export default function PruebaCalendario({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div>
-        <div style={{ fontSize: 14.5, fontWeight: 700 }}>Calendario de entregas</div>
+        <div style={{ fontSize: 14.5, fontWeight: 700 }}>Calendario de delivery y pickup</div>
         <div style={{ fontSize: 12.5, lineHeight: 1.45, color: "var(--text-faint)", marginTop: 2 }}>
-          Cada entrega a domicilio se escribe sola en tu Google Calendar. Esto lo comprueba sin
-          tener que hacer un pedido de verdad.
+          Los pedidos con fecha se escriben solos en tu Google Calendar: 🚚 DELIVERY en azul y
+          🛍️ PICKUP en verde. El nombre indica el tipo aunque tu calendario no muestre los colores.
+          Esta prueba comprueba la conexión sin crear un pedido.
         </div>
       </div>
 
@@ -179,3 +180,4 @@ export default function PruebaCalendario({
     </div>
   );
 }
+

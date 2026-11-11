@@ -53,9 +53,8 @@ describe("llevaEvento", () => {
     expect(llevaEvento(pedido())).toBe(true);
   });
 
-  it("un pedido de retiro, NO", () => {
-    // No es una cita: es alguien que pasa cuando pasa.
-    expect(llevaEvento(pedido({ fulfillment: "pickup" }))).toBe(false);
+  it("un pedido de retiro con fecha también aparece", () => {
+    expect(llevaEvento(pedido({ fulfillment: "pickup" }))).toBe(true);
   });
 
   it("un pedido CANCELADO, no", () => {
@@ -117,9 +116,36 @@ describe("eventoDeEntrega", () => {
     expect(eventoDeEntrega(pedido({ confirmedDate: "2026-08-29" }))!.date).toBe("2026-08-29");
   });
 
-  it("un retiro o un cancelado no dan evento", () => {
-    expect(eventoDeEntrega(pedido({ fulfillment: "pickup" }))).toBeNull();
+  it("los cancelados no dan evento, sean delivery o pickup", () => {
+    expect(eventoDeEntrega(pedido({ fulfillment: "pickup", cancelledAt: 1 }))).toBeNull();
     expect(eventoDeEntrega(pedido({ cancelledAt: 1 }))).toBeNull();
+  });
+
+  it("distingue pickup y delivery por texto, icono y color", () => {
+    const delivery = eventoDeEntrega(pedido())!;
+    const pickup = eventoDeEntrega(pedido({ fulfillment: "pickup" }))!;
+    expect(delivery.summary).toBe("🚚 DELIVERY · Ana Belén (#0042)");
+    expect(pickup.summary).toBe("🛍️ PICKUP · Ana Belén (#0042)");
+    expect(delivery.colorId).toBe("9");
+    expect(pickup.colorId).toBe("10");
+    expect(pickup.description).toContain("el cliente recoge");
+    expect(pickup.id).toBe(delivery.id);
+  });
+
+  it("un pickup no muestra dirección ni instrucciones de delivery antiguas", () => {
+    const pickup = eventoDeEntrega(pedido({ fulfillment: "pickup" }))!;
+    expect(pickup.location).toBe("");
+    expect(pickup.description).not.toContain("120 Bedford");
+    expect(pickup.description).not.toContain("timbre roto");
+    expect(pickup.description).toContain("(646) 555-1234");
+    expect(pickup.description).toContain("Clásicas fresh");
+  });
+
+  it("un pickup sigue la fecha y franja confirmadas sin inventar hora", () => {
+    const pickup = eventoDeEntrega(pedido({ fulfillment: "pickup", confirmedDate: "2026-08-29", timeSlot: "morning", confirmedTimeSlot: "midday" }))!;
+    expect(pickup.date).toBe("2026-08-29");
+    expect(pickup.description).toContain("Al mediodía");
+    expect(eventoDeEntrega(pedido({ fulfillment: "pickup", pickupDate: null }))).toBeNull();
   });
 
   it("sin nombre no deja el título a medias", () => {
@@ -138,3 +164,4 @@ describe("eventoDeEntrega", () => {
     expect(eventoDeEntrega(pedido())!.id).toBe(idDeEvento("abc123"));
   });
 });
+

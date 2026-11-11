@@ -3,12 +3,8 @@ import { formatAddress } from "./format";
 import type { Order } from "./types";
 
 /**
- * Las entregas a domicilio, en el calendario del obrador.
- *
- * Sólo las de domicilio: son las que tienen un sitio al que hay que ir. Un
- * pedido de retiro no es una cita — es alguien que pasa cuando pasa — y meterlo
- * llenaría el calendario de eventos que no obligan a nada, que es la forma más
- * rápida de que se deje de mirar.
+ * Delivery y pickup, en el calendario del obrador. El título y el color
+ * distinguen los dos servicios incluso en la vista compacta del teléfono.
  *
  * **Un pedido tiene fecha pero no hora.** No existe en ningún sitio de la
  * aplicación: ni el cliente la elige ni el panel la pregunta. Así que el evento
@@ -27,6 +23,8 @@ export interface EventoEntrega {
   id: string;
   /** El título, que es lo único que se lee en la vista de mes. */
   summary: string;
+  /** Google Calendar: azul para delivery, verde para pickup. */
+  colorId?: string;
   /** La dirección, para que el calendario ofrezca "cómo llegar". */
   location: string;
   /** El detalle, para cuando se abre el evento. */
@@ -58,7 +56,7 @@ export function idDeEvento(orderId: string): string {
 
 /** ¿Este pedido debe tener un evento en el calendario? */
 export function llevaEvento(o: Pick<Order, "fulfillment" | "cancelledAt" | "pickupDate" | "confirmedDate">): boolean {
-  if (o.fulfillment !== "delivery") return false;
+  if (o.fulfillment !== "delivery" && o.fulfillment !== "pickup") return false;
   // Un pedido cancelado no se entrega: su evento se BORRA, no se deja en gris.
   // Un evento que sigue ahí es una salida que alguien puede hacer.
   if (o.cancelledAt) return false;
@@ -78,27 +76,33 @@ export function eventoDeEntrega(o: Order): EventoEntrega | null {
   if (!date) return null;
 
   const nombre = (o.customerName || "").trim() || "Cliente";
-  const donde = o.address ? formatAddress(o.address) : "";
+  const pickup = o.fulfillment === "pickup";
+  // Un retiro nunca usa la dirección de casa del cliente, aunque haya quedado
+  // guardada de una entrega anterior. No se inventa un punto de retiro.
+  const donde = !pickup && o.address ? formatAddress(o.address) : "";
 
   // El título lleva el número de pedido al final y no al principio: en la vista
   // de mes de un teléfono se ve media línea, y lo que hace falta ver es a quién
   // se le lleva, no un "#0042" que no dice nada sin abrirlo.
-  const summary = `🥐 Entrega · ${nombre}${o.orderNum ? ` (${o.orderNum})` : ""}`;
+  const servicio = pickup ? "🛍️ PICKUP" : "🚚 DELIVERY";
+  const summary = `${servicio} · ${nombre}${o.orderNum ? ` (${o.orderNum})` : ""}`;
 
   const detalle = [
     o.orderNum ? `Pedido ${o.orderNum}` : "",
     nombre,
+    pickup ? "Retiro · el cliente recoge el pedido" : "Entrega a domicilio",
     `Franja: ${timeSlotLabel(effectiveTimeSlot(o))} · hora de Nueva York`,
     o.customerPhone ? `Tel. ${o.customerPhone}` : "",
     donde,
-    o.address?.instructions ? `Indicaciones: ${o.address.instructions}` : "",
+    !pickup && o.address?.instructions ? `Indicaciones: ${o.address.instructions}` : "",
     (o.items ?? []).map((i) => `${i.qty} × ${i.name}`).join(", "),
-    o.paymentStatus === "paid" ? "Pagado" : "SIN PAGAR — cobrar al entregar",
+    o.paymentStatus === "paid" ? "Pagado" : "SIN PAGAR — verificar el pago antes de entregar el pedido",
     o.notes ? `Nota: ${o.notes}` : "",
   ]
     .filter(Boolean)
     .join("\n");
 
-  return { id: idDeEvento(o.id), summary, location: donde, description: detalle, date };
+  return { id: idDeEvento(o.id), summary, colorId: pickup ? "10" : "9", location: donde, description: detalle, date };
 }
+
 
