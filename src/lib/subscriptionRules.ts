@@ -3,12 +3,13 @@ import { deliveryMinimumMessage, deliveryMinimumMissing } from "./deliveryMinimu
 import { fmtQtyUnit } from "./format";
 import type { Locale } from "./i18n";
 import type { Fulfillment, Product } from "./types";
+import { deliveryAreaMessage, type DeliveryAreaIssue } from "./deliveryArea";
 
 /** Keep the existing subscription ceiling; quantities use each product's unit. */
 export const MAX_SUBSCRIPTION_QTY = 50;
 
 export interface SubscriptionIssue {
-  code: "EMPTY" | "INVALID_ITEMS" | "UNAVAILABLE_PRODUCT" | "INVALID_QUANTITY" | "PRODUCT_MINIMUM" | "QUANTITY_LIMIT" | "DELIVERY_MINIMUM" | "HALF_DOZEN" | "MISSING_ADDRESS" | "UNPAID_ORDER" | "MISSING_PROFILE" | "NO_SERVICE_DATE" | "RESERVATION_FAILED";
+  code: DeliveryAreaIssue | "EMPTY" | "INVALID_ITEMS" | "UNAVAILABLE_PRODUCT" | "INVALID_QUANTITY" | "PRODUCT_MINIMUM" | "QUANTITY_LIMIT" | "DELIVERY_MINIMUM" | "HALF_DOZEN" | "MISSING_ADDRESS" | "UNPAID_ORDER" | "MISSING_PROFILE" | "NO_SERVICE_DATE" | "RESERVATION_FAILED";
   productId?: string;
   nameEs?: string;
   nameEn?: string;
@@ -77,6 +78,9 @@ export function subscriptionIssueMessage(issue: SubscriptionIssue, locale: Local
   const en = locale === "en";
   const name = (en ? issue.nameEn || issue.nameEs : issue.nameEs) || issue.productId || (en ? "this product" : "este producto");
   switch (issue.code) {
+    case "DELIVERY_OUTSIDE_NY":
+    case "DELIVERY_AREA_UNVERIFIED":
+      return deliveryAreaMessage(issue.code, locale);
     case "UNPAID_ORDER":
       return en ? "Your previous weekly order is still unpaid. Pay it or contact us to cancel it before the next renewal." : "Tu pedido semanal anterior sigue pendiente de pago. Págalo o contáctanos para cancelarlo antes de la próxima renovación.";
     case "MISSING_PROFILE":

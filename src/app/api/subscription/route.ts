@@ -1,3 +1,5 @@
+import { comprobarDireccion, textoDeDireccion } from "@/lib/direccionServer";
+import { deliveryAreaIssue, deliveryAreaResponse, deliveryAreaStatus } from "@/lib/deliveryArea";
 import { NextResponse } from "next/server";
 import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
@@ -85,6 +87,9 @@ export async function POST(req: Request) {
       const addressIssue: SubscriptionIssue = { code: "MISSING_ADDRESS" };
       return NextResponse.json({ error: subscriptionIssueMessage(addressIssue, locale), issue: addressIssue }, { status: 400 });
     }
+    const resolved = await comprobarDireccion(textoDeDireccion(prof.address));
+    const areaIssue = deliveryAreaIssue(resolved) ?? (resolved?.precision !== "exacta" ? "DELIVERY_AREA_UNVERIFIED" : null);
+    if (areaIssue) return NextResponse.json({ ...deliveryAreaResponse(areaIssue, locale), issue: { code: areaIssue } }, { status: deliveryAreaStatus(areaIssue) });
   }
 
   const update = {

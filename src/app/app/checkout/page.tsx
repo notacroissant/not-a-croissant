@@ -281,8 +281,8 @@ export default function CheckoutPage() {
     addr.line1.trim() !== "" && addr.city.trim() !== "" && addr.zip.trim() !== "" && phoneOk;
   // Manual guest addresses are checked by authenticated POST /api/orders after
   // the guest session is created. A preview map must not be an account gate.
-  // The server rejects imprecise results and preserves null coordinates when
-  // Maps is unavailable; delivery still needs staff confirmation before payment.
+  // The server verifies both the address and its New York state coverage.
+  // Delivery still needs staff confirmation before payment.
   const addressOk = fulfillment === "pickup" || fieldsOk;
   const storeClosed = !store.loading && !store.error && !store.preordersOpen;
   // The shop blocks a lone half dozen, but "Repetir pedido" and a bookmarked URL

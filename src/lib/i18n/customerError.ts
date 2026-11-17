@@ -1,9 +1,12 @@
 import type { Locale } from "./index";
 import { orderItemName } from "../catalog";
+import { deliveryAreaMessage } from "../deliveryArea";
 
 // Legacy API errors are Spanish. Keep their actions in the customer's language
 // without changing API contracts, retry flags or order/payment business rules.
 const messages: Record<string, string> = {
+  [deliveryAreaMessage("DELIVERY_OUTSIDE_NY", "es").replace(/\.$/, "")]: deliveryAreaMessage("DELIVERY_OUTSIDE_NY", "en"),
+  [deliveryAreaMessage("DELIVERY_AREA_UNVERIFIED", "es").replace(/\.$/, "")]: deliveryAreaMessage("DELIVERY_AREA_UNVERIFIED", "en"),
   "No autenticado": "Your session expired. Please sign in again.",
   "Sin permiso": "You don't have access to this order. Please check which account is signed in.",
   "Pedido no encontrado": "We couldn't find this order. Please reopen your order link.",

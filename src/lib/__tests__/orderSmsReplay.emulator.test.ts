@@ -19,7 +19,7 @@ vi.mock("@/lib/correosServer", () => ({ destinatariosDeAvisos: async () => [] })
 vi.mock("@/lib/push", () => ({ sendAdminPush: external.push }));
 vi.mock("@/lib/gcal", () => ({ sincronizarEntregaEnSegundoPlano: vi.fn() }));
 vi.mock("@/lib/notifyError", () => ({ notifyError: vi.fn() }));
-vi.mock("@/lib/direccionServer", () => ({ comprobarDireccion: async () => null, textoDeDireccion: () => "test" }));
+vi.mock("@/lib/direccionServer", () => ({ comprobarDireccion: async () => ({ precision: "exacta", state: "NY", line1: "", city: "", zip: "", lat: 40.79, lng: -73.94 }), textoDeDireccion: () => "test" }));
 vi.mock("@/lib/rateLimit", () => ({ clientIp: () => "test", rateLimit: async () => ({ ok: true }), tooManyRequests: () => new Response(null, { status: 429 }) }));
 
 const UID = "sms-replay-customer";

@@ -7,6 +7,7 @@ import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
 import { IconLabel } from "@/components/ui/Icon";
 import { checkoutAddressCopy, checkoutAddressIssue } from "@/lib/checkoutGuidance";
+import { deliveryAreaMessage, isNewYorkState, type DeliveryAreaIssue } from "@/lib/deliveryArea";
 
 const AddressMapPicker = dynamic(() => import("./AddressMapPicker"), {
   ssr: false,
@@ -76,7 +77,9 @@ export default function DeliveryFields({ addr, setAddr, onAddressEdit, phone, se
         const city = pick(comps, "locality")?.long_name ?? pick(comps, "sublocality")?.long_name ?? pick(comps, "postal_town")?.long_name ?? "";
         const zip = pick(comps, "postal_code")?.long_name ?? "";
         const loc = place.geometry?.location;
-        setNotFound(""); setComoLaEscribeGoogle("");
+        const state = pick(comps, "administrative_area_level_1")?.short_name;
+        setNotFound(state && !isNewYorkState(state) ? deliveryAreaMessage("DELIVERY_OUTSIDE_NY", locale) : "");
+        setComoLaEscribeGoogle("");
         onAddressEdit?.();
         setAddr(a => ({ ...a,
           line1: [streetNo, route].filter(Boolean).join(" ") || a.line1,
@@ -110,11 +113,12 @@ export default function DeliveryFields({ addr, setAddr, onAddressEdit, phone, se
         const data = await res.json().catch(() => null) as {
           comprobada?: boolean; precision?: string; problema?: string; formateada?: string;
           lat?: number; lng?: number; line1?: string; city?: string; zip?: string;
+          areaIssue?: DeliveryAreaIssue | null;
         } | null;
         if (cancelled) return;
         if (!data || data.comprobada !== true) { setNotFound(""); return; }
         if (data.precision === "exacta" && typeof data.lat === "number" && typeof data.lng === "number") {
-          setNotFound(""); setComoLaEscribeGoogle(data.formateada ?? "");
+          setNotFound(data.areaIssue ? deliveryAreaMessage(data.areaIssue, locale) : ""); setComoLaEscribeGoogle(data.formateada ?? "");
           setAddr(a => ({ ...a, line1: data.line1 || a.line1, city: data.city || a.city, zip: data.zip || a.zip, lat: data.lat!, lng: data.lng! }));
         } else {
           setComoLaEscribeGoogle(""); setNotFound(data.problema || t("delivery.notFound"));
@@ -140,6 +144,9 @@ export default function DeliveryFields({ addr, setAddr, onAddressEdit, phone, se
 
   return <div className="nac-rise" style={{ flex: "none", display: "flex", flexDirection: "column", gap: 10 }}>
     <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-faint)" }}>{t("delivery.addressTitle")}</div>
+    <p style={{ margin: 0, fontSize: 13, lineHeight: 1.45 }}>
+      {locale === "en" ? "Delivery only within New York State. Availability is confirmed before payment." : "Delivery solo dentro del estado de Nueva York. Confirmamos la disponibilidad antes del pago."}
+    </p>
     <label style={fieldLabel}>{t("delivery.street")}
       <input ref={inputRef} data-checkout-field="street" aria-label={t("delivery.street")} className="field"
         placeholder={autocompleteOn ? t("delivery.searchGoogle") : t("delivery.street")} value={addr.line1}
@@ -156,13 +163,13 @@ export default function DeliveryFields({ addr, setAddr, onAddressEdit, phone, se
     <label style={fieldLabel}>{t("delivery.driverInstructions")}<input className="field" placeholder={t("delivery.driverInstructions")} value={addr.instructions} onChange={upd("instructions")} /></label>
 
     {mapsEnabled() && hasText && <>
-      {confirmed ? <div style={{ fontSize: 12, fontWeight: 600, lineHeight: 1.45 }}>
+      {notFound ? <div role="alert" style={{ fontSize: 12, color: "var(--terracotta)", lineHeight: 1.45 }}><IconLabel name="alert" size={13}>{locale === "en" ? "Check this address" : "Revisa esta dirección"}</IconLabel><p style={{ margin: "4px 0" }}>{previewMessage}</p></div>
+        : confirmed ? <div style={{ fontSize: 12, fontWeight: 600, lineHeight: 1.45 }}>
         <IconLabel name="pin" size={13}>{locale === "en" ? "Location found on the map" : "Ubicación encontrada en el mapa"}</IconLabel>
         {comoLaEscribeGoogle && <div style={{ fontWeight: 400, color: "var(--text-faint)", marginTop: 2 }}>{comoLaEscribeGoogle}</div>}
       </div> : geocoding ? <div style={{ fontSize: 12, color: "var(--text-faint)" }}><IconLabel name="search" size={12}>{t("delivery.locating")}</IconLabel></div>
-        : notFound ? <div style={{ fontSize: 12, color: "var(--terracotta)", lineHeight: 1.45 }}><IconLabel name="alert" size={13}>{locale === "en" ? "Check this address" : "Revisa esta dirección"}</IconLabel><p style={{ margin: "4px 0" }}>{previewMessage}</p></div>
-          : <p style={{ fontSize: 12, color: "var(--text-faint)", lineHeight: 1.45, margin: 0 }}>{locale === "en" ? "You can enter your address manually. We'll check it when you submit and confirm delivery before requesting payment." : "Puedes escribir la dirección manualmente. La comprobaremos al enviar el pedido y confirmaremos la entrega antes de solicitar el pago."}</p>}
-      {confirmed && addr.lat != null && addr.lng != null && <details open={mapExpanded} onToggle={event => setMapExpanded(event.currentTarget.open)}>
+        : <p style={{ fontSize: 12, color: "var(--text-faint)", lineHeight: 1.45, margin: 0 }}>{locale === "en" ? "You can enter your address manually. We'll check it when you submit and confirm delivery before requesting payment." : "Puedes escribir la dirección manualmente. La comprobaremos al enviar el pedido y confirmaremos la entrega antes de solicitar el pago."}</p>}
+      {confirmed && !notFound && addr.lat != null && addr.lng != null && <details open={mapExpanded} onToggle={event => setMapExpanded(event.currentTarget.open)}>
         <summary style={{ fontSize: 12, padding: "10px 0", cursor: "pointer" }}>{locale === "en" ? "View map (optional)" : "Ver mapa (opcional)"}</summary>
         {mapExpanded && <AddressMapPicker lat={addr.lat} lng={addr.lng} onChange={(lat, lng) => { onAddressEdit?.(); setAddr(a => ({ ...a, lat, lng })); }} />}
       </details>}

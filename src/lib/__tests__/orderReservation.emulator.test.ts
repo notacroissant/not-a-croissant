@@ -21,7 +21,7 @@ const external = vi.hoisted(() => ({
   mail: vi.fn(async (_args?: Record<string, unknown>) => true), limit: vi.fn(async (_key: string) => ({ ok: true, retryAfterSec: 60 })),
   create: vi.fn(), cancel: vi.fn(async () => ({})),
 }));
-vi.mock("@/lib/direccionServer", () => ({ comprobarDireccion: async () => null, textoDeDireccion: () => "test-address" }));
+vi.mock("@/lib/direccionServer", () => ({ comprobarDireccion: async () => ({ precision: "exacta", state: "NY", line1: "", city: "", zip: "", lat: 40.79, lng: -73.94 }), textoDeDireccion: () => "test-address" }));
 vi.mock("@/lib/stripe", () => ({ stripe: { paymentIntents: { create: external.create, cancel: external.cancel } } }));
 vi.mock("@/lib/email", () => ({
   sendEmail: external.mail,

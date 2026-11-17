@@ -2,6 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { emulatorDb } from "./emulatorDb";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/direccionServer", () => ({ comprobarDireccion: async () => ({ precision: "aproximada", state: "NY" }), textoDeDireccion: (a: object) => JSON.stringify(a) }));
 
 /**
  * El pedido manual contra un Firestore de verdad.

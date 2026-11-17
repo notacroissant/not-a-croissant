@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { verifyBearer } from "@/lib/firebase/admin";
 import { rateLimit } from "@/lib/rateLimit";
 import { comprobacionActiva, comprobarDireccion, textoDeDireccion } from "@/lib/direccionServer";
+import { deliveryAreaIssue } from "@/lib/deliveryArea";
 
 export const runtime = "nodejs";
 
@@ -31,9 +32,7 @@ export async function POST(req: Request) {
   }
 
   if (!comprobacionActiva()) {
-    // Apagada: se contesta que no se comprobó, en vez de un error. La pantalla
-    // sigue dejando pedir — una tienda no puede dejar de vender porque falte
-    // una llave de Google.
+    // This endpoint is a preview; order creation separately requires verified NY coverage.
     return NextResponse.json({ comprobada: false });
   }
 
@@ -53,5 +52,5 @@ export async function POST(req: Request) {
 
   const d = await comprobarDireccion(texto);
   if (!d) return NextResponse.json({ comprobada: false });
-  return NextResponse.json({ comprobada: true, ...d });
+  return NextResponse.json({ comprobada: true, ...d, areaIssue: deliveryAreaIssue(d) });
 }

@@ -2,6 +2,10 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { emulatorDb } from "./emulatorDb";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/direccionServer", () => ({
+  comprobarDireccion: async () => ({ precision: "exacta", state: "NY", line1: "120 Bedford Ave", city: "Brooklyn", zip: "11211", lat: 40.72, lng: -73.96 }),
+  textoDeDireccion: () => "120 Bedford Ave, Brooklyn, 11211",
+}));
 
 /**
  * El calendario, enganchado a los pedidos de verdad.
