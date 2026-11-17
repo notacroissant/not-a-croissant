@@ -9,7 +9,7 @@ vi.mock("@/lib/firebase/admin", () => ({
 vi.mock("@/lib/audit", () => ({ auditLog: vi.fn(async () => {}), actorFrom: () => ({ uid: "admin", email: "test" }) }));
 vi.mock("@/lib/gcal", () => ({ sincronizarEntregaEnSegundoPlano: vi.fn() }));
 vi.mock("@/lib/direccionServer", () => ({
-  comprobarDireccion: vi.fn(async () => ({ precision: "exacta", line1: "100 West St", city: "New York", zip: "10001", lat: 40.71, lng: -74.01 })),
+  comprobarDireccion: vi.fn(async () => ({ precision: "exacta", state: "NY", line1: "100 West St", city: "New York", zip: "10001", lat: 40.71, lng: -74.01 })),
   textoDeDireccion: (o: object) => JSON.stringify(o),
 }));
 const enabled = !!process.env.FIRESTORE_EMULATOR_HOST;

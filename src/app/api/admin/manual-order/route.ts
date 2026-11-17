@@ -14,6 +14,7 @@ import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 import { envioCents, envioBlocker, envioSeEscribe } from "@/lib/envio";
 import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
 import { comprobarDireccion, textoDeDireccion } from "@/lib/direccionServer";
+import { deliveryAreaIssue, deliveryAreaResponse, deliveryAreaStatus } from "@/lib/deliveryArea";
 import { prepareFirstPayment } from "@/lib/referralServer";
 import { prepaidAttempt, prepaidReplay, createPrepaidPlan, PrepaidPlanError } from "@/lib/prepaidPlanServer";
 import type { Coupon, DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
@@ -108,8 +109,8 @@ export async function POST(req: Request) {
     };
 
     /**
-     * Se le pregunta a Google, pero AQUÍ NO SE BLOQUEA. Y esa diferencia con el
-     * pedido de la tienda es a propósito.
+     * Staff may accept an imprecise street address, but the state must still be
+     * verified as New York before creating any new delivery order.
      *
      * Un pedido manual lo carga ella, muchas veces con el cliente al teléfono y
      * con datos que Google no tiene: un edificio sin número, un local conocido
@@ -123,6 +124,8 @@ export async function POST(req: Request) {
      * punto en el mapa para todos ellos.
      */
     const google = await comprobarDireccion(textoDeDireccion({ line1, city, zip }));
+    const areaIssue = deliveryAreaIssue(google);
+    if (areaIssue) return NextResponse.json(deliveryAreaResponse(areaIssue), { status: deliveryAreaStatus(areaIssue) });
     if (google?.precision === "exacta") {
       address = {
         ...address,

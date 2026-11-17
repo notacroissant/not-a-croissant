@@ -36,9 +36,8 @@ export function textoDeDireccion(a: { line1?: string; city?: string; state?: str
 /**
  * Devuelve `null` —y no un error— cuando la comprobación está apagada.
  *
- * Es lo que deja encender esto sin romper nada: sin llave, quien llama sigue su
- * camino con la dirección que escribió el cliente, exactamente como antes. Una
- * tienda a la que se le acaba la cuota de Google no puede dejar de vender.
+ * `null` means unavailable, never verified. Delivery order creation and changes
+ * must reject unverified state coverage; optional map previews can still render.
  */
 export async function comprobarDireccion(texto: string): Promise<DireccionResuelta | null> {
   const key = (process.env.GOOGLE_MAPS_SERVER_KEY || "").trim();
@@ -62,8 +61,8 @@ export async function comprobarDireccion(texto: string): Promise<DireccionResuel
     const data = (await res.json()) as { status?: string; results?: ResultadoGoogle[]; error_message?: string };
     // ZERO_RESULTS es una respuesta válida y significa "no existe": eso SÍ se
     // devuelve resuelto, para poder decírselo al cliente. Los demás estados
-    // —cuota agotada, llave mal puesta— son un problema NUESTRO, y ahí no se
-    // puede castigar a quien está comprando: se devuelve null y sigue.
+    // —cuota agotada, llave mal puesta— son un problema del servicio. Se devuelve
+    // null para que el llamador muestre un fallo temporal sin autorizar coverage.
     if (data.status === "ZERO_RESULTS") return resolverDireccion(null);
     if (data.status !== "OK") {
       console.warn("[direccion] Google:", data.status, data.error_message ?? "");

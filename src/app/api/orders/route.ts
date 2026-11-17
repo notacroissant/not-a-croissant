@@ -33,6 +33,7 @@ import { nextOrderNum } from "@/lib/orderNum";
 import type { Coupon, DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
 import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
 import { comprobarDireccion, textoDeDireccion } from "@/lib/direccionServer";
+import { deliveryAreaIssue, deliveryAreaResponse, deliveryAreaStatus } from "@/lib/deliveryArea";
 import {
   bloqueoDeFecha,
   docenasSinPagar,
@@ -267,6 +268,13 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
      * otra persona y Google no sabe nada de ello.
      */
     const google = await comprobarDireccion(textoDeDireccion({ line1, city, zip }));
+    // Validate the state returned by the server geocoder. A typed city, ZIP or
+    // browser map pin cannot authorize delivery, including during Maps outages.
+    // Preserve the existing specific error for an address Google cannot locate.
+    if (!google || google.precision === "exacta" || google.state) {
+      const areaIssue = deliveryAreaIssue(google);
+      if (areaIssue) return NextResponse.json(deliveryAreaResponse(areaIssue), { status: deliveryAreaStatus(areaIssue) });
+    }
     if (google) {
       if (google.precision !== "exacta") {
         return NextResponse.json(

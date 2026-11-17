@@ -15,6 +15,7 @@ import { invalidateCheckoutCart } from "../checkoutCart";
 import { ContactValidationError } from "../checkoutContact";
 import { zelleConfirmationSignature } from "../zelleConfirmation";
 import type { Order } from "../types";
+import { deliveryAreaResponse, deliveryAreaMessage } from "../deliveryArea";
 
 const mocks = vi.hoisted(() => ({
   total: 3000, cardFeePct: 0, qty: 1, dozenFactor: 1, storeOpen: true, scheduleWarning: null as string | null,
@@ -337,6 +338,34 @@ it("keeps an invalid manual delivery address on the form when server validation 
   expect(mocks.push).not.toHaveBeenCalled();
   expect(mocks.clear).not.toHaveBeenCalled();
   expect(submit().disabled).toBe(false);
+});
+
+it.each(["es", "en"] as const)("explains the New York State restriction without losing the cart or address (%s)", async locale => {
+  mocks.locale = locale; mocks.fulfillment = "delivery";
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(deliveryAreaResponse("DELIVERY_OUTSIDE_NY")), { status: 400 }));
+  await act(async () => root.render(createElement(CheckoutPage))); await fillManualDelivery();
+  await fill('[data-checkout-field="city"]', "Charlotte");
+  await fill('[data-checkout-field="zip"]', "28202");
+  await act(async () => submit().click());
+  expect(host.querySelector("#checkout-address-error")?.textContent).toContain(deliveryAreaMessage("DELIVERY_OUTSIDE_NY", locale));
+  expect(host.querySelector<HTMLInputElement>('[data-checkout-field="city"]')?.value).toBe("Charlotte");
+  expect(mocks.clear).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled();
+  await act(async () => submit().click());
+  expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === "/api/orders")).toHaveLength(1);
+  await fill('[data-checkout-field="city"]', "Albany");
+  expect(host.querySelector("#checkout-address-error")).toBeNull();
+});
+
+it("allows a new check after an unavailable geocoder without replaying the rejected attempt forever", async () => {
+  mocks.locale = "en"; mocks.fulfillment = "delivery";
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(deliveryAreaResponse("DELIVERY_AREA_UNVERIFIED")), { status: 503 }));
+  await act(async () => root.render(createElement(CheckoutPage))); await fillManualDelivery();
+  await act(async () => submit().click());
+  expect(host.textContent).toContain(deliveryAreaMessage("DELIVERY_AREA_UNVERIFIED", "en"));
+  expect(mocks.clear).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled();
+  await act(async () => submit().click());
+  const requests = vi.mocked(fetch).mock.calls.filter(([url]) => url === "/api/orders").map(([, init]) => JSON.parse(String(init?.body)));
+  expect(requests).toHaveLength(2); expect(requests[1].requestId).not.toBe(requests[0].requestId);
 });
 
 it("keeps a rebuilt identical basket when an earlier delivery reservation responds late", async () => {

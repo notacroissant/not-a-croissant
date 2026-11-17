@@ -16,6 +16,8 @@ import { normalizeLocale } from "@/lib/i18n";
 import { validateSubscriptionSelection, type SubscriptionIssue } from "@/lib/subscriptionRules";
 import { isPickupDateValid, newYorkDateInput } from "@/lib/format";
 import type { OrderItem } from "@/lib/types";
+import { comprobarDireccion, textoDeDireccion } from "@/lib/direccionServer";
+import { deliveryAreaIssue } from "@/lib/deliveryArea";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -100,6 +102,17 @@ export async function GET(req: Request) {
             await sd.ref.set({ lastOrderIssue: issue, lastOrderIssueAt: now }, { merge: true });
             console.warn("[cron] subscription needs review", sd.id, issue.code);
             continue;
+          }
+
+          // Profiles can change after activation, including subscriptions saved
+          // before coverage was restricted. Check again before reserving/sending.
+          if (fulfillment === "delivery") {
+            const resolved = await comprobarDireccion(textoDeDireccion(prof.address));
+            const areaIssue = deliveryAreaIssue(resolved) ?? (resolved?.precision !== "exacta" ? "DELIVERY_AREA_UNVERIFIED" : null);
+            if (areaIssue) {
+              await sd.ref.set({ lastOrderIssue: { code: areaIssue }, lastOrderIssueAt: now }, { merge: true });
+              continue;
+            }
           }
 
           const orderItems: OrderItem[] = [];

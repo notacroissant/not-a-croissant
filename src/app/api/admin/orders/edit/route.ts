@@ -1,3 +1,5 @@
+import { comprobarDireccion, textoDeDireccion } from "@/lib/direccionServer";
+import { deliveryAreaIssue, deliveryAreaResponse, deliveryAreaStatus } from "@/lib/deliveryArea";
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
@@ -115,6 +117,11 @@ export async function POST(req: Request) {
       );
     }
     const moved = line1 !== limpio(direccion?.line1) || city !== limpio(direccion?.city) || zip !== limpio(direccion?.zip);
+    if (moved || cambiaEntrega) {
+      const resolved = await comprobarDireccion(textoDeDireccion({ line1, city, zip }));
+      const areaIssue = deliveryAreaIssue(resolved);
+      if (areaIssue) return NextResponse.json(deliveryAreaResponse(areaIssue), { status: deliveryAreaStatus(areaIssue) });
+    }
     direccion = {
       line1, city, zip,
       line2: limpio(source?.line2) || null,

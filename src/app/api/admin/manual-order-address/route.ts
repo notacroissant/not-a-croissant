@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { comprobarDireccion, textoDeDireccion } from "@/lib/direccionServer";
+import { deliveryAreaIssue, deliveryAreaResponse, deliveryAreaStatus } from "@/lib/deliveryArea";
 import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
 import type { Order, DeliveryAddress } from "@/lib/types";
 
@@ -26,6 +27,8 @@ export async function POST(req: Request) {
   let approved: DeliveryAddress | null = null;
   if (action === "apply") {
     const google = await comprobarDireccion(textoDeDireccion({ line1: proposal.line1, city: proposal.city, zip: proposal.zip }));
+    const areaIssue = deliveryAreaIssue(google);
+    if (areaIssue) return NextResponse.json(deliveryAreaResponse(areaIssue), { status: deliveryAreaStatus(areaIssue) });
     approved = {
       line1: google?.precision === "exacta" ? google.line1 || proposal.line1 : proposal.line1,
       line2: proposal.line2, city: google?.precision === "exacta" ? google.city || proposal.city : proposal.city,

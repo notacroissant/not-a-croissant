@@ -5,9 +5,10 @@ import type { Product } from "../types";
 const state = vi.hoisted(() => ({
   docs: new Map<string, Record<string, unknown>>(),
   catalog: {} as Record<string, Product>,
-  reserve: vi.fn(), email: vi.fn(), push: vi.fn(), catalogRead: vi.fn(),
+  reserve: vi.fn(), email: vi.fn(), push: vi.fn(), catalogRead: vi.fn(), geocode: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/direccionServer", () => ({ comprobarDireccion: state.geocode, textoDeDireccion: (a: object) => JSON.stringify(a) }));
 vi.mock("@/lib/firebase/admin", () => ({ adminDb: () => db, verifyBearer: async () => ({ uid: "test-customer", email: "customer@example.test" }) }));
 vi.mock("@/lib/rateLimit", () => ({ clientIp: () => "offline", rateLimit: async () => ({ ok: true }), tooManyRequests: vi.fn() }));
 vi.mock("@/lib/firebase/catalogServer", () => ({ getCatalogById: state.catalogRead }));
@@ -58,6 +59,7 @@ const runWeekly = () => weekly(new Request("https://example.test/api/cron/weekly
 
 beforeEach(() => {
   vi.clearAllMocks(); state.docs.clear();
+  state.geocode.mockResolvedValue({ precision: "exacta", state: "NY" });
   vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-10-12T13:00:00Z"));
   state.catalog = structuredClone(CATALOG_BY_ID);
   state.catalogRead.mockImplementation(async () => state.catalog);
@@ -70,6 +72,18 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 describe("subscription activation", () => {
+  it("rejects an out-of-state saved address when activating delivery", async () => {
+    state.geocode.mockResolvedValue({ precision: "exacta", state: "NC" });
+    const response = await submit({ dl: 12 });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ issue: { code: "DELIVERY_OUTSIDE_NY" } });
+    expect(saved()).toBeUndefined(); expect(state.reserve).not.toHaveBeenCalled();
+  });
+  it("does not authorize a recurring delivery from an approximate NY match", async () => {
+    state.geocode.mockResolvedValue({ precision: "aproximada", state: "NY" });
+    expect((await submit({ dl: 12 })).status).toBe(503);
+    expect(saved()).toBeUndefined(); expect(state.reserve).not.toHaveBeenCalled();
+  });
   it("rejects the audited one-piece delivery before saving a subscription or reserving an order", async () => {
     const response = await submit({ dl: 1 });
     expect(response.status).toBe(400);
@@ -105,6 +119,13 @@ describe("subscription activation", () => {
 });
 
 describe("weekly catalog revalidation", () => {
+  it.each(["NC", null])("does not create a recurring delivery if its saved address now resolves to %s", async region => {
+    await submit({ dl: 12 });
+    state.geocode.mockResolvedValue(region ? { precision: "exacta", state: region } : null);
+    await runWeekly();
+    expect(state.reserve).not.toHaveBeenCalled(); expect(state.email).not.toHaveBeenCalled();
+    expect(saved()).toMatchObject({ lastOrderIssue: { code: region ? "DELIVERY_OUTSIDE_NY" : "DELIVERY_AREA_UNVERIFIED" } });
+  });
   it.each(["minimum", "hidden", "removed"])("does not create a partial order after a product becomes %s", async change => {
     expect((await submit({ cp: 3, dl: 9 })).status).toBe(200);
     if (change === "minimum") state.catalog.cp.minQty = 6;

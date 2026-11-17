@@ -1,5 +1,7 @@
 /** Presentation only: never relax server address checks or change order retries. */
-export type AddressIssueKind = "number" | "zip" | "not-found" | "approximate";
+import { deliveryAreaMessage } from "./deliveryArea";
+
+export type AddressIssueKind = "number" | "zip" | "not-found" | "approximate" | "outside-area";
 export type CheckoutAddressIssue = { kind: AddressIssueKind; addressKey: string };
 
 const legacyAddressErrors: Record<string, AddressIssueKind> = {
@@ -16,6 +18,7 @@ const legacyAddressErrors: Record<string, AddressIssueKind> = {
 export function checkoutAddressIssue(response: unknown): AddressIssueKind | null {
   if (!response || typeof response !== "object" || Array.isArray(response)) return null;
   const body = response as Record<string, unknown>;
+  if (body.code === "DELIVERY_OUTSIDE_NY") return "outside-area";
   if (body.code === "ADDRESS_UNCONFIRMED") return body.field === "zip" ? "zip" : "approximate";
   if (typeof body.error !== "string") return null;
   const message = body.error.trim().replace(/\.$/, "");
@@ -34,11 +37,13 @@ export function checkoutAddressCopy(kind: AddressIssueKind, locale: "es" | "en")
     zip: "Check the ZIP code for this street address, then try again.",
     "not-found": "Check the building number, street and ZIP code. Choose a matching address suggestion when available.",
     approximate: "We found the area, but not the exact address. Check the building number and ZIP code before trying again.",
+    "outside-area": deliveryAreaMessage("DELIVERY_OUTSIDE_NY", "en"),
   } : {
     number: "Añade el número del edificio junto al nombre de la calle y vuelve a intentarlo.",
     zip: "Revisa el código postal de esta dirección y vuelve a intentarlo.",
     "not-found": "Revisa el número del edificio, la calle y el código postal. Elige una sugerencia que coincida cuando aparezca.",
     approximate: "Encontramos la zona, pero no la dirección exacta. Revisa el número del edificio y el código postal antes de continuar.",
+    "outside-area": deliveryAreaMessage("DELIVERY_OUTSIDE_NY", "es"),
   };
   return {
     field: kind === "zip" ? "zip" as const : "street" as const,

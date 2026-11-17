@@ -79,6 +79,8 @@ importes guardados en pedidos no deben sustituirse por el catálogo actual.
    del intento para recuperar una respuesta perdida sin crear otro pedido.
 4. Un pickup puede continuar al pago. Un delivery queda pendiente de coordinación
    hasta que el equipo confirme su fecha; la API de pago aplica esa condición.
+   La dirección de delivery debe estar dentro del estado de Nueva York, comprobado
+   por el servidor. Véase [cobertura y validación](delivery-area.md).
 5. Stripe confirma el pago mediante su webhook y las rutas de reconciliación.
    Un comprobante Zelle se registra para revisión; confirmar el pedido con un
    comprobante y verificar el dinero recibido son decisiones distintas.
