@@ -54,6 +54,9 @@ export async function POST(req: Request) {
   const decoded = await verifyAdmin(req.headers.get("authorization"));
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
 
+  // Only this authenticated staff creation flow may waive the public 24-hour
+  // lead time. Never accept a customer-supplied override in /api/orders.
+
   let body: Body;
   try {
     body = await req.json();

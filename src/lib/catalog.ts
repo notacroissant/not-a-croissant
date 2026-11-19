@@ -519,8 +519,8 @@ export function statusActionLabel(status: OrderStatus, fulfillment: Fulfillment)
   return "";
 }
 
-/** Legacy order-ahead setting. Same-day ordering is now allowed. */
-export const MIN_LEAD_HOURS = 0;
+/** Public and automatic orders require notice; authenticated staff-created manual orders are exempt. */
+export const MIN_LEAD_HOURS = 24;
 
 // ── Firestore-backed catalog helpers (shared by server + client) ──────
 // The code CATALOG above is the seed/fallback; the `products` collection can

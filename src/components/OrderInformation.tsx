@@ -9,6 +9,7 @@ import { useStoreConfig, type StoreConfig } from "./useStoreConfig";
 import { usePickupDateLimit } from "./usePickupDateLimit";
 import { fmtCents, isPickupDateValid } from "@/lib/format";
 import { MIN_DELIVERY_MEDIALUNAS, deliveryMinimumMissing, deliveryMinimumMessage } from "@/lib/deliveryMinimum";
+import { MIN_LEAD_HOURS } from "@/lib/catalog";
 import { t as translate, type Locale } from "@/lib/i18n";
 import { localeHref } from "@/lib/seo";
 
@@ -62,7 +63,7 @@ export default function OrderInformation({ store, locale, choose = false }: { st
         : store.error ? <p role="status">{t("ordering.unavailable")}</p>
         : !store.preordersOpen ? <div role="status"><strong>{t("store.closedTitle")}</strong><p>{store.closedMessage}</p></div>
         : <>
-          <p className="order-info-note">{t("ordering.availableDatesNotice")}</p>
+          <p className="order-info-note">{t("ordering.availableDatesNotice", { hours: MIN_LEAD_HOURS })}</p>
           {choose && <div className="order-fulfillment" role="group" aria-label={t("ordering.fulfillment")}><button type="button" aria-pressed={fulfillment === 'pickup'} onClick={() => setFulfillment('pickup')}>{t("checkout.pickupTitle")}</button><button type="button" aria-pressed={fulfillment === 'delivery'} onClick={() => setFulfillment('delivery')}>{t("checkout.deliveryTitle")}</button></div>}
           {choose && deliveryMissing > 0 && <p role="status" className="order-info-note">{deliveryMinimumMessage(deliveryMissing, locale)}</p>}
           {cargando ? <p role="status">{t("ordering.loadingDates")}</p>

@@ -619,7 +619,7 @@ it("lets a smaller order choose pickup without the delivery minimum", async () =
 
 async function readyNearCutoff(preferredDate = "2026-10-06") {
   vi.useFakeTimers();
-  vi.setSystemTime(new Date("2026-10-07T03:59:59.998Z"));
+  vi.setSystemTime(new Date("2026-10-05T03:59:59.999Z"));
   mocks.date = preferredDate;
   mocks.timeSlot = null;
   await act(async () => root.render(createElement(CheckoutPage)));
@@ -649,7 +649,7 @@ it.each(["/app/checkout", "/app/order"])("expires an open date in %s at the exac
 
 it("revalidates before guest authentication when the submit event beats a suspended cutoff timer", async () => {
   await readyNearCutoff();
-  vi.setSystemTime(new Date("2026-10-07T04:00:00.001Z"));
+  vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
   expect(submit().disabled).toBe(false);
   await act(async () => submit().click());
   expect(mocks.beginGuest).not.toHaveBeenCalled();
@@ -661,7 +661,7 @@ it("revalidates before guest authentication when the submit event beats a suspen
 it("revalidates after guest authentication if it crosses the cutoff before POST /api/orders", async () => {
   await readyNearCutoff();
   mocks.beginGuest.mockImplementationOnce(async () => {
-    vi.setSystemTime(new Date("2026-10-07T04:00:00.001Z"));
+    vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
     return "guest-id-token";
   });
   await act(async () => submit().click());
@@ -679,7 +679,7 @@ it.each(["selected", "default"])("recovers an identical lost-response order with
   expect(fetch).toHaveBeenCalledTimes(1);
   const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
   expect(first).toMatchObject({ pickupDate: "2026-10-06", timeSlot: null });
-  vi.setSystemTime(new Date("2026-10-07T04:00:00.001Z"));
+  vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
   await act(async () => { window.dispatchEvent(new Event("focus")); });
   expect(host.querySelector<HTMLInputElement>('input[type="date"]')!.value).toBe("2026-10-06");
   expect(submit().textContent).toBe(t("es", "checkout.checkPreviousAttempt"));
@@ -698,7 +698,7 @@ it("restores the cutoff if a lost-response order's payload changes and creates a
   vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Network response lost"));
   await act(async () => submit().click());
   const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
-  vi.setSystemTime(new Date("2026-10-07T04:00:00.001Z"));
+  vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
   await act(async () => { window.dispatchEvent(new Event("focus")); });
   expect(submit().disabled).toBe(false);
   await fill('input[type="tel"]', "2125555678");
@@ -722,7 +722,7 @@ it("keeps an expired date blocked if the server confirms that the previous attem
   vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Network response lost"));
   await act(async () => submit().click());
   const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
-  vi.setSystemTime(new Date("2026-10-07T04:00:00.001Z"));
+  vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
   await act(async () => { window.dispatchEvent(new Event("focus")); });
   vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ error: "Elige otra fecha." }), { status: 400 }));
   await act(async () => submit().click());
@@ -740,7 +740,7 @@ it.each(["capacity", "closure"])("lets the server recover an identical attempt a
   const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
   if (change === "capacity") mocks.scheduleWarning = "Ese día ya está completo.";
   else mocks.storeOpen = false;
-  vi.setSystemTime(new Date("2026-10-07T04:00:00.001Z"));
+  vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
   await act(async () => { window.dispatchEvent(new Event("focus")); });
   expect(submit().disabled).toBe(false);
   expect(submit().textContent).toBe(t("es", "checkout.checkPreviousAttempt"));
@@ -764,7 +764,7 @@ it.each(["selected", "default"])("recovers a sent %s date after unmount/remount 
   const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
   expect(JSON.parse(sessionStorage.getItem("nac_checkout_attempt_v1")!)).toMatchObject({ requestId: first.requestId, sent: true, pickupDate: "2026-10-06" });
   await act(async () => root.unmount());
-  vi.setSystemTime(new Date("2026-10-07T04:00:00.001Z"));
+  vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
   mocks.storeOpen = false;
   mocks.scheduleWarning = "Ese día ya está completo.";
   root = createRoot(host);
@@ -790,7 +790,7 @@ it.each(["selected", "default"])("recovers a sent %s date after unmount/remount 
 it("does not recover an unsent attempt after authentication crossed the cutoff and the page reloaded", async () => {
   await readyNearCutoff();
   mocks.beginGuest.mockImplementationOnce(async () => {
-    vi.setSystemTime(new Date("2026-10-07T04:00:00.001Z"));
+    vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
     return "guest-id-token";
   });
   await act(async () => submit().click());
@@ -814,7 +814,7 @@ it("can check a matching legacy v1 attempt after reload using the customer's exp
   const { fingerprint, requestId } = JSON.parse(sessionStorage.getItem("nac_checkout_attempt_v1")!);
   sessionStorage.setItem("nac_checkout_attempt_v1", JSON.stringify({ fingerprint, requestId }));
   await act(async () => root.unmount());
-  vi.setSystemTime(new Date("2026-10-07T04:00:00.001Z"));
+  vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
   root = createRoot(host);
   await act(async () => root.render(createElement(CheckoutPage)));
   await fill('input[autocomplete="name"]', "Guest customer");
@@ -834,7 +834,7 @@ it.each(["card", "zelle"])("uses the server's reserved total for %s and its summ
   await act(async () => submit().click());
   const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
   await act(async () => root.unmount());
-  vi.setSystemTime(new Date("2026-10-07T04:00:00.001Z"));
+  vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
   mocks.total = 2500;
   mocks.cardFeePct = 4;
   root = createRoot(host);
@@ -907,7 +907,7 @@ it("lets a reloaded Zelle link reach its details after closure, but only sends a
   expect(first).toMatchObject({ pickupDate: "2026-10-06", notes: "A prior note", checkoutMode: "zelle-link" });
   expect(sessionStorage.getItem("nac_checkout_attempt_v1")).not.toContain("A prior note");
   await act(async () => root.unmount());
-  vi.setSystemTime(new Date("2026-10-07T04:00:00.001Z"));
+  vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
   mocks.storeOpen = false;
   root = createRoot(host);
   await act(async () => root.render(createElement(CheckoutPage)));
