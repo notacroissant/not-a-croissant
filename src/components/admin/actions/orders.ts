@@ -117,9 +117,10 @@ export function createOrderActions(getToken: GetAdminToken) {
   const orderActions = {
     saveNote: (o: Order, note: string) =>
       orderAction("/api/orders/note", o.id, { note }),
-    cancel: (o: Order) =>
+    cancel: (o: Order, cancellationReason: string) =>
       resolutionAction("/api/orders/cancel", o.id, {
         expectedRefundedCents: o.refundedCents ?? 0,
+        cancellationReason,
       }),
     refund: (o: Order, amountCents?: number) =>
       resolutionAction("/api/orders/refund", o.id, {
@@ -172,3 +173,4 @@ export function createOrderActions(getToken: GetAdminToken) {
 
   return { verifyPayment, createManualOrder, orderActions };
 }
+

@@ -28,7 +28,7 @@ export async function restoreOrderStockInTransaction(tx: FirebaseFirestore.Trans
  * failed write, or concurrent/repeated cancellation cannot return stock twice. */
 export async function cancelOrderAndRestoreStock(
   orderId: string,
-  options: { canCancel: (order: Order) => boolean; refunded?: boolean; now?: number; internalNote?: string; notifyExpiry?: boolean },
+  options: { canCancel: (order: Order) => boolean; refunded?: boolean; now?: number; internalNote?: string; notifyExpiry?: boolean; cancellationReason?: string },
 ): Promise<CancellationResult> {
   const db = adminDb();
   const ref = db.doc(`orders/${orderId}`);
@@ -55,6 +55,7 @@ export async function cancelOrderAndRestoreStock(
     const now = options.now ?? Date.now();
     const patch = {
       cancelledAt: now, stockReturnedAt: now,
+      ...(options.cancellationReason ? { cancellationReason: options.cancellationReason } : {}),
       ...(options.refunded ? { paymentStatus: "refunded" as const } : {}),
       ...(options.internalNote ? { adminNote: null } : {}),
     };
@@ -74,4 +75,5 @@ export function canExpireUnpaidOrder(order: Partial<Order>, cutoff: number): boo
     !order.stripeInvoiceId && !order.stripePaymentIntentId &&
     typeof order.createdAt === "number" && order.createdAt < cutoff;
 }
+
 

@@ -95,6 +95,8 @@ export interface OrderItem {
 export interface OrderRefundOperation {
   id: string;
   kind: "refund" | "cancel";
+  /** Customer-facing reason reserved with a cancellation, stable across retries. */
+  cancellationReason?: string;
   source: "stripe" | "external";
   paymentIntentId: string | null;
   stripeKey: string;
@@ -289,6 +291,8 @@ export interface Order {
   stripeCustomerId?: string | null;
   /** When the order was cancelled by the obrador (epoch ms), or null. */
   cancelledAt: number | null;
+  /** Explanation shown to the customer, separate from private admin notes. */
+  cancellationReason?: string | null;
   notes: string | null;
   createdAt: number; // epoch ms
 }
@@ -376,3 +380,4 @@ export interface UserProfile {
   role: UserRole;
   createdAt: number;
 }
+

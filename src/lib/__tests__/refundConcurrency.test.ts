@@ -11,7 +11,7 @@ vi.mock("@/lib/stripe", () => ({ stripe: {
   paymentIntents: { retrieve: state.intent },
   invoices: { retrieve: state.invoice }, invoicePayments: { list: state.invoicePayments },
 } }));
-vi.mock("@/lib/email", () => ({ sendEmail: state.email, refundEmail: () => ({}), orderCancelledEmail: () => ({}) }));
+vi.mock("@/lib/email", () => ({ sendEmail: state.email, refundEmail: () => ({}), orderCancelledEmail: (...args: unknown[]) => ({ body: String(args[4]) }) }));
 vi.mock("@/lib/audit", () => ({ auditLog: async () => {}, actorFrom: (actor: unknown) => actor }));
 vi.mock("@/lib/gcal", () => ({ sincronizarEntregaEnSegundoPlano: () => {} }));
 
@@ -53,7 +53,7 @@ const request = (body: Record<string, unknown>) => new Request("https://example.
   method: "POST", body: JSON.stringify({ orderId: "test-order", ...body }),
 });
 const refund = (amountCents = 1000, expectedRefundedCents = Number(order().refundedCents ?? 0)) => refundRoute(request({ amountCents, expectedRefundedCents }));
-const cancel = (expectedRefundedCents = Number(order().refundedCents ?? 0)) => cancelRoute(request({ expectedRefundedCents }));
+const cancel = (expectedRefundedCents = Number(order().refundedCents ?? 0), cancellationReason: unknown = "We need 24 hours to prepare your order.") => cancelRoute(request({ expectedRefundedCents, cancellationReason }));
 const refundedObject = (args: { amount: number; payment_intent: string }, id = "re_test") => ({
   id, amount: args.amount, currency: "usd", payment_intent: args.payment_intent, status: "succeeded",
 });
@@ -216,5 +216,43 @@ describe("durable refund/cancellation operations", () => {
     expect(order().refundedCents).toBe(1000);
     expect((await refund(1000, 1000)).status).toBe(200); expect(order().refundedCents).toBe(2000);
     expect(state.refund).not.toHaveBeenCalled(); expect(state.email).toHaveBeenCalledTimes(2);
+  });
+});
+
+
+
+describe("cancellation reason ownership", () => {
+  it.each([undefined, null, {}, "", "  ", "x".repeat(501)])("rejects invalid reasons before refunding: %j", async cancellationReason => {
+    expect((await cancelRoute(request({ expectedRefundedCents: 0, cancellationReason }))).status).toBe(400);
+    expect(state.refund).not.toHaveBeenCalled();
+    expect(order().refundOperation).toBeUndefined();
+    expect(order().cancelledAt).toBeNull();
+    expect(inventory()).toBe(9);
+    expect(state.email).not.toHaveBeenCalled();
+  });
+
+  it("preserves the first explanation across an interrupted commit and a changed retry", async () => {
+    state.failFinalization = true;
+    expect((await cancel(0, "  Original reason  ")).status).toBe(502);
+    expect(operation().cancellationReason).toBe("Original reason");
+    expect(order().cancellationReason).toBeUndefined();
+    expect(state.email).not.toHaveBeenCalled();
+    expect((await cancel(0, "Different retry reason")).status).toBe(200);
+    expect(order().cancellationReason).toBe("Original reason");
+    expect(state.email).toHaveBeenCalledWith(expect.objectContaining({ body: "Original reason" }));
+    expect(state.refund).toHaveBeenCalledTimes(1);
+    expect(inventory()).toBe(10);
+    expect((await cancel(0, "Another retry")).status).toBe(200);
+    expect(order().cancellationReason).toBe("Original reason");
+    expect(state.email).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds a reason when resuming a pending cancellation created before reasons existed", async () => {
+    state.failFinalization = true;
+    expect((await cancel(0)).status).toBe(502);
+    delete operation().cancellationReason;
+    expect((await cancel(0, "Customer requested cancellation")).status).toBe(200);
+    expect(order().cancellationReason).toBe("Customer requested cancellation");
+    expect(state.refund).toHaveBeenCalledTimes(1);
   });
 });

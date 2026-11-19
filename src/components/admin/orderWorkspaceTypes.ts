@@ -3,7 +3,7 @@ import type { TimeSlot } from "@/lib/serviceSchedule";
 export type OrderWorkspaceTab = "pedido" | "pago" | "editar" | "notas";
 export interface OrderActions {
   saveNote: (o: Order, note: string) => Promise<boolean>;
-  cancel: (o: Order) => Promise<boolean>;
+  cancel: (o: Order, cancellationReason: string) => Promise<boolean>;
   refund: (o: Order, amountCents?: number) => Promise<boolean>;
   confirmDate: (o: Order, date: string, timeSlot: TimeSlot | null) => Promise<boolean>;
   /**
@@ -23,3 +23,4 @@ export interface OrderActions {
    */
   edit: (payload: Record<string, unknown>) => Promise<string | null>;
 }
+

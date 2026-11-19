@@ -424,8 +424,12 @@ export function dateConfirmedEmail(
 }
 
 /** Order cancelled (with optional refund). Customer-facing. */
-export function orderCancelledEmail(orderNum: string, refundedCents: number | null, isOnline: boolean, locale: Locale = "es") {
+export function orderCancelledEmail(orderNum: string, refundedCents: number | null, isOnline: boolean, locale: Locale = "es", cancellationReason?: string | null) {
   const amount = refundedCents != null ? money(refundedCents) : "";
+  const reason = cancellationReason?.trim();
+  const reasonBlock = reason
+    ? `<p style="margin:0 0 12px"><b>${locale === "en" ? "Reason for cancellation" : "Motivo de cancelación"}:</b><br />${escapeHtml(reason).replace(/\r?\n/g, "<br />")}</p>`
+    : "";
   if (locale === "en") {
     const body = refundedCents != null
       ? `<p style="margin:0 0 12px">We cancelled your order <b>${orderNum}</b> ${isOnline ? "and initiated a refund of" : "and will arrange a refund of"} <b>${amount}</b>.</p>
@@ -437,7 +441,7 @@ export function orderCancelledEmail(orderNum: string, refundedCents: number | nu
       locale,
       subject: `Your order ${orderNum} was cancelled`,
       preview: refundedCents != null ? (isOnline ? `Order ${orderNum} cancelled; refund initiated.` : `Order ${orderNum} cancelled; refund to be arranged.`) : `We cancelled order ${orderNum}.`,
-      body,
+      body: body.replace("</p>", () => `</p>${reasonBlock}`),
     };
   }
   const body = refundedCents != null
@@ -450,7 +454,7 @@ export function orderCancelledEmail(orderNum: string, refundedCents: number | nu
     locale,
     subject: `Tu pedido ${orderNum} fue cancelado`,
     preview: refundedCents != null ? (isOnline ? `Pedido ${orderNum} cancelado; reembolso iniciado.` : `Pedido ${orderNum} cancelado; devolución por coordinar.`) : `Cancelamos el pedido ${orderNum}.`,
-    body,
+    body: body.replace("</p>", () => `</p>${reasonBlock}`),
   };
 }
 
@@ -772,3 +776,4 @@ export function newsletterWelcomeEmail(locale: Locale = "es") {
       <p style="margin:16px 0 0">${cta(siteUrl(), "Ver la carta")}</p>`,
   };
 }
+

@@ -7,10 +7,14 @@ import type { Order, OrderRefundOperation } from '../types';
 let host:HTMLDivElement,root:Root;
 const sample={id:'one',orderNum:'NOT-1',customerName:'Ana',customerEmail:'ana@example.com',totalCents:3000,paymentStatus:'pending',paymentMethod:'zelle'} as Order;
 const btn=(text:string)=>[...host.querySelectorAll('button')].find(b=>b.textContent===text)!;
+const setReason=async(value="Necesitamos 24 horas de anticipación.")=>{
+ const input=host.querySelector('textarea')!;
+ await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));});
+};
 beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);});
 afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
 const setup=async(order=sample)=>{const actions={cancel:vi.fn(async()=>true),refund:vi.fn(async()=>true)},busy=vi.fn();await act(async()=>root.render(<OrderResolutionActions order={order} actions={actions} disabled={false} onBusy={busy}/>));return {actions,busy};};
-it('exposes cancellation immediately but requires an explicit confirmation',async()=>{const {actions}=await setup();expect(btn('Reembolsar')).toBeUndefined();await act(async()=>btn('Cancelar pedido').click());expect(actions.cancel).not.toHaveBeenCalled();await act(async()=>btn('Volver sin cambios').click());expect(actions.cancel).not.toHaveBeenCalled();await act(async()=>btn('Cancelar pedido').click());await act(async()=>btn('Confirmar cancelación').click());expect(actions.cancel).toHaveBeenCalledOnce();expect(host.textContent).toContain('Cancelación procesada');});
+it('exposes cancellation immediately but requires an explicit confirmation',async()=>{const {actions}=await setup();expect(btn('Reembolsar')).toBeUndefined();await act(async()=>btn('Cancelar pedido').click());expect(actions.cancel).not.toHaveBeenCalled();await act(async()=>btn('Volver sin cambios').click());expect(actions.cancel).not.toHaveBeenCalled();await act(async()=>btn('Cancelar pedido').click());expect(btn('Confirmar cancelación').disabled).toBe(true);await setReason();await act(async()=>btn('Confirmar cancelación').click());expect(actions.cancel).toHaveBeenCalledOnce();expect(host.textContent).toContain('Cancelación procesada');});
 it('uses recorded charged balance and requires acknowledgement for manual money return',async()=>{const order={...sample,paymentStatus:'paid' as const,chargedCents:5000,refundedCents:1000};const {actions,busy}=await setup(order);await act(async()=>btn('Reembolsar').click());expect(host.querySelector<HTMLInputElement>('[inputmode="decimal"]')?.value).toBe('40.00');expect((btn('Confirmar reembolso') as HTMLButtonElement).disabled).toBe(true);await act(async()=>host.querySelector<HTMLInputElement>('[type="checkbox"]')!.click());await act(async()=>btn('Confirmar reembolso').click());expect(actions.refund).toHaveBeenCalledWith(order,4000);expect(busy.mock.calls).toEqual([[true],[false]]);expect(host.textContent).toContain('Debes devolver el dinero por fuera');});
 it('blocks oversized refunds and retains the form on failed requests',async()=>{const order={...sample,paymentStatus:'paid' as const,paymentMethod:'card' as const,stripePaymentIntentId:'pi_test'};const actions={cancel:vi.fn(async()=>true),refund:vi.fn(async()=>false)};await act(async()=>root.render(<OrderResolutionActions order={order} actions={actions} disabled={false} onBusy={()=>{}}/>));await act(async()=>btn('Reembolsar').click());const input=host.querySelector<HTMLInputElement>('[inputmode="decimal"]')!;async function change(value:string){await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));});}await change('31.00');expect((btn('Confirmar reembolso') as HTMLButtonElement).disabled).toBe(true);await change('12.50');await act(async()=>btn('Confirmar reembolso').click());expect(actions.refund).toHaveBeenCalledWith(order,1250);expect(host.querySelector('[role="alert"]')?.textContent).toContain('No se pudo confirmar');expect(input.value).toBe('12.50');});
 
@@ -130,10 +134,11 @@ it('takes the updated balance only for an explicit new refund after closing and 
 });
 
 it('keeps cancellation mode and its original balance while retrying an uncertain cancellation', async () => {
- const actions = { cancel: vi.fn<(order: Order) => Promise<boolean>>().mockRejectedValueOnce(new Error('Respuesta perdida')).mockResolvedValue(true), refund: vi.fn(async () => true) };
+ const actions = { cancel: vi.fn<(order: Order, reason: string) => Promise<boolean>>().mockRejectedValueOnce(new Error('Respuesta perdida')).mockResolvedValue(true), refund: vi.fn(async () => true) };
  const render = async (order: Order) => { await act(async () => root.render(<OrderResolutionActions order={order} actions={actions} disabled={false} onBusy={() => {}}/>)); };
  await render(paidOrder);
  await act(async () => btn('Cancelar pedido').click());
+ await setReason();
  await act(async () => btn('Confirmar cancelación').click());
  await render({ ...paidOrder, refundedCents: 1000 });
  expect(btn('Reembolsar').disabled).toBe(true);
@@ -141,6 +146,41 @@ it('keeps cancellation mode and its original balance while retrying an uncertain
  expect(host.querySelector('[inputmode="decimal"]')).toBeNull();
  expect(btn('Cerrar')).toBeDefined();
  await act(async () => btn('Reintentar cancelación').click());
- expect(actions.cancel.mock.calls.map(([order]) => order.refundedCents)).toEqual([0, 0]);
+ expect(actions.cancel.mock.calls.map(([order, reason]) => [order.refundedCents, reason])).toEqual([[0, 'Necesitamos 24 horas de anticipación.'], [0, 'Necesitamos 24 horas de anticipación.']]);
+ expect(host.querySelector('textarea')).toBeNull();
  expect(actions.refund).not.toHaveBeenCalled();
+});
+
+
+
+it.each(['es', 'en'] as const)('offers editable suggestions in the order language (%s)', async locale => {
+ const order={...sample,locale}; const {actions}=await setup(order);
+ await act(async()=>btn('Cancelar pedido').click());
+ expect(btn('Confirmar cancelación').disabled).toBe(true);
+ const select=host.querySelector('select')!;
+ await act(async()=>{select.value=select.options[1].value;select.dispatchEvent(new Event('change',{bubbles:true}));});
+ expect(host.querySelector('textarea')!.value).toContain(locale==='en'?'24 hours':'24 horas');
+ await setReason('  Mensaje personalizado  ');
+ await act(async()=>btn('Confirmar cancelación').click());
+ expect(actions.cancel).toHaveBeenCalledWith(order,'Mensaje personalizado');
+});
+
+it('keeps a reserved reason locked when reopening an unresolved cancellation', async()=>{
+ const order={...paidOrder,refundOperation:{kind:'cancel',status:'pending',cancellationReason:'Original reason'} as OrderRefundOperation};
+ const {actions}=await setup(order);
+ await act(async()=>btn('Cancelar pedido').click());
+ expect(host.querySelector('textarea')!.value).toBe('Original reason');
+ expect(host.querySelector('textarea')!.disabled).toBe(true);
+ await act(async()=>btn('Confirmar cancelación').click());
+ expect(actions.cancel).toHaveBeenCalledWith(order,'Original reason');
+});
+
+it('shows the saved reason in cancelled history and explains a missing email', async()=>{
+ await setup({...sample,cancelledAt:1,cancellationReason:'No availability'});
+ expect(host.textContent).toContain('Motivo de cancelación: No availability');
+ await setup({...sample,customerEmail:''});
+ await act(async()=>btn('Cancelar pedido').click());
+ expect(host.textContent).toContain('Este pedido no tiene email');
+ await setReason('   ');
+ expect(btn('Confirmar cancelación').disabled).toBe(true);
 });

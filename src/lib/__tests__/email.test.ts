@@ -418,3 +418,21 @@ describe("customer email accuracy", () => {
   });
 });
 
+
+
+
+describe("cancellation explanations", () => {
+  it.each(["es", "en"] as const)("includes the escaped reason for paid and unpaid orders (%s)", locale => {
+    const reason = '24 hours required.\n<b>Call us</b> & $&';
+    for (const refunded of [null, 1500]) for (const online of [true, false]) {
+      const mail = orderCancelledEmail("TEST-1", refunded, online, locale, reason);
+      expect(mail.body).toContain(locale === "en" ? "Reason for cancellation" : "Motivo de cancelación");
+      expect(mail.body).toContain('24 hours required.<br />&lt;b&gt;Call us&lt;/b&gt; &amp; $&');
+      expect(mail.body).not.toContain('<b>Call us</b>');
+      expect(htmlToText(mail.body)).toContain('24 hours required.');
+    }
+  });
+  it("keeps historical calls without a reason valid", () => {
+    expect(orderCancelledEmail("TEST-1", null, false, "en").body).not.toContain("Reason for cancellation");
+  });
+});

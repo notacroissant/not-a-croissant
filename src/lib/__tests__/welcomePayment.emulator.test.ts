@@ -109,7 +109,7 @@ const event = (pi: Stripe.PaymentIntent, type = "payment_intent.succeeded") => w
   method: "POST", headers: { "stripe-signature": "valid" }, body: JSON.stringify({ type, created: paidAt / 1000, data: { object: pi } }),
 }));
 const bank = (id: string, over: Record<string, unknown> = {}) => verify(request({ orderId: id, paid: true, bankConfirmed: true, expectedTotalCents: 3000, proofRevision: null, ...over }));
-const cancelRequest = (id: string) => cancel(request({ orderId: id, expectedRefundedCents: 0 }));
+const cancelRequest = (id: string) => cancel(request({ orderId: id, expectedRefundedCents: 0, cancellationReason: "Requested by customer" }));
 const runCleanup = () => cleanup(new Request("http://test/api/cron/cleanup-orders", { headers: { Authorization: "Bearer test-cron" } }));
 const createManual = (email: string, paid: boolean) => manualOrder(request({ customerName: "Manual customer", customerEmail: email, items: [{ productId: "cf", qty: 1 }], fulfillment: "pickup", paymentMethod: "cash", paid }));
 async function expectFirst(id: string, source: string, amountCents = 3000) {
@@ -394,3 +394,4 @@ describe.skipIf(!enabled)("first confirmed payment across real order routes", ()
     expect(await couponUses()).toBe(1);
   });
 });
+

@@ -61,11 +61,12 @@ describe("admin action request contracts", () => {
       orderId: "order-1",
       expectedRefundedCents: 500,
     });
-    await orderActions.cancel(order);
+    await orderActions.cancel(order, "Requested by customer");
     expect(request.mock.calls.at(-1)![0]).toBe("/api/orders/cancel");
     expect(JSON.parse(request.mock.calls.at(-1)![1].body)).toEqual({
       orderId: "order-1",
       expectedRefundedCents: 500,
+      cancellationReason: "Requested by customer",
     });
   });
   it("passes manual/prepaid order payloads through and returns the new order id", async () => {
@@ -185,3 +186,4 @@ describe("admin action request contracts", () => {
     ).toContain("email no salió");
   });
 });
+

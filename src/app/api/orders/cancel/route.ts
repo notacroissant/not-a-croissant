@@ -8,6 +8,7 @@ import { sendEmail, orderCancelledEmail } from "@/lib/email";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { fmtCents } from "@/lib/format";
 import { netPaidCents } from "@/lib/orderEdit";
+import { CANCELLATION_REASON_MAX_LENGTH } from "@/lib/orderCancellation";
 import type { Order } from "@/lib/types";
 
 import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
@@ -25,8 +26,9 @@ export async function POST(req: Request) {
 
   let orderId: string;
   let expectedRefundedCents: unknown;
+  let rawReason: unknown;
   try {
-    ({ orderId, expectedRefundedCents } = await req.json());
+    ({ orderId, expectedRefundedCents, cancellationReason: rawReason } = await req.json());
   } catch {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
   }
@@ -43,6 +45,11 @@ export async function POST(req: Request) {
   const order = { id: snap.id, ...(snap.data() as Omit<Order, "id">) };
   if (order.cancelledAt) return NextResponse.json({ ok: true, refunded: order.paymentStatus === "refunded" });
 
+  const cancellationReason = typeof rawReason === "string" ? rawReason.trim() : "";
+  if (!cancellationReason || cancellationReason.length > CANCELLATION_REASON_MAX_LENGTH) {
+    return NextResponse.json({ error: `Escribe el motivo que recibirá el cliente (máximo ${CANCELLATION_REASON_MAX_LENGTH} caracteres).` }, { status: 400 });
+  }
+
   let isOnline = false;
   const wasPaid = order.paymentStatus === "paid";
 
@@ -51,7 +58,7 @@ export async function POST(req: Request) {
   let operationId: string | null = null;
   let stripeRefundId: string | null = null;
   if (wasPaid) {
-    const resolution = await settleOrderRefund(order, { kind: "cancel", expectedRefundedCents });
+    const resolution = await settleOrderRefund(order, { kind: "cancel", expectedRefundedCents, cancellationReason });
     if (!resolution.ok) return NextResponse.json({ error: resolution.error, pending: !!resolution.pending }, { status: resolution.status });
     if (!resolution.applied) return NextResponse.json({ ok: true, refunded: resolution.order.paymentStatus === "refunded", alreadyApplied: true });
     refunded = true;
@@ -73,6 +80,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Anula o comprueba la factura de Stripe antes de cancelar este pedido." }, { status: 409 });
     }
     const result = await cancelOrderAndRestoreStock(orderId, {
+      cancellationReason,
       canCancel: current => sameRefundPayment(order, current) && current.totalCents === order.totalCents &&
         (current.refundedCents ?? 0) === expectedRefundedCents,
     });
@@ -89,7 +97,7 @@ export async function POST(req: Request) {
   // una cifra distinta de la que le llegaba a la tarjeta.
   const vueltoCents = netPaidCents(order);
   if (order.customerEmail) {
-    const mail = orderCancelledEmail(order.orderNum, refunded ? vueltoCents : null, isOnline, order.locale);
+    const mail = orderCancelledEmail(order.orderNum, refunded ? vueltoCents : null, isOnline, order.locale, cancelledOrder.cancellationReason);
     await sendEmail({ orderId: order.id, to: order.customerEmail, dedupeKey: `cancel-${order.id}-${operationId ?? "unpaid"}`, ...mail });
   }
 
@@ -108,6 +116,7 @@ export async function POST(req: Request) {
       refundedCents: refunded ? vueltoCents : 0,
       operationId,
       stripeRefundId,
+      cancellationReason: cancelledOrder.cancellationReason,
     },
     flagged: true,
   });
@@ -118,3 +127,4 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ ok: true, refunded });
 }
+
