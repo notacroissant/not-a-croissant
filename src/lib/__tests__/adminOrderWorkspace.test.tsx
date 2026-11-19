@@ -114,6 +114,11 @@ it('reports failed order actions in the workspace rather than silently closing i
   actions.cancel.mockResolvedValueOnce(false); vi.stubGlobal('confirm', () => true);
   await open(); await data(); await act(async () => tab('Pago').click());
   await act(async () => btn('Cancelar pedido').click());
+  await act(async () => {
+    const reason = document.querySelector('textarea[required]')!;
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(reason, 'Pedido duplicado');
+    reason.dispatchEvent(new Event('input', { bubbles: true }));
+  });
   await act(async () => btn('Confirmar cancelación').click());
   expect(document.querySelector('[role="alert"]')?.textContent).toContain('No se pudo cancelar');
   expect(document.querySelector('[role="dialog"]')).toBeTruthy();
@@ -304,3 +309,4 @@ it('retains a form opened directly while customer sharing stays secondary and do
  expect(document.querySelector('[aria-label="Nota interna"]')).toBe(draft);
  expect(draft.value).toBe('Mi borrador directo');
 });
+

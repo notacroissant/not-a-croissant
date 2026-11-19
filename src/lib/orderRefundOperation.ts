@@ -17,7 +17,7 @@ const CHECK = "Hay una devolución pendiente de comprobar. Reanuda la misma acci
 type Failure = { ok: false; status: number; error: string; pending?: boolean };
 type Prepared = { ok: true; order: Order; operation: OrderRefundOperation; completed: boolean };
 type Result = Failure | { ok: true; order: Order; operation: OrderRefundOperation; applied: boolean };
-type RefundRequest = { kind: OrderRefundOperation["kind"]; expectedRefundedCents: number; amountCents?: number };
+type RefundRequest = { kind: OrderRefundOperation["kind"]; expectedRefundedCents: number; amountCents?: number; cancellationReason?: string };
 const fail = (error: string, status = 409, pending = false): Failure => ({ ok: false, status, error, ...(pending ? { pending: true } : {}) });
 const refunded = (order: Order) => Math.max(0, Math.floor(Number(order.refundedCents) || 0));
 
@@ -57,7 +57,17 @@ async function prepare(order: Order, request: RefundRequest): Promise<Prepared |
     if (!snap.exists) return fail("Pedido no encontrado", 404);
     const current = { ...snap.data(), id: snap.id } as Order;
     const existing = previousOperation(current, request);
-    if (existing) return existing;
+    if (existing) {
+      // Older pending cancellations may predate reasons. Reserve one before
+      // retrying Stripe, and never replace an explanation already reserved.
+      if (existing.ok && !existing.completed && request.kind === "cancel" &&
+        !existing.operation.cancellationReason && request.cancellationReason) {
+        const operation = { ...existing.operation, cancellationReason: request.cancellationReason };
+        tx.update(ref, { refundOperation: operation });
+        return { ...existing, operation };
+      }
+      return existing;
+    }
     if (!payment || !sameRefundPayment(order, current) || current.paymentStatus !== "paid" ||
       current.cancelledAt || refunded(current) !== request.expectedRefundedCents) return fail(STALE);
     const charged = chargedCentsOf(current);
@@ -70,6 +80,7 @@ async function prepare(order: Order, request: RefundRequest): Promise<Prepared |
       stripeKey: `order-resolution-${order.id}-${sequence}`,
       amountCents: amount, requestAmountCents: request.amountCents ?? null,
       refundedBeforeCents: refunded(current), chargedCents: charged, createdAt: Date.now(), status: "pending",
+      ...(request.kind === "cancel" && request.cancellationReason ? { cancellationReason: request.cancellationReason } : {}),
     };
     tx.update(ref, { refundAttemptSequence: sequence, refundOperation: operation, chargedCents: charged });
     return { ok: true, order: current, operation, completed: false };
@@ -112,6 +123,7 @@ async function finish(orderId: string, operation: OrderRefundOperation, stripeRe
       paymentStatus: total >= operation.chargedCents ? "refunded" as const : "paid" as const,
       refundOperation: completed,
       ...(operation.kind === "cancel" ? { cancelledAt: now, stockReturnedAt: now } : {}),
+      ...(operation.kind === "cancel" && active.cancellationReason ? { cancellationReason: active.cancellationReason } : {}),
     };
     // The cancellation, balance and inventory commit together. No eligibility
     // check after a successful refund is allowed to leave its order active.
@@ -172,3 +184,4 @@ export async function settleOrderRefund(order: Order, request: RefundRequest): P
     return fail("La devolución necesita terminar de guardarse. Repite la misma acción; se conservará su referencia y no se devolverá el dinero dos veces.", 502, true);
   }
 }
+

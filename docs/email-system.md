@@ -459,3 +459,18 @@ npm run lint
 Consultar también [Desarrollo y publicación](development.md) para aislamiento,
 emuladores y validación de previews. Las pruebas de reglas utilizan su propio
 proyecto y configuración; no apuntarlas a la base de producción.
+
+## Motivo de cancelación
+
+Al cancelar manualmente desde el panel, el administrador debe escribir un motivo
+para el cliente (1–500 caracteres). Puede partir de una sugerencia en el idioma
+del pedido y editarla antes de confirmar. Este texto es distinto de las notas
+internas: se guarda como `cancellationReason`, se muestra en el historial del
+pedido y se incluye, escapado como texto, en el email de cancelación ES/EN.
+
+En pedidos pagados, el motivo se reserva con la operación de reembolso y se
+conserva en los reintentos. El motivo definitivo, la cancelación y la devolución
+de inventario se guardan juntos. Los pedidos sin email muestran un aviso para
+contactar al cliente por otro medio; las cancelaciones históricas sin motivo y
+los avisos de caducidad automática conservan su comportamiento.
+

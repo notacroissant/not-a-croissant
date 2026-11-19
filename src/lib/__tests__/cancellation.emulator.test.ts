@@ -22,14 +22,14 @@ vi.mock("@/lib/stripe", () => ({ stripe: {
   invoicePayments: { list: invoicePayments },
 } }));
 vi.mock("@/lib/rateLimit", () => ({ clientIp: () => "local", rateLimit: async () => ({ ok: true }), tooManyRequests: () => new Response("Limited", { status: 429 }) }));
-vi.mock("@/lib/email", () => ({ sendEmail: external.mail, orderCancelledEmail: () => ({ subject: "Cancelled", html: "" }), paymentReminderEmail: () => ({ subject: "Reminder", html: "" }) }));
+vi.mock("@/lib/email", () => ({ sendEmail: external.mail, orderCancelledEmail: vi.fn((..._args: unknown[]) => ({ subject: "Cancelled", html: "" })), paymentReminderEmail: () => ({ subject: "Reminder", html: "" }) }));
 vi.mock("@/lib/backupServer", () => ({ runBackup: async () => ({ state: "ok" }) }));
 vi.mock("@/lib/audit", () => ({ auditLog: async () => {}, actorFrom: () => ({ uid: "admin" }) }));
 vi.mock("@/lib/gcal", () => ({ sincronizarEntregaEnSegundoPlano: vi.fn() }));
 let db: FirebaseFirestore.Firestore;
 let stock: typeof import("../stock");
 let post: typeof import("@/app/api/orders/cancel/route").POST;
-const request = async (expectedRefundedCents?: number) => post(new Request("http://test/api/orders/cancel", { method: "POST", headers: { Authorization: "Bearer admin" }, body: JSON.stringify({ orderId: "one", expectedRefundedCents: expectedRefundedCents ?? (await read()).refundedCents ?? 0 }) }));
+const request = async (expectedRefundedCents?: number, cancellationReason: unknown = "Necesitamos 24 horas de anticipación.") => post(new Request("http://test/api/orders/cancel", { method: "POST", headers: { Authorization: "Bearer admin" }, body: JSON.stringify({ orderId: "one", cancellationReason, expectedRefundedCents: expectedRefundedCents ?? (await read()).refundedCents ?? 0 }) }));
 const read = async () => (await db.doc("orders/one").get()).data()!;
 const inventory = async () => (await db.doc("products/cf").get()).data()?.stock;
 const expire = () => stock.cancelOrderAndRestoreStock("one", { canCancel: order => stock.canExpireUnpaidOrder(order, 100), now: 1000 });
@@ -246,4 +246,29 @@ describe.skipIf(!enabled)("atomic cancellation and inventory release", () => {
       external.createIntent.mockImplementation(async () => ({ id: "pi_new", client_secret: "secret_new" }));
     }
   }, 60000);
+});
+
+
+
+describe.skipIf(!enabled)("customer-facing cancellation reasons", () => {
+  it.each(["pending", "paid"])("stores and emails the same reason for a %s order", async paymentStatus => {
+    await db.doc("orders/one").update({ paymentStatus, adminNote: "Private production note", locale: "en" });
+    const reason = "We need 24 hours to prepare your order.";
+    expect((await request(0, `  ${reason}  `)).status).toBe(200);
+    expect((await read()).cancellationReason).toBe(reason);
+    const { orderCancelledEmail } = await import("../email");
+    expect(orderCancelledEmail).toHaveBeenCalledWith("TEST-1", paymentStatus === "paid" ? 1500 : null, false, "en", reason);
+    expect(external.mail).toHaveBeenCalledTimes(1);
+    expect((await request(0, "A different reason")).status).toBe(200);
+    expect((await read()).cancellationReason).toBe(reason);
+    expect(external.mail).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([null, {}, "", "   ", "x".repeat(501)])("rejects an invalid reason before changing an order: %j", async reason => {
+    expect((await request(0, reason)).status).toBe(400);
+    expect((await read()).cancelledAt).toBeUndefined();
+    expect(await inventory()).toBe(9.5);
+    expect(external.mail).not.toHaveBeenCalled();
+    expect(external.refund).not.toHaveBeenCalled();
+  });
 });
