@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { emulatorDb } from "./emulatorDb";
 
 vi.mock("server-only", () => ({}));
@@ -32,7 +32,7 @@ const HAY_EMULADOR = !!process.env.FIRESTORE_EMULATOR_HOST;
  */
 vi.mock("@/lib/firebase/admin", async () => {
   const real = await vi.importActual<typeof import("@/lib/firebase/admin")>("@/lib/firebase/admin");
-  return { ...real, adminDb: () => emulatorDb("pedido-manual"), verifyAdmin: async () => ({ uid: "admin1", email: "obrador@example.com" }) };
+  return { ...real, adminDb: () => emulatorDb("pedido-manual"), verifyAdmin: async (header: string | null) => header === "Bearer t" ? { uid: "admin1", email: "obrador@example.com" } : null };
 });
 
 // Los correos no se mandan de verdad en una prueba.
@@ -94,6 +94,28 @@ beforeEach(async () => {
     // total de abajo se pueda escribir a mano y comprobar.
     wholesalePriceCents: 2200, wholesaleDozenPriceCents: 2200,
     active: true, order: 1,
+  });
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+describe.skipIf(!HAY_EMULADOR)("excepción de anticipación exclusiva de pedidos manuales", () => {
+  it.each(["pickup", "delivery"])("permite al equipo crear un pedido %s para hoy", async fulfillment => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-11-19T17:00:00Z"));
+    const { res, json } = await crear({ fulfillment, date: "2026-11-19" });
+    expect(res.status).toBe(200);
+    const order = await pedidoCreado(json.orderId!);
+    expect(order).toMatchObject({ source: "manual", pickupDate: "2026-11-19", confirmedDate: "2026-11-19" });
+  });
+
+  it.each([null, "Bearer customer"])("rechaza la excepción sin autorización de equipo: %s", async authorization => {
+    const before = (await db.collection("orders").get()).size;
+    const response = await POST(new Request("http://x/api/admin/manual-order", {
+      method: "POST", headers: authorization ? { Authorization: authorization } : {},
+      body: JSON.stringify({ date: "2026-11-19", source: "manual" }),
+    }));
+    expect(response.status).toBe(403);
+    expect((await db.collection("orders").get()).size).toBe(before);
   });
 });
 

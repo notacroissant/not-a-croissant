@@ -193,7 +193,7 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     ids.add(item.productId);
   }
   if (typeof pickupDate !== "string" || !isPickupDateValid(pickupDate, new Date(Date.now()))) {
-    return NextResponse.json({ error: "Elige una fecha de hoy o posterior según el calendario de Nueva York." }, { status: 400 });
+    return NextResponse.json({ error: "Elige una fecha con al menos 24 horas antes del inicio del día en Nueva York." }, { status: 400 });
   }
   if (items.length > MAX_ITEMS) {
     return NextResponse.json({ error: "Demasiados productos en el pedido" }, { status: 400 });

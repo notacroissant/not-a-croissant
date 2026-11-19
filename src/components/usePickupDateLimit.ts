@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { minPickupDate, nextPickupDateChangeAt } from "@/lib/format";
 
-/** Keep customer date pickers on the server's New York same-day rule. */
+/** Keep every customer calendar on the server's New York lead-time rule. */
 export function usePickupDateLimit() {
   const [now, setNow] = useState(() => new Date());
   const refresh = useCallback(() => {

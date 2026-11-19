@@ -523,6 +523,9 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
         <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-faint)" }}>Fecha</span>
         <input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} style={{ flex: 1 }} />
       </div>
+      <p style={{ margin: 0, fontSize: 13, color: "var(--text-faint)" }}>
+        Los pedidos web requieren 24 horas de anticipación. Al crear este pedido manual puedes acordar una fecha con menos anticipación.
+      </p>
 
       <div className="card" style={{ padding: 13, border: "1px solid var(--line-strong)", display: "grid", gap: 8 }}>
         <label htmlFor="manual-coupon-code" style={{ fontSize: 13, fontWeight: 700 }}>Código promocional (opcional)</label>

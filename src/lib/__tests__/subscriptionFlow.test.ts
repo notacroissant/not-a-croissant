@@ -174,29 +174,29 @@ describe("weekly catalog revalidation", () => {
   });
 });
 
-describe("weekly service dates without a 24-hour minimum", () => {
-  it("allows Saturday delivery when a late Friday run has available capacity", async () => {
+describe("weekly service lead time", () => {
+  it("skips Saturday when a late Friday run leaves fewer than 24 hours", async () => {
     vi.mocked(Date.now).mockReturnValue(Date.parse("2026-10-16T19:00:00Z"));
     await submit({ dl: 12 });
     expect(await (await runWeekly()).json()).toMatchObject({ subOrders: 1 });
-    expect(state.reserve.mock.calls[0][1]).toMatchObject({ pickupDate: "2026-10-17", confirmedDate: null, subscriptionWeek: "2026-10-16" });
+    expect(state.reserve.mock.calls[0][1]).toMatchObject({ pickupDate: "2026-10-18", confirmedDate: null, subscriptionWeek: "2026-10-16" });
   });
 
-  it("allows the next enabled delivery day even when fewer than 24 hours remain", async () => {
+  it("does not create a late order when the only enabled delivery day is too soon", async () => {
     vi.mocked(Date.now).mockReturnValue(Date.parse("2026-10-16T19:00:00Z"));
     state.docs.set("config/store", { deliveryDays: [6] });
     await submit({ dl: 12 });
-    expect(await (await runWeekly()).json()).toMatchObject({ subOrders: 1 });
-    expect(state.reserve).toHaveBeenCalledOnce();
-    expect(state.reserve.mock.calls[0][1]).toMatchObject({ pickupDate: "2026-10-17", fulfillment: "delivery" });
-    expect(state.email).toHaveBeenCalledOnce();
+    expect(await (await runWeekly()).json()).toMatchObject({ subOrders: 0 });
+    expect(state.reserve).not.toHaveBeenCalled();
+    expect(state.email).not.toHaveBeenCalled();
+    expect(state.push).toHaveBeenCalledWith("Suscripción sin fecha disponible", expect.stringContaining("24 horas"), expect.anything());
   });
 
   it.each([
     ["2026-10-15T04:00:00.000Z", 1],
-    ["2026-10-15T04:00:00.001Z", 1],
-    ["2026-10-16T13:00:00.000Z", 1],
-  ])("keeps Friday pickup available right up through Friday in New York at %s", async (at, count) => {
+    ["2026-10-15T04:00:00.001Z", 0],
+    ["2026-10-16T13:00:00.000Z", 0],
+  ])("keeps the Friday pickup batch and the inclusive cutoff at %s", async (at, count) => {
     vi.mocked(Date.now).mockReturnValue(Date.parse(at));
     await submit({ dl: 12 }, "pickup");
     expect(await (await runWeekly()).json()).toMatchObject({ subOrders: count });
@@ -209,7 +209,7 @@ describe("weekly service dates without a 24-hour minimum", () => {
     vi.mocked(Date.now).mockReturnValue(Date.parse("2026-10-17T02:30:00Z"));
     await submit({ dl: 12 });
     expect(await (await runWeekly()).json()).toMatchObject({ subOrders: 1 });
-    expect(state.reserve.mock.calls[0][1]).toMatchObject({ pickupDate: "2026-10-17", subscriptionWeek: "2026-10-16" });
+    expect(state.reserve.mock.calls[0][1]).toMatchObject({ pickupDate: "2026-10-18", subscriptionWeek: "2026-10-16" });
   });
 });
 

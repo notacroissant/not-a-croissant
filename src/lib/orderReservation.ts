@@ -101,7 +101,7 @@ export async function saveReservedOrder(
     // creating a new reservation; confirmations and payments do not come here.
     const now = Date.now();
     if (!data.pickupDate || !isPickupDateValid(data.pickupDate, new Date(now))) {
-      throw new OrderReservationError("Elige una fecha de hoy o posterior según el calendario de Nueva York.");
+      throw new OrderReservationError("Elige una fecha con al menos 24 horas antes del inicio del día en Nueva York.");
     }
     // All reads precede writes. No external calls or outer state mutation:
     // Firestore may retry this callback.
