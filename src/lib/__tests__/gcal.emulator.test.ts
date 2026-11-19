@@ -133,10 +133,11 @@ describe.skipIf(!HAY_EMULADOR)("las entregas en el calendario", () => {
     })).json()) as { orderId: string };
 
     SYNC.mockClear();
-    const res = await post(cancelar, "http://x/api/orders/cancel", { orderId, expectedRefundedCents: 0 });
+    const res = await post(cancelar, "http://x/api/orders/cancel", { orderId, expectedRefundedCents: 0, cancellationReason: "Requested by customer" });
     expect(res.status).toBe(200);
     const o = ultimoSync()!;
     expect(o.cancelledAt).toBeTruthy();
+    expect(o.cancellationReason).toBe("Requested by customer");
     expect(eventoDeEntrega(o)).toBeNull();
   });
 
@@ -165,4 +166,5 @@ describe.skipIf(!HAY_EMULADOR)("las entregas en el calendario", () => {
   });
 
 });
+
 
