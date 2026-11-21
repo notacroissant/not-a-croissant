@@ -7,6 +7,7 @@ import type { Order } from "@/lib/types";
 import { sendAdminPush } from "@/lib/push";
 import { normalizeWhatsappPhone } from "@/lib/whatsappWorkspace";
 import { activeManualGrant } from "@/lib/manualLinkPolicy";
+import { privatePickupDetails } from "@/lib/pickupDetailsServer";
 
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
@@ -30,7 +31,7 @@ export async function POST(req: Request) {
   if (!rl.ok) return json({ error: "Demasiados intentos. Inténtalo más tarde." }, 429);
   try {
     const verified = await manualOrderFromLink(body?.orderId, body?.token, readOnly);
-    if (readOnly) return json(manualOrderPublicSummary(verified.order));
+    if (readOnly) return json({ ...manualOrderPublicSummary(verified.order), pickupDetails: privatePickupDetails(verified.order) });
     if (!manualOrderPublicSummary(verified.order).canEditDetails) return json({ error: "Este pedido ya no admite cambios de datos. Contacta con el obrador." }, 409);
     const saveLimit = await rateLimit(`manual-complete-order:${verified.order.id}`, 10, 60 * 60_000);
     if (!saveLimit.ok) return json({ error: "Demasiados cambios. Inténtalo más tarde." }, 429);
@@ -63,3 +64,4 @@ export async function POST(req: Request) {
     return json({ error: err instanceof ManualLinkError ? err.message : "No se pudo actualizar el pedido." }, err instanceof ManualLinkError ? err.status : 500);
   }
 }
+

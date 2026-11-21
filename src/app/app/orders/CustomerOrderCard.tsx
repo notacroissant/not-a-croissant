@@ -7,6 +7,8 @@ import { useStoreConfig } from "@/components/useStoreConfig";
 import { useZelleUpload } from "@/components/portal/useZelleUpload";
 import OrderWhatsAppButton from "@/components/portal/OrderWhatsAppButton";
 import OrderJourney from "@/components/portal/OrderJourney";
+import AuthenticatedPickupDetails from "@/components/portal/AuthenticatedPickupDetails";
+import { canViewPickupDetails, pickupDetailsCopy } from "@/lib/pickupDetails";
 import DeliveryTracker from "./DeliveryTracker";
 import { customerOrderCardState } from "@/lib/customerOrderCardState";
 import { zelleOrderConfirmed } from "@/lib/zelleConfirmation";
@@ -56,6 +58,8 @@ export default function CustomerOrderCard({ order, onRepeat }: { order: Order; o
       </div>}
     </div>
 
+    {canViewPickupDetails(order) && <AuthenticatedPickupDetails key={order.id} order={order} locale={locale} />}
+    {order.fulfillment === "pickup" && !order.cancelledAt && order.paymentStatus === "pending" && <p className={styles.cardNote}>{pickupDetailsCopy(locale).pending}</p>}
     {state.action === "zelle" && <ZellePaymentPanel order={order} />}
     {state.action === "pay" && <Link className={styles.actionButton} href={`/app/pay?order=${encodeURIComponent(order.id)}`}>
       {en ? "Complete payment" : "Completar pago"} <span aria-hidden="true">→</span>
@@ -180,3 +184,4 @@ function ZellePaymentPanel({ order }: { order: Order }) {
     </Link>}
   </section>;
 }
+

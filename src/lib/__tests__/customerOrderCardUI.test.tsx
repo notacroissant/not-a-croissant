@@ -6,10 +6,12 @@ import type { Order } from "../types";
 
 const mock = vi.hoisted(() => ({
   locale: "en" as "en" | "es",
+  auth: { user: { uid: "customer-1" }, getToken: async () => "test-token" },
   upload: vi.fn(async (_id: string, _file: File) => {}),
   copy: vi.fn(async (_text: string) => {}),
 }));
 vi.mock("@/context/I18nContext", () => ({ useI18n: () => ({ locale: mock.locale }) }));
+vi.mock("@/context/AuthContext", () => ({ useAuth: () => mock.auth }));
 vi.mock("@/components/useStoreConfig", () => ({ useStoreConfig: () => ({
   zelleName: "Wilfred Del Pozo", zelleRecipient: "hi.notacroissant@gmail.com",
 }) }));
@@ -92,9 +94,25 @@ it("shows paid preparation clearly, leaving timeline and help behind secondary d
   expect(details.textContent).toContain("Contact NOT");
 });
 
+it.each(["es", "en"] as const)("loads pickup details privately only after payment and keeps them visible outside collapsed details (%s)", async locale => {
+  mock.locale = locale;
+  const fetcher = vi.fn(async () => new Response(JSON.stringify({ pickupDetails: {
+    address: "10 Private Test St, New York, NY", mapsUrl: "https://www.google.com/maps/search/?api=1&query=10%20Private%20Test%20St",
+  } })));
+  vi.stubGlobal("fetch", fetcher);
+  await render(sample()); expect(fetcher).not.toHaveBeenCalled(); expect(host.textContent).not.toContain("10 Private Test St");
+  await render(sample({ paymentStatus: "paid" }));
+  expect(fetcher).toHaveBeenCalledWith("/api/orders/pickup-details?orderId=order-1", expect.objectContaining({ cache: "no-store", headers: { Authorization: "Bearer test-token" } }));
+  const panel = host.querySelector('[aria-label="' + (locale === "en" ? "Pickup location" : "Punto de recogida") + '"]');
+  expect(panel?.textContent).toContain("10 Private Test St"); expect(panel?.closest("details")).toBeNull();
+  await render(sample({ paymentStatus: "paid", fulfillment: "delivery" }));
+  expect(host.textContent).not.toContain("10 Private Test St");
+});
+
 it("does not invite payment before staff confirms delivery arrangements", async () => {
   await render(sample({ fulfillment: "delivery", confirmedDate: null }));
   expect(host.querySelector('[data-group="progress"]')).not.toBeNull();
   expect(host.textContent).toContain("Please do not pay yet");
   expect(host.querySelector('input[type="file"]')).toBeNull();
 });
+

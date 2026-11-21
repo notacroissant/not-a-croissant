@@ -2,6 +2,7 @@ import { manualPaymentBlocker } from "./manualOrderPaymentPolicy";
 import { validContactPhone } from "./contactPhone";
 import type { Order } from "./types";
 import { effectiveTimeSlot } from "./serviceSchedule";
+import type { PrivatePickupDetails } from "./pickupDetails";
 
 const money = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
 const timestamp = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
@@ -48,7 +49,7 @@ export function customerOrderSummary(order: Order) {
     customerNote: order.notes || null, submittedNote: order.manualCustomerNote || null,
   };
 }
-export type CustomerOrderSummary = ReturnType<typeof customerOrderSummary>;
+export type CustomerOrderSummary = ReturnType<typeof customerOrderSummary> & { pickupDetails?: PrivatePickupDetails | null };
 
 export function customerOrderStatus(order: Pick<CustomerOrderSummary, "status" | "fulfillment" | "cancelled">, locale: "es" | "en") {
   if (order.cancelled) return locale === "en" ? "Cancelled" : "Cancelado";
@@ -57,3 +58,4 @@ export function customerOrderStatus(order: Pick<CustomerOrderSummary, "status" |
     : ["Pedido recibido", "En preparación", order.fulfillment === "pickup" ? "Listo para retirar" : "Listo para entregar", "En camino", order.fulfillment === "pickup" ? "Retirado" : "Entregado"];
   return labels[order.status] || labels[0];
 }
+

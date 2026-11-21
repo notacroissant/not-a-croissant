@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { emulatorDb } from "./emulatorDb";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/firebase/admin", () => ({ adminDb: () => emulatorDb("manual-tracking") }));
@@ -10,6 +10,21 @@ const request = (token: string, action = "read") => new Request("https://www.not
 beforeAll(async () => { if (!enabled) return; db = emulatorDb("manual-tracking"); lib = await import("../manualOrderLink"); route = await import("@/app/api/manual-order-complete/route"); });
 beforeEach(async () => { if (!enabled) return; for (const collection of ["orders", "manualOrderLinks", "rateLimits"]) await db.recursiveDelete(db.collection(collection)); await db.doc("orders/track").set(original); });
 describe.skipIf(!enabled)("manual order tracking access", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it("reveals private pickup details only through a valid link after payment", async () => {
+    vi.stubEnv("PRIVATE_PICKUP_ADDRESS", "10 Private Test St, New York, NY");
+    const issued = await lib.issueManualOrderLink("track"), token = new URL(issued.url).hash.split(".")[1];
+    expect((await (await route.POST(request(token))).json()).pickupDetails).toBeNull();
+    const denied = await route.POST(request("z".repeat(43)));
+    expect(denied.status).toBe(403); expect(await denied.text()).not.toContain("10 Private Test St");
+    await db.doc("orders/track").update({ paymentStatus: "paid" });
+    const paid = await (await route.POST(request(token))).json();
+    expect(paid.pickupDetails.address).toBe("10 Private Test St, New York, NY");
+    await db.doc("orders/track").update({ fulfillment: "delivery" });
+    expect((await (await route.POST(request(token))).json()).pickupDetails).toBeNull();
+    await db.doc("orders/track").update({ fulfillment: "pickup", paymentStatus: "refunded" });
+    expect((await (await route.POST(request(token))).json()).pickupDetails).toBeNull();
+  });
   it("returns current order state on each read without exposing internal information", async () => {
     const issued = await lib.issueManualOrderLink("track"), token = new URL(issued.url).hash.split(".")[1];
     const first = await route.POST(request(token)); expect(first.status).toBe(200); expect(first.headers.get("cache-control")).toContain("no-store");
@@ -35,3 +50,4 @@ describe.skipIf(!enabled)("manual order tracking access", () => {
     await db.doc("orders/track").update({ userId: "another-account" }); expect((await route.POST(request(next))).status).toBe(403);
   });
 });
+

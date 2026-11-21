@@ -12,6 +12,8 @@ import type { UserRole } from "./types";
 import type { CorreoId } from "./correos";
 import { correoApagado } from "./correosServer";
 import { ORDER_SUPPORT_EMAIL } from "./orderSupport";
+import { pickupDetailsForEmail } from "./pickupDetailsServer";
+import { pickupDetailsCopy, type PrivatePickupDetails } from "./pickupDetails";
 
 /**
  * Centralized transactional email via Resend. All sends are best-effort and
@@ -160,6 +162,10 @@ export async function sendEmail(args: SendArgs): Promise<boolean> {
   try {
     const disabled = correo ? await correoApagado(correo) : false;
     let content = body;
+    if (orderId && !disabled && correo && ["pago-confirmado", "fecha-confirmada", "estado-listo", "pedido-actualizado"].includes(correo)) {
+      const pickup = await pickupDetailsForEmail(orderId, to);
+      if (pickup) content += pickupDetailsEmailSection(pickup, locale);
+    }
     if (orderId && !disabled) {
       const link = await guestLinkForEmail(orderId, to);
       if (link) {
@@ -193,6 +199,11 @@ export async function sendEmail(args: SendArgs): Promise<boolean> {
 }
 
 const money = (cents: number) => "$" + (cents / 100).toFixed(2);
+
+export function pickupDetailsEmailSection(details: PrivatePickupDetails, locale: Locale): string {
+  const copy = pickupDetailsCopy(locale);
+  return `<div style="margin:20px 0;padding:16px;border:1px solid #ddc3ab;border-radius:12px;background:#fff7ec"><h3 style="margin:0 0 10px;font-size:16px">${copy.title}</h3><p style="font-size:17px;font-weight:700">${escapeHtml(details.address)}</p><p>${copy.note}</p><p>${cta(escapeHtml(details.mapsUrl), copy.directions)}</p></div>`;
+}
 
 /** Small primary button used in some emails. */
 function cta(href: string, label: string): string {
@@ -776,4 +787,5 @@ export function newsletterWelcomeEmail(locale: Locale = "es") {
       <p style="margin:16px 0 0">${cta(siteUrl(), "Ver la carta")}</p>`,
   };
 }
+
 

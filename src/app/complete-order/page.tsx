@@ -13,6 +13,8 @@ import { serviceDateLabel, timeSlotLabel } from "@/lib/serviceSchedule";
 import styles from "./tracking.module.css";
 import { customerOrderNextStep } from "@/lib/customerOrderNextStep";
 import { ORDER_SUPPORT_EMAIL } from "@/lib/orderSupport";
+import PickupDetails from "@/components/portal/PickupDetails";
+import { pickupDetailsCopy } from "@/lib/pickupDetails";
 import { readManualOrderAccess, rememberManualOrderAccess, forgetManualOrderAccess, manualOrderPrivateUrl, type ManualOrderAccess as Access } from "@/lib/manualOrderAccessClient";
 
 const EMPTY = { line1: "", line2: "", city: "New York", zip: "", instructions: "" };
@@ -261,6 +263,9 @@ export default function CompleteOrderPage() {
         <strong>{order.date ? serviceDateLabel(order.date, locale) : (en ? "Date to be arranged" : "Fecha por coordinar")}</strong>
         <p className={styles.muted}>{order.confirmedDate ? (en ? "Confirmed date" : "Fecha confirmada") : (en ? "Requested date · awaiting confirmation" : "Fecha solicitada · pendiente de confirmación")} · {timeSlotLabel(order.timeSlot, locale)}</p>
         {order.fulfillment === "delivery" && <><p>{addressText(order.address) || (en ? "Delivery address not yet confirmed." : "Dirección de entrega aún sin confirmar.")}</p>{order.address?.instructions && <p className={styles.muted}>{order.address.instructions}</p>}</>}
+        {order.fulfillment === "pickup" && !order.cancelled && order.paymentStatus !== "refunded" && (order.pickupDetails
+          ? <PickupDetails details={order.pickupDetails} locale={locale} />
+          : <p className={styles.muted}>{order.paymentStatus === "paid" ? pickupDetailsCopy(locale).unavailable : pickupDetailsCopy(locale).pending}</p>)}
         {order.pendingAddress && <div className={styles.notice}><strong>{en ? "Address change pending review" : "Cambio de dirección pendiente de revisión"}</strong><p>{addressText(order.pendingAddress)}</p><small>{en ? "The delivery address above has not changed yet." : "La dirección de entrega anterior todavía no ha cambiado."}</small></div>}
       </section>
       <section className={styles.card} aria-label={en ? "Order details" : "Detalle del pedido"}><h2>{en ? "What you ordered" : "Lo que pediste"}</h2>
@@ -285,3 +290,4 @@ export default function CompleteOrderPage() {
     </>}
   </main>;
 }
+

@@ -1,0 +1,6 @@
+.panel{display:grid;gap:10px;padding:16px;border:1px solid var(--line-strong,#ddc3ab);border-radius:12px;background:var(--cream-alt,#fff7ec);color:var(--ink,#490000);min-width:0;text-align:left}
+.panel h3{margin:0;font-size:1rem;line-height:1.4;font-weight:800}
+.panel p{margin:0;font-size:.875rem;line-height:1.6}
+.panel .address{font-size:1.0625rem;font-weight:750;overflow-wrap:anywhere}
+.panel a,.panel button{display:inline-flex;align-items:center;justify-content:center;justify-self:start;min-height:44px;max-width:100%;padding:10px 16px;border:0;border-radius:9px;background:var(--maroon,#490000);color:var(--cream,#f6ddbe);font:inherit;font-size:.875rem;font-weight:750;text-decoration:none;cursor:pointer}
+.panel :is(a,button):focus-visible{outline:3px solid var(--maroon,#490000);outline-offset:3px}
