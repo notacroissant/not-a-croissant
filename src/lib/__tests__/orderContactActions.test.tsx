@@ -33,7 +33,7 @@ it("shows Spanish from the server and keeps call and email available when WhatsA
   await act(async () => button("Coordinar por WhatsApp")!.click());
   expect(host.querySelector('blockquote[lang="es"]')?.textContent).toContain("Hola");
   expect(host.textContent).toContain("no aceptó"); expect(button("Enviar por WhatsApp")).toBeUndefined();
-  expect(host.querySelector('a[href^="tel:"]')).not.toBeNull(); expect(host.querySelector('a[href^="mailto:"]')).not.toBeNull();
+  expect(host.querySelector('a[href^="tel:"]')).not.toBeNull(); expect(button("Enviar invitación por correo")).toBeDefined();
 });
 it.each(["unknown", "failed", "undelivered"])("does not call a %s send successful or retry it automatically", async status => {
   await act(async () => button("Coordinar por WhatsApp")!.click());

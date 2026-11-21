@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import type { Order } from "@/lib/types";
 import { useAuth } from "@/context/AuthContext";
-import { coordinationMessage, type CoordinationPreview } from "@/lib/whatsappCoordination";
+import { type CoordinationPreview } from "@/lib/whatsappCoordination";
 import { inboxOrderHref } from "@/lib/whatsappWorkspace";
 import { telHref } from "@/lib/phone";
 import { IconLabel } from "@/components/ui/Icon";
@@ -14,7 +14,24 @@ export default function OrderContactActions({ order, onReturnToConversation }: {
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [preview, setPreview] = useState<CoordinationPreview | null>(null), [result, setResult] = useState<{ status: string; threadId: string } | null>(null);
   const lock = useRef(false), requestId = useRef<string | null>(null);
-  const language = coordinationMessage(order).locale;
+  const [emailStatus, setEmailStatus] = useState("");
+  async function sendInvitation() {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setEmailStatus("Enviando correo…");
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Vuelve a iniciar sesión.");
+      const response = await fetch("/api/admin/whatsapp/coordination-email", {
+        method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({orderId: order.id}),
+      });
+      if (!response.ok) throw new Error((await response.json()).error);
+      setEmailStatus("Invitación enviada a " + order.customerEmail);
+    } catch (e) { setEmailStatus(e instanceof Error ? e.message : "Revisa el historial de correos."); }
+    finally { setBusy(false); lock.current = false; }
+  }
   const chatHref = result?.threadId ? `/app/admin?s=whatsapp&thread=${result.threadId}` : inboxOrderHref(order);
   async function api(body?: Record<string, unknown>) {
     const token = await getToken();
@@ -52,8 +69,9 @@ export default function OrderContactActions({ order, onReturnToConversation }: {
       <button type="button" className="btn btn-terracotta" disabled={busy} onClick={() => void prepare()}><IconLabel name="chat" size={16}>Coordinar por WhatsApp</IconLabel></button>
       {onReturnToConversation ? <button type="button" className="btn" onClick={onReturnToConversation}>Volver al chat</button> : order.customerPhone && <a className="btn" href={chatHref}>Ver conversación</a>}
       {telHref(order.customerPhone) && <a className="btn" href={telHref(order.customerPhone)!}><IconLabel name="phone" size={15}>Llamar</IconLabel></a>}
-      {order.customerEmail && <a className="btn" href={`mailto:${encodeURIComponent(order.customerEmail)}?subject=${encodeURIComponent(`${language === "es" ? "Coordinar pedido" : "Arrange order"} ${order.orderNum} · Not a Croissant`)}`}><IconLabel name="mail" size={15}>Correo</IconLabel></a>}
+      {order.customerEmail && <button type="button" className="btn" disabled={busy} onClick={() => void sendInvitation()}><IconLabel name="mail" size={15}>Enviar invitación por correo</IconLabel></button>}
     </div>
+    {emailStatus && <p role="status">{emailStatus}</p>}
     {open && <div className={styles.preview}>
       <div className={styles.heading}><strong>Mensaje para {order.customerName}</strong><button type="button" className="btn" disabled={busy} onClick={() => setOpen(false)}>Cerrar</button></div>
       {busy && <p role="status">{preview ? "Enviando…" : "Comprobando mensaje…"}</p>}
