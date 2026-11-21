@@ -1,0 +1,9 @@
+.section { margin: 14px 0; font-size: 14px; line-height: 1.5; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.buttons :global(.btn) { min-height: 44px; padding: 10px 14px; font-size: 14px; }
+.preview { margin-top: 12px; padding: 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--cream-alt); overflow-wrap: anywhere; }
+.heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.meta { color: var(--text-faint); }
+.preview blockquote { margin: 12px 0; border-left: 3px solid var(--terracotta); padding: 12px; background: var(--cream); color: var(--ink); white-space: pre-wrap; }
+.preview p { margin: 10px 0; }
+@media (max-width: 480px) { .buttons > :first-child { width: 100%; } .preview { padding: 12px; } }

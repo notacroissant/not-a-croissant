@@ -7,8 +7,6 @@ import OrderStatusBadge from "./OrderStatusBadge";
 import { describeItems, fmtCents, formatOrderDate, formatAddress, mapsUrl } from "@/lib/format";
 import { invoiceBlocker } from "@/lib/invoice";
 import { zelleOrderConfirmed } from "@/lib/zelleConfirmation";
-import { inboxOrderHref } from "@/lib/whatsappWorkspace";
-import { telHref } from "@/lib/phone";
 import Icon, { IconLabel } from "@/components/ui/Icon";
 import HelpTip from "@/components/ui/HelpTip";
 import TimeSlotPicker from "@/components/TimeSlotPicker";
@@ -17,6 +15,7 @@ import PanelOrderWorkflow from "./OrderWorkflow";
 import { ZelleVerifyCard } from "./PendingPayments";
 import EmailHistory from "./EmailHistory";
 import OrderResolutionActions from "./OrderResolutionActions";
+import OrderContactActions from "./OrderContactActions";
 import WorkTabs from "./WorkTabs";
 import ManualOrderCustomerLink from "./ManualOrderCustomerLink";
 import ManualOrderAddressReview from "./ManualOrderAddressReview";
@@ -25,19 +24,6 @@ import { adminOrderReadiness } from "@/lib/adminOrderReadiness";
 import { useOrderDraft } from "./useOrderDraft";
 import styles from "./orderOverview.module.css";
 const PAY_LABEL: Record<string, string> = { apple: "Apple Pay", google: "Google Pay", card: "Tarjeta", zelle: "Zelle", cash: "Efectivo", other: "Otro" };
-
-/** WhatsApp + call buttons for an order's customer phone (nothing if no phone). */
-function ContactButtons({ order: o, onReturnToConversation }: { order: Order; onReturnToConversation?: () => void }) {
-  if (!o.customerPhone) return null;
-  return (
-    <>
-      {onReturnToConversation ? <button className="btn" onClick={onReturnToConversation} style={{ flex: 1 }}><IconLabel name="chat" size={14}>Volver al chat</IconLabel></button> : <a href={inboxOrderHref(o)} className="btn" style={{ flex: 1 }}><IconLabel name="chat" size={14}>WhatsApp en NOT</IconLabel></a>}
-      <a href={telHref(o.customerPhone) ?? "#"} className="btn" style={{ flex: 1, background: "#fff", border: "1px solid rgb(var(--ink-rgb) / .25)", color: "var(--ink)", padding: "8px 10px", fontSize: 12 }}>
-        <IconLabel name="phone" size={14}>Llamar</IconLabel>
-      </a>
-    </>
-  );
-}
 
 /** Shows the confirmed date (✅) if set, else the customer's preferred date (a coordinar). */
 function DateLine({ order: o, mt }: { order: Order; mt: number }) {
@@ -211,6 +197,7 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
       {zelleOrderConfirmed(o) && o.paymentStatus !== "paid" && <p className={styles.bankNote}>Comprobante aceptado para producción; el ingreso bancario sigue pendiente de verificar.</p>}
       {o.confirmedDate && !cancelled && o.status < 4 && <button type="button" className={styles.reschedule} onClick={() => setRescheduleOpen(open => !open)}>{rescheduleOpen ? "Cerrar cambio de fecha" : "Cambiar fecha confirmada"} · Genera aviso al cliente</button>}
     </section>
+    <OrderContactActions key={JSON.stringify([o.id,o.locale,o.customerPhone,o.customerName,o.orderNum,o.fulfillment])} order={o} onReturnToConversation={onReturnToConversation} />
     {dateEditorVisible && <section id="confirm-service-date" className={styles.dateAction} aria-label="Confirmar fecha del pedido">
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-faint)", marginBottom: 5 }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Fecha y franja {o.confirmedDate ? <Icon name="check" size={13} stroke={2.4} /> : "· a coordinar"} <HelpTip align="left" text="Pon la fecha final acordada. Confirmarla habilita el pago de delivery y NOT intentará avisar por email. No confirma un ingreso bancario." /></span>
@@ -262,16 +249,12 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
             {o.address && <a href={mapsUrl(o.address)} target="_blank" rel="noreferrer" className="btn" style={{ flex: 1, background: "var(--ink)", color: "var(--cream)", padding: "8px 10px", fontSize: 12 }}>
               <IconLabel name="map" size={13}>Mapa</IconLabel>
             </a>}
-            <ContactButtons order={o} onReturnToConversation={onReturnToConversation} />
           </div>
         </div>
       ) : (
         <div style={{ background: "var(--cream-alt)", borderRadius: 12, padding: "10px 12px", marginBottom: 12, fontSize: 12.5 }}>
           <div style={{ fontWeight: 700 }}><IconLabel name="pin" size={14}>Retiro</IconLabel></div>
           <DateLine order={o} mt={2} />
-          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-            <ContactButtons order={o} onReturnToConversation={onReturnToConversation} />
-          </div>
         </div>
       )}
 
@@ -400,4 +383,5 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
     </details>
   </div>;
 }
+
 

@@ -5,6 +5,7 @@ import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import type { Order } from "../types";
 import type { OrderActions } from "@/components/admin/orderWorkspaceTypes";
 
+vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({ getToken: async () => null }) }));
 vi.mock("@/components/admin/OrderStatusBadge", () => ({ default: () => null }));
 vi.mock("@/components/admin/ManualOrderCustomerLink", () => ({ default: () => null }));
 vi.mock("@/components/admin/ManualOrderAddressReview", () => ({ default: () => null }));
@@ -125,3 +126,4 @@ it("hides customer and date actions for a cancelled order", async () => {
   expect(host.textContent).toContain("Pedido cancelado");
   expect(button("Confirmar fecha y avisar al cliente")).toBeUndefined();
 });
+
