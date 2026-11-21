@@ -1,4 +1,6 @@
 "use client";
+import AuthenticatedPickupDetails from "@/components/portal/AuthenticatedPickupDetails";
+import { canViewPickupDetails } from "@/lib/pickupDetails";
 import PaidConfirmation from "@/components/portal/PaidConfirmation";
 import OrderWhatsAppButton from "@/components/portal/OrderWhatsAppButton";
 
@@ -25,7 +27,7 @@ function ConfirmInner() {
   const orderId = params.get("order");
   const { clear, lines } = useCart();
   const { getToken } = useAuth();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<"missing" | "unavailable" | "cancelled" | null>(null);
@@ -156,6 +158,7 @@ function ConfirmInner() {
           </>
         ) : null}
       </div>
+      {order && canViewPickupDetails(order) && <AuthenticatedPickupDetails key={order.id} order={order} locale={locale} />}
       {canContinue && <Link href={`/app/pay?order=${order.id}`} className="btn btn-primary" style={{ minHeight: 48, padding: "14px 24px", maxWidth: "100%", whiteSpace: "normal" }}>
         {t(state === "zellePending" ? "confirm.continueZelle" : "confirm.continuePayment")}
       </Link>}
@@ -178,5 +181,6 @@ export default function ConfirmPage() {
     </Suspense>
   );
 }
+
 
 

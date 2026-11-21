@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import type { Order } from "../types";
-import { customerOrderSummary } from "../customerOrderSummary";
+import { customerOrderSummary, type CustomerOrderSummary } from "../customerOrderSummary";
 const mocks = vi.hoisted(() => ({ locale: "es" as "es" | "en" }));
 vi.mock("@/context/I18nContext", () => ({ useI18n: () => ({ locale: mocks.locale }) }));
 vi.mock("@/lib/imageCompress", () => ({ DOC_OPTS: {}, compressImage: async (file: File) => file }));
@@ -11,7 +11,7 @@ vi.mock("next/dynamic", () => ({ default: () => (props: { totalCents: number }) 
 vi.mock("@/components/portal/ZelleInstructions", () => ({ default: () => createElement("div", null, "Zelle instructions") }));
 import Page from "@/app/complete-order/page";
 const source = { id: "manual-1", orderNum: "NOT-TEST", userId: "manual", source: "manual", customerName: "Test Buyer", customerEmail: "test@example.test", customerPhone: "2125550100", status: 1, fulfillment: "delivery", pickupDate: "2026-10-25", confirmedDate: "2026-10-25", timeSlot: "midday", totalCents: 3500, deliveryFeeCents: 500, paymentMethod: "zelle", paymentStatus: "pending", items: [{ name: "Classics", qty: 1, unit: "dozen", lineTotalCents: 3000 }], address: { line1: "10 Original St", city: "New York", zip: "10001" } } as unknown as Order;
-let value = customerOrderSummary(source), host: HTMLDivElement, root: Root;
+let value: CustomerOrderSummary = customerOrderSummary(source), host: HTMLDivElement, root: Root;
 const button = (text: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.trim() === text)!;
 beforeEach(() => {
   mocks.locale = "es"; value = customerOrderSummary(source);
@@ -23,6 +23,19 @@ beforeEach(() => {
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+it.each(["es", "en"] as const)("shows the private pickup address and directions after payment (%s)", async locale => {
+  mocks.locale = locale;
+  value = { ...customerOrderSummary({ ...source, fulfillment: "pickup", paymentStatus: "paid", address: null }),
+    pickupDetails: { address: "10 Private Test St, New York, NY", mapsUrl: "https://www.google.com/maps/search/?api=1&query=10%20Private%20Test%20St" } };
+  await act(async () => root.render(<Page />));
+  expect(host.textContent).toContain("10 Private Test St, New York, NY");
+  const link = [...host.querySelectorAll("a")].find(a => a.textContent === (locale === "en" ? "Get directions" : "Cómo llegar"));
+  expect(link?.href).toBe(value.pickupDetails!.mapsUrl); expect(link?.rel).toContain("noreferrer");
+  expect(host.textContent).toContain(locale === "en" ? "private residence" : "domicilio particular");
+  value = { ...value, cancelled: true, pickupDetails: null };
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+  expect(host.textContent).not.toContain("10 Private Test St");
+});
 it.each(["es", "en"] as const)("opens the order dashboard, not a mandatory completion form (%s)", async locale => {
   mocks.locale = locale;
   await act(async () => root.render(<Page />));
@@ -178,3 +191,4 @@ it.each([{ paymentStatus: "paid" as const }, { zelleProofUrl: "receipt" }, { con
   await act(async () => root.render(<Page />));
   expect(button("Cambiar método de pago / Pagar")).toBeUndefined();
 });
+
