@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "postbuild": "node scripts/setup-whatsapp-coordination.mjs",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run && npm run test:tooling",
@@ -17,7 +18,7 @@
     "test:storage-transport": "node --test scripts/check-storage-transport.mjs",
     "verify": "npm run lint && npm run typecheck && npm test && npm run build",
     "release:check": "node scripts/check-release.mjs",
-    "test:tooling": "node --test scripts/check-storage-transport.mjs scripts/check-release.node.mjs scripts/check-tooling.node.mjs"
+    "test:tooling": "node --test scripts/check-storage-transport.mjs scripts/check-release.node.mjs scripts/check-tooling.node.mjs scripts/check-whatsapp-coordination.node.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "5.3.0",
@@ -81,3 +82,4 @@
     "minimatch": "11.0.1"
   }
 }
+

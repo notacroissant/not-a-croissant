@@ -1,0 +1,12 @@
+{
+  "en": {
+    "name": "not_order_coordination_en_v1",
+    "body": "Hi {{1}}, this is Not a Croissant. We're contacting you about {{2}} for your order {{3}}. Please reply here so we can confirm the time. Reply STOP to stop WhatsApp updates.",
+    "variables": { "1": "Alex", "2": "pickup", "3": "NOT-1042" }
+  },
+  "es": {
+    "name": "not_order_coordination_es_v1",
+    "body": "Hola, {{1}}. Somos Not a Croissant. Te contactamos para coordinar {{2}} de tu pedido {{3}}. Responde por aquí para confirmar el horario. Responde BAJA para dejar de recibir avisos por WhatsApp.",
+    "variables": { "1": "Alex", "2": "la recogida", "3": "NOT-1042" }
+  }
+}

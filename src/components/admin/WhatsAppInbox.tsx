@@ -34,6 +34,7 @@ export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen 
   const [customerEdits, setCustomerEdits] = useState<Record<string, CustomerEditDraft>>({});
   const [replyLocales, setReplyLocales] = useState<Record<string, ReplyLocale>>({});
   const [entryMessage, setEntryMessage] = useState("");
+  const [entryOrderId, setEntryOrderId] = useState("");
   const [choosingOrder, setChoosingOrder] = useState(false);
   const [panel, setPanel] = useState<"order" | "replies" | "details" | "customer" | null>(null);
   const [editorFocused, setEditorFocused] = useState(false), [awayFromLatest, setAwayFromLatest] = useState(false);
@@ -86,11 +87,13 @@ export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen 
     alive.current = true;
     const id = new URL(window.location.href).searchParams.get("thread");
     if (id && /^[a-f0-9]{64}$/.test(id)) { selectedRef.current = id; setSelected(id); }
+    const entryOrder = new URL(window.location.href).searchParams.get("order") || "";
+    if (/^[\w-]{1,128}$/.test(entryOrder)) setEntryOrderId(entryOrder);
     const phone = new URL(window.location.href).searchParams.get("phone");
     if (!id && phone) void api(`?phone=${encodeURIComponent(phone)}`).then(data => {
       if (!alive.current) return;
       if (data.threadId) { selectedRef.current = data.threadId; setSelected(data.threadId); }
-      else setEntryMessage("Este teléfono todavía no tiene una conversación en NOT. Pide al cliente que escriba al WhatsApp de NOT para empezar a atenderlo aquí.");
+      else setEntryMessage("Este teléfono todavía no tiene una conversación en NOT. Abre su pedido y pulsa «Coordinar por WhatsApp» para iniciar el contacto en su idioma, si aceptó este canal.");
     }).catch(e => { if (alive.current) setError(e.message); });
     else if (!id && new URL(window.location.href).searchParams.has("order")) setEntryMessage("El pedido no tiene un teléfono válido. Corrígelo en el pedido para encontrar su conversación.");
     void refresh();
@@ -161,7 +164,7 @@ export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen 
     editor.current.style.height = `${Math.max(44, Math.min(editor.current.scrollHeight + 2, mobile ? 88 : 120))}px`;
   }, [draft, selected, mobile]);
   const canCompose = !!thread && mine && !!config?.ready && openWindow && !thread.sendingId && thread.status === "open";
-  const composeReason = !config?.ready ? "WhatsApp pendiente de conexión" : thread?.status === "resolved" ? "Reabre la conversación para responder" : !mine ? (thread?.assignedName ? `Está atendiendo ${thread.assignedName}` : "Pulsa Atender para responder") : !openWindow ? "La ventana de respuesta ha terminado" : thread?.sendingId ? "Envío pendiente de confirmar" : "";
+  const composeReason = !config?.ready ? "WhatsApp pendiente de conexión" : thread?.status === "resolved" ? "Reabre la conversación para responder" : !mine ? (thread?.assignedName ? `Está atendiendo ${thread.assignedName}` : "Pulsa Atender para responder") : !openWindow ? (thread?.lastInboundAt ? "La ventana de respuesta ha terminado" : "Espera la respuesta del cliente para escribir libremente") : thread?.sendingId ? "Envío pendiente de confirmar" : "";
   function closeConversation() { selectedRef.current = ""; setSelected(""); setThread(null); setMessages([]); setPanel(null); }
   function jumpToLatest() { followLatest.current = true; setAwayFromLatest(false); messageList.current?.scrollTo({ top: messageList.current.scrollHeight, behavior: "auto" }); }
   function openPanel(value: "order" | "replies" | "details" | "customer") { editor.current?.blur(); if (value === "order") { setChoosingOrder(!thread?.orderId); setOrderSearch(""); } setPanel(value); }
@@ -264,7 +267,7 @@ export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen 
             {panel === "replies" && <WhatsAppQuickReplies key={thread.id} name={thread.name} order={linkedOrder} locale={locale} onLocale={value => setReplyLocales(previous => ({ ...previous, [selected]: value }))} draft={draft} disabledReason={busy ? "Espera a que termine la acción en curso." : canCompose ? "" : composeReason} onInsert={insertReply} />}
             {panel === "details" && <>
               <dl className={styles.contactDetails}><div><dt>Cliente</dt><dd>{thread.name}</dd></div><div><dt>WhatsApp</dt><dd>{thread.phone}</dd></div><div><dt>Atiende</dt><dd>{thread.assignedName ? `${thread.assignedName}${mine ? " (tú)" : ""}` : "Sin asignar"}</dd></div><div><dt>Estado</dt><dd>{thread.status === "resolved" ? "Resuelta" : "Abierta"}</dd></div><div><dt>Tiempo para responder</dt><dd>{openWindow ? `${Math.floor(responseMinutes / 60)} h ${responseMinutes % 60} min` : "Ventana cerrada"}</dd></div></dl>
-              {!openWindow && <p className={styles.hint}>Han pasado 24 horas desde el último mensaje del cliente. Para responder libremente, espera a que vuelva a escribir. Los mensajes fuera de esa ventana requieren una plantilla aprobada.</p>}
+              {!openWindow && <p className={styles.hint}>Para escribir libremente necesitas una respuesta del cliente en las últimas 24 horas. Puedes iniciar el contacto desde «Coordinar por WhatsApp» en su pedido.</p>}
               {!!thread.sendingId && <p className={styles.panelError}>Hay un envío pendiente de confirmar. Revisa su estado antes de intentar reenviarlo.</p>}
               <div className={styles.detailActions}><button onClick={() => openPanel("order")}><IconLabel name="box">{thread.orderNum || "Vincular un pedido"}</IconLabel><Icon name="chevronRight" size={16} /></button>
                 {mine && thread.status === "open" && <button disabled={busy || !!thread.sendingId} onClick={() => void panelAction("release")}><IconLabel name="user">Liberar conversación</IconLabel><small>Dejarla disponible para el equipo</small></button>}
@@ -280,7 +283,7 @@ export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen 
   <div className={styles.root} inert={mobile && !!selected || undefined}>
     <div className={styles.overview}><div><span>ATENCIÓN AL CLIENTE</span><h2>Una conversación. Todo el contexto.</h2><p>Pedidos, equipo y respuestas en el mismo lugar.</p></div><PushToggle /></div>
     {config && <p className={styles.automationNotice}>{config.orderAutomationEnabled ? "Avisos de pedidos habilitados; cada envío requiere consentimiento y aprobación vigente de todas las plantillas." : "Avisos automáticos de pedidos desactivados. La atención manual sigue disponible."}</p>}
-    {entryMessage && <div className={styles.notice} role="status">{entryMessage}{config?.phone && <p>Número de NOT: <strong>{config.phone}</strong></p>}</div>}
+    {entryMessage && <div className={styles.notice} role="status">{entryMessage}{entryOrderId && <p><button type="button" className={styles.primaryButton} onClick={() => onOpenOrder(entryOrderId)}>Abrir pedido para coordinar</button></p>}{config?.phone && <p>Número de NOT: <strong>{config.phone}</strong></p>}</div>}
     {config && !config.ready && <div className={styles.setup}>
       <Image src="/mascot.svg" alt="" width={52} height={52} />
       <div><strong>La bandeja está preparada. Falta conectar el número.</strong><p>Registra el número de NOT en WhatsApp desde Twilio y vincula la cuenta de Meta. Cuando se complete, aquí llegarán las conversaciones de los tres dispositivos.</p>
@@ -295,4 +298,5 @@ export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen 
   {mobileConversation}
   </>;
 }
+
 
