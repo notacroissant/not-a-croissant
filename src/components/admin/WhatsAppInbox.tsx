@@ -216,7 +216,7 @@ export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen 
             {messages.map((m, index) => <Fragment key={m.id}>
               {(index === 0 || day(messages[index - 1].createdAt) !== day(m.createdAt)) && <div className={styles.dayDivider}><span>{day(m.createdAt)}</span></div>}
               <div className={`${styles.message} ${m.direction === "out" ? styles.out : styles.in}`}>
-                <p>{m.body || "Adjunto recibido"}</p>{!!m.mediaCount && <small>{m.mediaCount} adjunto(s). Consulta los archivos en Twilio.</small>}
+                <p>{m.body || "Adjunto recibido"}</p>{!!m.mediaCount && Array.from({ length: Math.min(m.mediaCount || 0, 10) }, (_, i) => <ChatAttachment key={m.id + i} thread={selected} message={m.id} index={i} />)}
                 
                 {m.automatic && <small>Pedido {m.orderNum}</small>}
                 {m.errorCode && <small>Error de Twilio: {m.errorCode}</small>}
@@ -300,3 +300,37 @@ export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen 
 }
 
 
+
+function ChatAttachment({ thread, message, index }: { thread: string; message: string; index: number }) {
+  const { getToken } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [media, setMedia] = useState<{ url: string; image: boolean } | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    let url = "";
+    setMedia(null);
+    setFailed(false);
+    async function load() {
+      const token = await getToken();
+      if (!token) throw new Error();
+      const params = new URLSearchParams({ thread, message, index: String(index) });
+      const response = await fetch("/api/admin/whatsapp/media?" + params, {
+        headers: { Authorization: "Bearer " + token }, signal: controller.signal, cache: "no-store"
+      });
+      if (!response.ok) throw new Error();
+      const blob = await response.blob();
+      if (controller.signal.aborted) return;
+      url = URL.createObjectURL(blob);
+      setMedia({ url, image: /^image\/(jpeg|png|gif|webp|avif)$/i.test(blob.type) });
+    }
+    void load().catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
+  }, [open, thread, message, index, attempt, getToken]);
+  if (!open) return <button type="button" onClick={() => setOpen(true)}>Ver adjunto {index + 1}</button>;
+  if (failed) return <div>No se pudo cargar el archivo. <button type="button" onClick={() => setAttempt(n => n + 1)}>Reintentar</button></div>;
+  if (!media) return <small>Cargando adjunto…</small>;
+  return <div>{media.image && <img src={media.url} alt={"Foto recibida " + (index + 1)} style={{ maxWidth: "100%", height: "auto" }} />}<a href={media.url} download={"adjunto-" + (index + 1)}>Descargar adjunto</a></div>;
+}
