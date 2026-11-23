@@ -3,6 +3,7 @@ import { contactErrors } from "./checkoutContact";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { adminAuth, adminDb } from "./firebase/admin";
 import { siteBaseUrl } from "./site";
+import type { Order } from "./types";
 export const guestHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
 export function guestContact(value: unknown) {
@@ -43,9 +44,9 @@ export async function guestLinkForEmail(orderId: string, recipient: string): Pro
   const ref = db.doc(`guestOrderLinks/${orderId}`);
   const token = await db.runTransaction(async tx => {
     const old = (await tx.get(ref)).data();
-    if (old && old.userId === order.userId && old.expiresAt > Date.now() + 86_400_000) return old.token as string;
+    if (old && old.userId === order.userId && old.email === profile.guestContactEmail && old.expiresAt > Date.now() + 86_400_000) return old.token as string;
     const token = randomBytes(32).toString("base64url"), expiresAt = Date.now() + 90 * 86_400_000;
-    tx.set(ref, { token, userId: order.userId, expiresAt });
+    tx.set(ref, { token, userId: order.userId, email: profile.guestContactEmail, expiresAt });
     tx.create(db.doc(`guestAccess/${guestHash(token)}`), { userId: order.userId, orderId, email: profile.guestContactEmail, expiresAt });
     return token;
   });
@@ -55,31 +56,43 @@ export async function guestLinkForEmail(orderId: string, recipient: string): Pro
 export class GuestAccessError extends Error {
   constructor(message: string, public code = "INVALID_LINK") { super(message); }
 }
-export async function redeemGuest(token: string, signedIn?: { uid: string; email?: string; email_verified?: boolean; guest?: unknown } | null) {
-  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new GuestAccessError("El enlace no es válido o ha caducado.");
-  const db = adminDb(), access = (await db.doc(`guestAccess/${guestHash(token)}`).get()).data();
-  if (!access || access.expiresAt < Date.now()) throw new GuestAccessError("El enlace no es válido o ha caducado.");
-  const orderRef = db.doc(`orders/${access.orderId}`), order = (await orderRef.get()).data();
-  if (!order) throw new GuestAccessError("El pedido ya no está disponible.");
-  if (signedIn && signedIn.guest !== true) {
-    // Opening a customer link is not a request to transfer it to staff. Use
-    // the server-owned role (the same authority as verifyAdmin), not email.
-    const callerProfile = (await db.doc(`users/${signedIn.uid}`).get()).data();
-    if (callerProfile?.role === "admin" && callerProfile.guest !== true) {
-      return { orderId: access.orderId, claimed: false, destination: `/app/admin?s=pedidos&q=${encodeURIComponent(order.orderNum || access.orderId)}` };
-    }
-    if (order.userId === signedIn.uid) return { orderId: access.orderId, claimed: false };
-    if (!signedIn.email_verified || signedIn.email?.toLowerCase() !== access.email) throw new GuestAccessError("Hay otra cuenta abierta, o su correo aún no está verificado. Puedes abrir el pedido como invitado; esto cerrará la sesión actual.", "ACCOUNT_MISMATCH");
-    await db.runTransaction(async tx => {
-      const current = (await tx.get(orderRef)).data();
-      if (current?.userId !== access.userId && current?.userId !== signedIn.uid) throw new GuestAccessError("Este pedido pertenece a otra cuenta.");
-      tx.update(orderRef, { userId: signedIn.uid, guestClaimedAt: Date.now() });
-    });
-    return { orderId: access.orderId, claimed: true };
+export async function guestOrderFromLink(token: unknown) {
+  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new GuestAccessError("El enlace no es válido o ha caducado.");
+  const db = adminDb(), hash = guestHash(token);
+  const access = (await db.doc(`guestAccess/${hash}`).get()).data();
+  if (!access || typeof access.expiresAt !== "number" || access.expiresAt <= Date.now() ||
+      typeof access.orderId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(access.orderId) ||
+      typeof access.email !== "string" || !access.email) throw new GuestAccessError("El enlace no es válido o ha caducado.");
+  const ref = db.doc(`orders/${access.orderId}`);
+  const data = (await ref.get()).data() as Order | undefined;
+  if (!data || data.customerEmail?.trim().toLowerCase() !== access.email) throw new GuestAccessError("El pedido ya no está disponible con este enlace.");
+  const order = { ...data, id: ref.id };
+  return { order, ref, access, hash };
+}
+
+export async function openGuestOrderInAccount(
+  linked: Awaited<ReturnType<typeof guestOrderFromLink>>,
+  signedIn: { uid: string; email?: string; email_verified?: boolean; guest?: unknown } | null,
+  verifiedLink: boolean,
+) {
+  const { order, ref, access } = linked;
+  if (signedIn?.uid === order.userId) return { orderId: order.id };
+  if (!signedIn || signedIn.guest === true) throw new GuestAccessError("Abre el pedido en el navegador de la compra o inicia sesión con su correo.", "ACCOUNT_REQUIRED");
+
+  const db = adminDb();
+  const callerProfile = (await db.doc(`users/${signedIn.uid}`).get()).data();
+  if (callerProfile?.role === "admin" && callerProfile.guest !== true) {
+    return { destination: `/app/admin?s=pedidos&q=${encodeURIComponent(order.orderNum || order.id)}` };
   }
-  if (order.userId !== access.userId) throw new GuestAccessError("Este pedido ya está vinculado a una cuenta. Inicia sesión con ella.");
-  const profile = (await db.doc(`users/${access.userId}`).get()).data();
-  const authUser = await adminAuth().getUser(access.userId);
-  if (!profile?.guest || profile.role !== "customer" || authUser.disabled || authUser.email || authUser.providerData.length) throw new GuestAccessError("Esta sesión ya no está disponible. Inicia sesión con tu cuenta.");
-  return { orderId: access.orderId, customToken: await adminAuth().createCustomToken(access.userId, { guest: true }), claimed: false };
+  if (!verifiedLink || !signedIn.email_verified || signedIn.email?.trim().toLowerCase() !== access.email) {
+    throw new GuestAccessError("Usa una cuenta con el mismo correo verificado del pedido.", "ACCOUNT_MISMATCH");
+  }
+
+  await db.runTransaction(async tx => {
+    const current = (await tx.get(ref)).data() as Order | undefined;
+    if (!current || current.customerEmail?.trim().toLowerCase() !== access.email || access.expiresAt <= Date.now() ||
+        current.userId !== access.userId && current.userId !== signedIn.uid) throw new GuestAccessError("Este pedido pertenece a otra cuenta.");
+    if (current.userId !== signedIn.uid) tx.update(ref, { userId: signedIn.uid, guestClaimedAt: Date.now() });
+  });
+  return { orderId: order.id };
 }

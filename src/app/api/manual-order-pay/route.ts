@@ -8,14 +8,14 @@ import { cancelPendingOrderIntent } from "@/lib/cancelPendingOrderIntent";
 import { stripe } from "@/lib/stripe";
 import { cardFeeFor } from "@/lib/fees";
 import type { Order } from "@/lib/types";
+import { hasOrderLinkVerification, orderLinkScope } from "@/lib/orderLinkVerification";
 
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
 const conflict = () => json({ code: "PAYMENT_CHANGED" }, 409);
 
-/** The private grant authorizes only this order. Never creates a new order,
- * marks it paid or exposes a new payment until the old intent is cancelled. */
+/** Changes the method of the verified order after cancelling any prior intent. */
 export async function POST(req: Request) {
   if (!safeManualOrderLinkOrigin(req)) return json({ code: "FORBIDDEN" }, 403);
   if (Number(req.headers.get("content-length") || 0) > 2048) return json({ code: "INVALID" }, 413);
@@ -23,13 +23,14 @@ export async function POST(req: Request) {
   if (Buffer.byteLength(raw, "utf8") > 2048) return json({ code: "INVALID" }, 413);
   let body: Record<string, unknown>;
   try { body = JSON.parse(raw); } catch { return json({ code: "INVALID" }, 400); }
-  if (!body || !["zelle", "card"].includes(String(body.method))) return json({ code: "INVALID" }, 400);
+  if (!body || (body.method !== "zelle" && body.method !== "card")) return json({ code: "INVALID" }, 400);
   const limit = await rateLimit(`manual-pay-ip:${clientIp(req)}`, 40, 60 * 60_000);
   if (!limit.ok) return json({ code: "RATE_LIMIT" }, 429);
   let preparedIntentId: string | null = null;
   try {
     const verified = await manualOrderFromLink(body.orderId, body.token);
     const order = verified.order, method = body.method;
+    if (!hasOrderLinkVerification(req, orderLinkScope("manual", order, verified.link.hash))) return json({ code: "VERIFICATION_REQUIRED" }, 403);
     if (manualPaymentBlocker(order)) return conflict();
     const orderLimit = await rateLimit(`manual-pay-order:${order.id}`, 20, 60 * 60_000);
     if (!orderLimit.ok) return json({ code: "RATE_LIMIT" }, 429);
@@ -57,6 +58,7 @@ export async function POST(req: Request) {
       const [snap, linkSnap] = await Promise.all([tx.get(ref), tx.get(db.doc(`manualOrderLinks/${order.id}`))]);
       const current = snap.data() as Order | undefined;
       if (!current || !activeManualGrant(linkSnap.data(), verified.link.hash, current) || manualPaymentBlocker(current) ||
+        !hasOrderLinkVerification(req, orderLinkScope("manual", { ...current, id: order.id }, verified.link.hash)) ||
         current.stripePaymentIntentId !== order.stripePaymentIntentId || current.stripeInvoiceId !== order.stripeInvoiceId ||
         current.totalCents !== order.totalCents || current.cardFeeCents !== order.cardFeeCents ||
         current.confirmedDate !== order.confirmedDate || current.paymentMethod !== order.paymentMethod ||

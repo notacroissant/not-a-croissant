@@ -106,3 +106,20 @@ it("supports an account order without exposing private account access", async ()
   expect(m.copy).toHaveBeenCalledWith(account);
   expect(host.textContent).toContain("entrar con la cuenta");
 });
+
+it("lets the admin add the email from the sharing section of an existing manual order", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ ok: true })));
+  await render({ ...order, customerEmail: "" });
+  await act(async () => button("Añadir correo de verificación").click());
+  const input = host.querySelector<HTMLInputElement>('input[type="email"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "customer@example.com");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => input.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/admin/orders/customer-link", expect.objectContaining({
+    body: JSON.stringify({ orderId: order.id, action: "set-verification-email", previousEmail: "", email: "customer@example.com" }),
+  }));
+  expect(host.textContent).toContain("Correo de verificación guardado.");
+  expect(m.copy).not.toHaveBeenCalled();
+});

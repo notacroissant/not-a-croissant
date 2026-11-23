@@ -15,8 +15,12 @@ The private secret stays in the URL fragment, is
 kept only in the customer's browser session, and is stored as a SHA-256 digest
 on the server.
 
-The customer sees the existing order number, product summary, date and total.
-They can correct contact fields or propose a delivery address and leave a note.
+The link shows the order number and basic status. To see products, scheduling,
+contact information or a paid pickup address, the customer enters a one-time
+code sent to the email already on the order. Code verification also lets them
+correct their name or phone, propose an address, or leave a note. Only staff
+can change the email used for verification. For a manual order without an
+email, add the customer's email in the panel so they can verify their access.
 The address proposal never changes the active delivery route until an admin
 selects **Aplicar dirección** in the order workspace (or rejects it). A
 successful save notifies admins; no new order or charge is created.
@@ -28,10 +32,11 @@ existing OCR/payment-proof review. A screenshot is *not* a confirmed bank
 payment. Admin staff still verify the transfer. The customer cannot change
 items, prices, payment status or delivery date.
 
-The public API is rate-limited, the read/write routes require the current
-unguessable secret, and issuance/address approval require admin authentication.
-Expired/revoked links are rejected. Closed orders remain readable with valid
-access; cancellation/refund still prevent changes. Explicitly replace all links
+The link and code checks are rate-limited. The code expires in 10 minutes and
+can be used once. The verified browser session lasts up to eight hours and
+applies to the specific link, order and recorded email. Issuing links and
+approving addresses require admin authentication. Closed orders remain readable
+with valid access. Cancellation or refund blocks changes. Explicitly replace all links
 if one was sent to the wrong recipient. Do not put secrets in logs, query parameters,
 analytics, SMS previews or screenshots.
 

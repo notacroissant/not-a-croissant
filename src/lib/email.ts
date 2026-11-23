@@ -789,3 +789,25 @@ export function newsletterWelcomeEmail(locale: Locale = "es") {
 }
 
 
+
+/** Verification codes should never appear in the email log or retry queue. */
+export async function sendOrderVerificationCode(to: string, code: string, locale: Locale, requestId: string) {
+  const key = process.env.RESEND_API_KEY, from = process.env.RESEND_FROM;
+  if (!key || !from) return false;
+  const en = locale === "en";
+  const subject = en ? "Your Not a Croissant verification code" : "Tu código de verificación de Not a Croissant";
+  const heading = en ? "Enter this code on your order page" : "Introduce este código en la página de tu pedido";
+  const note = en ? "This code expires in 10 minutes. If you did not request it, you can ignore this email." : "El código caduca en 10 minutos. Si no lo solicitaste, puedes ignorar este correo.";
+  const content = `<p>${heading}</p><p style="font-size:26px;font-weight:bold">${escapeHtml(code)}</p><p>${note}</p>`;
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": `order-link-${requestId}` },
+      body: JSON.stringify({ from: fromHeader(from), to, subject, html: shell(content, undefined, locale), text: htmlToText(content) }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}

@@ -332,5 +332,12 @@ function ChatAttachment({ thread, message, index }: { thread: string; message: s
   if (!open) return <button type="button" onClick={() => setOpen(true)}>Ver adjunto {index + 1}</button>;
   if (failed) return <div>No se pudo cargar el archivo. <button type="button" onClick={() => setAttempt(n => n + 1)}>Reintentar</button></div>;
   if (!media) return <small>Cargando adjunto…</small>;
-  return <div>{media.image && <img src={media.url} alt={"Foto recibida " + (index + 1)} style={{ maxWidth: "100%", height: "auto" }} />}<a href={media.url} download={"adjunto-" + (index + 1)}>Descargar adjunto</a></div>;
+  return <div>
+    {media.image && (
+      // This URL refers to an authenticated attachment held in the browser.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={media.url} alt={"Foto recibida " + (index + 1)} style={{ maxWidth: "100%", height: "auto" }} />
+    )}
+    <a href={media.url} download={"adjunto-" + (index + 1)}>Descargar adjunto</a>
+  </div>;
 }

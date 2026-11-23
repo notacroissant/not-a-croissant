@@ -4,11 +4,12 @@ import { adminDb } from "./firebase/admin";
 import { receiptId, ZelleProofError, type ReceiptRead } from "./zelleProofServer";
 import type { Order } from "./types";
 import { activeManualGrant } from "./manualLinkPolicy";
+import { hasOrderLinkVerification, orderLinkScope } from "./orderLinkVerification";
 
 /** The link, unpaid state and first receipt are checked in the SAME transaction.
  * A parallel upload, staff payment verification or link rotation wins safely.
  * Unlike the staff receipt editor, this capability never replaces a receipt. */
-export async function attachManualOrderReceipt(orderId: string, linkHash: string, url: string, sha256: string) {
+export async function attachManualOrderReceipt(orderId: string, linkHash: string, url: string, sha256: string, request: Request) {
   receiptId(orderId);
   if (!/^[a-f0-9]{64}$/.test(linkHash) || !/^[a-f0-9]{64}$/.test(sha256)) {
     throw new ZelleProofError("Comprobante inválido.", 400);
@@ -25,6 +26,9 @@ export async function attachManualOrderReceipt(orderId: string, linkHash: string
     }
     if (!orderSnap.exists) throw new ZelleProofError("Pedido no encontrado.", 404);
     const current = { ...orderSnap.data(), id: orderSnap.id } as Order;
+    if (!hasOrderLinkVerification(request, orderLinkScope("manual", current, linkHash))) {
+      throw new ZelleProofError("Verifica el correo del pedido antes de subir el comprobante.", 403);
+    }
     if (current.source !== "manual" || current.userId !== "manual" || current.cancelledAt ||
       current.paymentMethod !== "zelle" || current.paymentStatus !== "pending" || current.zelleProofUrl ||
       current.fulfillment === "delivery" && !current.confirmedDate) {

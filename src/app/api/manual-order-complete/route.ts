@@ -1,5 +1,4 @@
 import { validContactPhone } from "@/lib/contactPhone";
-import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
 import { manualOrderFromLink, manualOrderPublicSummary, ManualLinkError, safeManualOrderLinkOrigin } from "@/lib/manualOrderLink";
 import { clientIp, rateLimit } from "@/lib/rateLimit";
@@ -8,12 +7,11 @@ import { sendAdminPush } from "@/lib/push";
 import { normalizeWhatsappPhone } from "@/lib/whatsappWorkspace";
 import { activeManualGrant } from "@/lib/manualLinkPolicy";
 import { privatePickupDetails } from "@/lib/pickupDetailsServer";
+import { orderLinkTracking } from "@/lib/customerOrderSummary";
+import { handleOrderLinkVerification, hasOrderLinkVerification, orderLinkJson as json, orderLinkScope } from "@/lib/orderLinkVerification";
 
 export const runtime = "nodejs";
-const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
-const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
 const text = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max + 1) : "";
-const emailOk = (s: string) => !s || s.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
 
 
 export async function POST(req: Request) {
@@ -24,19 +22,27 @@ export async function POST(req: Request) {
   let body: Record<string, unknown> | null;
   try { body = JSON.parse(raw); } catch { return json({ error: "Solicitud inválida" }, 400); }
   const readOnly = body?.action === "read";
-  if (!readOnly && body?.action !== "save") return json({ error: "Acción inválida." }, 400);
+  const verify = body?.action === "send-code" || body?.action === "verify-code";
+  if (!body || !readOnly && !verify && body.action !== "save") return json({ error: "Acción inválida." }, 400);
   // Separate read and write budgets. Minute-based tracking must not consume the
   // customer's allowance for completing their details.
   const rl = await rateLimit(`manual-complete-${readOnly ? "read" : "write"}:${clientIp(req)}`, readOnly ? 480 : 50, 60 * 60_000);
   if (!rl.ok) return json({ error: "Demasiados intentos. Inténtalo más tarde." }, 429);
   try {
-    const verified = await manualOrderFromLink(body?.orderId, body?.token, readOnly);
-    if (readOnly) return json({ ...manualOrderPublicSummary(verified.order), pickupDetails: privatePickupDetails(verified.order) });
+    const verified = await manualOrderFromLink(body.orderId, body.token, readOnly || verify);
+    const scope = orderLinkScope("manual", verified.order, verified.link.hash);
+    if (verify) return await handleOrderLinkVerification(req, scope, body);
+    const unlocked = hasOrderLinkVerification(req, scope);
+    if (readOnly) {
+      if (!unlocked) return json({ verified: false, canVerify: !!scope.email, tracking: orderLinkTracking(verified.order) });
+      return json({ ...manualOrderPublicSummary(verified.order), pickupDetails: privatePickupDetails(verified.order) });
+    }
+    if (!unlocked) return json({ code: "VERIFICATION_REQUIRED" }, 403);
     if (!manualOrderPublicSummary(verified.order).canEditDetails) return json({ error: "Este pedido ya no admite cambios de datos. Contacta con el obrador." }, 409);
     const saveLimit = await rateLimit(`manual-complete-order:${verified.order.id}`, 10, 60 * 60_000);
     if (!saveLimit.ok) return json({ error: "Demasiados cambios. Inténtalo más tarde." }, 429);
-    const customerName = text(body?.customerName, 100), customerEmail = text(body?.customerEmail, 254).toLowerCase(), customerPhone = text(body?.customerPhone, 40);
-    if (customerName.length < 2 || customerName.length > 100 || !emailOk(customerEmail) || !validContactPhone(customerPhone)) return json({ error: "Revisa el nombre, correo y teléfono." }, 400);
+    const customerName = text(body.customerName, 100), customerPhone = text(body.customerPhone, 40);
+    if (customerName.length < 2 || customerName.length > 100 || !validContactPhone(customerPhone)) return json({ error: "Revisa el nombre y el teléfono." }, 400);
     const a = body?.address;
     let proposal: { line1: string; line2: string | null; city: string; zip: string; instructions: string | null } | null = null;
     if (verified.order.fulfillment === "delivery" && a && typeof a === "object" && !Array.isArray(a)) {
@@ -54,8 +60,9 @@ export async function POST(req: Request) {
       const [linkSnap, orderSnap] = await Promise.all([tx.get(linkRef), tx.get(orderRef)]);
       const latest = orderSnap.data() as Order | undefined, link = linkSnap.data();
       if (!latest || latest.source !== "manual" || latest.userId !== "manual" || latest.cancelledAt || latest.paymentStatus === "refunded" || latest.status >= 3 ||
-        latest.fulfillment !== verified.order.fulfillment || !activeManualGrant(link, verified.link.hash, latest, now)) throw new ManualLinkError("El enlace ha caducado o el pedido ya no admite cambios.", 409);
-      tx.update(orderRef, { customerName, customerEmail, customerPhone: customerPhone || null, customerPhoneE164: normalizeWhatsappPhone(customerPhone), manualCustomerDetailsAt: now,
+        latest.fulfillment !== verified.order.fulfillment || !activeManualGrant(link, verified.link.hash, latest, now) ||
+        !hasOrderLinkVerification(req, orderLinkScope("manual", { ...latest, id }, verified.link.hash))) throw new ManualLinkError("El enlace ha caducado o el pedido ya no admite cambios.", 409);
+      tx.update(orderRef, { customerName, customerPhone: customerPhone || null, customerPhoneE164: normalizeWhatsappPhone(customerPhone), manualCustomerDetailsAt: now,
         ...(proposal ? { manualCustomerAddressPending: proposal, manualCustomerAddressSubmittedAt: now } : {}), manualCustomerNote: note || null });
     });
     await sendAdminPush(`Datos completados · ${verified.order.orderNum}`, customerName + (proposal ? " · dirección por revisar" : " · contacto actualizado"), { url: "/app/admin", type: "order" }).catch(() => {});

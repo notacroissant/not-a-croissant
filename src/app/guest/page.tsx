@@ -1,69 +1,155 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
-import { normalizeLocale } from "@/lib/i18n";
-import { customerErrorMessage } from "@/lib/i18n/customerError";
 import { localeHref } from "@/lib/seo";
+import { loginUrl } from "@/lib/nav";
+import { customerOrderStatus, type GuestOrderLinkSummary, type LockedOrderLink } from "@/lib/customerOrderSummary";
+import { ORDER_SUPPORT_EMAIL } from "@/lib/orderSupport";
+import { serviceDateLabel } from "@/lib/serviceSchedule";
+import { fmtCents } from "@/lib/format";
+import OrderLinkVerification from "@/components/portal/OrderLinkVerification";
+import PickupDetails from "@/components/portal/PickupDetails";
+import styles from "@/app/complete-order/tracking.module.css";
+
+const ENDPOINT = "/api/guest/access";
+const STORAGE_KEY = "not-guest-order-link";
+const VALID_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+type AccessView = LockedOrderLink | { verified: true; order: GuestOrderLinkSummary };
 
 export default function GuestAccessPage() {
-  const { loading, getToken, openGuest } = useAuth();
-  const { locale } = useI18n(), router = useRouter(), en = locale === "en";
-  const [token, setToken] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState("");
-  const [mismatch, setMismatch] = useState(false);
-  const started = useRef(false), inFlight = useRef(false);
+  const { locale } = useI18n();
+  const [token, setToken] = useState<string | null>(null);
   useEffect(() => {
-    const value = window.location.hash.slice(1);
-    setToken(current => current || value);
-    const linkedLocale = normalizeLocale(new URLSearchParams(window.location.search).get("lang"));
-    window.history.replaceState(null, "", linkedLocale ? `/guest?lang=${linkedLocale}` : "/guest");
+    function open() {
+      const fragment = window.location.hash.slice(1);
+      let next = VALID_TOKEN.test(fragment) ? fragment : "";
+      try {
+        if (!fragment) next = sessionStorage.getItem(STORAGE_KEY) || "";
+        if (next) sessionStorage.setItem(STORAGE_KEY, next);
+        else sessionStorage.removeItem(STORAGE_KEY);
+        if (fragment) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+      } catch { /* Keep the fragment when session storage is unavailable. */ }
+      setToken(VALID_TOKEN.test(next) ? next : "");
+    }
+    open();
+    window.addEventListener("hashchange", open);
+    return () => window.removeEventListener("hashchange", open);
   }, []);
-
-  async function open(asGuest = false) {
-    if (inFlight.current || !token) return;
-    inFlight.current = true; setBusy(true); setError(""); setMismatch(false);
-    try {
-      const auth = asGuest ? null : await getToken();
-      const r = await fetch("/api/guest/access", {
-        method: "POST", headers: { "Content-Type": "application/json", ...(auth ? { Authorization: `Bearer ${auth}` } : {}) },
-        body: JSON.stringify({ token }),
-      });
-      const data = await r.json();
-      if (!r.ok) {
-        if (data.code === "ACCOUNT_MISMATCH") {
-          setMismatch(true);
-          setError(en ? "Another account is open, or its email is not verified. You can open this order as a guest. This will replace the current session." : "Hay otra cuenta abierta, o su correo aún no está verificado. Puedes abrir este pedido como invitado. Esto cerrará la sesión actual.");
-          return;
-        }
-        throw new Error(customerErrorMessage(data.error, locale, en ? "We couldn't open your order. Please try again." : "No pudimos abrir el pedido. Inténtalo de nuevo."));
-      }
-      // Validate the link first. A failed link must never sign the customer out.
-      if (data.customToken) await openGuest(data.customToken);
-      router.replace(data.destination?.startsWith("/app/admin?") ? data.destination : localeHref(`/app/orders?order=${encodeURIComponent(data.orderId)}`, locale));
-    } catch (e) { setError((e as Error).message); }
-    finally { inFlight.current = false; setBusy(false); }
-  }
-
-  useEffect(() => {
-    if (loading || !token || started.current) return;
-    started.current = true;
-    void open();
-    // Run once after the existing Firebase session has finished loading.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, token]);
-
-  return <main className="guest-page">
-    <h1>{en ? "Your order" : "Tu pedido"}</h1>
-    {busy || (token && !error) ? <p role="status">{en ? "Opening your order…" : "Abriendo tu pedido…"}</p> : <>
-      {error && <p role="alert">{error}</p>}
-      {token && <button className="btn btn-primary" disabled={busy || loading} onClick={() => void open(mismatch)}>
-        {mismatch ? (en ? "Open as guest" : "Abrir como invitado") : (en ? "Try again" : "Volver a intentar")}
-      </button>}
-      {!token && <p>{en ? "Open the private link in your order email to view your order or upload your payment receipt." : "Abre el enlace privado del correo de tu pedido para verlo o subir el comprobante de pago."}</p>}
-    </>}
-    <p><Link href="/app">{en ? "Back to store" : "Volver a la tienda"}</Link></p>
+  return <main className={styles.page}>
+    <header className={styles.header}><Link href="/" className={styles.brand}>NOT A CROISSANT</Link></header>
+    {token ? <GuestOrder key={token} token={token} /> : <><h1>{locale === "en" ? "Your order" : "Tu pedido"}</h1>
+      {token === null ? <p role="status">{locale === "en" ? "Loading…" : "Cargando…"}</p> : <p>{locale === "en" ? "Open the tracking link from your order message." : "Abre el enlace de seguimiento del mensaje de tu pedido."}</p>}</>}
   </main>;
 }
 
+function GuestOrder({ token }: { token: string }) {
+  const { loading, user, getToken } = useAuth();
+  const { locale } = useI18n(), en = locale === "en";
+  const router = useRouter();
+  const [view, setView] = useState<AccessView | null>(null);
+  const [error, setError] = useState(""), [accountError, setAccountError] = useState("");
+  const [checking, setChecking] = useState(true), [opening, setOpening] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+
+  useEffect(() => {
+    let active = true, inFlight = false, controller: AbortController | null = null;
+    async function read() {
+      if (inFlight) return;
+      inFlight = true;
+      controller = new AbortController();
+      try {
+        const response = await fetch(ENDPOINT, {
+          method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", signal: controller.signal,
+          body: JSON.stringify({ action: "read", token }),
+        });
+        if (!active) return;
+        if (!response.ok) {
+          setView(null);
+          setError(response.status === 403 ? "INVALID_LINK" : "ACCESS_FAILED");
+          return;
+        }
+        const data: AccessView = await response.json();
+        if (active) { setView(data); setError(""); }
+      } catch {
+        if (active) { setView(null); setError("ACCESS_FAILED"); }
+      } finally {
+        inFlight = false;
+        if (active) setChecking(false);
+      }
+    }
+    void read();
+    const visible = () => { if (document.visibilityState === "visible") void read(); };
+    const interval = window.setInterval(visible, 60_000);
+    window.addEventListener("focus", visible);
+    return () => { active = false; controller?.abort(); window.clearInterval(interval); window.removeEventListener("focus", visible); };
+  }, [token, refresh]);
+
+  async function openInAccount() {
+    setOpening(true);
+    setAccountError("");
+    try {
+      const auth = await getToken();
+      if (!auth) throw new Error();
+      const response = await fetch(ENDPOINT, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth}` }, cache: "no-store",
+        body: JSON.stringify({ action: "open", token }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error();
+      if (data.destination?.startsWith("/app/admin?")) router.replace(data.destination);
+      else if (data.orderId) router.replace(`${localeHref("/app/orders", locale)}#order-${encodeURIComponent(data.orderId)}`);
+      else throw new Error();
+    } catch {
+      setAccountError(en ? "Open the order in the browser you used to buy, or verify the code and sign in with the order email." : "Abre el pedido en el navegador que usaste para comprar, o verifica el código e inicia sesión con el correo del pedido.");
+    } finally {
+      setOpening(false);
+    }
+  }
+
+  const orderNum = view ? (view.verified ? view.order.orderNum : view.tracking.orderNum) : "";
+  return <>
+    <h1 className={styles.pageTitle}>{en ? "Your order" : "Tu pedido"}{orderNum && <small>{orderNum}</small>}</h1>
+    {checking ? <p role="status">{en ? "Loading your order…" : "Cargando tu pedido…"}</p> : null}
+    {error && <section className={styles.card}>
+      <p role="alert">{error === "INVALID_LINK" ? (en ? "This link is invalid or has expired." : "El enlace no es válido o ha caducado.") : (en ? "We couldn't load your order." : "No pudimos cargar tu pedido.")}</p>
+      {error !== "INVALID_LINK" && <button className="btn" onClick={() => setRefresh(value => value + 1)}>{en ? "Try again" : "Reintentar"}</button>}
+      <a href={`mailto:${ORDER_SUPPORT_EMAIL}`}>{en ? "Get help with this order" : "Pedir ayuda con este pedido"}</a>
+    </section>}
+    {view && (view.verified
+      ? <GuestOrderDetails order={view.order} locale={locale} />
+      : <OrderLinkVerification locked={view} locale={locale} endpoint={ENDPOINT} credentials={{ token }} onVerified={() => setRefresh(value => value + 1)} />)}
+    {view && <section className={styles.card}>
+      <h2>{en ? "Manage this order" : "Gestionar este pedido"}</h2>
+      <p>{en ? "To manage payment, use the browser where you placed this order or sign in with its verified email." : "Para gestionar el pago, usa el navegador donde hiciste el pedido o inicia sesión con su correo verificado."}</p>
+      {user ? <button type="button" className="btn" disabled={opening || loading} onClick={() => void openInAccount()}>{en ? "Open with my session" : "Abrir con mi sesión"}</button>
+        : <Link href={localeHref(loginUrl("/guest", `?lang=${locale}`), locale)}>{en ? "Sign in" : "Iniciar sesión"}</Link>}
+      {accountError && <p role="alert">{accountError}</p>}
+      {view.verified && <a href={`mailto:${ORDER_SUPPORT_EMAIL}`}>{en ? "Get help with this order" : "Pedir ayuda con este pedido"}</a>}
+    </section>}
+  </>;
+}
+
+function GuestOrderDetails({ order, locale }: { order: GuestOrderLinkSummary; locale: "es" | "en" }) {
+  const en = locale === "en";
+  const address = order.address && [order.address.line1, order.address.line2, order.address.city, order.address.zip].filter(Boolean).join(", ");
+  const paymentLabels = en ? { paid: "Paid", pending: "Payment pending", failed: "Payment failed", refunded: "Refunded" }
+    : { paid: "Pagado", pending: "Pago pendiente", failed: "Pago fallido", refunded: "Reembolsado" };
+  return <>
+    <section className={`${styles.card} ${styles.status}`}>
+      <h2 aria-live="polite">{customerOrderStatus(order, locale)}</h2>
+      <p>{paymentLabels[order.paymentStatus]}</p>
+      {order.date && <p>{serviceDateLabel(order.date, locale)}</p>}
+      {address && <p>{address}</p>}
+      {order.pickupDetails && <PickupDetails details={order.pickupDetails} locale={locale} />}
+    </section>
+    <section className={styles.card}>
+      <h2>{en ? "What you ordered" : "Lo que pediste"}</h2>
+      <ul className={styles.items}>{order.items.map((item, i) => <li key={i}><span>{item.qty} × {item.name}</span></li>)}</ul>
+      <p><strong>Total {fmtCents(order.totalCents)}</strong></p>
+    </section>
+  </>;
+}

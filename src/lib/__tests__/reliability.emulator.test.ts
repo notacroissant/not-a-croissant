@@ -146,45 +146,57 @@ describe.skipIf(!enabled)("guest checkout and private order access", () => {
     expect(guest.guestContact({ name: "A", email: "bad", phone: "2" })).toBeNull();
     expect(guest.guestContact({ name: "Ana", email: " GUEST@example.com ", phone: "2125551234" })?.email).toBe("guest@example.com");
   });
-  it("only places a private link in the matching customer's email", async () => {
+  it("only issues a scoped link for the matching customer email", async () => {
     const uid = await seedGuest();
     expect(await guest.guestLinkForEmail("o1", "someone@example.com")).toBeNull();
     const url = await guest.guestLinkForEmail("o1", "guest@example.com");
     expect(url).toContain("/guest#"); expect(await guest.guestLinkForEmail("o1", "guest@example.com")).toBe(url);
-    const result = await guest.redeemGuest(url!.split("#")[1]); expect(result).toMatchObject({ orderId: "o1", customToken: `custom-${uid}` });
+    auth.createCustomToken.mockClear();
+    const linked = await guest.guestOrderFromLink(url!.split("#")[1]);
+    expect(linked.order).toMatchObject({ id: "o1", userId: uid });
+    await expect(guest.openGuestOrderInAccount(linked, null, true)).rejects.toMatchObject({ code: "ACCOUNT_REQUIRED" });
+    expect(auth.createCustomToken).not.toHaveBeenCalled();
   });
-  it("rejects forged, expired and privileged-session links", async () => {
-    const uid = await seedGuest(), url = await guest.guestLinkForEmail("o1", "guest@example.com"), token = url!.split("#")[1];
-    await expect(guest.redeemGuest("wrong")).rejects.toThrow();
-    await db.doc(`users/${uid}`).update({ role: "admin" }); await expect(guest.redeemGuest(token)).rejects.toThrow(/sesión/);
-    await db.doc(`users/${uid}`).update({ role: "customer" });
-    await db.doc(`guestAccess/${guest.guestHash(token)}`).update({ expiresAt: 1 }); await expect(guest.redeemGuest(token)).rejects.toThrow(/caducado/);
+  it("rejects invalid or expired links and an outdated recipient", async () => {
+    await seedGuest();
+    const token = (await guest.guestLinkForEmail("o1", "guest@example.com"))!.split("#")[1];
+    await expect(guest.guestOrderFromLink("wrong")).rejects.toThrow();
+    await db.doc("orders/o1").update({ customerEmail: "updated@example.com" });
+    await expect(guest.guestOrderFromLink(token)).rejects.toThrow(/disponible/);
+    await db.doc("orders/o1").update({ customerEmail: "guest@example.com" });
+    await db.doc(`guestAccess/${guest.guestHash(token)}`).update({ expiresAt: 1 });
+    await expect(guest.guestOrderFromLink(token)).rejects.toThrow(/caducado/);
   });
   it("opens a customer link for an admin without claiming it or issuing a guest session", async () => {
     const uid = await seedGuest(), token = (await guest.guestLinkForEmail("o1", "guest@example.com"))!.split("#")[1];
     await db.doc("orders/o1").update({ orderNum: "NOT-123" });
     await db.doc("users/admin").set({ role: "admin" });
     auth.createCustomToken.mockClear();
-    expect(await guest.redeemGuest(token, { uid: "admin", email: "admin@example.com" })).toMatchObject({ destination: "/app/admin?s=pedidos&q=NOT-123", claimed: false });
+    const linked = await guest.guestOrderFromLink(token);
+    expect(await guest.openGuestOrderInAccount(linked, { uid: "admin", email: "admin@example.com" }, false)).toEqual({ destination: "/app/admin?s=pedidos&q=NOT-123" });
     expect((await db.doc("orders/o1").get()).data()?.userId).toBe(uid);
     expect(auth.createCustomToken).not.toHaveBeenCalled();
     await db.doc("users/admin").update({ guest: true });
-    await expect(guest.redeemGuest(token, { uid: "admin", email: "admin@example.com" })).rejects.toThrow(/correo/);
+    await expect(guest.openGuestOrderInAccount(linked, { uid: "admin", email: "admin@example.com" }, false)).rejects.toMatchObject({ code: "ACCOUNT_MISMATCH" });
   });
   it("lets an existing owner reopen the order without repeating email verification", async () => {
     await seedGuest();
     const token = (await guest.guestLinkForEmail("o1", "guest@example.com"))!.split("#")[1];
     await db.doc("orders/o1").update({ userId: "account" });
-    expect(await guest.redeemGuest(token, { uid: "account", email_verified: false })).toMatchObject({ orderId: "o1", claimed: false });
+    const linked = await guest.guestOrderFromLink(token);
+    expect(await guest.openGuestOrderInAccount(linked, { uid: "account", email_verified: false }, false)).toEqual({ orderId: "o1" });
   });
-  it("claims only the linked order for the same verified email", async () => {
+  it("claims only the linked order after verifying both the link and the matching account", async () => {
     const uid = await seedGuest(), token = (await guest.guestLinkForEmail("o1", "guest@example.com"))!.split("#")[1];
     await db.doc("orders/other").set({ userId: uid, customerEmail: "guest@example.com" });
-    await expect(guest.redeemGuest(token, { uid: "wrong", email: "wrong@example.com", email_verified: true })).rejects.toThrow(/correo/);
-    await expect(guest.redeemGuest(token, { uid: "account", email: "guest@example.com", email_verified: false })).rejects.toThrow(/verificado/);
-    expect(await guest.redeemGuest(token, { uid: "account", email: "guest@example.com", email_verified: true })).toMatchObject({ claimed: true });
+    const linked = await guest.guestOrderFromLink(token);
+    const account = { uid: "account", email: "guest@example.com", email_verified: true };
+    await expect(guest.openGuestOrderInAccount(linked, { ...account, email: "wrong@example.com" }, true)).rejects.toMatchObject({ code: "ACCOUNT_MISMATCH" });
+    await expect(guest.openGuestOrderInAccount(linked, { ...account, email_verified: false }, true)).rejects.toMatchObject({ code: "ACCOUNT_MISMATCH" });
+    await expect(guest.openGuestOrderInAccount(linked, account, false)).rejects.toMatchObject({ code: "ACCOUNT_MISMATCH" });
+    expect(await guest.openGuestOrderInAccount(linked, account, true)).toEqual({ orderId: "o1" });
     expect((await db.doc("orders/o1").get()).data()?.userId).toBe("account"); expect((await db.doc("orders/other").get()).data()?.userId).toBe(uid);
-    await expect(guest.redeemGuest(token)).rejects.toThrow(/vinculado/);
+    await expect(guest.openGuestOrderInAccount(await guest.guestOrderFromLink(token), { uid, guest: true }, true)).rejects.toMatchObject({ code: "ACCOUNT_REQUIRED" });
   });
 });
 

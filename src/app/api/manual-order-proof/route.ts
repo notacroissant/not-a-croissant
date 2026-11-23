@@ -7,6 +7,7 @@ import { processReceipt, ZelleProofError } from "@/lib/zelleProofServer";
 import { attachManualOrderReceipt } from "@/lib/manualOrderReceipt";
 import { sendAdminPush } from "@/lib/push";
 import { auditLog } from "@/lib/audit";
+import { hasOrderLinkVerification, orderLinkJson, orderLinkScope } from "@/lib/orderLinkVerification";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -29,6 +30,7 @@ export async function POST(req: Request) {
     const id = form.get("orderId"), token = form.get("token"), incoming = form.get("file");
     const verified = await manualOrderFromLink(id, token);
     const order = verified.order;
+    if (!hasOrderLinkVerification(req, orderLinkScope("manual", order, verified.link.hash))) return orderLinkJson({ code: "VERIFICATION_REQUIRED" }, 403);
     if (order.paymentMethod !== "zelle" || order.paymentStatus !== "pending" || order.zelleProofUrl) {
       return NextResponse.json({ error: "Este pedido no admite otro comprobante. Contacta con el obrador para corregirlo." }, { status: 409 });
     }
@@ -46,7 +48,7 @@ export async function POST(req: Request) {
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     let attached;
     try {
-      attached = await attachManualOrderReceipt(String(id), verified.link.hash, url, sha256);
+      attached = await attachManualOrderReceipt(String(id), verified.link.hash, url, sha256, req);
     } catch (err) {
       // Never delete a possibly committed receipt after an uncertain network result.
       // Delete only this request's unreferenced object; a failed read keeps it intact.

@@ -192,3 +192,35 @@ it.each([{ paymentStatus: "paid" as const }, { zelleProofUrl: "receipt" }, { con
   expect(button("Cambiar método de pago / Pagar")).toBeUndefined();
 });
 
+
+it("keeps the pickup address and payment controls hidden until the buyer verifies their email", async () => {
+  let verified = false;
+  value = { ...customerOrderSummary({ ...source, fulfillment: "pickup", paymentStatus: "paid" }),
+    pickupDetails: { address: "10 Private Test St, New York, NY", mapsUrl: "https://www.google.com/maps?q=pickup" } };
+  vi.mocked(fetch).mockImplementation(async (_, options) => {
+    const payload = JSON.parse(String(options?.body));
+    if (payload.action === "send-code") return new Response(JSON.stringify({ ok: true }));
+    if (payload.action === "verify-code") {
+      expect(payload.code).toBe("012345");
+      verified = true;
+      return new Response(JSON.stringify({ ok: true }));
+    }
+    return new Response(JSON.stringify(verified ? value : {
+      verified: false, canVerify: true, tracking: { orderNum: source.orderNum, status: 1, fulfillment: "pickup", cancelled: false },
+    }));
+  });
+
+  await act(async () => root.render(<Page />));
+  expect(host.textContent).toContain("En preparación");
+  expect(host.textContent).not.toContain("10 Private Test St");
+  expect(host.querySelector('[aria-label="Pago"]')).toBeNull();
+  await act(async () => button("Enviarme un código").click());
+  const input = host.querySelector<HTMLInputElement>('input[autocomplete="one-time-code"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "012345");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => input.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  expect(host.textContent).toContain("10 Private Test St");
+  expect(host.querySelector('[aria-label="Pago"]')).not.toBeNull();
+});

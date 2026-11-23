@@ -51,6 +51,28 @@ export function customerOrderSummary(order: Order) {
 }
 export type CustomerOrderSummary = ReturnType<typeof customerOrderSummary> & { pickupDetails?: PrivatePickupDetails | null };
 
+/** The contents of a forwarded link before the recipient verifies their email. */
+export function orderLinkTracking(order: Order) {
+  const status = [0, 1, 2, 3, 4].includes(order.status) ? order.status : 0;
+  return { orderNum: order.orderNum, status, fulfillment: order.fulfillment, cancelled: Boolean(order.cancelledAt) };
+}
+
+export type OrderLinkTracking = ReturnType<typeof orderLinkTracking>;
+export type LockedOrderLink = { verified: false; canVerify: boolean; tracking: OrderLinkTracking };
+
+export function guestOrderLinkSummary(order: Order) {
+  const summary = customerOrderSummary(order);
+  return {
+    ...orderLinkTracking(order),
+    paymentStatus: summary.paymentStatus,
+    totalCents: summary.totalCents,
+    date: summary.date,
+    address: summary.address ? { line1: summary.address.line1, line2: summary.address.line2, city: summary.address.city, zip: summary.address.zip } : null,
+    items: summary.items.map(({ name, qty }) => ({ name, qty })),
+  };
+}
+export type GuestOrderLinkSummary = ReturnType<typeof guestOrderLinkSummary> & { pickupDetails?: PrivatePickupDetails | null };
+
 export function customerOrderStatus(order: Pick<CustomerOrderSummary, "status" | "fulfillment" | "cancelled">, locale: "es" | "en") {
   if (order.cancelled) return locale === "en" ? "Cancelled" : "Cancelado";
   const labels = locale === "en"

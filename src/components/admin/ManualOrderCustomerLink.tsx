@@ -43,6 +43,7 @@ export default function OrderCustomerLink({ order }: { order: Order }) {
 function LinkActions({ uid, cacheKey, order, getToken }: { uid: string; cacheKey: string; order: Order; getToken: () => Promise<string | null> }) {
   const [link, setLink] = useState<CustomerLink | null>(() => cached(uid, cacheKey));
   const [busy, setBusy] = useState(false), [status, setStatus] = useState(""), [error, setError] = useState("");
+  const [emailDraft, setEmailDraft] = useState<string | null>(null);
   const [menu, setMenu] = useState(false), [showUrl, setShowUrl] = useState(false), [replaceNeeded, setReplaceNeeded] = useState(false);
   const inFlight = useRef(false), alive = useRef(true), input = useRef<HTMLInputElement>(null);
   const menuId = useId();
@@ -93,7 +94,32 @@ function LinkActions({ uid, cacheKey, order, getToken }: { uid: string; cacheKey
   const message = link?.locale === "es"
     ? `Hola, este es tu pedido ${order.orderNum} de Not a Croissant. ${link.kind === "manual" ? "Aquí puedes ver los detalles, el estado, la entrega y el pago de tu pedido." : "Aquí puedes consultar tu pedido y completar los pasos pendientes."}\n${link.url}`
     : `Hi! Here is your Not a Croissant order ${order.orderNum}. ${link?.kind === "manual" ? "See your order details, progress, delivery and payment status here." : "View your order and complete any pending steps here."}\n${link?.url ?? ""}`;
-  const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(order.customerEmail || "") ? order.customerEmail : "";
+  const savedEmail = order.customerEmail?.trim() || "";
+  const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(savedEmail) ? savedEmail : "";
+  const manual = order.userId === "manual" && order.source === "manual";
+
+  async function saveVerificationEmail() {
+    if (emailDraft === null || inFlight.current) return;
+    inFlight.current = true; setBusy(true); setStatus(""); setError("");
+    try {
+      const token = await getToken();
+      if (!alive.current) return;
+      if (!token) throw new Error("Sesión expirada. Vuelve a iniciar sesión.");
+      const response = await fetch("/api/admin/orders/customer-link", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ orderId: order.id, action: "set-verification-email", previousEmail: savedEmail, email: emailDraft }),
+        cache: "no-store",
+      });
+      const data = await response.json();
+      if (!alive.current) return;
+      if (!response.ok) throw new Error(data.error || "No se pudo guardar el correo.");
+      setEmailDraft(null); setStatus("Correo de verificación guardado.");
+    } catch (err) {
+      if (alive.current) setError(err instanceof Error ? err.message : "No se pudo guardar el correo.");
+    } finally {
+      if (alive.current) { inFlight.current = false; setBusy(false); }
+    }
+  }
 
   async function nativeShare() {
     if (!link || inFlight.current || !navigator.share) return;
@@ -109,7 +135,18 @@ function LinkActions({ uid, cacheKey, order, getToken }: { uid: string; cacheKey
 
   return <section className="card" aria-label="Enlace del pedido para el cliente" style={{ padding: 14, marginBottom: 0, display: "grid", gap: 9 }}>
     <strong style={{ fontSize: 14 }}>Compartir pedido con el cliente</strong>
-    <small style={{ color: "var(--text-faint)", lineHeight: 1.5 }}>Copia o envía el enlace privado de esta orden. El cliente podrá verla y completar sus datos pendientes sin crear otro pedido.</small>
+    <small style={{ color: "var(--text-faint)", lineHeight: 1.5 }}>Copia o envía el enlace de seguimiento de este pedido.</small>
+    {manual && <>
+      <small>{email ? "El cliente verificará su correo para ver los detalles o gestionar el pago." : "Agrega el correo del cliente para que pueda verificar el pedido y gestionar el pago."}</small>
+      {emailDraft === null ? <button type="button" className="btn" style={{ justifySelf: "start" }} disabled={busy} onClick={() => setEmailDraft(email)}>{email ? "Corregir correo de verificación" : "Añadir correo de verificación"}</button>
+        : <form style={{ display: "grid", gap: 8 }} onSubmit={event => { event.preventDefault(); void saveVerificationEmail(); }}>
+          <label>Correo de verificación<input className="field" type="email" autoComplete="off" required maxLength={254} value={emailDraft} disabled={busy} onChange={event => setEmailDraft(event.target.value)} /></label>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="submit" className="btn btn-terracotta" disabled={busy}>Guardar correo</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => setEmailDraft(null)}>Cancelar</button>
+          </div>
+        </form>}
+    </>}
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
       <button type="button" className="btn btn-terracotta" style={{ flex: 1, minHeight: 44 }} disabled={busy} onClick={() => void act("copy")}>{busy ? "Preparando…" : "Copiar enlace"}</button>
       <button type="button" className="btn" style={{ flex: 1, minHeight: 44 }} disabled={busy} aria-expanded={menu} aria-controls={menuId} onClick={() => menu ? setMenu(false) : void act("send")}>Enviar enlace</button>

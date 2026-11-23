@@ -1,5 +1,7 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Order } from "../types";
+import { testOrderLinkCookie, testOrderLinkKey } from "./orderLinkTestSupport";
+vi.mock("@/lib/email", () => ({ sendOrderVerificationCode: vi.fn() }));
 const m = vi.hoisted(() => ({ order: {} as Order, latest: null as Order | null, active: true,
   cancel: vi.fn(), create: vi.fn(), discard: vi.fn(), update: vi.fn(), verify: vi.fn() }));
 vi.mock("server-only", () => ({}));
@@ -21,14 +23,16 @@ vi.mock("@/lib/cancelPendingOrderIntent", () => ({ cancelPendingOrderIntent: m.c
 vi.mock("@/lib/stripe", () => ({ stripe: { paymentIntents: { create: m.create, cancel: m.discard } } }));
 import { POST } from "@/app/api/manual-order-pay/route";
 import { manualPaymentBlocker } from "../manualOrderPaymentPolicy";
-const request = (method = "card", extra = {}) => new Request("https://www.notacroissant.com/api/manual-order-pay", {
-  method: "POST", headers: { "Content-Type": "application/json", origin: "https://www.notacroissant.com" },
+const request = (method = "card", extra = {}, verified = true) => new Request("https://www.notacroissant.com/api/manual-order-pay", {
+  method: "POST", headers: { ...(verified ? { Cookie: testOrderLinkCookie("manual", m.order, "grant") } : {}), "Content-Type": "application/json", origin: "https://www.notacroissant.com" },
   body: JSON.stringify({ orderId: "one", token: "private", method, ...extra }),
 });
+afterEach(() => vi.unstubAllEnvs());
 beforeEach(() => {
+  vi.stubEnv("ORDER_LINK_VERIFICATION_SECRET", testOrderLinkKey);
   vi.clearAllMocks(); m.latest = null; m.active = true;
   m.order = { id: "one", orderNum: "NOT-ONE", source: "manual", userId: "manual", status: 0,
-    fulfillment: "delivery", confirmedDate: "2026-11-26", customerPhone: "2125550100",
+    fulfillment: "delivery", confirmedDate: "2026-11-26", customerPhone: "2125550100", customerEmail: "test@example.test",
     paymentMethod: "zelle", paymentStatus: "pending", totalCents: 3500, cardFeeCents: 0 } as Order;
   m.verify.mockImplementation(async () => ({ order: m.order, link: { hash: "grant" } }));
   m.cancel.mockResolvedValue(true); m.create.mockResolvedValue({ id: "pi_new", client_secret: "secret_new" }); m.discard.mockResolvedValue({ status: "canceled" });
@@ -76,4 +80,13 @@ it("does not expose a payment when Stripe fails", async () => {
 it("rejects missing private access before creating payment", async () => {
   const { ManualLinkError } = await import("@/lib/manualOrderLink"); m.verify.mockRejectedValue(new ManualLinkError("invalid"));
   expect((await POST(request())).status).toBe(403); expect(m.create).not.toHaveBeenCalled();
+});
+
+it("requires verification even when the tracking link is valid", async () => {
+  const response = await POST(request("card", {}, false));
+  expect(response.status).toBe(403);
+  expect(await response.json()).toEqual({ code: "VERIFICATION_REQUIRED" });
+  expect(m.create).not.toHaveBeenCalled();
+  expect(m.cancel).not.toHaveBeenCalled();
+  expect(m.update).not.toHaveBeenCalled();
 });

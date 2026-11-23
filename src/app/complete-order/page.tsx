@@ -8,11 +8,12 @@ const StripePayment = dynamic(() => import("@/components/portal/StripePayment"),
 import { useI18n } from "@/context/I18nContext";
 import { compressImage, DOC_OPTS } from "@/lib/imageCompress";
 import { fmtCents } from "@/lib/format";
-import { customerOrderStatus, type CustomerOrderSummary } from "@/lib/customerOrderSummary";
+import { customerOrderStatus, type CustomerOrderSummary, type LockedOrderLink } from "@/lib/customerOrderSummary";
 import { serviceDateLabel, timeSlotLabel } from "@/lib/serviceSchedule";
 import styles from "./tracking.module.css";
 import { customerOrderNextStep } from "@/lib/customerOrderNextStep";
 import { ORDER_SUPPORT_EMAIL } from "@/lib/orderSupport";
+import OrderLinkVerification from "@/components/portal/OrderLinkVerification";
 import PickupDetails from "@/components/portal/PickupDetails";
 import { pickupDetailsCopy } from "@/lib/pickupDetails";
 import { readManualOrderAccess, rememberManualOrderAccess, forgetManualOrderAccess, manualOrderPrivateUrl, type ManualOrderAccess as Access } from "@/lib/manualOrderAccessClient";
@@ -24,6 +25,8 @@ export default function CompleteOrderPage() {
   const { locale } = useI18n(), en = locale === "en";
   const [access, setAccess] = useState<Access | null>(null);
   const [order, setOrder] = useState<CustomerOrderSummary | null>(null);
+  const [locked, setLocked] = useState<LockedOrderLink | null>(null);
+  const [verificationVersion, setVerificationVersion] = useState(0);
   const [loading, setLoading] = useState(true), [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false), [uploading, setUploading] = useState(false);
   const [invalidLink, setInvalidLink] = useState(false), [readError, setReadError] = useState(false);
@@ -33,7 +36,7 @@ export default function CompleteOrderPage() {
   const [paying, setPaying] = useState(false), [paymentOpen, setPaymentOpen] = useState(false);
   const [payment, setPayment] = useState<{ method: "card" | "zelle"; totalCents: number; clientSecret?: string } | null>(null);
   const currentAccess = useRef(access); currentAccess.current = access;
-  const [name, setName] = useState(""), [email, setEmail] = useState(""), [phone, setPhone] = useState(""), [note, setNote] = useState("");
+  const [name, setName] = useState(""), [phone, setPhone] = useState(""), [note, setNote] = useState("");
   const [address, setAddress] = useState(EMPTY), [file, setFile] = useState<File | null>(null);
   const dirty = useRef(false), writing = useRef(false), refresh = useRef<() => Promise<void>>(async () => {});
   const revision = useRef(0), abortRead = useRef<AbortController | null>(null), mounted = useRef(true);
@@ -59,7 +62,7 @@ export default function CompleteOrderPage() {
       }
       setCopyStatus("");
       setAccess(previous => previous?.orderId === next?.orderId && previous?.token === next?.token ? previous : next);
-      if (!next) { setOrder(null); setInvalidLink(true); setLoading(false); }
+      if (!next) { setOrder(null); setLocked(null); setInvalidLink(true); setLoading(false); }
     }
     open(); window.addEventListener("hashchange", open);
     return () => window.removeEventListener("hashchange", open);
@@ -68,7 +71,7 @@ export default function CompleteOrderPage() {
   useEffect(() => {
     if (!access) return;
     let active = true, inFlight = false, denied = false, lastAttempt = 0;
-    dirty.current = false; setPayment(null); setPaymentOpen(false); setOrder(null); setLoading(true); setInvalidLink(false); setReadError(false); setEditOpen(false); setMessage(""); setError("");
+    dirty.current = false; setPayment(null); setPaymentOpen(false); setOrder(null); setLocked(null); setLoading(true); setInvalidLink(false); setReadError(false); setEditOpen(false); setMessage(""); setError("");
     async function read(force = false) {
       if (!active || denied || inFlight || writing.current || document.visibilityState === "hidden" && !force) return;
       if (!force && Date.now() - lastAttempt < 5000) return;
@@ -83,15 +86,23 @@ export default function CompleteOrderPage() {
         if (!active || current !== revision.current) return;
         if (res.status === 403 || res.status === 404) {
           try { forgetManualOrderAccess(access!, sessionStorage); } catch { /* Restricted storage. */ }
-          denied = true; setOrder(null); setInvalidLink(true); return;
+          denied = true; setOrder(null); setLocked(null); setInvalidLink(true); return;
         }
         if (!res.ok) throw new Error("Read unavailable");
-        const value = await res.json() as CustomerOrderSummary;
+        const value = await res.json() as CustomerOrderSummary | LockedOrderLink;
         if (!active || current !== revision.current) return;
+        if ("verified" in value) {
+          dirty.current = false;
+          setOrder(null); setLocked(value); setReadError(false); setEditOpen(false);
+          setPayment(null); setPaymentOpen(false); setFile(null);
+          setName(""); setPhone(""); setAddress(EMPTY); setNote("");
+          return;
+        }
+        setLocked(null);
         setPayment(previous => previous && value.canChangePayment && value.paymentMethod === previous.method && value.totalCents === previous.totalCents ? previous : null);
         setOrder(value); setUpdatedAt(Date.now()); setReadError(false);
         if (!dirty.current) {
-          setName(value.customerName || ""); setEmail(value.customerEmail || ""); setPhone(value.customerPhone || ""); setNote(value.submittedNote || "");
+          setName(value.customerName || ""); setPhone(value.customerPhone || ""); setNote(value.submittedNote || "");
           const a = value.pendingAddress || value.address;
           setAddress(a ? { line1: a.line1 || "", line2: a.line2 || "", city: a.city || "New York", zip: a.zip || "", instructions: a.instructions || "" } : EMPTY);
         }
@@ -104,7 +115,7 @@ export default function CompleteOrderPage() {
     const onFocus = () => { void read(); };
     window.addEventListener("focus", onFocus); document.addEventListener("visibilitychange", onFocus);
     return () => { active = false; abortRead.current?.abort(); window.clearInterval(interval); window.removeEventListener("focus", onFocus); document.removeEventListener("visibilitychange", onFocus); refresh.current = async () => {}; };
-  }, [access]);
+  }, [access, verificationVersion]);
 
   async function save() {
     if (!access || !order?.canEditDetails || writing.current) return;
@@ -112,7 +123,7 @@ export default function CompleteOrderPage() {
     writing.current = true; revision.current++; abortRead.current?.abort(); setSaving(true); setError(""); setMessage("");
     try {
       const res = await fetch("/api/manual-order-complete", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "save", ...access, customerName: name, customerEmail: email, customerPhone: phone, ...(order.fulfillment === "delivery" ? { address } : {}), note }) });
+        body: JSON.stringify({ action: "save", ...access, customerName: name, customerPhone: phone, ...(order.fulfillment === "delivery" ? { address } : {}), note }) });
       if (!res.ok) throw new Error(en ? "Your details could not be saved. Check the fields and try again." : "No se guardaron los datos. Revisa los campos e inténtalo de nuevo.");
       if (!mounted.current) return;
       dirty.current = false; setEditOpen(false);
@@ -183,7 +194,7 @@ export default function CompleteOrderPage() {
     if (!access || !order || invalidLink) return;
     try {
       await navigator.clipboard.writeText(manualOrderPrivateUrl(access, window.location.origin, locale));
-      setCopyStatus(en ? "Private link copied. Keep it somewhere safe; it grants access to your order." : "Enlace privado copiado. Guárdalo en un lugar seguro: permite acceder a tu pedido.");
+      setCopyStatus(en ? "Tracking link copied." : "Enlace de seguimiento copiado.");
     } catch {
       setCopyStatus(en ? "Could not copy. Keep the original link you received by message or email; the address bar does not contain your full access link." : "No pudimos copiarlo. Conserva el enlace original del mensaje o correo; la barra del navegador no contiene el enlace completo de acceso.");
     }
@@ -191,8 +202,8 @@ export default function CompleteOrderPage() {
 
   return <main className={styles.page}>
     <header className={styles.header}><Link href="/" className={styles.brand}>NOT A CROISSANT</Link><span>{en ? "Private order link" : "Enlace privado del pedido"}</span></header>
-    <h1 className={styles.pageTitle}>{en ? "Your order" : "Tu pedido"}{order && <small>{order.orderNum}</small>}</h1>
-    {loading ? <p role="status">{en ? "Loading your order…" : "Cargando tu pedido…"}</p> : !order ? <section className={styles.card}>
+    <h1 className={styles.pageTitle}>{en ? "Your order" : "Tu pedido"}{(order || locked) && <small>{order?.orderNum ?? locked?.tracking.orderNum}</small>}</h1>
+    {loading ? <p role="status">{en ? "Loading your order…" : "Cargando tu pedido…"}</p> : locked && access ? <OrderLinkVerification key={access.token} locked={locked} credentials={access} locale={locale} endpoint="/api/manual-order-complete" onVerified={() => setVerificationVersion(version => version + 1)} /> : !order ? <section className={styles.card}>
       <h2>{en ? "Let's help you access your order" : "Vamos a ayudarte a ver tu pedido"}</h2>
       <p role="alert">{invalidLink ? (en ? "We cannot open your order with this access. It may be incomplete, replaced or expired." : "No podemos abrir tu pedido con este acceso. Puede estar incompleto, reemplazado o caducado.") : (en ? "We could not load your order. Please try again." : "No pudimos cargar tu pedido. Inténtalo de nuevo.")}</p>
       <p>{en ? "This message does not mean your order was cancelled. Do not place another order or pay again to regain access." : "Este mensaje no significa que tu pedido se haya cancelado. No hagas otro pedido ni vuelvas a pagar para recuperar el acceso."}</p>
@@ -274,7 +285,7 @@ export default function CompleteOrderPage() {
       </section>
       <section id="order-details" tabIndex={-1} className={styles.card}><h2>{en ? "Your details" : "Tus datos"}</h2><p>{order.customerName || "—"}</p>{order.customerEmail && <p className={styles.wrap}>{order.customerEmail}</p>}{order.customerPhone && <p>{order.customerPhone}</p>}{order.customerNote && <p><strong>{en ? "Order note: " : "Nota del pedido: "}</strong>{order.customerNote}</p>}{order.submittedNote && <p><strong>{en ? "Your message: " : "Tu mensaje: "}</strong>{order.submittedNote}</p>}
         {order.canEditDetails && <><button className="btn" onClick={() => editOpen ? setEditOpen(false) : edit()} aria-expanded={editOpen}>{editOpen ? (en ? "Close editing" : "Cerrar edición") : (en ? "Edit my details" : "Editar mis datos")}</button>{editOpen && <form className={styles.form} onSubmit={event => { event.preventDefault(); void save(); }}><label className={styles.field}>{en ? "Name" : "Nombre"}<input ref={nameInput} className="field" autoComplete="name" required minLength={2} maxLength={100} value={name} onChange={event => { dirty.current = true; setName(event.target.value); }} /></label>
-          {field(en ? "Email (optional)" : "Correo electrónico (opcional)", email, setEmail, { type: "email", autoComplete: "email", maxLength: 254 })}{field(en ? "Phone (required)" : "Teléfono (obligatorio)", phone, setPhone, { type: "tel", autoComplete: "tel", inputMode: "tel", required: true, maxLength: 40, placeholder: "+1 212 555 0100" })}
+          {field(en ? "Phone (required)" : "Teléfono (obligatorio)", phone, setPhone, { type: "tel", autoComplete: "tel", inputMode: "tel", required: true, maxLength: 40, placeholder: "+1 212 555 0100" })}
           {order.fulfillment === "delivery" && <>{field(en ? "Street and number" : "Calle y número", address.line1, value => changeAddress("line1", value), { required: true, maxLength: 140 })}{field(en ? "Apartment / floor" : "Apartamento / piso", address.line2, value => changeAddress("line2", value), { maxLength: 80 })}{field(en ? "City" : "Ciudad", address.city, value => changeAddress("city", value), { required: true, maxLength: 80 })}{field(en ? "ZIP code" : "Código postal", address.zip, value => changeAddress("zip", value), { required: true, inputMode: "numeric", pattern: "[0-9]{5}(-[0-9]{4})?" })}{field(en ? "Delivery instructions" : "Instrucciones de entrega", address.instructions, value => changeAddress("instructions", value), { maxLength: 240 })}<small>{en ? "Address changes need our approval before affecting delivery." : "Los cambios de dirección necesitan nuestra aprobación antes de modificar la entrega."}</small></>}
           <label className={styles.field}>{en ? "Message (optional)" : "Mensaje (opcional)"}<textarea className="field" rows={3} maxLength={600} value={note} onChange={event => { dirty.current = true; setNote(event.target.value); }} /></label><button type="submit" className="btn btn-terracotta" disabled={saving || uploading || paying}>{saving ? (en ? "Saving…" : "Guardando…") : (en ? "Save my details" : "Guardar mis datos")}</button>
         </form>}</>}
@@ -282,7 +293,7 @@ export default function CompleteOrderPage() {
       {message && <p role="status" className={styles.notice}>{message}</p>}{error && <p role="alert" className={styles.notice}>{error}</p>}
       <section className={styles.card} aria-label={en ? "Order help" : "Ayuda con el pedido"}>
         <h2>{en ? "Your order, at hand" : "Tu pedido, a mano"}</h2>
-        <p className={styles.muted}>{en ? "Keep the original link or use this button. Do not share it: it grants access to your private details." : "Conserva el enlace original o usa este botón. No lo compartas: permite ver tus datos privados."}</p>
+        <p className={styles.muted}>{en ? "Keep the original link or copy it to check the status later." : "Conserva el enlace original o cópialo para consultar el estado más adelante."}</p>
         <button className="btn" onClick={() => void copyPrivateLink()}>{en ? "Copy my private link" : "Copiar mi enlace privado"}</button>
         {copyStatus && <p role="status">{copyStatus}</p>}
         <a className="btn" href={supportHref}>{en ? "Help with my order" : "Necesito ayuda con mi pedido"}</a>

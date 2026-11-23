@@ -1,5 +1,9 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { emulatorDb } from "./emulatorDb";
+import { testOrderLinkKey } from "./orderLinkTestSupport";
+
+const mail = vi.hoisted(() => ({ send: vi.fn() }));
+vi.mock("@/lib/email", () => ({ sendOrderVerificationCode: mail.send }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/firebase/admin", () => ({
@@ -22,14 +26,14 @@ const id = "staff-order-123";
 const base = "https://www.notacroissant.com";
 const original = {
   orderNum: "NOT-0123", source: "manual", userId: "manual", customerName: "Alex",
-  customerEmail: "", customerPhone: null, fulfillment: "delivery",
+  customerEmail: "alex@example.com", customerPhone: null, fulfillment: "delivery",
   address: { line1: "Old Street", line2: null, city: "New York", zip: "10001", instructions: null, lat: 40.7, lng: -73.9 },
   items: [{ name: "Medialunas", qty: 1, lineTotalCents: 3000 }],
   paymentMethod: "zelle", paymentStatus: "pending", totalCents: 3500,
   confirmedDate: "2026-10-26", status: 0, cancelledAt: null, zelleProofUrl: null,
 };
-const post = (body: unknown, auth?: string) => new Request(`${base}/api/manual-order-complete`, {
-  method: "POST", headers: { Origin: base, "Content-Type": "application/json", ...(auth ? { Authorization: auth } : {}) },
+const post = (body: unknown, auth?: string, cookie?: string) => new Request(`${base}/api/manual-order-complete`, {
+  method: "POST", headers: { Origin: base, "Content-Type": "application/json", ...(auth ? { Authorization: auth } : {}), ...(cookie ? { Cookie: cookie } : {}) },
   body: JSON.stringify(body),
 });
 beforeAll(async () => {
@@ -42,11 +46,16 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   if (!enabled) return;
-  for (const name of ["orders", "manualOrderLinks", "rateLimits"]) await db.recursiveDelete(db.collection(name));
+  for (const name of ["orders", "manualOrderLinks", "rateLimits", "orderLinkVerifications"]) await db.recursiveDelete(db.collection(name));
   await db.doc(`orders/${id}`).set(original);
 });
 
 describe.skipIf(!enabled)("manual order completion link", () => {
+  beforeEach(() => {
+    vi.stubEnv("ORDER_LINK_VERIFICATION_SECRET", testOrderLinkKey);
+    mail.send.mockReset().mockResolvedValue(true);
+  });
+  afterEach(() => vi.unstubAllEnvs());
   it("requires admin issuance, keeps a single active secret and reveals no secret in Firestore", async () => {
     expect((await admin.POST(post({ orderId: id }))).status).toBe(403);
     const r = await admin.POST(post({ orderId: id }, "Bearer admin"));
@@ -65,18 +74,25 @@ describe.skipIf(!enabled)("manual order completion link", () => {
     const { url } = await lib.issueManualOrderLink(id);
     const token = new URL(url).hash.split(".")[1];
     const change = { action: "save", orderId: id, token, customerName: "Alex Smith",
-      customerPhone: "212 555 0100", customerEmail: "alex@example.com",
+      customerPhone: "212 555 0100", customerEmail: "other@example.com",
       address: { line1: "100 West St", city: "New York", zip: "10001", instructions: "Lobby", line2: "4B" },
       note: "Please call me.",
     };
-    expect((await route.POST(post(change))).status).toBe(200);
+    expect((await route.POST(post(change))).status).toBe(403);
+    expect((await route.POST(post({ orderId: id, token, action: "send-code", email: "other@example.com" }))).status).toBe(200);
+    const [recipient, code] = mail.send.mock.calls[0];
+    expect(recipient).toBe(original.customerEmail);
+    const verification = await route.POST(post({ orderId: id, token, action: "verify-code", code }));
+    expect(verification.status).toBe(200);
+    const cookie = verification.headers.get("set-cookie")!.split(";")[0];
+    expect((await route.POST(post(change, undefined, cookie))).status).toBe(200);
     const saved = (await db.doc(`orders/${id}`).get()).data()!;
     expect(saved.customerEmail).toBe("alex@example.com");
     expect(saved.manualCustomerAddressPending.line1).toBe("100 West St");
     expect(saved.address.line1).toBe("Old Street");
     expect(saved.totalCents).toBe(3500); expect(saved.paymentStatus).toBe("pending");
     expect(saved.confirmedDate).toBe("2026-10-26");
-    expect((await route.POST(post({ ...change, customerEmail: "bad email" }))).status).toBe(400);
+
     expect((await addressRoute.POST(post({ orderId: id, action: "apply" }, "Bearer admin"))).status).toBe(200);
     const applied = (await db.doc(`orders/${id}`).get()).data()!;
     expect(applied.address.line1).toBe("100 West St");
