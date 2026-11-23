@@ -5,12 +5,13 @@ import { issueManualOrderLink, manualOrderId, ManualLinkError, safeManualOrderLi
 import { siteBaseUrl } from "@/lib/site";
 import { rateLimit } from "@/lib/rateLimit";
 import { auditLog, actorFrom } from "@/lib/audit";
+import { orderLinkEmail } from "@/lib/orderLinkVerification";
 
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" };
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
 
-/** Generates a customer destination, never a new order, charge or message. */
+/** Manages access for an existing order. */
 export async function POST(req: Request) {
   const admin = await verifyAdmin(req.headers.get("authorization"));
   if (!admin) return json({ error: "Sin permiso" }, 403);
@@ -21,7 +22,25 @@ export async function POST(req: Request) {
   if (!limit.ok) return json({ error: "Demasiados intentos. Vuelve a intentarlo más tarde." }, 429);
   const id = body.orderId as string;
   try {
-    const db = adminDb(), order = (await db.doc(`orders/${id}`).get()).data();
+    const db = adminDb(), orderRef = db.doc(`orders/${id}`);
+    if (body.action === "set-verification-email") {
+      const email = orderLinkEmail(body.email);
+      if (!email || typeof body.previousEmail !== "string") return json({ error: "Introduce un correo electrónico válido." }, 400);
+      const changed = await db.runTransaction(async tx => {
+        const order = (await tx.get(orderRef)).data();
+        if (!order) throw new ManualLinkError("Pedido no encontrado.", 404);
+        if (order.userId !== "manual" || order.source !== "manual") throw new ManualLinkError("Este cambio requiere un pedido manual.", 409);
+        const current = orderLinkEmail(order.customerEmail);
+        if (current !== orderLinkEmail(body.previousEmail)) throw new ManualLinkError("El correo cambió. Actualiza el pedido antes de editarlo.", 409);
+        if (current === email) return false;
+        tx.update(orderRef, { customerEmail: email });
+        return true;
+      });
+      if (changed) await auditLog({ action: "order.note", actor: actorFrom(admin),
+        summary: "Actualizó el correo de verificación del pedido manual", meta: { orderId: id }, flagged: false }).catch(() => {});
+      return json({ ok: true });
+    }
+    const order = (await orderRef.get()).data();
     if (!order) return json({ error: "Pedido no encontrado" }, 404);
     let url: string, kind: "manual" | "guest" | "account", expiresAt: number | null = null;
     // Preserve the order's language when present; absent preferences are not

@@ -1,10 +1,16 @@
 import { beforeEach, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({ order: {} as Record<string, unknown> | undefined, profile: {} as Record<string, unknown> | undefined,
-  guest: vi.fn(), issue: vi.fn(), limit: vi.fn(), audit: vi.fn(async () => {}) }));
+  update: vi.fn(), guest: vi.fn(), issue: vi.fn(), limit: vi.fn(), audit: vi.fn(async () => {}) }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/firebase/admin", () => ({
   verifyAdmin: async (value: string | null) => value === "Bearer admin" ? { uid: "staff", email: "staff@example.test" } : null,
-  adminDb: () => ({ doc: (path: string) => ({ get: async () => ({ data: () => path.startsWith("orders/") ? m.order : m.profile }) }) }),
+  adminDb: () => ({
+    doc: (path: string) => ({ path, get: async () => ({ data: () => path.startsWith("orders/") ? m.order : m.profile }) }),
+    runTransaction: async (fn: (tx: unknown) => unknown) => fn({
+      get: (ref: { get: () => unknown }) => ref.get(),
+      update: m.update,
+    }),
+  }),
 }));
 vi.mock("@/lib/guest", () => ({ guestLinkForEmail: (...args: unknown[]) => m.guest(...args) }));
 vi.mock("@/lib/manualOrderLink", async importOriginal => {
@@ -75,4 +81,23 @@ it("keeps issuance rate-limited", async () => {
   m.limit.mockResolvedValueOnce({ ok: false });
   expect((await POST(req({ orderId: "order-1" }))).status).toBe(429);
   expect(m.issue).not.toHaveBeenCalled();
+});
+
+it("lets an admin add or correct a manual order's verification email without issuing a link", async () => {
+  m.order!.customerEmail = null;
+  const body = { orderId: "order-1", action: "set-verification-email", previousEmail: "", email: " New@example.test " };
+  expect((await POST(req(body, "Bearer customer"))).status).toBe(403);
+  const response = await POST(req(body));
+  expect(response.status).toBe(200);
+  expect(m.update).toHaveBeenCalledWith(expect.objectContaining({ path: "orders/order-1" }), { customerEmail: "new@example.test" });
+  expect(m.issue).not.toHaveBeenCalled();
+  expect(JSON.stringify(m.audit.mock.calls)).not.toContain("new@example.test");
+});
+
+it("blocks stale staff changes and prevents this action on an online order", async () => {
+  const body = { orderId: "order-1", action: "set-verification-email", previousEmail: "", email: "new@example.test" };
+  expect((await POST(req(body))).status).toBe(409);
+  m.order = { userId: "customer", source: "app" };
+  expect((await POST(req(body))).status).toBe(409);
+  expect(m.update).not.toHaveBeenCalled();
 });
