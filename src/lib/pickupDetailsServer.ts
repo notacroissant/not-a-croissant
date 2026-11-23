@@ -3,7 +3,7 @@ import { adminDb } from "./firebase/admin";
 import { canViewPickupDetails, type PrivatePickupDetails } from "./pickupDetails";
 import type { Order } from "./types";
 
-/** Call only after verifying ownership or a valid private order link.
+/** Call only after verifying account ownership or the order link and email code.
  * Never persist this value in config/store, order documents or public assets. */
 export function privatePickupDetails(order: Order): PrivatePickupDetails | null {
   if (!canViewPickupDetails(order)) return null;

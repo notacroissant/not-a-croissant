@@ -1,6 +1,8 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { emulatorDb } from "./emulatorDb";
 import type { Order } from "../types";
+import { testManualLinkHash, testOrderLinkCookie, testOrderLinkKey } from "./orderLinkTestSupport";
+vi.mock("@/lib/email", () => ({ sendOrderVerificationCode: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/firebase/admin", () => ({ adminDb: () => emulatorDb("manual-pay") }));
 vi.mock("@/lib/push", () => ({ sendAdminPush: vi.fn(async () => {}) }));
@@ -12,7 +14,7 @@ const order = { id: "one", orderNum: "NOT-ONE", source: "manual", userId: "manua
   fulfillment: "pickup", customerName: "Test Customer", customerPhone: "2125550100", customerEmail: "test@example.test",
   paymentMethod: "zelle", paymentStatus: "pending", totalCents: 3500, cardFeeCents: 0, items: [] } as unknown as Order;
 const req = (token: string, extra: Record<string, unknown>) => new Request("https://www.notacroissant.com/api/manual-order-pay", {
-  method: "POST", headers: { "Content-Type": "application/json", origin: "https://www.notacroissant.com" }, body: JSON.stringify({ orderId: "one", token, ...extra }),
+  method: "POST", headers: { Cookie: testOrderLinkCookie("manual", order, testManualLinkHash(token)), "Content-Type": "application/json", origin: "https://www.notacroissant.com" }, body: JSON.stringify({ orderId: "one", token, ...extra }),
 });
 const token = async () => new URL((await link.issueManualOrderLink("one")).url).hash.split(".")[1];
 beforeAll(async () => {
@@ -29,6 +31,8 @@ beforeEach(async () => {
   m.cancel.mockImplementation(async (id: string) => ({ id, status: "canceled" }));
 });
 describe.skipIf(!enabled)("private order phone and payment transactions", () => {
+  beforeEach(() => vi.stubEnv("ORDER_LINK_VERIFICATION_SECRET", testOrderLinkKey));
+  afterEach(() => vi.unstubAllEnvs());
   it("rejects blank or malformed phone details without changing the saved contact", async () => {
     const access = await token();
     for (const customerPhone of ["", " ", "abc", "123", undefined]) {
@@ -36,7 +40,7 @@ describe.skipIf(!enabled)("private order phone and payment transactions", () => 
     }
     expect((await db.doc("orders/one").get()).data()?.customerName).toBe("Test Customer");
     expect((await save(req(access, { action: "save", customerName: "Changed", customerEmail: "", customerPhone: "+34 612 345 678" }))).status).toBe(200);
-    expect((await db.doc("orders/one").get()).data()?.customerPhone).toBe("+34 612 345 678");
+    expect((await db.doc("orders/one").get()).data()).toMatchObject({ customerPhone: "+34 612 345 678", customerEmail: order.customerEmail });
   });
   it("updates the same order and returns to Zelle with no card fee", async () => {
     const access = await token();

@@ -1,15 +1,28 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { emulatorDb } from "./emulatorDb";
+import { testManualLinkHash, testOrderLinkCookie, testOrderLinkKey } from "./orderLinkTestSupport";
+vi.mock("@/lib/email", () => ({ sendOrderVerificationCode: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/firebase/admin", () => ({ adminDb: () => emulatorDb("manual-tracking") }));
 vi.mock("@/lib/push", () => ({ sendAdminPush: vi.fn(async () => {}) }));
 const enabled = !!process.env.FIRESTORE_EMULATOR_HOST;
 let db: FirebaseFirestore.Firestore, lib: typeof import("../manualOrderLink"), route: typeof import("@/app/api/manual-order-complete/route");
 const original = { id: "track", orderNum: "NOT-TRACK", source: "manual", userId: "manual", customerName: "Test", customerEmail: "test@example.test", customerPhone: "2125550100", status: 0, paymentMethod: "zelle", paymentStatus: "pending", fulfillment: "pickup", totalCents: 3000, deliveryFeeCents: 0, pickupDate: "2026-10-25", confirmedDate: null, items: [{ name: "Classics", unit: "dozen", qty: 1, lineTotalCents: 3000 }], adminNote: "NEVER PUBLIC" };
-const request = (token: string, action = "read") => new Request("https://www.notacroissant.com/api/manual-order-complete", { method: "POST", headers: { Origin: "https://www.notacroissant.com", "Content-Type": "application/json" }, body: JSON.stringify({ orderId: "track", token, action, customerName: "Test Customer", customerEmail: "test@example.test", customerPhone: "2125550100" }) });
+const request = (token: string, action = "read", verified = true) => new Request("https://www.notacroissant.com/api/manual-order-complete", { method: "POST", headers: { ...(verified ? { Cookie: testOrderLinkCookie("manual", original, testManualLinkHash(token)) } : {}), Origin: "https://www.notacroissant.com", "Content-Type": "application/json" }, body: JSON.stringify({ orderId: "track", token, action, customerName: "Test Customer", customerEmail: "test@example.test", customerPhone: "2125550100" }) });
 beforeAll(async () => { if (!enabled) return; db = emulatorDb("manual-tracking"); lib = await import("../manualOrderLink"); route = await import("@/app/api/manual-order-complete/route"); });
 beforeEach(async () => { if (!enabled) return; for (const collection of ["orders", "manualOrderLinks", "rateLimits"]) await db.recursiveDelete(db.collection(collection)); await db.doc("orders/track").set(original); });
 describe.skipIf(!enabled)("manual order tracking access", () => {
+  beforeEach(() => vi.stubEnv("ORDER_LINK_VERIFICATION_SECRET", testOrderLinkKey));
+  it("shows a limited status and blocks writes when the original link is forwarded", async () => {
+    const issued = await lib.issueManualOrderLink("track"), token = new URL(issued.url).hash.split(".")[1];
+    const read = await route.POST(request(token, "read", false));
+    expect(await read.json()).toEqual({
+      verified: false, canVerify: true, tracking: { orderNum: "NOT-TRACK", status: 0, fulfillment: "pickup", cancelled: false },
+    });
+    const write = await route.POST(request(token, "save", false));
+    expect(write.status).toBe(403);
+    expect((await db.doc("orders/track").get()).data()?.customerName).toBe(original.customerName);
+  });
   afterEach(() => vi.unstubAllEnvs());
   it("reveals private pickup details only through a valid link after payment", async () => {
     vi.stubEnv("PRIVATE_PICKUP_ADDRESS", "10 Private Test St, New York, NY");

@@ -392,18 +392,20 @@ it("keeps the basket and allows retry when a successful order response lacks a v
   expect(submit().disabled).toBe(false);
 });
 
-it.each(["en", "es"] as const)("keeps the recovery secret private and language intact in StrictMode (%s)", async locale => {
+const guestTracking = { verified: false, canVerify: true, tracking: { orderNum: "NOT-123", status: 0, fulfillment: "pickup", cancelled: false } };
+it.each(["en", "es"] as const)("opens only tracking and keeps the link private in StrictMode (%s)", async locale => {
   mocks.locale = locale;
   const token = "a".repeat(43);
   window.history.replaceState(null, "", `/guest?lang=${locale}#${token}`);
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ orderId: "guest-order", customToken: "custom-token" })));
+  vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify(guestTracking)));
   await act(async () => root.render(createElement(StrictMode, null, createElement(GuestAccessPage))));
   expect(window.location.hash).toBe("");
   expect(window.location.search).toBe(`?lang=${locale}`);
-  expect(fetch).toHaveBeenCalledTimes(1);
-  expect(fetch).toHaveBeenCalledWith("/api/guest/access", expect.objectContaining({ body: JSON.stringify({ token }) }));
-  expect(mocks.openGuest).toHaveBeenCalledWith("custom-token");
-  expect(mocks.replace).toHaveBeenCalledWith(`/app/orders?order=guest-order&lang=${locale}`);
+  expect(fetch).toHaveBeenCalledWith("/api/guest/access", expect.objectContaining({ body: JSON.stringify({ action: "read", token }) }));
+  expect(host.textContent).toContain("NOT-123");
+  expect(host.textContent).toContain(locale === "en" ? "Verify your email" : "Verifica tu correo");
+  expect(mocks.openGuest).not.toHaveBeenCalled();
+  expect(mocks.replace).not.toHaveBeenCalled();
 });
 
 it.each(["es", "en"] as const)("localizes checkout rejections without exposing provider details (%s)", async locale => {
@@ -420,28 +422,32 @@ it.each(["es", "en"] as const)("localizes checkout rejections without exposing p
   expect(mocks.push).not.toHaveBeenCalled();
 });
 
-it("opens an admin's order link in the panel without replacing their session", async () => {
+it("opens an admin's order link through the existing session", async () => {
+  mocks.memberId = "admin";
+  mocks.getToken.mockResolvedValueOnce("admin-id-token");
   window.history.replaceState(null, "", `/guest#${"b".repeat(43)}`);
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ orderId: "guest-order", destination: "/app/admin?s=pedidos&q=NOT-123" })));
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(guestTracking)));
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ destination: "/app/admin?s=pedidos&q=NOT-123" })));
   await act(async () => root.render(createElement(GuestAccessPage)));
+  const open = [...host.querySelectorAll("button")].find(button => button.textContent === "Abrir con mi sesión")!;
+  await act(async () => open.click());
   expect(mocks.replace).toHaveBeenCalledWith("/app/admin?s=pedidos&q=NOT-123");
   expect(mocks.openGuest).not.toHaveBeenCalled();
   expect(mocks.logout).not.toHaveBeenCalled();
 });
 
-it("requires an explicit guest choice for a conflicting account and retains it if the link fails", async () => {
+it("keeps an unrelated session intact when the user tries to manage a guest order", async () => {
+  mocks.memberId = "another-account";
+  mocks.getToken.mockResolvedValueOnce("other-id-token");
   window.history.replaceState(null, "", `/guest#${"c".repeat(43)}`);
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(guestTracking)));
   vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ code: "ACCOUNT_MISMATCH" }), { status: 403 }));
   await act(async () => root.render(createElement(GuestAccessPage)));
-  expect(host.textContent).toContain("Esto cerrará la sesión actual");
+  const open = [...host.querySelectorAll("button")].find(button => button.textContent === "Abrir con mi sesión")!;
+  await act(async () => open.click());
   expect(mocks.openGuest).not.toHaveBeenCalled();
   expect(mocks.logout).not.toHaveBeenCalled();
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ error: "Enlace caducado" }), { status: 403 }));
-  await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
-  expect(vi.mocked(fetch).mock.calls[1][1]?.headers).not.toHaveProperty("Authorization");
-  expect(mocks.openGuest).not.toHaveBeenCalled();
-  expect(mocks.logout).not.toHaveBeenCalled();
-  expect(host.textContent).toContain("Enlace caducado");
+  expect(host.textContent).toContain("inicia sesión con el correo del pedido");
 });
 
 it("creates a Zelle-only link order as a guest without exposing card payment", async () => {
