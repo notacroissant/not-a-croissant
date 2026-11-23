@@ -93,7 +93,9 @@ function LinkActions({ uid, cacheKey, order, getToken }: { uid: string; cacheKey
   const message = link?.locale === "es"
     ? `Hola, este es tu pedido ${order.orderNum} de Not a Croissant. ${link.kind === "manual" ? "Aquí puedes ver los detalles, el estado, la entrega y el pago de tu pedido." : "Aquí puedes consultar tu pedido y completar los pasos pendientes."}\n${link.url}`
     : `Hi! Here is your Not a Croissant order ${order.orderNum}. ${link?.kind === "manual" ? "See your order details, progress, delivery and payment status here." : "View your order and complete any pending steps here."}\n${link?.url ?? ""}`;
-  const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(order.customerEmail || "") ? order.customerEmail : "";
+  const savedEmail = order.customerEmail?.trim() || "";
+  const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(savedEmail) ? savedEmail : "";
+  const manual = order.userId === "manual" && order.source === "manual";
 
   async function nativeShare() {
     if (!link || inFlight.current || !navigator.share) return;
@@ -109,7 +111,8 @@ function LinkActions({ uid, cacheKey, order, getToken }: { uid: string; cacheKey
 
   return <section className="card" aria-label="Enlace del pedido para el cliente" style={{ padding: 14, marginBottom: 0, display: "grid", gap: 9 }}>
     <strong style={{ fontSize: 14 }}>Compartir pedido con el cliente</strong>
-    <small style={{ color: "var(--text-faint)", lineHeight: 1.5 }}>Copia o envía el enlace privado de esta orden. El cliente podrá verla y completar sus datos pendientes sin crear otro pedido.</small>
+    <small style={{ color: "var(--text-faint)", lineHeight: 1.5 }}>Copia o envía el enlace de seguimiento de este pedido.</small>
+    {manual && <small>{email ? "El cliente verificará su correo para ver los detalles, actualizar sus datos o gestionar el pago." : "Agrega el correo del cliente al pedido para que pueda verificarlo y gestionar el pago desde el enlace."}</small>}
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
       <button type="button" className="btn btn-terracotta" style={{ flex: 1, minHeight: 44 }} disabled={busy} onClick={() => void act("copy")}>{busy ? "Preparando…" : "Copiar enlace"}</button>
       <button type="button" className="btn" style={{ flex: 1, minHeight: 44 }} disabled={busy} aria-expanded={menu} aria-controls={menuId} onClick={() => menu ? setMenu(false) : void act("send")}>Enviar enlace</button>
