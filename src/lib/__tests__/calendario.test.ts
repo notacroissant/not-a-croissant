@@ -14,7 +14,7 @@ function pedido(over: Partial<Order> = {}): Order {
     items: [{ productId: "cf", name: "Clásicas fresh", emoji: "🥐", unit: "dozen", qty: 2, unitPriceCents: 3000, lineTotalCents: 6000 }],
     status: 0, fulfillment: "delivery", address: DIR,
     pickupDate: "2026-08-27", confirmedDate: null, cancelledAt: null,
-    totalCents: 6000, dozens: 2, paymentStatus: "pending", paymentMethod: "cash",
+    totalCents: 6000, dozens: 2, paymentStatus: "paid", paymentMethod: "cash",
     notes: null, createdAt: 1, locale: "es",
     ...over,
   } as Order;
@@ -105,10 +105,18 @@ describe("eventoDeEntrega", () => {
     expect(e.description).toContain("timbre roto");
   });
 
-  it("grita si hay que cobrar al entregar", () => {
-    expect(eventoDeEntrega(pedido({ paymentStatus: "pending" }))!.description).toContain("SIN PAGAR");
-    expect(eventoDeEntrega(pedido({ paymentStatus: "paid" }))!.description).toContain("Pagado");
-    expect(eventoDeEntrega(pedido({ paymentStatus: "paid" }))!.description).not.toContain("SIN PAGAR");
+  it.each<Partial<Order>>([
+    { paymentStatus: "pending", paymentMethod: "zelle", zelleProofUrl: "receipt" },
+    { paymentStatus: "failed" },
+    { paymentStatus: "refunded" },
+    { balanceDueCents: 500 },
+  ])("bloquea un evento de delivery sin pago completo: %j", changes => {
+    expect(eventoDeEntrega(pedido({ confirmedDate: "2026-08-29", ...changes }))).toBeNull();
+  });
+
+  it("muestra el pago pendiente en pickups y el pago confirmado en deliveries", () => {
+    expect(eventoDeEntrega(pedido({ fulfillment: "pickup", paymentStatus: "pending" }))?.description).toContain("SIN PAGAR");
+    expect(eventoDeEntrega(pedido())?.description).toContain("Pagado");
   });
 
   it("es del día de la entrega, y sigue a la fecha confirmada", () => {

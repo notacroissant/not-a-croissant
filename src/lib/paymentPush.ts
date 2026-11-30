@@ -3,9 +3,11 @@ import { recordOrderFunnel } from "./funnelServer";
 import { adminDb } from "./firebase/admin";
 import { sendAdminPush } from "./push";
 import { webPushConfigured } from "./adminWebPush";
+import { sincronizarEntregaEnSegundoPlano } from "./gcal";
 
 /** A confirmed payment alerts the team once, regardless of which reconciliation path won. */
 export async function notifyAdminPayment(orderId: string) {
+  sincronizarEntregaEnSegundoPlano({ id: orderId }, true);
   await recordOrderFunnel(orderId, "paid");
   if (!webPushConfigured() && !process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY) return;
   try {

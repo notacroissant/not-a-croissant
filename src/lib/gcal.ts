@@ -1,6 +1,7 @@
 import "server-only";
 import { after } from "next/server";
 import { JWT } from "google-auth-library";
+import { adminDb } from "./firebase/admin";
 import { eventoDeEntrega, idDeEvento, type EventoEntrega } from "./calendario";
 import type { ResultadoPrueba } from "./gcalPrueba";
 import type { Order } from "./types";
@@ -104,6 +105,7 @@ function cuerpo(e: EventoEntrega) {
   return {
     id: e.id,
     summary: e.summary,
+    status: "confirmed",
     colorId: e.colorId,
     // Enviar vacío también limpia la antigua dirección al cambiar a pickup.
     location: e.location,
@@ -129,14 +131,18 @@ async function guardar(e: EventoEntrega): Promise<boolean> {
   // Se intenta actualizar PRIMERO. Un pedido se toca muchas más veces de las
   // que se crea —fecha, estado, pago—, así que el camino corto es el de
   // actualizar; empezar por crear gastaría una llamada de más casi siempre.
-  const upd = await llamar(`/events/${encodeURIComponent(e.id)}`, { method: "PUT", body: JSON.stringify(cuerpo(e)) });
+  const path = `/events/${encodeURIComponent(e.id)}`;
+  const body = JSON.stringify(cuerpo(e));
+  const upd = await llamar(path, { method: "PUT", body });
   if (upd?.ok) return true;
 
   // 404 = no existía. 410 = existía y se borró; Google no deja resucitar por
   // PUT, así que también se crea de nuevo.
   if (upd && (upd.status === 404 || upd.status === 410)) {
-    const cre = await llamar("/events", { method: "POST", body: JSON.stringify(cuerpo(e)) });
+    const cre = await llamar("/events", { method: "POST", body });
     if (cre?.ok) return true;
+    // Otro proceso puede haber creado el mismo evento después del PUT.
+    if (cre?.status === 409 && (await llamar(path, { method: "PUT", body }))?.ok) return true;
     if (cre) console.warn("[gcal] no se pudo crear el evento:", cre.status, (await cre.text()).slice(0, 300));
     return false;
   }
@@ -195,31 +201,53 @@ export async function sincronizarEntrega(order: Order): Promise<boolean> {
  * `after()` le dice a la plataforma que el trabajo cuenta: mantiene la función
  * viva hasta que acaba, sin que el cliente espere por ello.
  */
-export function sincronizarEntregaEnSegundoPlano(order: Order): void {
-  // El try/catch envuelve también la LLAMADA, no sólo la promesa. Si algo
-  // fallara antes de entrar en la función asíncrona —un pedido con una forma
-  // inesperada, por ejemplo— el error saldría de forma síncrona y tumbaría la
-  // ruta que lo llamó: el pedido no se crearía porque el calendario falló, que
-  // es exactamente lo que este archivo entero existe para evitar. Lo encontró
-  // una prueba que hace explotar la sincronización.
+export function sincronizarEntregaEnSegundoPlano({ id }: Pick<Order, "id">, soloDelivery = false): void {
+  if (!calendarioActivo()) return;
   try {
-    after(async () => {
-      try {
-        await sincronizarEntrega(order);
-      } catch (e) {
-        console.warn("[gcal] fallo al sincronizar en segundo plano:", (e as Error).message);
-      }
-    });
-  } catch (e) {
-    // `after()` sólo funciona dentro de una petición. Fuera de una —en un test,
-    // o en un script— lanza, y eso no puede tumbar a quien llamó: se sincroniza
-    // a la antigua y ya.
-    console.warn("[gcal] sin after(), se sincroniza sin él:", (e as Error).message);
-    try {
-      void sincronizarEntrega(order).catch(() => {});
-    } catch {
-      /* ni así: el calendario nunca tumba un pedido */
+    after(() => sincronizarEntregaActual(id, soloDelivery));
+  } catch {
+    void sincronizarEntregaActual(id, soloDelivery);
+  }
+}
+
+/** Lee el pedido guardado, porque el pago puede cambiar antes o durante la llamada a Google. */
+async function sincronizarEntregaActual(id: string, soloDelivery: boolean): Promise<void> {
+  try {
+    const ref = adminDb().doc(`orders/${id}`);
+    let snap = await ref.get();
+    for (let attempt = 0; attempt < 3 && snap.exists; attempt++) {
+      const order = { ...snap.data(), id } as Order;
+      if (soloDelivery && order.fulfillment !== "delivery") return;
+      if (!await sincronizarEntrega(order)) return;
+      const actual = await ref.get();
+      if (!actual.exists || actual.updateTime?.isEqual(snap.updateTime!)) return;
+      snap = actual;
     }
+  } catch (error) {
+    console.warn("[gcal] fallo al releer el pedido para sincronizar:", (error as Error).message);
+  }
+}
+
+/** Corrige los próximos repartos y reintenta los cambios que Google no recibió. */
+export async function reconciliarEntregasDesde(fecha: string): Promise<void> {
+  if (!calendarioActivo()) return;
+  try {
+    const orders = adminDb().collection("orders");
+    const matches = await Promise.all(
+      ["pickupDate", "confirmedDate"].map(field => orders.where(field, ">=", fecha).select("fulfillment").get()),
+    );
+    const ids = new Set<string>();
+    for (const result of matches) {
+      for (const doc of result.docs) {
+        if (doc.get("fulfillment") === "delivery") ids.add(doc.id);
+      }
+    }
+    const pending = [...ids];
+    for (let offset = 0; offset < pending.length; offset += 8) {
+      await Promise.all(pending.slice(offset, offset + 8).map(id => sincronizarEntregaActual(id, true)));
+    }
+  } catch (error) {
+    console.warn("[gcal] fallo al revisar los próximos repartos:", (error as Error).message);
   }
 }
 

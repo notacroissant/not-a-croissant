@@ -95,10 +95,10 @@ beforeEach(async () => {
 });
 
 describe.skipIf(!HAY_EMULADOR)("las entregas en el calendario", () => {
-  it("un pedido A DOMICILIO le pide un evento al calendario", async () => {
+  it("un pedido A DOMICILIO pagado le pide un evento al calendario", async () => {
     const res = await post(crearManual, "http://x/api/admin/manual-order", {
       customerName: "Ana", customerEmail: "ana@x.com", items: [{ productId: "cf", qty: 1 }],
-      fulfillment: "delivery", address: DIR, date: "2027-03-10",
+      fulfillment: "delivery", address: DIR, date: "2027-03-10", paid: true,
     });
     expect(res.status).toBe(200);
     const o = ultimoSync()!;
@@ -107,6 +107,22 @@ describe.skipIf(!HAY_EMULADOR)("las entregas en el calendario", () => {
     expect(e?.summary).toContain("Ana");
     expect(e?.location).toContain("120 Bedford Ave");
     expect(e?.date).toBe("2027-03-10");
+  });
+
+  it("acordar una fecha de delivery sin pago deja el calendario sin evento", async () => {
+    const res = await post(crearManual, "http://x/api/admin/manual-order", {
+      customerName: "Ana", items: [{ productId: "cf", qty: 1 }],
+      fulfillment: "delivery", address: DIR, date: "2027-03-10",
+    });
+    expect(res.status).toBe(200);
+    expect(eventoDeEntrega(ultimoSync()!)).toBeNull();
+
+    const { orderId } = await res.json();
+    SYNC.mockClear();
+    const confirmed = await post(confirmarFecha, "http://x/api/orders/confirm-date", { orderId, date: "2027-03-14" });
+    expect(confirmed.status).toBe(200);
+    expect(ultimoSync()?.confirmedDate).toBe("2027-03-14");
+    expect(eventoDeEntrega(ultimoSync()!)).toBeNull();
   });
 
   it("un pedido de RETIRO crea su evento distinguible del delivery", async () => {
@@ -144,7 +160,7 @@ describe.skipIf(!HAY_EMULADOR)("las entregas en el calendario", () => {
   it("confirmar la fecha MUEVE el evento a ese día", async () => {
     const { orderId } = (await (await post(crearManual, "http://x/api/admin/manual-order", {
       customerName: "Ana", customerEmail: "ana@x.com", items: [{ productId: "cf", qty: 1 }],
-      fulfillment: "delivery", address: DIR, date: "2027-03-10",
+      fulfillment: "delivery", address: DIR, date: "2027-03-10", paid: true,
     })).json()) as { orderId: string };
 
     SYNC.mockClear();
@@ -156,7 +172,7 @@ describe.skipIf(!HAY_EMULADOR)("las entregas en el calendario", () => {
     // De esto depende que mover un pedido mueva su evento en vez de dejar dos.
     const { orderId } = (await (await post(crearManual, "http://x/api/admin/manual-order", {
       customerName: "Ana", customerEmail: "ana@x.com", items: [{ productId: "cf", qty: 1 }],
-      fulfillment: "delivery", address: DIR, date: "2027-03-10",
+      fulfillment: "delivery", address: DIR, date: "2027-03-10", paid: true,
     })).json()) as { orderId: string };
     const primero = eventoDeEntrega(ultimoSync()!)!.id;
 

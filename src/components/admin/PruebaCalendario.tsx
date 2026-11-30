@@ -74,8 +74,7 @@ export default function PruebaCalendario({
       <div>
         <div style={{ fontSize: 14.5, fontWeight: 700 }}>Calendario de delivery y pickup</div>
         <div style={{ fontSize: 12.5, lineHeight: 1.45, color: "var(--text-faint)", marginTop: 2 }}>
-          Los pedidos con fecha se escriben solos en tu Google Calendar: 🚚 DELIVERY en azul y
-          🛍️ PICKUP en verde. El nombre indica el tipo aunque tu calendario no muestre los colores.
+          Los deliveries aparecen en Google Calendar tras confirmar el pago completo. Los pickups aparecen al tener fecha.
           Esta prueba comprueba la conexión sin crear un pedido.
         </div>
       </div>
