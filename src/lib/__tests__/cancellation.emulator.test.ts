@@ -25,7 +25,7 @@ vi.mock("@/lib/rateLimit", () => ({ clientIp: () => "local", rateLimit: async ()
 vi.mock("@/lib/email", () => ({ sendEmail: external.mail, orderCancelledEmail: vi.fn((..._args: unknown[]) => ({ subject: "Cancelled", html: "" })), paymentReminderEmail: () => ({ subject: "Reminder", html: "" }) }));
 vi.mock("@/lib/backupServer", () => ({ runBackup: async () => ({ state: "ok" }) }));
 vi.mock("@/lib/audit", () => ({ auditLog: async () => {}, actorFrom: () => ({ uid: "admin" }) }));
-vi.mock("@/lib/gcal", () => ({ sincronizarEntregaEnSegundoPlano: vi.fn() }));
+vi.mock("@/lib/gcal", () => ({ reconciliarEntregasDesde: vi.fn(), sincronizarEntregaEnSegundoPlano: vi.fn() }));
 let db: FirebaseFirestore.Firestore;
 let stock: typeof import("../stock");
 let post: typeof import("@/app/api/orders/cancel/route").POST;

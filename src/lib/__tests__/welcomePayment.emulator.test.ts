@@ -38,7 +38,7 @@ vi.mock("@/lib/audit", () => ({ auditLog: external.audit, actorFrom: (actor: unk
 vi.mock("@/lib/notifyError", () => ({ notifyError: vi.fn() }));
 vi.mock("@/lib/rateLimit", () => ({ clientIp: () => "test", rateLimit: async () => ({ ok: true }) }));
 vi.mock("@/lib/botProtection", () => ({ checkShopper: async () => null }));
-vi.mock("@/lib/gcal", () => ({ sincronizarEntregaEnSegundoPlano: vi.fn() }));
+vi.mock("@/lib/gcal", () => ({ reconciliarEntregasDesde: vi.fn(), sincronizarEntregaEnSegundoPlano: vi.fn() }));
 vi.mock("@/lib/direccionServer", () => ({ comprobarDireccion: async () => ({ precision: "exacta", state: "NY", line1: "", city: "", zip: "", lat: 40.79, lng: -73.94 }), textoDeDireccion: () => "" }));
 vi.mock("@/lib/orderNum", () => ({ nextOrderNum: async () => "NAC-MANUAL-TEST" }));
 vi.mock("@/lib/backupServer", () => ({ runBackup: async () => ({ state: "ok" }) }));

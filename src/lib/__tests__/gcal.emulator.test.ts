@@ -49,6 +49,7 @@ vi.mock("@/lib/email", () => ({
   newOrderAdminEmail: () => ({ subject: "", html: "", text: "" }),
   orderCancelledEmail: () => ({ subject: "", html: "", text: "" }),
   dateConfirmedEmail: () => ({ subject: "", html: "", text: "" }),
+  paymentConfirmedEmail: () => ({ subject: "", html: "", text: "" }),
   orderEditedEmail: () => ({ subject: "", html: "", text: "" }),
 }));
 
@@ -59,6 +60,7 @@ let db: FirebaseFirestore.Firestore;
 let crearManual: (req: Request) => Promise<Response>;
 let cancelar: (req: Request) => Promise<Response>;
 let confirmarFecha: (req: Request) => Promise<Response>;
+let verificarPago: (req: Request) => Promise<Response>;
 
 const DIR = { line1: "120 Bedford Ave", line2: "", city: "Brooklyn", zip: "11211", instructions: "" };
 
@@ -82,11 +84,13 @@ beforeAll(async () => {
   ({ POST: crearManual } = await import("@/app/api/admin/manual-order/route"));
   ({ POST: cancelar } = await import("@/app/api/orders/cancel/route"));
   ({ POST: confirmarFecha } = await import("@/app/api/orders/confirm-date/route"));
+  ({ POST: verificarPago } = await import("@/app/api/orders/verify-payment/route"));
 });
 
 beforeEach(async () => {
   if (!HAY_EMULADOR) return;
   SYNC.mockClear();
+  await db.doc("users/admin1").set({ role: "admin" });
   await db.doc("config/store").set({ deliveryFeeCents: 700, preordersOpen: true, maxDozensPerDay: 0, blockedDates: [] });
   await db.doc("products/cf").set({
     id: "cf", nameEs: "Clásicas fresh", nameEn: "Classic", emoji: "🥐", unit: "dozen",
@@ -95,10 +99,10 @@ beforeEach(async () => {
 });
 
 describe.skipIf(!HAY_EMULADOR)("las entregas en el calendario", () => {
-  it("un pedido A DOMICILIO le pide un evento al calendario", async () => {
+  it("un pedido A DOMICILIO pagado le pide un evento al calendario", async () => {
     const res = await post(crearManual, "http://x/api/admin/manual-order", {
       customerName: "Ana", customerEmail: "ana@x.com", items: [{ productId: "cf", qty: 1 }],
-      fulfillment: "delivery", address: DIR, date: "2027-03-10",
+      fulfillment: "delivery", address: DIR, date: "2027-03-10", paid: true,
     });
     expect(res.status).toBe(200);
     const o = ultimoSync()!;
@@ -107,6 +111,44 @@ describe.skipIf(!HAY_EMULADOR)("las entregas en el calendario", () => {
     expect(e?.summary).toContain("Ana");
     expect(e?.location).toContain("120 Bedford Ave");
     expect(e?.date).toBe("2027-03-10");
+  });
+
+  it("acordar una fecha de delivery sin pago deja el calendario sin evento", async () => {
+    const res = await post(crearManual, "http://x/api/admin/manual-order", {
+      customerName: "Ana", items: [{ productId: "cf", qty: 1 }],
+      fulfillment: "delivery", address: DIR, date: "2027-03-10",
+    });
+    expect(res.status).toBe(200);
+    expect(eventoDeEntrega(ultimoSync()!)).toBeNull();
+
+    const { orderId } = await res.json();
+    SYNC.mockClear();
+    const confirmed = await post(confirmarFecha, "http://x/api/orders/confirm-date", { orderId, date: "2027-03-14" });
+    expect(confirmed.status).toBe(200);
+    expect(ultimoSync()?.confirmedDate).toBe("2027-03-14");
+    expect(eventoDeEntrega(ultimoSync()!)).toBeNull();
+  });
+
+  it("sincroniza el delivery al verificar el ingreso de Zelle", async () => {
+    const res = await post(crearManual, "http://x/api/admin/manual-order", {
+      customerName: "Ana", items: [{ productId: "cf", qty: 1 }],
+      paymentMethod: "zelle", fulfillment: "delivery", address: DIR, date: "2027-03-10",
+    });
+    expect(res.status).toBe(200);
+    const { orderId } = await res.json();
+    const ref = db.doc(`orders/${orderId}`);
+    const before = (await ref.get()).data() as Order;
+    expect(eventoDeEntrega({ ...before, id: orderId })).toBeNull();
+
+    SYNC.mockClear();
+    const result = await post(verificarPago, "http://x/api/orders/verify-payment", {
+      orderId, bankConfirmed: true, expectedTotalCents: before.totalCents, proofRevision: null,
+    });
+    expect(result.status).toBe(200);
+    expect(ultimoSync()?.id).toBe(orderId);
+    const after = (await ref.get()).data() as Order;
+    expect(after.paymentStatus).toBe("paid");
+    expect(eventoDeEntrega({ ...after, id: orderId })?.date).toBe("2027-03-10");
   });
 
   it("un pedido de RETIRO crea su evento distinguible del delivery", async () => {
@@ -144,7 +186,7 @@ describe.skipIf(!HAY_EMULADOR)("las entregas en el calendario", () => {
   it("confirmar la fecha MUEVE el evento a ese día", async () => {
     const { orderId } = (await (await post(crearManual, "http://x/api/admin/manual-order", {
       customerName: "Ana", customerEmail: "ana@x.com", items: [{ productId: "cf", qty: 1 }],
-      fulfillment: "delivery", address: DIR, date: "2027-03-10",
+      fulfillment: "delivery", address: DIR, date: "2027-03-10", paid: true,
     })).json()) as { orderId: string };
 
     SYNC.mockClear();
@@ -156,7 +198,7 @@ describe.skipIf(!HAY_EMULADOR)("las entregas en el calendario", () => {
     // De esto depende que mover un pedido mueva su evento en vez de dejar dos.
     const { orderId } = (await (await post(crearManual, "http://x/api/admin/manual-order", {
       customerName: "Ana", customerEmail: "ana@x.com", items: [{ productId: "cf", qty: 1 }],
-      fulfillment: "delivery", address: DIR, date: "2027-03-10",
+      fulfillment: "delivery", address: DIR, date: "2027-03-10", paid: true,
     })).json()) as { orderId: string };
     const primero = eventoDeEntrega(ultimoSync()!)!.id;
 

@@ -55,11 +55,12 @@ export function idDeEvento(orderId: string): string {
 }
 
 /** ¿Este pedido debe tener un evento en el calendario? */
-export function llevaEvento(o: Pick<Order, "fulfillment" | "cancelledAt" | "pickupDate" | "confirmedDate">): boolean {
+export function llevaEvento(o: Pick<Order, "fulfillment" | "cancelledAt" | "pickupDate" | "confirmedDate" | "paymentStatus" | "balanceDueCents">): boolean {
   if (o.fulfillment !== "delivery" && o.fulfillment !== "pickup") return false;
   // Un pedido cancelado no se entrega: su evento se BORRA, no se deja en gris.
   // Un evento que sigue ahí es una salida que alguien puede hacer.
   if (o.cancelledAt) return false;
+  if (o.fulfillment === "delivery" && (o.paymentStatus !== "paid" || (o.balanceDueCents ?? 0) > 0)) return false;
   return !!(o.confirmedDate || o.pickupDate);
 }
 

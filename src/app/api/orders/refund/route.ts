@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { sendEmail, refundEmail } from "@/lib/email";
 import { auditLog, actorFrom } from "@/lib/audit";
@@ -65,6 +66,7 @@ export async function POST(req: Request) {
   const amountCents = result.operation.amountCents;
   const refundedCents = result.order.refundedCents ?? 0;
   const fullyRefunded = result.order.paymentStatus === "refunded";
+  if (fullyRefunded && result.order.fulfillment === "delivery") sincronizarEntregaEnSegundoPlano(result.order);
   if (!result.applied) return NextResponse.json({ ok: true, alreadyApplied: true, refundedCents, fullyRefunded });
   const isPartial = amountCents < result.operation.chargedCents - result.operation.refundedBeforeCents;
   const isOnline = result.operation.source === "stripe";

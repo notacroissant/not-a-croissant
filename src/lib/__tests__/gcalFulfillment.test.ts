@@ -59,6 +59,19 @@ describe("calendar fulfillment sync", () => {
     expect(request.mock.calls.every(call => call[1]?.method === "PUT")).toBe(true);
   });
 
+  it("removes an unpaid delivery and creates it on the original date when paid", async () => {
+    request.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    request.mockResolvedValueOnce(new Response(null, { status: 410 }));
+    request.mockResolvedValueOnce(new Response("{}", { status: 200 }));
+    const { sincronizarEntrega } = await import("../gcal");
+    const delivery = { ...order, fulfillment: "delivery" as const, confirmedDate: "2026-12-05" };
+    expect(await sincronizarEntrega({ ...delivery, paymentStatus: "pending" })).toBe(true);
+    expect(await sincronizarEntrega(delivery)).toBe(true);
+    expect(request.mock.calls.map(call => call[1]?.method)).toEqual(["DELETE", "PUT", "POST"]);
+    expect(request.mock.calls[0][0]).toBe(request.mock.calls[1][0]);
+    expect(payload(2)).toMatchObject({ status: "confirmed", start: { date: "2026-12-05" } });
+  });
+
   it.each([
     { cancelledAt: 123 },
     { pickupDate: null, confirmedDate: null },

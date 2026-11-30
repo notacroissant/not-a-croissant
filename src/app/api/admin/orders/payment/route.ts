@@ -1,5 +1,6 @@
 import { queueOrderWhatsapp, dispatchOrderWhatsapp } from "@/lib/orderWhatsapp";
 import { notifyAdminPayment } from "@/lib/paymentPush";
+import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
 import { queueOrderEmail, dispatchOrderEmail } from "@/lib/orderEmailEvents";
 import { validPaymentDate } from "@/lib/paymentDate";
 import { NextResponse } from "next/server";
@@ -77,6 +78,7 @@ export async function POST(req: Request) {
   });
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
   const { order, patch, resumen, flagged } = result;
+  if (patch.paymentStatus && patch.paymentStatus !== "paid" && order.fulfillment === "delivery") sincronizarEntregaEnSegundoPlano(order);
   await dispatchOrderWhatsapp(order.id);
   if ((patch.paymentStatus ?? order.paymentStatus) === "paid") await dispatchOrderEmail(order.id, "payment-confirmed");
   if (!Object.keys(patch).length) return NextResponse.json({ ok: true, unchanged: true });

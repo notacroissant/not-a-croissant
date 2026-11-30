@@ -9,7 +9,8 @@ import { adminDb } from "@/lib/firebase/admin";
 import { sendEmail, paymentReminderEmail } from "@/lib/email";
 import type { Locale } from "@/lib/i18n";
 import { cancelOrderAndRestoreStock, canExpireUnpaidOrder } from "@/lib/stock";
-import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
+import { reconciliarEntregasDesde, sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
+import { kitchenDate } from "@/lib/kitchen";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -102,7 +103,7 @@ export async function GET(req: Request) {
   }
 
   const emailRetries = await retryOrderEmails();
-  await dispatchPendingWhatsapp();
+  await Promise.all([dispatchPendingWhatsapp(), reconciliarEntregasDesde(kitchenDate(new Date(now)))]);
   return NextResponse.json({ ok: backup.state !== "error", reminded, cancelled, expiredUploads, expiredFunnelSessions, emailRetries, backup: backup.state }, { status: backup.state === "error" ? 503 : 200 });
 }
 
