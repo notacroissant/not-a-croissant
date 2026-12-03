@@ -116,6 +116,7 @@ export default async function HomePage() {
               <em className="landing-hero-punch">{t("landing.hero.better")}</em>
             </h1>
             <p>{t("landing.hero.subtitle")}</p>
+            <p>{es ? "Retiro en East Harlem, Manhattan" : "Pickup in East Harlem, Manhattan"}</p>
             <div className="landing-hero-actions">
               <Link href={shopHref} className="btn btn-cream landing-order-cta">{es ? "PEDIR" : "ORDER"}<Icon name="arrowRight" size={23} /></Link>
               <a href="#order">{copy.explore}<Icon name="chevronDown" size={16} /></a>
