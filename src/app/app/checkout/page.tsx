@@ -722,7 +722,7 @@ export default function CheckoutPage() {
               <p style={{ margin: "4px 0 0" }}>{locale === "en" ? `Only November 26 · Delivery fee ${fmtCents(store.deliveryFeeCents)} is separate.` : `Solo el 26 de noviembre · El delivery de ${fmtCents(store.deliveryFeeCents)} se cobra aparte.`}</p>
             </div> : <div className="nac-seg" style={{ "--nac-seg-i": fulfillment === "delivery" ? 1 : 0 } as React.CSSProperties}>
               <span className="nac-seg-thumb" aria-hidden />
-              <FulfillmentButton active={fulfillment === "pickup"} onClick={() => chooseFulfillment("pickup")} title={<IconLabel name="pin" size={16}>{t("checkout.pickupTitle")}</IconLabel>} sub={locale === "en" ? "No delivery fee" : "Sin coste de envío"} />
+              <FulfillmentButton active={fulfillment === "pickup"} onClick={() => chooseFulfillment("pickup")} title={<IconLabel name="pin" size={16}>{t("checkout.pickupTitle")}</IconLabel>} sub={locale === "en" ? "East Harlem, Manhattan · No delivery fee" : "East Harlem, Manhattan · Sin coste de envío"} />
               <FulfillmentButton active={fulfillment === "delivery"} onClick={() => chooseFulfillment("delivery")} title={<IconLabel name="truck" size={16}>{t("checkout.deliveryTitle")}</IconLabel>} sub={`${fmtCents(store.deliveryFeeCents)} · ${locale === "en" ? "min." : "mín."} ${MIN_DELIVERY_MEDIALUNAS}`} />
             </div>}
             {fulfillment === "pickup" && store.pickupPoints.length > 0 && <p className="quick-location"><Icon name="pin" size={15} />{store.pickupPoints.join(" · ")}</p>}
