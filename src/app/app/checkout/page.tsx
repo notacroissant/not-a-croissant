@@ -642,6 +642,7 @@ export default function CheckoutPage() {
         <div>
           <span className="quick-step-label">{locale === "en" ? "STEP" : "PASO"} {phase === "form" ? quickStep + 1 : 3} / 3</span>
           <h1 ref={stepHeading} tabIndex={-1}>{phase === "pay" ? t("checkout.titlePay") : phase === "zelle" ? t("checkout.titleZelle") : quickStep === 0 ? (locale === "en" ? "Choose your medialunas" : "Elige tus medialunas") : t("checkout.title")}</h1>
+          {phase === "form" && quickStep === 0 && !thanksgivingSelected && <p>{locale === "en" ? "Pickup in East Harlem, Manhattan" : "Retiro en East Harlem, Manhattan"}</p>}
         </div>
       </header>
       <nav className="quick-progress" aria-label={locale === "en" ? "Order progress" : "Progreso del pedido"}>
