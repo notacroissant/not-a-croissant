@@ -40,8 +40,8 @@ export async function generateMetadata(): Promise<Metadata> {
     ? es ? "Pide medialunas en Nueva York | Not a Croissant" : "Order Medialunas in NYC | Not a Croissant"
     : es ? "Medialunas argentinas en Nueva York | Not a Croissant" : "Argentine Medialunas in NYC | Not a Croissant";
   const description = es
-    ? "Medialunas artesanales hechas en Nueva York. Consulta las clásicas y rellenas y haz tu pedido para recogida o entrega sujeta a disponibilidad."
-    : "Handmade Argentine medialunas in New York City. Explore classic and filled medialunas and pre-order for pickup or delivery, subject to availability.";
+    ? "Medialunas argentinas artesanales en Nueva York. Pide clásicas y rellenas para retirar en East Harlem, Manhattan, o para entrega local."
+    : "Handmade Argentine medialunas in NYC. Preorder classic and filled medialunas for pickup in East Harlem, Manhattan, or local delivery.";
   return { ...common, ...seoMetadata(path, locale, title, description, media.heroUrl) };
 }
 export const viewport: Viewport = { themeColor: "#490000" };
