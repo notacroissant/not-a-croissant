@@ -29,6 +29,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const path = requestHeaders.get("x-nac-seo-path") || "";
   const es = locale === "es";
   const common: Metadata = {
+    ...(path === "/" && { verification: { google: "iGNVW6cd2apq_jT41F5vmM9WbXYkv1ZCqIxvJCUKa1k" } }),
     metadataBase: new URL(SEO_ORIGIN), manifest: "/manifest.webmanifest",
     appleWebApp: { capable: true, title: "Not a Croissant", statusBarStyle: "default" },
     // Keep file-based icon.png/apple-icon.png; do not override with icons.apple.
