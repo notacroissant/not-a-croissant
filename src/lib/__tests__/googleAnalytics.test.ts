@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { googlePublicPage, googlePublicReferrer } from "../googleAnalytics";
+import { CATALOG } from "../catalog";
+import { productPath } from "../seo";
 
 describe("Google Analytics public URL boundary", () => {
   const origin = "https://www.notacroissant.com";
@@ -9,6 +11,12 @@ describe("Google Analytics public URL boundary", () => {
   });
   it.each(["/app/admin", "/app/order", "/app/order/private", "/app/checkout", "/app/account", "/products/private", "/api/analytics/funnel", "/constructor"])("rejects %s", path => {
     expect(googlePublicPage(origin + path)).toBeNull();
+  });
+  it.each(CATALOG)("accepts the canonical storefront route for $id", product => {
+    const path = productPath(product);
+    expect(googlePublicPage(origin + path + "?source=test#details")).toEqual({
+      page_location: origin + path, page_title: expect.any(String),
+    });
   });
   it("rejects previews and external hosts", () => {
     expect(googlePublicPage("https://not-a-croissant.vercel.app/")).toBeNull();

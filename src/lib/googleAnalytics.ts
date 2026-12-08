@@ -4,10 +4,10 @@ export const GOOGLE_ANALYTICS_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_ANALYTICS
 export const GOOGLE_ANALYTICS_ORIGIN = "https://www.notacroissant.com";
 const pages: Record<string, string> = {
   "/": "Home", "/app": "Shop", "/medialunas": "Medialunas", "/catering": "Catering",
-  "/products/clasicas-fresh": "Classic medialunas", "/products/clasicas-frozen": "Frozen medialunas",
-  "/products/rellenas-dulce-de-leche": "Dulce de leche medialunas",
-  "/products/rellenas-jamon-queso": "Ham and cheese medialunas",
-  "/products/rellenas-crema-pastelera": "Pastry cream medialunas",
+  "/products/cf": "Classic medialunas", "/products/cz": "Frozen medialunas",
+  "/products/dl": "Dulce de leche medialunas",
+  "/products/jq": "Ham and cheese medialunas",
+  "/products/cp": "Pastry cream medialunas",
 };
 export function googlePublicPage(href: string) {
   try {
