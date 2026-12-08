@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/context/I18nContext";
 import { choosePrivacy, usePrivacy } from "@/lib/privacyClient";
+import { GOOGLE_ANALYTICS_ENABLED } from "@/lib/googleAnalytics";
 import Image from "next/image";
 import "./cookie-banner.css";
 
@@ -30,7 +31,7 @@ export default function CookieBanner() {
   }, [visible, choice]);
   const close = () => { setOpened(false); returnFocus.current?.focus(); };
   function choose(analytics: boolean) {
-    if (!choosePrivacy(analytics)) { setError(true); return; }
+    if (!choosePrivacy(analytics, GOOGLE_ANALYTICS_ENABLED)) { setError(true); return; }
     setError(false); close();
   }
   if (!visible) return null;
@@ -43,6 +44,7 @@ export default function CookieBanner() {
       <p id="cookie-description">{en
         ? "Essential cookies keep the shop working. Optional analytics measures visits and purchases only with your permission. You can shop either way and change your choice in Cookie preferences."
         : "Las cookies necesarias mantienen la tienda funcionando. La analítica opcional mide visitas y compras solo con tu permiso. Puedes comprar con cualquiera de las dos opciones y cambiar tu elección en Preferencias de cookies."}
+        {GOOGLE_ANALYTICS_ENABLED && (en ? " This includes Google Analytics for public page visits." : " Incluye Google Analytics para las visitas a páginas públicas.")}
         {choice === null && (en ? " Tap outside for necessary only." : " Toca fuera para seguir solo con las necesarias.")}</p>
       <a href="/privacy#purchase-measurement">{en ? "Privacy & cookie details" : "Privacidad y cookies"}</a>
       {signal && <p role="status">{en ? "Your browser requests privacy. Optional analytics will stay off." : "Tu navegador pide privacidad. La analítica opcional seguirá desactivada."}</p>}
