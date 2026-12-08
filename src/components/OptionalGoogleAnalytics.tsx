@@ -25,6 +25,14 @@ function disable(resetPage = true) {
 }
 function loadTag() {
   if (ready || loadingTag) return;
+  const w = google();
+  const layer = w.dataLayer ||= [];
+  if (!w.gtag) {
+    // The Google tag command queue expects the original arguments object.
+    // eslint-disable-next-line prefer-rest-params
+    w.gtag = function () { layer.push(arguments); };
+    w.gtag("consent", "default", denied);
+  }
   loadingTag = true;
   const script = document.createElement("script");
   script.src = "https://www.googletagmanager.com/gtag/js?id=" + GOOGLE_ANALYTICS_ID;
@@ -51,16 +59,8 @@ export default function OptionalGoogleAnalytics() {
       }
       if (!ready) { disable(false); loadTag(); return; }
       const w = google();
-      const layer = w.dataLayer ||= [];
-      if (!w.gtag) {
-        // The Google tag command queue expects the original arguments object.
-        // eslint-disable-next-line prefer-rest-params
-        w.gtag = function () { layer.push(arguments); };
-      }
-      if (!configured) {
-        w.gtag("consent", "default", denied);
-        w.gtag("js", new Date());
-      }
+      if (!w.gtag) { disable(); return; }
+      if (!configured) w.gtag("js", new Date());
       w["ga-disable-G-T7WGQJMNQH"] = false;
       if (!active) w.gtag("consent", "update", { ...denied, analytics_storage: "granted" });
       active = true;
