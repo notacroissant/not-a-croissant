@@ -121,6 +121,7 @@ beforeEach(async () => {
   if (!HAY_EMULADOR) return;
   refundsCreate.mockClear(); cancelIntent.mockClear(); retrieveIntent.mockClear();
   await db.doc(`orders/${ORDER_ID}`).delete().catch(() => {});
+  await db.doc("config/store").delete();
   for (const id of Object.keys(CATALOG_BY_ID)) await db.doc(`products/${id}`).delete().catch(() => {});
 });
 
@@ -217,11 +218,82 @@ describe.skipIf(!HAY_EMULADOR)("editar un pedido contra Firestore", () => {
     expect(o.discountReason).toBe("se retrasó la horneada");
   });
 
-  it("un descuento sin motivo no se guarda", async () => {
-    await sembrar([linea("cf", 2)], { cf: 10 });
+  it.each([0, 300])("un descuento nuevo o modificado sin motivo no se guarda (antes: %i)", async discountCents => {
+    await sembrar([linea("cf", 2)], { cf: 10 }, { totalCents: 6000 - discountCents, discountCents });
+    const antes = await pedido();
     const res = await editar({ items: [{ productId: "cf", qty: 2 }], discount: { mode: "fixed", value: 500, reason: "  " } });
     expect(res.status).toBe(400);
-    expect((await pedido()).totalCents).toBe(6000);
+    expect((await res.json()).error).toContain("motivo");
+    expect(await pedido()).toEqual(antes);
+    expect(await stockDe("cf")).toBe(10);
+  });
+
+  it.each(["paid", "pending"] as const)("conserva un cupón sin motivo al añadir $10 de envío (%s)", async paymentStatus => {
+    await db.doc("config/store").set({ deliveryFeeCents: 1000 });
+    await sembrar([linea("cf", 1)], { cf: 10 }, {
+      paymentStatus,
+      paymentMethod: "zelle",
+      totalCents: 2700,
+      discountCents: 300,
+      discountReason: null,
+      couponCode: "ARGNY10",
+    });
+
+    const res = await editar({
+      items: [{ productId: "cf", qty: 1 }],
+      discount: { mode: "fixed", value: 300, reason: "" },
+      fulfillment: "delivery",
+      address: { line1: "10 Test St", city: "New York", zip: "11385" },
+    });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      totalCents: 3700,
+      outcome: paymentStatus === "paid" ? "due" : "none",
+      outcomeCents: paymentStatus === "paid" ? 1000 : 0,
+    });
+    const o = await pedido();
+    expect(o).toMatchObject({
+      fulfillment: "delivery", totalCents: 3700, deliveryFeeCents: 1000,
+      discountCents: 300, discountReason: null, couponCode: "ARGNY10", paymentStatus,
+      balanceDueCents: paymentStatus === "paid" ? 1000 : 0,
+      address: { line1: "10 Test St", city: "New York", zip: "11385" },
+    });
+    if (paymentStatus === "paid") expect(o.chargedCents).toBe(2700);
+    else {
+      expect(o.chargedCents).toBeUndefined();
+      expect(o.paidAt).toBeUndefined();
+    }
+    expect(await stockDe("cf")).toBe(10);
+    expect(refundsCreate).not.toHaveBeenCalled();
+    expect(cancelIntent).not.toHaveBeenCalled();
+  });
+
+  it("guarda una edición que solo añade el motivo de un descuento existente", async () => {
+    await sembrar([linea("cf", 1)], { cf: 10 }, {
+      totalCents: 2700, discountCents: 300, discountReason: null, couponCode: "ARGNY10",
+    });
+    const res = await editar({
+      items: [{ productId: "cf", qty: 1 }],
+      discount: { mode: "fixed", value: 300, reason: "  Cupón ARGNY10  " },
+    });
+    expect(res.status).toBe(200);
+    expect((await res.json()).unchanged).not.toBe(true);
+    expect(await pedido()).toMatchObject({ totalCents: 2700, discountCents: 300, discountReason: "Cupón ARGNY10" });
+    expect(await stockDe("cf")).toBe(10);
+  });
+
+  it("no borra el motivo guardado de un descuento positivo", async () => {
+    await sembrar([linea("cf", 1)], { cf: 10 }, {
+      totalCents: 2700, discountCents: 300, discountReason: "Compensación por demora",
+    });
+    const antes = await pedido();
+    const res = await editar({
+      items: [{ productId: "cf", qty: 1 }],
+      discount: { mode: "fixed", value: 300, reason: "" },
+    });
+    expect(res.status).toBe(400);
+    expect(await pedido()).toEqual(antes);
   });
 
   it("vaciar el pedido se rechaza y manda a Cancelar", async () => {

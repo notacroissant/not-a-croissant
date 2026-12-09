@@ -1,0 +1,4 @@
+/* Google appends suggestions to body, outside the order sheet (z-index 1000). */
+body:has(.nac-admin-address-input) .pac-container {
+  z-index: 1100;
+}

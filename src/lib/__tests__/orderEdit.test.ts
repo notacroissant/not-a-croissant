@@ -5,6 +5,7 @@ import {
   chargedCentsOf,
   discountCentsFor,
   lineChanges,
+  missingDiscountReason,
   netPaidCents,
   paymentOutcome,
   recalcOrder,
@@ -157,6 +158,52 @@ describe("el descuento", () => {
       reason: "x".repeat(MAX_REASON_LEN + 50),
     });
     expect(largo.discountReason.length).toBe(MAX_REASON_LEN);
+  });
+});
+
+describe("el motivo al conservar o cambiar un descuento", () => {
+  it.each([undefined, null, "", "  "])("conserva un descuento anterior sin pedirle un motivo nuevo (%s)", discountReason => {
+    expect(missingDiscountReason(
+      { discountCents: 300, discountReason },
+      { discountCents: 300, discountReason: "" }
+    )).toBe(false);
+  });
+
+  it.each([0, 300, 700])("exige motivo al cambiar de %i a 500 centavos", discountCents => {
+    expect(missingDiscountReason(
+      { discountCents, discountReason: null },
+      { discountCents: 500, discountReason: "  " }
+    )).toBe(true);
+  });
+
+  it("no permite borrar un motivo guardado mientras se conserva el descuento", () => {
+    expect(missingDiscountReason(
+      { discountCents: 300, discountReason: "Compensación por demora" },
+      { discountCents: 300, discountReason: "" }
+    )).toBe(true);
+  });
+
+  it("permite quitar el descuento y su motivo", () => {
+    expect(missingDiscountReason(
+      { discountCents: 300, discountReason: "Compensación por demora" },
+      { discountCents: 0, discountReason: "" }
+    )).toBe(false);
+  });
+
+  it("permite un descuento nuevo cuando tiene motivo", () => {
+    expect(missingDiscountReason(
+      { discountCents: 0, discountReason: null },
+      { discountCents: 300, discountReason: "  Compensación por demora  " }
+    )).toBe(false);
+  });
+
+  it("compara el descuento efectivo cuando se expresa como porcentaje", () => {
+    const o = pedido({ items: [linea("cf", 1)], totalCents: 2700, discountCents: 300 });
+    const discount: EditDiscount = { mode: "percent", value: 10, reason: "" };
+    const mismo = recalcOrder(o, CAT, [{ productId: "cf", qty: 1 }], discount);
+    expect(missingDiscountReason(o, mismo)).toBe(false);
+    const ampliado = recalcOrder(o, CAT, [{ productId: "cf", qty: 2 }], discount);
+    expect(missingDiscountReason(o, ampliado)).toBe(true);
   });
 });
 

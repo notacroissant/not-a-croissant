@@ -10,6 +10,8 @@ vi.mock("@/components/useStoreConfig", () => ({ useStoreConfig: () => ({ cardFee
 vi.mock("@/components/admin/EmailHistory", () => ({ default: () => null }));
 vi.mock("@/components/admin/PaymentDateField", () => ({ default: () => null }));
 vi.mock("@/components/admin/ComprobanteZelle", () => ({ default: () => null }));
+vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({ getToken: async () => null }) }));
+vi.mock("@/lib/maps", () => ({ mapsEnabled: () => false, ensureMaps: async () => null }));
 const sample: Order = {
   id: "edit-order", orderNum: "TEST-1", userId: "customer", customerName: "Cliente de prueba", customerEmail: "", paymentStatus: "paid", paymentMethod: "card",
   totalCents: 2000, chargedCents: 2000, refundedCents: 0, deliveryFeeCents: 0, cardFeeCents: 0, fulfillment: "pickup", status: 0,
