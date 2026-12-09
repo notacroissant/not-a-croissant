@@ -219,6 +219,15 @@ export default function DeliveryAvailability({ locale, config, initialAddress, r
         const components = autocomplete?.getPlace().address_components;
         if (!components?.length || cancelled) return;
         const part = (name: string) => components.find(component => component.types.includes(name))?.long_name || "";
+        const typedNumber = draftRef.current.line1.match(/^\s*(\d+(?:-\d+)?[a-z]?)\s+/i)?.[1]?.toLowerCase();
+        const selectedNumber = part("street_number").trim().toLowerCase();
+        // A still-visible prediction can belong to an earlier query. Keep the
+        // completed house number the customer typed, including Queens numbers.
+        if (typedNumber && selectedNumber && typedNumber !== selectedNumber) {
+          // Google may already have replaced the input's DOM value directly.
+          if (streetRef.current) streetRef.current.value = draftRef.current.line1;
+          return;
+        }
         const line1 = [part("street_number"), part("route")].filter(Boolean).join(" ");
         if (!line1) return;
         editAddress({ line1, city: part("locality") || part("sublocality_level_1") || part("sublocality") || part("postal_town"), zip: part("postal_code") }, true);
