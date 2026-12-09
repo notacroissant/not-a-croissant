@@ -41,7 +41,7 @@ export function textoDeDireccion(a: { line1?: string; city?: string; state?: str
  */
 export async function comprobarDireccion(texto: string): Promise<DireccionResuelta | null> {
   const key = (process.env.GOOGLE_MAPS_SERVER_KEY || "").trim();
-  if (!key || !texto.trim()) return null;
+  if (!key || !texto.trim() || texto.length > 500) return null;
 
   const url = new URL(BASE);
   url.searchParams.set("address", texto);

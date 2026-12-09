@@ -9,7 +9,7 @@ import { localeHref } from "@/lib/seo";
 import { loginUrl } from "@/lib/nav";
 import { customerOrderStatus, type GuestOrderLinkSummary, type LockedOrderLink } from "@/lib/customerOrderSummary";
 import { ORDER_SUPPORT_EMAIL } from "@/lib/orderSupport";
-import { serviceDateLabel } from "@/lib/serviceSchedule";
+import { orderTimeWindowLabel, serviceDateLabel } from "@/lib/serviceSchedule";
 import { fmtCents } from "@/lib/format";
 import OrderLinkVerification from "@/components/portal/OrderLinkVerification";
 import PickupDetails from "@/components/portal/PickupDetails";
@@ -142,7 +142,7 @@ function GuestOrderDetails({ order, locale }: { order: GuestOrderLinkSummary; lo
     <section className={`${styles.card} ${styles.status}`}>
       <h2 aria-live="polite">{customerOrderStatus(order, locale)}</h2>
       <p>{paymentLabels[order.paymentStatus]}</p>
-      {order.date && <p>{serviceDateLabel(order.date, locale)}</p>}
+      {order.date && <p>{serviceDateLabel(order.date, locale)}{order.deliveryWindowStart ? ` · ${orderTimeWindowLabel(order, locale)}` : ""}</p>}
       {address && <p>{address}</p>}
       {order.pickupDetails && <PickupDetails details={order.pickupDetails} locale={locale} />}
     </section>

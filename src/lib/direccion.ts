@@ -33,6 +33,9 @@ export interface DireccionResuelta {
   line1: string;
   city: string;
   state: string;
+  /** Trusted Google administrative components, kept separate from the city label. */
+  borough?: string;
+  county?: string;
   zip: string;
   lat: number | null;
   lng: number | null;
@@ -63,6 +66,8 @@ const VACIA: DireccionResuelta = {
   line1: "",
   city: "",
   state: "",
+  borough: "",
+  county: "",
   zip: "",
   lat: null,
   lng: null,
@@ -91,10 +96,13 @@ export function resolverDireccion(r: ResultadoGoogle | null | undefined): Direcc
   const calle = de(r, "route")?.long_name?.trim() ?? "";
   const city =
     de(r, "locality")?.long_name?.trim() ||
+    de(r, "sublocality_level_1")?.long_name?.trim() ||
     de(r, "sublocality")?.long_name?.trim() ||
     de(r, "postal_town")?.long_name?.trim() ||
     "";
   const state = de(r, "administrative_area_level_1")?.short_name?.trim() ?? "";
+  const borough = de(r, "sublocality_level_1")?.long_name?.trim() || de(r, "sublocality")?.long_name?.trim() || "";
+  const county = de(r, "administrative_area_level_2")?.long_name?.trim() ?? "";
   const zip = de(r, "postal_code")?.long_name?.trim() ?? "";
   const tipo = r.geometry?.location_type ?? "";
 
@@ -102,6 +110,8 @@ export function resolverDireccion(r: ResultadoGoogle | null | undefined): Direcc
     line1: [numero, calle].filter(Boolean).join(" "),
     city,
     state,
+    borough,
+    county,
     zip,
     lat: lat as number,
     lng: lng as number,

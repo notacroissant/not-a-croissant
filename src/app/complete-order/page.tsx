@@ -9,7 +9,7 @@ import { useI18n } from "@/context/I18nContext";
 import { compressImage, DOC_OPTS } from "@/lib/imageCompress";
 import { fmtCents } from "@/lib/format";
 import { customerOrderStatus, type CustomerOrderSummary, type LockedOrderLink } from "@/lib/customerOrderSummary";
-import { serviceDateLabel, timeSlotLabel } from "@/lib/serviceSchedule";
+import { serviceDateLabel, orderTimeWindowLabel } from "@/lib/serviceSchedule";
 import styles from "./tracking.module.css";
 import { customerOrderNextStep } from "@/lib/customerOrderNextStep";
 import { ORDER_SUPPORT_EMAIL } from "@/lib/orderSupport";
@@ -272,7 +272,7 @@ export default function CompleteOrderPage() {
       <section className={styles.card} aria-label={en ? "Delivery or pickup" : "Entrega o retiro"}>
         <h2>{order.fulfillment === "delivery" ? (en ? "Delivery" : "Entrega") : (en ? "Pickup" : "Retiro")}</h2>
         <strong>{order.date ? serviceDateLabel(order.date, locale) : (en ? "Date to be arranged" : "Fecha por coordinar")}</strong>
-        <p className={styles.muted}>{order.confirmedDate ? (en ? "Confirmed date" : "Fecha confirmada") : (en ? "Requested date · awaiting confirmation" : "Fecha solicitada · pendiente de confirmación")} · {timeSlotLabel(order.timeSlot, locale)}</p>
+        <p className={styles.muted}>{order.confirmedDate ? (en ? "Confirmed date" : "Fecha confirmada") : (en ? "Requested date · awaiting confirmation" : "Fecha solicitada · pendiente de confirmación")} · {orderTimeWindowLabel(order, locale)}</p>
         {order.fulfillment === "delivery" && <><p>{addressText(order.address) || (en ? "Delivery address not yet confirmed." : "Dirección de entrega aún sin confirmar.")}</p>{order.address?.instructions && <p className={styles.muted}>{order.address.instructions}</p>}</>}
         {order.fulfillment === "pickup" && !order.cancelled && order.paymentStatus !== "refunded" && (order.pickupDetails
           ? <PickupDetails details={order.pickupDetails} locale={locale} />

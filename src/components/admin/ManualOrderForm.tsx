@@ -26,6 +26,7 @@ import { IconLabel } from "@/components/ui/Icon";
 import TimeSlotPicker from "@/components/TimeSlotPicker";
 import { deliveryDateWarning, type TimeSlot } from "@/lib/serviceSchedule";
 import DireccionAdmin from "@/components/admin/DireccionAdmin";
+import DeliveryAreaException from "./DeliveryAreaException";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import type { Order, Product } from "@/lib/types";
 import QtyStepper from "@/components/ui/QtyStepper";
@@ -188,6 +189,7 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
   const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries((aiDraft?.items || []).map(i => [i.productId, i.qty])));
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery" | "">(aiDraft ? aiDraft.fulfillment || "" : "pickup");
   const [addr, setAddr] = useState({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
+  const [deliveryAreaException, setDeliveryAreaException] = useState(false);
   // El envío de un mayorista se escribe: depende de dónde esté. En dólares,
   // como se teclea; a centavos sólo al mandarlo.
   const [envio, setEnvio] = useState("");
@@ -277,6 +279,7 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
 
 
   function reset() {
+    setDeliveryAreaException(false);
     setWeeklyPlan(false); setWeeks(4); setReceived(""); setPlanPaidAt(newYorkDateTime(Date.now())); planAttempt.current = null;
     setName(""); setPhone(""); setEmail(""); setQty({}); setFulfillment("pickup");
     setAddr({ line1: "", line2: "", city: "New York", zip: "", instructions: "" });
@@ -316,6 +319,7 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
         date,
         timeSlot,
         address: fulfillment === "delivery" ? addr : null,
+        deliveryAreaException: fulfillment === "delivery" && deliveryAreaException,
         paid,
         paymentMethod: method,
         wholesale,
@@ -492,6 +496,7 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
               pedidos que dictó alguien por teléfono, y era el único donde la
               dirección no pasaba por ningún lado. */}
           <DireccionAdmin addr={addr} setAddr={setAddr} />
+          <DeliveryAreaException checked={deliveryAreaException} onChange={setDeliveryAreaException} />
 
           {/* A un mayorista el envío se le pone a mano: la tarifa plana de la
               casa es para el cliente del barrio, y un mayorista puede estar a

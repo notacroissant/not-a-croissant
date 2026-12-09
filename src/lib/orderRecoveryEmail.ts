@@ -26,6 +26,8 @@ export async function ensureOrderRecoveryEmail(orderId: string, userId: string) 
         items,
         requestedDate: typeof order.pickupDate === "string" ? order.pickupDate : null,
         timeSlot: order.timeSlot === "morning" || order.timeSlot === "midday" ? order.timeSlot : null,
+        deliveryWindowStart: order.deliveryWindowStart,
+        deliveryWindowEnd: order.deliveryWindowEnd,
       });
     await sendEmail({ orderId, dedupeKey: "order-created-customer", to: order.customerEmail, ...mail });
   } catch (error) {

@@ -2,7 +2,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { emulatorDb } from "./emulatorDb";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/direccionServer", () => ({ comprobarDireccion: async () => ({ precision: "aproximada", state: "NY" }), textoDeDireccion: (a: object) => JSON.stringify(a) }));
+const geography = vi.hoisted(() => ({ geocode: vi.fn() }));
+vi.mock("@/lib/direccionServer", () => ({ comprobarDireccion: geography.geocode, textoDeDireccion: (a: object) => JSON.stringify(a) }));
 
 /**
  * El pedido manual contra un Firestore de verdad.
@@ -86,6 +87,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   if (!HAY_EMULADOR) return;
+  geography.geocode.mockReset().mockResolvedValue({ precision: "aproximada", state: "NY", county: "Kings County" });
   await db.doc("config/store").set({ deliveryFeeCents: TARIFA_CASA });
   await db.doc("products/cf").set({
     id: "cf", nameEs: "Clásicas fresh", nameEn: "Classic", emoji: "🥐", unit: "dozen",
@@ -98,6 +100,35 @@ beforeEach(async () => {
 });
 
 afterEach(() => vi.restoreAllMocks());
+
+describe.skipIf(!HAY_EMULADOR)("explicit staff delivery area exception", () => {
+  it("rejects Queens by default, then saves an explicit NY exception with the order", async () => {
+    geography.geocode.mockResolvedValue({ precision: "aproximada", state: "NY", county: "Queens County" });
+    const before = (await db.collection("orders").get()).size;
+    const rejected = await crear({});
+    expect(rejected.res.status).toBe(400);
+    expect((await db.collection("orders").get()).size).toBe(before);
+    const accepted = await crear({ deliveryAreaException: true });
+    expect(accepted.res.status).toBe(200);
+    expect(await pedidoCreado(accepted.json.orderId!)).toMatchObject({ deliveryAreaException: true, paymentStatus: "pending" });
+  });
+  it.each([null, { state: "NJ", county: "Hudson County" }])("cannot authorize an unverified or out-of-state address: %j", async result => {
+    geography.geocode.mockResolvedValue(result);
+    const before = (await db.collection("orders").get()).size;
+    expect((await crear({ deliveryAreaException: true })).res.status).toBe(result ? 400 : 503);
+    expect((await db.collection("orders").get()).size).toBe(before);
+  });
+  it("uses configured zones without recording an unnecessary exception", async () => {
+    await db.doc("config/store").update({ deliveryBoroughs: ["Queens"] });
+    geography.geocode.mockResolvedValue({ precision: "aproximada", state: "NY", county: "Queens County" });
+    const result = await crear({});
+    expect(result.res.status).toBe(200);
+    expect((await pedidoCreado(result.json.orderId!)).deliveryAreaException).toBe(false);
+  });
+  it("requires a boolean authorization, not a truthy string", async () => {
+    expect((await crear({ deliveryAreaException: "true" })).res.status).toBe(400);
+  });
+});
 
 describe.skipIf(!HAY_EMULADOR)("excepción de anticipación exclusiva de pedidos manuales", () => {
   it.each(["pickup", "delivery"])("permite al equipo crear un pedido %s para hoy", async fulfillment => {

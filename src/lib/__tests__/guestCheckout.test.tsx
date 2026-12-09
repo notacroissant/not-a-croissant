@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   locale: "es" as "es" | "en",
   pathname: "/app/checkout", search: "",
   getDoc: vi.fn(), upload: vi.fn(async () => {}),
+  request: vi.fn<typeof fetch>(), availability: vi.fn<typeof fetch>(),
   date: "2099-09-19", fulfillment: "pickup", timeSlot: "morning" as "morning" | null, maps: false, setPreferredDate: vi.fn(), setFulfillment: vi.fn(),
   beginGuest: vi.fn(async () => "guest-id-token"), getToken: vi.fn(async (): Promise<string | null> => null),
   openGuest: vi.fn(async () => {}), logout: vi.fn(async () => {}), push: vi.fn(), replace: vi.fn(), clear: vi.fn(),
@@ -71,11 +72,21 @@ beforeEach(() => {
   vi.stubGlobal("crypto", { randomUUID, subtle: { digest: async (_algorithm: string, data: Uint8Array) => createHash("sha256").update(data).digest() } });
   vi.clearAllMocks(); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ orderId: "guest-order", orderNum: "TEST-1", totalCents: 3000, requiresPayment: true, clientSecret: "test-client-secret" }))));
+  mocks.request.mockReset().mockImplementation(async () => new Response(JSON.stringify({ orderId: "guest-order", orderNum: "TEST-1", totalCents: 3000, requiresPayment: true, clientSecret: "test-client-secret" })));
+  mocks.availability.mockReset().mockImplementation(async (_url, init) => {
+    const draft = JSON.parse(String(init?.body));
+    return new Response(JSON.stringify({ coverage: "eligible", code: null,
+      address: { line1: draft.line1, city: draft.city, zip: draft.zip, state: "NY", borough: "Manhattan", lat: 40.79, lng: -73.94 },
+      formattedAddress: `${draft.line1}, ${draft.city}, NY ${draft.zip}`, message: "Llegamos a esta dirección." }));
+  });
+  // Exercise the real public coverage component independently of order/coupon/access responses.
+  vi.stubGlobal("fetch", vi.fn((url: RequestInfo | URL, init?: RequestInit) => url === "/api/delivery/availability"
+    ? mocks.availability(url, init) : mocks.request(url, init)));
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 async function fill(selector: string, value: string) {
   const input = host.querySelector<HTMLInputElement>(selector)!;
+  expect(input, `Missing checkout field: ${selector}`).not.toBeNull();
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -116,7 +127,7 @@ it.each(["es", "en"] as const)("lets a guest reach card payment with email updat
 it.each(["card", "zelle"])("resumes the saved %s order after reload without posting another order", async method => {
   mocks.memberId = "member-a";
   mocks.getToken.mockResolvedValue("member-id-token");
-  vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ orderId: "resume-order", orderNum: "TEST-RESUME", totalCents: 3000, requiresPayment: method === "card", clientSecret: method === "card" ? "test-client-secret" : null })));
+  mocks.request.mockResolvedValue(new Response(JSON.stringify({ orderId: "resume-order", orderNum: "TEST-RESUME", totalCents: 3000, requiresPayment: method === "card", clientSecret: method === "card" ? "test-client-secret" : null })));
   await act(async () => root.render(createElement(CheckoutPage)));
   expect(host.querySelector('.quick-payment-choice[aria-pressed="true"]')?.textContent).toContain("Zelle");
   if (method === "card") await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".quick-payment-choice")].find(b => b.textContent?.includes("Apple Pay"))!.click());
@@ -135,10 +146,22 @@ it.each(["card", "zelle"])("resumes the saved %s order after reload without post
 it("guides a guest through missing fields without starting an order or requesting SMS consent", async () => {
   mocks.fulfillment = "delivery"; mocks.qty = 2;
   await act(async () => root.render(createElement(CheckoutPage)));
-  for (const [field, value] of [["name", "Guest customer"], ["email", "guest@example.com"], ["phone", "2125551234"], ["street", "123 Main St"], ["zip", "10029"]]) {
-    await act(async () => submit().click());
+  expect(submit().disabled).toBe(true);
+  for (const [field, value] of [["street", "123 Main St"], ["zip", "10029"]]) {
+    await checkDelivery();
     expect(document.activeElement).toBe(host.querySelector(`[data-checkout-field="${field}"]`));
     expect(fetch).not.toHaveBeenCalled();
+    expect(mocks.beginGuest).not.toHaveBeenCalled();
+    await fill(`[data-checkout-field="${field}"]`, value);
+  }
+  await checkDelivery();
+  expect(host.querySelector('[data-coverage="eligible"]')).not.toBeNull();
+  expect(mocks.availability).toHaveBeenCalledTimes(1);
+  expect(mocks.beginGuest).not.toHaveBeenCalled();
+  for (const [field, value] of [["name", "Guest customer"], ["email", "guest@example.com"], ["phone", "2125551234"]]) {
+    await act(async () => submit().click());
+    expect(document.activeElement).toBe(host.querySelector(`[data-checkout-field="${field}"]`));
+    expect(mocks.request).not.toHaveBeenCalled();
     expect(mocks.beginGuest).not.toHaveBeenCalled();
     await fill(`[data-checkout-field="${field}"]`, value);
   }
@@ -155,7 +178,7 @@ it("keeps a valid checkout receipt after cancel or an invalid replacement and se
   Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
   try {
     mocks.pathname = "/app/order";
-    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ orderId: "guest-order", orderNum: "TEST-1", totalCents: 3000, requiresPayment: false })));
+    mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({ orderId: "guest-order", orderNum: "TEST-1", totalCents: 3000, requiresPayment: false })));
     await act(async () => root.render(createElement(CheckoutPage)));
     await act(async () => submit().click());
     await fill('input[autocomplete="name"]', "Guest customer");
@@ -214,7 +237,7 @@ it("clears the checkout cart once after a Stripe return reload, then preserves a
 });
 
 it("keeps the form and explains an order failure instead of advancing to payment", async () => {
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ error: "Ese día ya está completo." }), { status: 409 }));
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({ error: "Ese día ya está completo." }), { status: 409 }));
   await act(async () => root.render(createElement(CheckoutPage)));
   await fill('input[autocomplete="name"]', "Guest customer");
   await fill('input[type="email"]', "guest@example.com");
@@ -226,7 +249,7 @@ it("keeps the form and explains an order failure instead of advancing to payment
 });
 
 it("reuses the request ID after a lost response and a page refresh", async () => {
-  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Network error"));
+  mocks.request.mockRejectedValueOnce(new TypeError("Network error"));
   await act(async () => root.render(createElement(CheckoutPage)));
   await fill('input[autocomplete="name"]', "Guest customer");
   await fill('input[type="email"]', "guest@example.com");
@@ -246,7 +269,7 @@ it("reuses the request ID after a lost response and a page refresh", async () =>
 });
 
 it("starts a new attempt after a definite rejection while keeping the form", async () => {
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ error: "Try another date" }), { status: 409 }));
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({ error: "Try another date" }), { status: 409 }));
   await act(async () => root.render(createElement(CheckoutPage)));
   await fill('input[autocomplete="name"]', "Guest customer");
   await fill('input[type="email"]', "guest@example.com");
@@ -258,7 +281,7 @@ it("starts a new attempt after a definite rejection while keeping the form", asy
 });
 
 it("keeps the request ID when the server asks to retry an uncertain result", async () => {
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ error: "Please retry", retryable: true }), { status: 503 }));
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({ error: "Please retry", retryable: true }), { status: 503 }));
   await act(async () => root.render(createElement(CheckoutPage)));
   await fill('input[autocomplete="name"]', "Guest customer");
   await fill('input[type="email"]', "guest@example.com");
@@ -300,24 +323,42 @@ it("preserves a valid explicit delivery date when changing fulfillment", async (
   expect(mocks.setPreferredDate).not.toHaveBeenCalled();
 });
 
+async function checkDelivery() {
+  const card = host.querySelector('[data-checkout-field="street"]')!.closest('[aria-labelledby]')!;
+  const check = card.querySelector<HTMLButtonElement>('button')!;
+  expect(check).not.toBeNull();
+  await act(async () => check.click());
+}
+
+async function fillDeliveryAddress() {
+  await fill('[data-checkout-field="street"]', "123 Main St");
+  await fill('[data-checkout-field="city"]', "New York");
+  await fill('[data-checkout-field="zip"]', "10029");
+}
+
 async function fillManualDelivery() {
-  await fill('input[autocomplete="name"]', "Guest customer");
-  await fill('input[type="email"]', "guest@example.com");
-  await fill('input[type="tel"]', "2125551234");
-  await fill(`input[placeholder="${t(mocks.locale, "delivery.street")}"]`, "123 Main St");
-  await fill(`input[placeholder="${t(mocks.locale, "delivery.zip")}"]`, "10029");
+  await fillDeliveryAddress();
+  await checkDelivery();
+  expect(host.querySelector('[data-coverage="eligible"]')).not.toBeNull();
+  await fill('[data-checkout-field="name"]', "Guest customer");
+  await fill('[data-checkout-field="email"]', "guest@example.com");
+  await fill('[data-checkout-field="phone"]', "2125551234");
 }
 
 it("lets a guest submit a manual delivery address for server validation when Maps autocomplete is unavailable", async () => {
   mocks.fulfillment = "delivery";
   mocks.maps = true;
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ orderId: "delivery-order", orderNum: "DEL-1", totalCents: 3500, requiresPayment: false })));
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({ orderId: "delivery-order", orderNum: "DEL-1", totalCents: 3500, requiresPayment: false })));
   await act(async () => root.render(createElement(CheckoutPage)));
   await fillManualDelivery();
   expect(submit().disabled).toBe(false);
+  expect(mocks.beginGuest).not.toHaveBeenCalled();
+  expect(vi.mocked(fetch).mock.calls[0]).toEqual(["/api/delivery/availability", expect.objectContaining({
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ line1: "123 Main St", city: "New York", zip: "10029", locale: "es" }),
+  })]);
   await act(async () => submit().click());
-  const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
-  expect(body).toMatchObject({ fulfillment: "delivery", customerPhone: "2125551234", address: { line1: "123 Main St", zip: "10029", lat: null, lng: null } });
+  const body = JSON.parse(String(vi.mocked(fetch).mock.calls.find(([url]) => url === "/api/orders")![1]?.body));
+  expect(body).toMatchObject({ fulfillment: "delivery", customerPhone: "2125551234", address: { line1: "123 Main St", zip: "10029", lat: 40.79, lng: -73.94 } });
   expect(body).toMatchObject({ smsConsent: false, smsConsentLocale: "es", smsConsentVersion: SMS_CONSENT_VERSION });
   expect(mocks.beginGuest).toHaveBeenCalledTimes(1);
   expect(mocks.push).toHaveBeenCalledWith("/app/confirm?order=delivery-order");
@@ -327,38 +368,59 @@ it("lets a guest submit a manual delivery address for server validation when Map
 it("keeps an invalid manual delivery address on the form when server validation rejects it", async () => {
   mocks.fulfillment = "delivery";
   mocks.maps = true;
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ error: "No pudimos confirmar esa dirección." }), { status: 400 }));
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({ error: "No pudimos confirmar esa dirección." }), { status: 400 }));
   await act(async () => root.render(createElement(CheckoutPage)));
   await fillManualDelivery();
   await act(async () => submit().click());
   expect(host.querySelector('#checkout-address-error')?.textContent).toContain("Revisa el número del edificio");
   expect(document.activeElement).toBe(host.querySelector('[data-checkout-field="street"]'));
   expect(document.activeElement?.getAttribute("aria-invalid")).toBe("true");
-  expect(document.activeElement?.getAttribute("aria-describedby")).toBe("checkout-address-error");
+  expect(document.activeElement?.getAttribute("aria-describedby")?.split(/\s+/)).toContain("checkout-address-error");
   expect(mocks.push).not.toHaveBeenCalled();
   expect(mocks.clear).not.toHaveBeenCalled();
   expect(submit().disabled).toBe(false);
 });
 
-it.each(["es", "en"] as const)("explains the New York State restriction without losing the cart or address (%s)", async locale => {
+it.each(["es", "en"] as const)("explains borough coverage before authentication without losing the cart or address (%s)", async locale => {
   mocks.locale = locale; mocks.fulfillment = "delivery";
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(deliveryAreaResponse("DELIVERY_OUTSIDE_NY")), { status: 400 }));
-  await act(async () => root.render(createElement(CheckoutPage))); await fillManualDelivery();
-  await fill('[data-checkout-field="city"]', "Charlotte");
-  await fill('[data-checkout-field="zip"]', "28202");
+  mocks.availability.mockResolvedValueOnce(new Response(JSON.stringify({ coverage: "outside", code: "DELIVERY_OUTSIDE_AREA",
+    address: null, formattedAddress: null, message: deliveryAreaMessage("DELIVERY_OUTSIDE_AREA", locale) })));
+  await act(async () => root.render(createElement(CheckoutPage))); await fillDeliveryAddress();
+  await fill('[data-checkout-field="city"]', "Queens");
+  await fill('[data-checkout-field="zip"]', "11385");
+  await checkDelivery();
+  expect(host.querySelector('[data-coverage="outside"]')?.textContent).toContain(deliveryAreaMessage("DELIVERY_OUTSIDE_AREA", locale));
+  expect(host.querySelector<HTMLInputElement>('[data-checkout-field="city"]')?.value).toBe("Queens");
+  expect(submit().disabled).toBe(true);
   await act(async () => submit().click());
-  expect(host.querySelector("#checkout-address-error")?.textContent).toContain(deliveryAreaMessage("DELIVERY_OUTSIDE_NY", locale));
-  expect(host.querySelector<HTMLInputElement>('[data-checkout-field="city"]')?.value).toBe("Charlotte");
   expect(mocks.clear).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled();
-  await act(async () => submit().click());
-  expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === "/api/orders")).toHaveLength(1);
-  await fill('[data-checkout-field="city"]', "Albany");
-  expect(host.querySelector("#checkout-address-error")).toBeNull();
+  expect(mocks.beginGuest).not.toHaveBeenCalled(); expect(mocks.getToken).not.toHaveBeenCalled();
+  expect(mocks.request).not.toHaveBeenCalled();
+  await fill('[data-checkout-field="city"]', "Manhattan");
+  expect(host.querySelector('[data-coverage="outside"]')).toBeNull();
+  expect(submit().disabled).toBe(true);
+});
+
+it("lets an anonymous customer retry an unverified coverage check before providing contact details", async () => {
+  mocks.locale = "en"; mocks.fulfillment = "delivery";
+  mocks.availability.mockResolvedValueOnce(new Response(JSON.stringify({ coverage: "unverified", code: "DELIVERY_AREA_UNVERIFIED",
+    address: null, formattedAddress: null, message: deliveryAreaMessage("DELIVERY_AREA_UNVERIFIED", "en") }), { status: 503 }));
+  await act(async () => root.render(createElement(CheckoutPage))); await fillDeliveryAddress();
+  await checkDelivery();
+  expect(host.querySelector('[data-coverage="unverified"]')?.textContent).toContain(deliveryAreaMessage("DELIVERY_AREA_UNVERIFIED", "en"));
+  expect(submit().disabled).toBe(true);
+  expect(sessionStorage.getItem("nac_checkout_attempt_v1")).toBeNull();
+  expect(mocks.beginGuest).not.toHaveBeenCalled(); expect(mocks.getToken).not.toHaveBeenCalled();
+  expect(mocks.request).not.toHaveBeenCalled();
+  await checkDelivery();
+  expect(mocks.availability).toHaveBeenCalledTimes(2);
+  expect(host.querySelector('[data-coverage="eligible"]')).not.toBeNull();
+  expect(mocks.beginGuest).not.toHaveBeenCalled(); expect(mocks.request).not.toHaveBeenCalled();
 });
 
 it("allows a new check after an unavailable geocoder without replaying the rejected attempt forever", async () => {
   mocks.locale = "en"; mocks.fulfillment = "delivery";
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(deliveryAreaResponse("DELIVERY_AREA_UNVERIFIED")), { status: 503 }));
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify(deliveryAreaResponse("DELIVERY_AREA_UNVERIFIED")), { status: 503 }));
   await act(async () => root.render(createElement(CheckoutPage))); await fillManualDelivery();
   await act(async () => submit().click());
   expect(host.textContent).toContain(deliveryAreaMessage("DELIVERY_AREA_UNVERIFIED", "en"));
@@ -371,7 +433,7 @@ it("allows a new check after an unavailable geocoder without replaying the rejec
 it("keeps a rebuilt identical basket when an earlier delivery reservation responds late", async () => {
   mocks.fulfillment = "delivery";
   let finish!: (response: Response) => void;
-  vi.mocked(fetch).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  mocks.request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   await act(async () => root.render(createElement(CheckoutPage)));
   await fillManualDelivery();
   await act(async () => submit().click());
@@ -383,7 +445,7 @@ it("keeps a rebuilt identical basket when an earlier delivery reservation respon
 
 it("keeps the basket and allows retry when a successful order response lacks a valid identifier", async () => {
   mocks.fulfillment = "delivery";
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ totalCents: 3500, requiresPayment: false })));
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({ totalCents: 3500, requiresPayment: false })));
   await act(async () => root.render(createElement(CheckoutPage)));
   await fillManualDelivery();
   await act(async () => submit().click());
@@ -397,7 +459,7 @@ it.each(["en", "es"] as const)("opens only tracking and keeps the link private i
   mocks.locale = locale;
   const token = "a".repeat(43);
   window.history.replaceState(null, "", `/guest?lang=${locale}#${token}`);
-  vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify(guestTracking)));
+  mocks.request.mockImplementation(async () => new Response(JSON.stringify(guestTracking)));
   await act(async () => root.render(createElement(StrictMode, null, createElement(GuestAccessPage))));
   expect(window.location.hash).toBe("");
   expect(window.location.search).toBe(`?lang=${locale}`);
@@ -410,7 +472,7 @@ it.each(["en", "es"] as const)("opens only tracking and keeps the link private i
 
 it.each(["es", "en"] as const)("localizes checkout rejections without exposing provider details (%s)", async locale => {
   mocks.locale = locale;
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ error: "Ese día ya está completo. Prueba con otro.", detail: "provider-internal-detail" }), { status: 409 }));
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({ error: "Ese día ya está completo. Prueba con otro.", detail: "provider-internal-detail" }), { status: 409 }));
   await act(async () => root.render(createElement(CheckoutPage)));
   await fill('input[autocomplete="name"]', "Guest customer");
   await fill('input[type="email"]', "guest@example.com");
@@ -426,8 +488,8 @@ it("opens an admin's order link through the existing session", async () => {
   mocks.memberId = "admin";
   mocks.getToken.mockResolvedValueOnce("admin-id-token");
   window.history.replaceState(null, "", `/guest#${"b".repeat(43)}`);
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(guestTracking)));
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ destination: "/app/admin?s=pedidos&q=NOT-123" })));
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify(guestTracking)));
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({ destination: "/app/admin?s=pedidos&q=NOT-123" })));
   await act(async () => root.render(createElement(GuestAccessPage)));
   const open = [...host.querySelectorAll("button")].find(button => button.textContent === "Abrir con mi sesión")!;
   await act(async () => open.click());
@@ -440,8 +502,8 @@ it("keeps an unrelated session intact when the user tries to manage a guest orde
   mocks.memberId = "another-account";
   mocks.getToken.mockResolvedValueOnce("other-id-token");
   window.history.replaceState(null, "", `/guest#${"c".repeat(43)}`);
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(guestTracking)));
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ code: "ACCOUNT_MISMATCH" }), { status: 403 }));
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify(guestTracking)));
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({ code: "ACCOUNT_MISMATCH" }), { status: 403 }));
   await act(async () => root.render(createElement(GuestAccessPage)));
   const open = [...host.querySelectorAll("button")].find(button => button.textContent === "Abrir con mi sesión")!;
   await act(async () => open.click());
@@ -452,7 +514,7 @@ it("keeps an unrelated session intact when the user tries to manage a guest orde
 
 it("creates a Zelle-only link order as a guest without exposing card payment", async () => {
   mocks.pathname = "/app/order";
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ orderId: "link-order", orderNum: "TEST-LINK", totalCents: 3000, requiresPayment: false, clientSecret: null })));
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({ orderId: "link-order", orderNum: "TEST-LINK", totalCents: 3000, requiresPayment: false, clientSecret: null })));
   await act(async () => root.render(createElement(CheckoutPage)));
   expect(host.textContent).not.toContain("Stripe");
   expect(submit().textContent).toContain("Continuar con mis datos");
@@ -482,7 +544,7 @@ it("creates a Zelle-only link order as a guest without exposing card payment", a
 it("lets a guest save the order link and provides a fallback without clipboard access", async () => {
   mocks.guest = true;
   const url = "https://www.notacroissant.com/guest#" + "a".repeat(43);
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ url })));
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({ url })));
   await act(async () => root.render(createElement(GuestOrderNotice, { orderId: "guest-order" })));
   expect(host.textContent).toContain("aunque cierres esta página");
   await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
@@ -493,7 +555,7 @@ it("lets a guest save the order link and provides a fallback without clipboard a
 
 
 it("requires checking the coupon again after the cart changes", async () => {
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ valid: true, code: "PARTNER5", type: "fixed", value: 500, discountCents: 500 })));
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({ valid: true, code: "PARTNER5", type: "fixed", value: 500, discountCents: 500 })));
   await act(async () => root.render(createElement(CheckoutPage)));
   await fill(`input[placeholder="${t("es", "checkout.couponPlaceholder")}"]`, "PARTNER5");
   await act(async () => [...host.querySelectorAll('button')].find(b=>b.textContent===t('es','checkout.couponApply'))!.click());
@@ -513,7 +575,7 @@ it.each(["es", "en"] as const)("offers a private pending-order link without cons
   mocks.locale = locale;
   mocks.memberId = "member-a";
   mocks.getToken.mockResolvedValueOnce("member-id-token");
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ valid: false, reason: "Reserved", pendingOrderId: "pending_123" })));
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({ valid: false, reason: "Reserved", pendingOrderId: "pending_123" })));
   await act(async () => root.render(createElement(CheckoutPage)));
   await applyWelcomeCode();
   expect(host.textContent).toContain(t(locale, "checkout.couponReserved"));
@@ -530,7 +592,7 @@ it.each(["es", "en"] as const)("offers a private pending-order link without cons
 it("removes an obsolete reservation link when the customer checks another code", async () => {
   mocks.memberId = "member-a";
   mocks.getToken.mockResolvedValueOnce("member-id-token").mockResolvedValueOnce("member-id-token");
-  vi.mocked(fetch)
+  mocks.request
     .mockResolvedValueOnce(new Response(JSON.stringify({ valid: false, pendingOrderId: "pending_123" })))
     .mockResolvedValueOnce(new Response(JSON.stringify({ valid: true, code: "PARTNER5", type: "fixed", value: 500 })));
   await act(async () => root.render(createElement(CheckoutPage)));
@@ -546,7 +608,7 @@ it("removes an obsolete reservation link when the customer checks another code",
 it.each([undefined, "../another-account?order=bad"])("does not create a resume link without a valid owned order identifier (%s)", async pendingOrderId => {
   mocks.memberId = "member-a";
   mocks.getToken.mockResolvedValueOnce("member-id-token");
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ valid: false, reason: "Reservation unavailable to this account", pendingOrderId })));
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({ valid: false, reason: "Reservation unavailable to this account", pendingOrderId })));
   await act(async () => root.render(createElement(CheckoutPage)));
   await applyWelcomeCode();
   expect(host.textContent).toContain("Reservation unavailable to this account");
@@ -557,7 +619,7 @@ it("ignores a reservation response after the account changes and can validate fo
   mocks.memberId = "member-a";
   mocks.getToken.mockResolvedValueOnce("member-a-token").mockResolvedValueOnce("member-b-token");
   let finish!: (response: Response) => void;
-  vi.mocked(fetch)
+  mocks.request
     .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
     .mockResolvedValueOnce(new Response(JSON.stringify({ valid: false, pendingOrderId: "pending_b" })));
   await act(async () => root.render(createElement(CheckoutPage)));
@@ -574,7 +636,7 @@ it("ignores a reservation response after the account changes and can validate fo
 it("offers the existing order when another checkout reserves the code after validation", async () => {
   mocks.memberId = "member-a";
   mocks.getToken.mockResolvedValueOnce("member-id-token").mockResolvedValueOnce("member-id-token");
-  vi.mocked(fetch)
+  mocks.request
     .mockResolvedValueOnce(new Response(JSON.stringify({ valid: true, code: "WELCOME10", type: "percent", value: 10 })))
     .mockResolvedValueOnce(new Response(JSON.stringify({ error: "Reserved on another order", pendingOrderId: "existing_order" }), { status: 409 }));
   await act(async () => root.render(createElement(CheckoutPage)));
@@ -605,7 +667,8 @@ it.each(["/app/checkout", "/app/order"])("blocks delivery below 12 pieces in %s 
   expect(submit().disabled).toBe(true);
   await act(async () => submit().click());
   expect(mocks.beginGuest).not.toHaveBeenCalled();
-  expect(fetch).not.toHaveBeenCalled();
+  expect(mocks.request).not.toHaveBeenCalled();
+  expect(mocks.availability).toHaveBeenCalledTimes(1);
   mocks.qty = 12;
   await act(async () => root.render(createElement(CheckoutPage)));
   expect(host.textContent).not.toContain("Te falta 1 medialuna");
@@ -680,7 +743,7 @@ it("revalidates after guest authentication if it crosses the cutoff before POST 
 
 it.each(["selected", "default"])("recovers an identical lost-response order with its %s date after the cutoff using the same request ID", async choice => {
   await readyNearCutoff(choice === "default" ? "" : "2026-10-06");
-  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Network response lost"));
+  mocks.request.mockRejectedValueOnce(new TypeError("Network response lost"));
   await act(async () => submit().click());
   expect(fetch).toHaveBeenCalledTimes(1);
   const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
@@ -701,7 +764,7 @@ it.each(["selected", "default"])("recovers an identical lost-response order with
 
 it("restores the cutoff if a lost-response order's payload changes and creates a new ID only after an available date is chosen", async () => {
   await readyNearCutoff();
-  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Network response lost"));
+  mocks.request.mockRejectedValueOnce(new TypeError("Network response lost"));
   await act(async () => submit().click());
   const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
   vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
@@ -725,12 +788,12 @@ it("restores the cutoff if a lost-response order's payload changes and creates a
 
 it("keeps an expired date blocked if the server confirms that the previous attempt never reserved an order", async () => {
   await readyNearCutoff();
-  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Network response lost"));
+  mocks.request.mockRejectedValueOnce(new TypeError("Network response lost"));
   await act(async () => submit().click());
   const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
   vi.setSystemTime(new Date("2026-10-05T04:00:00.001Z"));
   await act(async () => { window.dispatchEvent(new Event("focus")); });
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ error: "Elige otra fecha." }), { status: 400 }));
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({ error: "Elige otra fecha." }), { status: 400 }));
   await act(async () => submit().click());
   expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body))).toEqual(first);
   expect(submit().disabled).toBe(true);
@@ -741,7 +804,7 @@ it("keeps an expired date blocked if the server confirms that the previous attem
 
 it.each(["capacity", "closure"])("lets the server recover an identical attempt after a later %s change", async change => {
   await readyNearCutoff();
-  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Network response lost"));
+  mocks.request.mockRejectedValueOnce(new TypeError("Network response lost"));
   await act(async () => submit().click());
   const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
   if (change === "capacity") mocks.scheduleWarning = "Ese día ya está completo.";
@@ -765,7 +828,7 @@ it.each(["capacity", "closure"])("lets the server recover an identical attempt a
 
 it.each(["selected", "default"])("recovers a sent %s date after unmount/remount across the cutoff only when all submitted data match", async choice => {
   await readyNearCutoff(choice === "default" ? "" : "2026-10-06");
-  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Network response lost"));
+  mocks.request.mockRejectedValueOnce(new TypeError("Network response lost"));
   await act(async () => submit().click());
   const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
   expect(JSON.parse(sessionStorage.getItem("nac_checkout_attempt_v1")!)).toMatchObject({ requestId: first.requestId, sent: true, pickupDate: "2026-10-06" });
@@ -814,7 +877,7 @@ it("does not recover an unsent attempt after authentication crossed the cutoff a
 
 it("can check a matching legacy v1 attempt after reload using the customer's explicit date", async () => {
   await readyNearCutoff();
-  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Network response lost"));
+  mocks.request.mockRejectedValueOnce(new TypeError("Network response lost"));
   await act(async () => submit().click());
   const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
   const { fingerprint, requestId } = JSON.parse(sessionStorage.getItem("nac_checkout_attempt_v1")!);
@@ -836,7 +899,7 @@ it.each(["card", "zelle"])("uses the server's reserved total for %s and its summ
   if (payment === "zelle") mocks.pathname = "/app/order";
   await readyNearCutoff();
   if (payment === "zelle") await act(async () => submit().click());
-  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Network response lost"));
+  mocks.request.mockRejectedValueOnce(new TypeError("Network response lost"));
   await act(async () => submit().click());
   const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
   await act(async () => root.unmount());
@@ -851,7 +914,7 @@ it.each(["card", "zelle"])("uses the server's reserved total for %s and its summ
   await fill('input[type="tel"]', "2125551234");
   expect(submit().textContent).toBe(t("es", "checkout.checkPreviousAttempt"));
   expect(host.querySelector(".pane-side")!.textContent).toContain(fmtCents(2500));
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({
     orderId: "guest-order", orderNum: "TEST-1", totalCents: 3000,
     requiresPayment: payment === "card", clientSecret: payment === "card" ? "test-client-secret" : null,
   })));
@@ -872,7 +935,7 @@ it.each(["card", "zelle"])("uses the server's reserved total for %s and its summ
 
 it.each([undefined, null, "3000", -1, 2.5, Number.MAX_SAFE_INTEGER + 1])("keeps an order recoverable instead of inventing a payment total when the response total is %s", async totalCents => {
   await readyNearCutoff();
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({
     orderId: "guest-order", orderNum: "TEST-1", totalCents, requiresPayment: true, clientSecret: "test-client-secret",
   })));
   await act(async () => submit().click());
@@ -886,7 +949,7 @@ it.each([undefined, null, "3000", -1, 2.5, Number.MAX_SAFE_INTEGER + 1])("keeps 
 
 it("accepts a zero total confirmed by the server without requiring a positive or live cart amount", async () => {
   await readyNearCutoff();
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({
     orderId: "free-order", orderNum: "FREE-1", totalCents: 0, requiresPayment: false, clientSecret: null,
   })));
   await act(async () => submit().click());
@@ -907,7 +970,7 @@ it("lets a reloaded Zelle link reach its details after closure, but only sends a
     });
   };
   await fillNote();
-  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Network response lost"));
+  mocks.request.mockRejectedValueOnce(new TypeError("Network response lost"));
   await act(async () => submit().click());
   const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
   expect(first).toMatchObject({ pickupDate: "2026-10-06", notes: "A prior note", checkoutMode: "zelle-link" });
@@ -930,7 +993,7 @@ it("lets a reloaded Zelle link reach its details after closure, but only sends a
   await fillNote();
   expect(submit().disabled).toBe(false);
   expect(submit().textContent).toBe(t("es", "checkout.checkPreviousAttempt"));
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({
     orderId: "link-order", orderNum: "TEST-LINK", totalCents: 3000, requiresPayment: false, clientSecret: null,
   })));
   await act(async () => submit().click());
@@ -941,7 +1004,7 @@ it("lets a reloaded Zelle link reach its details after closure, but only sends a
 
 it.each(["/app/checkout", "/app/order"])("saves affirmative SMS separately from payment and resets it when the phone changes: %s", async pathname => {
   mocks.pathname = pathname;
-  vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ orderId: "sms-order", orderNum: "TEST-SMS", totalCents: 3000, requiresPayment: false })));
+  mocks.request.mockResolvedValue(new Response(JSON.stringify({ orderId: "sms-order", orderNum: "TEST-SMS", totalCents: 3000, requiresPayment: false })));
   await act(async () => root.render(createElement(CheckoutPage)));
   if (pathname === "/app/order") await act(async () => submit().click());
   await fill('input[autocomplete="name"]', "Guest customer");
@@ -977,7 +1040,7 @@ it.each([
   }
   expect(host.querySelector<HTMLElement>(".pane-main")?.style.display).not.toBe("none");
   expect(host.querySelector("#checkout-contact-title")!.compareDocumentPosition(sms) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-  expect(sms.compareDocumentPosition(host.querySelector("#checkout-delivery-title")!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  expect(host.querySelector("#checkout-delivery-title")!.compareDocumentPosition(host.querySelector("#checkout-contact-title")!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
   await fill('input[type="tel"]', "2125551234");
   // The whole text label activates the native checkbox, not just its small square.
   await act(async () => whatsapp.closest("label")!.click());
@@ -1012,7 +1075,7 @@ it("opens the real optional SMS form through its public direct link without choo
 it("releases a stalled submission after its timeout and retries the same order", async () => {
   const controller = new AbortController();
   const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
-  vi.mocked(fetch).mockImplementationOnce((_url, options) => new Promise((_resolve, reject) => {
+  mocks.request.mockImplementationOnce((_url, options) => new Promise((_resolve, reject) => {
     options?.signal?.addEventListener("abort", () => reject(new DOMException("Timed out", "TimeoutError")), { once: true });
   }));
   await act(async () => root.render(createElement(CheckoutPage)));
@@ -1138,7 +1201,7 @@ it("preserves a cleared date and rejects an invalid explicit date without postin
 
 it.each(["es", "en"] as const)("does not resubmit a rejected address until it changes (%s)", async locale => {
   mocks.locale = locale; mocks.fulfillment = "delivery";
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ error: "Falta el número de la calle: sin él sólo se sabe la cuadra" }), { status: 400 }));
+  mocks.request.mockResolvedValueOnce(new Response(JSON.stringify({ error: "Falta el número de la calle: sin él sólo se sabe la cuadra" }), { status: 400 }));
   await act(async () => root.render(createElement(CheckoutPage))); await fillManualDelivery();
   await act(async () => submit().click());
   expect(document.activeElement?.getAttribute("data-checkout-field")).toBe("street");

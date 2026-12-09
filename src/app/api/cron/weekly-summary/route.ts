@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { weeklyServiceDate, isTimeSlot } from "@/lib/serviceSchedule";
+import { weeklyServiceDate, isTimeSlot, isServiceDateValid } from "@/lib/serviceSchedule";
 import { saveReservedOrder } from "@/lib/orderReservation";
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
@@ -14,7 +14,7 @@ import { nextOrderNum } from "@/lib/orderNum";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 import { normalizeLocale } from "@/lib/i18n";
 import { validateSubscriptionSelection, type SubscriptionIssue } from "@/lib/subscriptionRules";
-import { isPickupDateValid, newYorkDateInput } from "@/lib/format";
+import { newYorkDateInput } from "@/lib/format";
 import type { OrderItem } from "@/lib/types";
 import { comprobarDireccion, textoDeDireccion } from "@/lib/direccionServer";
 import { deliveryAreaIssue } from "@/lib/deliveryArea";
@@ -108,7 +108,7 @@ export async function GET(req: Request) {
           // before coverage was restricted. Check again before reserving/sending.
           if (fulfillment === "delivery") {
             const resolved = await comprobarDireccion(textoDeDireccion(prof.address));
-            const areaIssue = deliveryAreaIssue(resolved) ?? (resolved?.precision !== "exacta" ? "DELIVERY_AREA_UNVERIFIED" : null);
+            const areaIssue = deliveryAreaIssue(resolved, cfg) ?? (resolved?.precision !== "exacta" ? "DELIVERY_AREA_UNVERIFIED" : null);
             if (areaIssue) {
               await sd.ref.set({ lastOrderIssue: { code: areaIssue }, lastOrderIssueAt: now }, { merge: true });
               continue;
@@ -128,14 +128,14 @@ export async function GET(req: Request) {
           if (orderItems.length === 0) continue;
 
           const serviceDate = weeklyServiceDate(fridayStr, fulfillment, cfg,
-            date => isPickupDateValid(date, new Date(Date.now())));
+            date => isServiceDateValid(date, fulfillment, cfg, Date.now()));
           if (!serviceDate) {
             console.warn("[cron] no service date for subscription", sd.id);
             await sd.ref.set({ lastOrderIssue: { code: "NO_SERVICE_DATE" }, lastOrderIssueAt: now }, { merge: true });
-            void sendAdminPush("Suscripción sin fecha disponible", "No hay una fecha habilitada con 24 horas antes del inicio del día en Nueva York. Revisa el calendario antes de crear el pedido.", { url: "/app/admin?s=negocio#reparto", type: "order" });
+            void sendAdminPush("Suscripción sin fecha disponible", "No hay una fecha habilitada con las 24 horas de anticipación necesarias. Revisa el calendario antes de crear el pedido.", { url: "/app/admin?s=negocio#reparto", type: "order" });
             continue;
           }
-          const timeSlot = isTimeSlot(sub.timeSlot) ? sub.timeSlot : null;
+          const timeSlot = fulfillment === "delivery" ? "morning" : isTimeSlot(sub.timeSlot) ? sub.timeSlot : null;
           const deliveryFeeCents = fulfillment === "delivery" ? feeCents : 0;
           const totalCents = itemsCents + deliveryFeeCents;
           const locale = normalizeLocale(prof.locale) ?? "es";

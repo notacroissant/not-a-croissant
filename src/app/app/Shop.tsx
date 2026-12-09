@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import OrderInformation from "@/components/OrderInformation";
+import { FulfillmentInfo } from "@/components/OrderInformation";
+import DeliveryPlan from "@/components/DeliveryPlan";
 import SharedQtyStepper from "@/components/ui/QtyStepper";
 import Link from "next/link";
 import Image from "next/image";
@@ -140,6 +141,7 @@ export default function Shop({ heroUrl }: { heroUrl: string }) {
             <HeroPhoto src={heroUrl} />
           </div>
         </section>
+        <div className="shop-availability"><DeliveryPlan locale={locale} /></div>
         <div className="shop-layout">
           <div id="shop-products" className="shop-catalog">
             {!store.loading && !store.error && !store.preordersOpen && (
@@ -291,7 +293,7 @@ export default function Shop({ heroUrl }: { heroUrl: string }) {
         </div>
         <details className="shop-delivery">
           <summary><Icon name="truck" size={21} /><div><strong>{t("ordering.details")}</strong><span>{t("shop.deliveryHint")}</span></div><Icon name="chevronRight" size={18} /></summary>
-          <OrderInformation store={store} locale={locale} choose />
+          <details className="order-info"><summary>{locale === "en" ? "Pickup & delivery details" : "Detalles de retiro y delivery"}</summary><FulfillmentInfo store={store} locale={locale} /></details>
         </details>
         </div>
         <footer className="shop-footer"><strong>NOT A CROISSANT™</strong><span>{t("shop.footerLine")}</span><Link href="/">{t("nav.site")} <Icon name="arrowRight" size={14} /></Link></footer>

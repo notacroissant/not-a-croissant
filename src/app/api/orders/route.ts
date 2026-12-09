@@ -7,7 +7,7 @@ import { checkReferral, prepareReferralRelease } from "@/lib/referralServer";
 import { deliveryMinimumMissing, deliveryMinimumMessage } from "@/lib/deliveryMinimum";
 import { verifiedCustomerAccount } from "@/lib/verifiedCustomerAccount";
 import { checkShopper } from "@/lib/botProtection";
-import { deliveryDateWarning, deliverySchedule, isTimeSlot, type TimeSlot } from '@/lib/serviceSchedule';
+import { deliverySchedule, isTimeSlot, publicTimeSlotWarning, serviceDateWarning, serviceLeadTimeLabel, serviceOrderCutoff, validServiceDate, type TimeSlot } from '@/lib/serviceSchedule';
 import { NextResponse } from "next/server";
 import { OrderReservationError, saveReservedOrder } from "@/lib/orderReservation";
 import { FieldValue } from "firebase-admin/firestore";
@@ -20,7 +20,7 @@ import { claimOrderRequest, finishOrderRequest, OrderRequestConflict, readOrderR
 import { normalizeCode, validCouponCode, couponFromData, checkCoupon, promotionDiscount, promotionGiftItems, promotionNeedsAccount, checkBundle } from "@/lib/coupon";
 import { checkPromotionUsage, preparePromotionRelease } from "@/lib/promotionUsage";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
-import { describeItems, fmtQtyUnit, isPickupDateValid } from "@/lib/format";
+import { describeItems, fmtQtyUnit } from "@/lib/format";
 import { belowMinimum, halfDozenRuleOk, lineTotalCents, MAX_QTY, minQtyOf, snapQty, soloHalfOk } from "@/lib/catalog";
 import { normalizeLocale } from "@/lib/i18n";
 import { notifyError } from "@/lib/notifyError";
@@ -179,7 +179,7 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
   if (body.checkoutMode !== undefined && body.checkoutMode !== "zelle-link") return NextResponse.json({ error: "Formulario inválido" }, { status: 400 });
   const paymentMethod = body.checkoutMode === "zelle-link" ? "zelle" : body.paymentMethod;
   if (body.timeSlot != null && !isTimeSlot(body.timeSlot)) return NextResponse.json({ error: 'Franja inválida' }, { status: 400 });
-  const timeSlot = body.timeSlot ?? null;
+  const timeSlot = body.timeSlot ?? (fulfillment === "delivery" ? "morning" : null);
 
   if (!Array.isArray(items) || items.length === 0) {
     return NextResponse.json({ error: "El carrito está vacío" }, { status: 400 });
@@ -192,8 +192,8 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     }
     ids.add(item.productId);
   }
-  if (typeof pickupDate !== "string" || !isPickupDateValid(pickupDate, new Date(Date.now()))) {
-    return NextResponse.json({ error: "Elige una fecha con al menos 24 horas antes del inicio del día en Nueva York." }, { status: 400 });
+  if (!validServiceDate(pickupDate)) {
+    return NextResponse.json({ error: "Selecciona una fecha válida." }, { status: 400 });
   }
   if (items.length > MAX_ITEMS) {
     return NextResponse.json({ error: "Demasiados productos en el pedido" }, { status: 400 });
@@ -204,6 +204,12 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
   if (fulfillment !== "pickup" && fulfillment !== "delivery") {
     return NextResponse.json({ error: "Tipo de entrega inválido" }, { status: 400 });
   }
+
+  // One trusted configuration for the service window, coverage and prices.
+  // Recheck the time window in the final reservation transaction as well.
+  const cfg = ((await adminDb().doc("config/store").get()).data() ?? {}) as Record<string, unknown>;
+  const cutoff = serviceOrderCutoff(pickupDate, fulfillment, cfg);
+  if (cutoff === null || Date.now() > cutoff) return NextResponse.json({ error: serviceLeadTimeLabel(fulfillment, cfg) }, { status: 400 });
 
   // Validate delivery details: a full address + phone are required to deliver.
   let address: DeliveryAddress | null = null;
@@ -272,8 +278,8 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     // browser map pin cannot authorize delivery, including during Maps outages.
     // Preserve the existing specific error for an address Google cannot locate.
     if (!google || google.precision === "exacta" || google.state) {
-      const areaIssue = deliveryAreaIssue(google);
-      if (areaIssue) return NextResponse.json(deliveryAreaResponse(areaIssue), { status: deliveryAreaStatus(areaIssue) });
+      const areaIssue = deliveryAreaIssue(google, cfg);
+      if (areaIssue) return NextResponse.json(deliveryAreaResponse(areaIssue, body.locale === "en" ? "en" : "es", cfg), { status: deliveryAreaStatus(areaIssue) });
     }
     if (google) {
       if (google.precision !== "exacta") {
@@ -365,19 +371,14 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     );
   }
 
-  // Store config (open/closed + delivery fee + daily capacity) — read once.
-  const cfg = ((await adminDb().doc("config/store").get()).data() ?? {}) as Record<string, unknown>;
-
-  // Store closed (vacations, etc.): reject new orders with the configured message.
   if (cfg.preordersOpen === false) {
-    const msg =
-      typeof cfg.closedMessage === "string" && cfg.closedMessage.trim()
-        ? cfg.closedMessage.trim()
-        : "Estamos cerrados por el momento. Volvemos pronto — gracias por tu paciencia. 🥐";
+    const msg = typeof cfg.closedMessage === "string" && cfg.closedMessage.trim()
+      ? cfg.closedMessage.trim() : "Estamos cerrados por el momento. Volvemos pronto — gracias por tu paciencia. 🥐";
     return NextResponse.json({ error: msg, closed: true }, { status: 409 });
   }
-
-  const scheduleWarning = deliveryDateWarning(pickupDate, fulfillment, deliverySchedule(cfg));
+  const schedule = deliverySchedule(cfg);
+  const scheduleWarning = serviceDateWarning(pickupDate, fulfillment, schedule, Date.now())
+    ?? publicTimeSlotWarning(timeSlot, fulfillment, schedule);
   if (scheduleWarning) return NextResponse.json({ error: scheduleWarning }, { status: 409 });
 
   // Flat delivery fee (config override, else default). Pickup pays no fee.
@@ -642,6 +643,7 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     pickupDate: pickupDate ?? null, // preferred date (final date coordinated by hand)
     confirmedDate: null as string | null,
     timeSlot,
+    ...(fulfillment === "delivery" ? { deliveryWindowStart: schedule.deliveryWindowStart, deliveryWindowEnd: schedule.deliveryWindowEnd } : {}),
     confirmedTimeSlot: null as TimeSlot | null,
     dateConfirmedAt: null as number | null,
     address,
@@ -695,7 +697,7 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
   }
 
   try {
-    await saveReservedOrder(orderRef, orderData, request ? { request, response: { orderId: orderRef.id, orderNum, totalCents, clientSecret, requiresPayment: isOnline } } : undefined);
+    Object.assign(orderData, await saveReservedOrder(orderRef, orderData, request ? { request, response: { orderId: orderRef.id, orderNum, totalCents, clientSecret, requiresPayment: isOnline } } : undefined));
   } catch (e) {
     // A timeout is ambiguous: re-read before releasing stock/coupon or canceling
     // Stripe. The successful commit may already be durable.

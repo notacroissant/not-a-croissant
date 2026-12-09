@@ -15,6 +15,7 @@ import { fmtCents, fmtQty } from "@/lib/format";
 import { envioSeEscribe } from "@/lib/envio";
 import ComprobanteZelle from "./ComprobanteZelle";
 import DireccionAdmin from "./DireccionAdmin";
+import DeliveryAreaException from "./DeliveryAreaException";
 import {
   netPaidCents,
   missingDiscountReason,
@@ -107,6 +108,7 @@ export default function EditarPedido({
   // tiene que enseñar lo que va a pasar ANTES de guardar.
   const entregaOriginal: "pickup" | "delivery" = order.fulfillment === "delivery" ? "delivery" : "pickup";
   const [entrega, setEntrega] = useState<"pickup" | "delivery">(entregaOriginal);
+  const [deliveryAreaException, setDeliveryAreaException] = useState(false);
   const [dir, setDir] = useState({
     line1: order.address?.line1 ?? "",
     line2: order.address?.line2 ?? "",
@@ -192,6 +194,7 @@ export default function EditarPedido({
         orderId: order.id,
         items: lines,
         discount,
+        ...(entrega === "delivery" && (cambiaDireccion || cambiaEntrega) ? { deliveryAreaException } : {}),
         ...(cambiaDireccion && !cambiaEntrega ? { address: dir } : {}),
         ...(cambiaEntrega
           ? {
@@ -323,6 +326,7 @@ export default function EditarPedido({
       {entrega === "delivery" && (
         <>
           <DireccionAdmin addr={dir} setAddr={setDir} />
+          {(cambiaDireccion || cambiaEntrega) && <DeliveryAreaException checked={deliveryAreaException} onChange={setDeliveryAreaException} />}
           {envioAMano && cambiaEntrega && (
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-faint)", flex: "none" }}>Envío $</span>

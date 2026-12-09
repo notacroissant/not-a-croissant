@@ -142,6 +142,11 @@ export interface Order {
   confirmedTimeSlot?: TimeSlot | null;
   /** Staff agreed this delivery outside the public delivery calendar. */
   deliveryException?: boolean;
+  /** Staff explicitly authorized an address outside the public borough coverage. */
+  deliveryAreaException?: boolean;
+  /** The window agreed when this order was created; later settings do not change it. */
+  deliveryWindowStart?: string;
+  deliveryWindowEnd?: string;
   /** When the obrador confirmed the date (epoch ms). */
   dateConfirmedAt: number | null;
   address: DeliveryAddress | null; // set when fulfillment = delivery

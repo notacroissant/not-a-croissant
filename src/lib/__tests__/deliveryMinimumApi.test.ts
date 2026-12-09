@@ -7,7 +7,7 @@ vi.mock('@/lib/firebase/admin', () => ({ adminDb: mocks.db, verifyBearer: async 
 vi.mock('@/lib/botProtection', () => ({ checkShopper: async () => null }));
 vi.mock('@/lib/rateLimit', () => ({ clientIp: () => '127.0.0.1', rateLimit: async () => ({ ok: true }), tooManyRequests: vi.fn() }));
 vi.mock('@/lib/firebase/catalogServer', () => ({ getCatalogById: async () => CATALOG_BY_ID }));
-vi.mock('@/lib/direccionServer', () => ({ comprobarDireccion: async () => ({ precision: "exacta", state: "NY", line1: "", city: "", zip: "", lat: 40.79, lng: -73.94 }), textoDeDireccion: () => 'Test address' }));
+vi.mock('@/lib/direccionServer', () => ({ comprobarDireccion: async () => ({ precision: "exacta", state: "NY", county: "New York County", line1: "", city: "", zip: "", lat: 40.79, lng: -73.94 }), textoDeDireccion: () => 'Test address' }));
 vi.mock('@/lib/notifyError', () => ({ notifyError: mocks.notify }));
 vi.mock('@/lib/orderReservation', async importOriginal => ({ ...await importOriginal<typeof import('../orderReservation')>(), saveReservedOrder: mocks.reserve }));
 import { POST } from '@/app/api/orders/route';
@@ -28,7 +28,6 @@ it.each([undefined, 'zelle-link'])('rejects 11 pieces before reservation for che
   const response = await submit([{ productId: 'dl', qty: 11 }], { checkoutMode, dozens: 20, totalUnits: 240 });
   expect(response.status).toBe(400);
   expect(await response.json()).toMatchObject({ code: 'DELIVERY_MINIMUM', missingUnits: 1 });
-  expect(mocks.db).not.toHaveBeenCalled();
   expect(mocks.reserve).not.toHaveBeenCalled();
   expect(mocks.notify).not.toHaveBeenCalled();
 });

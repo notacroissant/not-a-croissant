@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { emulatorDb } from "./emulatorDb";
 import { testOrderLinkKey } from "./orderLinkTestSupport";
 
-const mail = vi.hoisted(() => ({ send: vi.fn() }));
+const mail = vi.hoisted(() => ({ send: vi.fn(), geocode: vi.fn() }));
 vi.mock("@/lib/email", () => ({ sendOrderVerificationCode: mail.send }));
 
 vi.mock("server-only", () => ({}));
@@ -13,7 +13,7 @@ vi.mock("@/lib/firebase/admin", () => ({
 vi.mock("@/lib/audit", () => ({ auditLog: vi.fn(async () => {}), actorFrom: () => ({ uid: "admin", email: "test" }) }));
 vi.mock("@/lib/gcal", () => ({ sincronizarEntregaEnSegundoPlano: vi.fn() }));
 vi.mock("@/lib/direccionServer", () => ({
-  comprobarDireccion: vi.fn(async () => ({ precision: "exacta", state: "NY", line1: "100 West St", city: "New York", zip: "10001", lat: 40.71, lng: -74.01 })),
+  comprobarDireccion: mail.geocode,
   textoDeDireccion: (o: object) => JSON.stringify(o),
 }));
 const enabled = !!process.env.FIRESTORE_EMULATOR_HOST;
@@ -46,8 +46,29 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   if (!enabled) return;
+  mail.geocode.mockReset().mockResolvedValue({ precision: "exacta", state: "NY", county: "New York County", line1: "100 West St", city: "New York", zip: "10001", lat: 40.71, lng: -74.01 });
   for (const name of ["orders", "manualOrderLinks", "rateLimits", "orderLinkVerifications"]) await db.recursiveDelete(db.collection(name));
   await db.doc(`orders/${id}`).set(original);
+});
+
+describe.skipIf(!enabled)("staff address proposal coverage", () => {
+  it("requires explicit approval for an outside-area NY proposal without changing payment", async () => {
+    await db.doc(`orders/${id}`).update({ manualCustomerAddressPending: {
+      line1: "12 Test St", line2: null, city: "Queens", zip: "11385", instructions: null,
+    } });
+    mail.geocode.mockResolvedValue({ precision: "aproximada", state: "NY", county: "Queens County" });
+    expect((await addressRoute.POST(post({ orderId: id, action: "apply" }, "Bearer admin"))).status).toBe(400);
+    expect((await db.doc(`orders/${id}`).get()).data()?.address).toEqual(original.address);
+    expect((await addressRoute.POST(post({ orderId: id, action: "apply", deliveryAreaException: true }, "Bearer admin"))).status).toBe(200);
+    expect((await db.doc(`orders/${id}`).get()).data()).toMatchObject({ deliveryAreaException: true,
+      address: { line1: "12 Test St", city: "Queens" }, totalCents: original.totalCents, paymentStatus: original.paymentStatus });
+  });
+  it("does not allow an exception outside New York State", async () => {
+    await db.doc(`orders/${id}`).update({ manualCustomerAddressPending: { line1: "12 Test St", city: "Jersey City", zip: "07302" } });
+    mail.geocode.mockResolvedValue({ precision: "exacta", state: "NJ" });
+    expect((await addressRoute.POST(post({ orderId: id, action: "apply", deliveryAreaException: true }, "Bearer admin"))).status).toBe(400);
+    expect((await db.doc(`orders/${id}`).get()).data()?.address).toEqual(original.address);
+  });
 });
 
 describe.skipIf(!enabled)("manual order completion link", () => {

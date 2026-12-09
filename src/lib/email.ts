@@ -1,6 +1,6 @@
 import { orderItemName } from './catalog';
 import { frozenBakeGuideEmailSection } from "./frozenBakeGuide";
-import { serviceDateLabel, timeSlotLabel, type TimeSlot } from './serviceSchedule';
+import { orderTimeWindowLabel, serviceDateLabel, timeSlotLabel, type TimeSlot } from './serviceSchedule';
 import "server-only";
 import { guestLinkForEmail } from "./guest";
 import { sendTrackedEmail, type EmailMeta } from "./emailDelivery";
@@ -228,12 +228,14 @@ export type SavedOrderDetails = {
   items?: ReadonlyArray<{ name: string; productId?: string; unit: "unit" | "dozen"; qty: number }>;
   requestedDate?: string | null;
   timeSlot?: TimeSlot | null;
+  deliveryWindowStart?: string;
+  deliveryWindowEnd?: string;
 };
 
 export function orderConfirmationEmail(orderNum: string, totalCents: number, isZelle: boolean, locale: Locale = "es", fulfillment?: "pickup" | "delivery", hasFrozenClassics = false, details?: SavedOrderDetails) {
   const en = locale === "en";
   const selected = (details?.items ?? []).filter(i => Number.isFinite(i.qty) && i.qty > 0).slice(0, 30).map(i => `<li>${escapeHtml(orderItemName(i, locale))}: ${escapeHtml(fmtQtyUnit(i.unit, i.qty, locale))}</li>`).join("");
-  const requested = details?.requestedDate ? `<p><b>${en ? "Requested date (not confirmed)" : "Fecha solicitada (sin confirmar)"}:</b> ${escapeHtml(serviceDateLabel(details.requestedDate, locale))}${details.timeSlot ? ` · ${escapeHtml(timeSlotLabel(details.timeSlot, locale))}` : ""}</p>` : "";
+  const requested = details?.requestedDate ? `<p><b>${en ? "Requested date (not confirmed)" : "Fecha solicitada (sin confirmar)"}:</b> ${escapeHtml(serviceDateLabel(details.requestedDate, locale))}${details.timeSlot ? ` · ${escapeHtml(orderTimeWindowLabel({ ...details, fulfillment }, locale))}` : ""}</p>` : "";
   const next = fulfillment === "delivery"
     ? (en ? "Your delivery request is saved, but the date is NOT confirmed and no payment is due yet. NOT must approve the delivery date first. Please do not pay yet. We will email you when it is confirmed." : "Tu solicitud de entrega está guardada, pero la fecha NO está confirmada y todavía no tienes que pagar. NOT debe aprobar el día de entrega primero. Todavía no envíes el pago. Te avisaremos por email cuando se confirme.")
     : totalCents === 0
@@ -402,10 +404,11 @@ export function dateConfirmedEmail(
   locale: Locale = "es",
   timeSlot?: TimeSlot | null,
   zelleOnly = false,
-  totalCents?: number
+  totalCents?: number,
+  deliveryWindow?: { deliveryWindowStart?: string; deliveryWindowEnd?: string }
 ) {
   date = escapeHtml(serviceDateLabel(date, locale));
-  const slotText = `<p style="margin:0 0 12px">${locale === 'en' ? 'Time of day' : 'Franja'}: <b>${timeSlotLabel(timeSlot, locale)}</b> · ${locale === 'en' ? 'New York time' : 'Hora de Nueva York'}</p>`;
+  const slotText = `<p style="margin:0 0 12px">${locale === 'en' ? 'Time of day' : 'Franja'}: <b>${escapeHtml(orderTimeWindowLabel({ ...deliveryWindow, fulfillment, timeSlot }, locale))}</b> · ${locale === 'en' ? 'New York time' : 'Hora de Nueva York'}</p>`;
   const payUrl = orderId ? `${siteUrl()}/app/pay?order=${encodeURIComponent(orderId)}` : `${siteUrl()}/app/orders`;
   const amount = typeof totalCents === "number" && Number.isSafeInteger(totalCents) && totalCents > 0 ? money(totalCents) : null;
   if (locale === "en") {

@@ -21,7 +21,7 @@ const external = vi.hoisted(() => ({
   mail: vi.fn(async (_args?: Record<string, unknown>) => true), limit: vi.fn(async (_key: string) => ({ ok: true, retryAfterSec: 60 })),
   create: vi.fn(), cancel: vi.fn(async () => ({})),
 }));
-vi.mock("@/lib/direccionServer", () => ({ comprobarDireccion: async () => ({ precision: "exacta", state: "NY", line1: "", city: "", zip: "", lat: 40.79, lng: -73.94 }), textoDeDireccion: () => "test-address" }));
+vi.mock("@/lib/direccionServer", () => ({ comprobarDireccion: async () => ({ precision: "exacta", state: "NY", borough: "Manhattan", county: "New York County", line1: "", city: "", zip: "", lat: 40.79, lng: -73.94 }), textoDeDireccion: () => "test-address" }));
 vi.mock("@/lib/stripe", () => ({ stripe: { paymentIntents: { create: external.create, cancel: external.cancel } } }));
 vi.mock("@/lib/email", () => ({
   sendEmail: external.mail,
@@ -387,9 +387,9 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
     expect(external.mail).not.toHaveBeenCalled();
   });
 
-  it.each(["pickup", "delivery"])("rejects a %s date with less than 24 hours before its New York midnight", async fulfillment => {
+  it.each(["pickup", "delivery"])("rejects a %s date with less than 24 hours before its service begins", async fulfillment => {
     await db.doc("coupons/TOO_LATE").set({ active: true, type: "fixed", value: 100, usageLimit: 1, usedCount: 0 });
-    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-10-10T04:00:00.001Z"));
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse(fulfillment === "delivery" ? "2026-10-10T13:00:00.001Z" : "2026-10-10T04:00:00.001Z"));
     const response = await request("late-customer", { pickupDate: "2026-10-11", fulfillment, paymentMethod: "card", couponCode: "TOO_LATE" });
     expect(response.status).toBe(400);
     expect(await response.json()).not.toHaveProperty("clientSecret");
@@ -810,15 +810,51 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
     expect((await request("u1", { timeSlot: "night" })).status).toBe(400);
     expect((await db.collection("orders").get()).empty).toBe(true);
   });
-  const delivery = { fulfillment: "delivery", customerPhone: "2125550100", address: { line1: "1 Test Street", city: "New York", zip: "10001" }, timeSlot: "midday" };
+  const delivery = { fulfillment: "delivery", customerPhone: "2125550100", address: { line1: "1 Test Street", city: "New York", zip: "10001" }, timeSlot: "morning" };
   it("rejects weekday delivery even if a customer asks for an exception", async () => {
     expect((await request("u1", { ...delivery, deliveryException: true })).status).toBe(409);
     expect((await db.collection("orders").get()).empty).toBe(true);
     expect((await db.doc("products/cf").get()).data()?.stock).toBe(10);
   });
-  it("accepts weekend delivery and stores its time slot", async () => {
+  it("accepts weekend delivery and snapshots its actual time window", async () => {
     expect((await request("u1", { ...delivery, pickupDate: "2099-03-14" })).status).toBe(200);
-    expect((await db.collection("orders").get()).docs[0].data()).toMatchObject({ timeSlot: "midday", confirmedDate: null, fulfillment: "delivery" });
+    expect((await db.collection("orders").get()).docs[0].data()).toMatchObject({ timeSlot: "morning", deliveryWindowStart: "09:00", deliveryWindowEnd: "12:00", confirmedDate: null, fulfillment: "delivery" });
+  });
+  it("rejects a crafted midday delivery while allowing an admin-opened weekday morning", async () => {
+    const response = await request("u1", { ...delivery, pickupDate: "2099-03-14", timeSlot: "midday", isAdmin: true });
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toContain("9:00");
+    expect((await db.collection("orders").get()).empty).toBe(true);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(10);
+  });
+  it("accepts the delivery cutoff at 9 AM, rejects one millisecond later and keeps existing reservations", async () => {
+    const cutoff = Date.parse("2026-12-11T14:00:00Z");
+    const clock = vi.spyOn(Date, "now").mockReturnValue(cutoff);
+    const payload = { ...delivery, requestId: "delivery-cutoff-replay-123456", pickupDate: "2026-12-12" };
+    const first = await request("window-customer", payload);
+    expect(first.status).toBe(200);
+    const result = await first.json();
+    clock.mockReturnValue(cutoff + 1);
+    expect((await request("late-window-customer", { ...delivery, pickupDate: payload.pickupDate })).status).toBe(400);
+    await db.doc("config/store").update({ deliveryDays: [], deliveryWindowStart: "10:00", deliveryWindowEnd: "13:00" });
+    const replay = await request("window-customer", payload);
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual(result);
+    expect((await db.doc(`orders/${result.orderId}`).get()).data()).toMatchObject({ pickupDate: "2026-12-12", timeSlot: "morning", deliveryWindowStart: "09:00", deliveryWindowEnd: "12:00" });
+    expect((await db.collection("orders").get()).size).toBe(1);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(9);
+  });
+  it("rechecks the configured window at the final automatic reservation", async () => {
+    const { saveReservedOrder, OrderReservationError } = await import("../orderReservation");
+    const cutoff = Date.parse("2026-12-11T14:00:00Z");
+    const clock = vi.spyOn(Date, "now").mockReturnValue(cutoff + 1);
+    const data = { userId: "weekly-window", fulfillment: "delivery", pickupDate: "2026-12-12", dozens: 1, timeSlot: "morning",
+      items: [{ productId: "cf", name: "Classic", emoji: "", unit: "dozen" as const, qty: 1, unitPriceCents: 3000, lineTotalCents: 3000 }] };
+    await expect(saveReservedOrder(db.doc("orders/late-delivery-window"), data)).rejects.toBeInstanceOf(OrderReservationError);
+    clock.mockReturnValue(cutoff);
+    await expect(saveReservedOrder(db.doc("orders/forged-delivery-window"), { ...data, timeSlot: "midday" })).rejects.toBeInstanceOf(OrderReservationError);
+    expect((await db.collection("orders").get()).empty).toBe(true);
+    expect((await db.doc("products/cf").get()).data()?.stock).toBe(10);
   });
   it("allows an opened weekday but never bypasses a closed production day", async () => {
     await db.doc("config/store").update({ deliveryExceptions: { [DAY]: true } });

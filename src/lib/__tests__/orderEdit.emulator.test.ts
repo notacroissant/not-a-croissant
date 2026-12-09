@@ -2,7 +2,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { emulatorDb } from "./emulatorDb";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/direccionServer", () => ({ comprobarDireccion: async () => ({ precision: "aproximada", state: "NY" }), textoDeDireccion: (a: object) => JSON.stringify(a) }));
+const geography = vi.hoisted(() => ({ geocode: vi.fn() }));
+vi.mock("@/lib/direccionServer", () => ({ comprobarDireccion: geography.geocode, textoDeDireccion: (a: object) => JSON.stringify(a) }));
 
 /**
  * Editar un pedido, contra un Firestore de verdad (el emulador).
@@ -119,10 +120,44 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   if (!HAY_EMULADOR) return;
+  geography.geocode.mockReset().mockResolvedValue({ precision: "aproximada", state: "NY", county: "New York County" });
   refundsCreate.mockClear(); cancelIntent.mockClear(); retrieveIntent.mockClear();
   await db.doc(`orders/${ORDER_ID}`).delete().catch(() => {});
   await db.doc("config/store").delete();
   for (const id of Object.keys(CATALOG_BY_ID)) await db.doc(`products/${id}`).delete().catch(() => {});
+});
+
+describe.skipIf(!HAY_EMULADOR)("geography changes preserve legacy orders", () => {
+  const address = { line1: "12 Test St", city: "Queens", zip: "11385", line2: null, instructions: null, lat: null, lng: null };
+  it("requires explicit approval to move a pickup to Queens and records the exception", async () => {
+    await sembrar([linea("cf", 1)], { cf: 5 });
+    geography.geocode.mockResolvedValue({ precision: "aproximada", state: "NY", county: "Queens County" });
+    const edit = { items: [{ productId: "cf", qty: 1 }], fulfillment: "delivery", address };
+    const before = await pedido();
+    expect((await editar(edit)).status).toBe(400);
+    expect(await pedido()).toEqual(before);
+    expect((await editar({ ...edit, deliveryAreaException: true })).status).toBe(200);
+    expect(await pedido()).toMatchObject({ fulfillment: "delivery", deliveryAreaException: true, address });
+  });
+  it("keeps an existing outside-area order editable without rechecking its unchanged address", async () => {
+    await sembrar([linea("cf", 1)], { cf: 5 }, { fulfillment: "delivery", address, deliveryFeeCents: 700, totalCents: 3700, deliveryAreaException: true });
+    geography.geocode.mockResolvedValue(null);
+    expect((await editar({ items: [{ productId: "cf", qty: 2 }] })).status).toBe(200);
+    expect(geography.geocode).not.toHaveBeenCalled();
+    expect(await pedido()).toMatchObject({ address, deliveryAreaException: true, totalCents: 6700 });
+  });
+  it("does not reuse an old exception when the delivery street changes", async () => {
+    await sembrar([linea("cf", 1)], { cf: 5 }, { fulfillment: "delivery", address, deliveryAreaException: true });
+    geography.geocode.mockResolvedValue({ precision: "aproximada", state: "NY", county: "Queens County" });
+    const before = await pedido();
+    expect((await editar({ items: [{ productId: "cf", qty: 1 }], address: { ...address, line1: "14 Test St" } })).status).toBe(400);
+    expect(await pedido()).toEqual(before);
+  });
+  it("removes the geographic exception when switching to pickup", async () => {
+    await sembrar([linea("cf", 1)], { cf: 5 }, { fulfillment: "delivery", address, deliveryFeeCents: 700, totalCents: 3700, deliveryAreaException: true });
+    expect((await editar({ items: [{ productId: "cf", qty: 1 }], fulfillment: "pickup" })).status).toBe(200);
+    expect(await pedido()).toMatchObject({ fulfillment: "pickup", address: null, deliveryAreaException: false });
+  });
 });
 
 describe.skipIf(!HAY_EMULADOR)("editar un pedido contra Firestore", () => {

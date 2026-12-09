@@ -79,6 +79,7 @@ export function subscriptionIssueMessage(issue: SubscriptionIssue, locale: Local
   const name = (en ? issue.nameEn || issue.nameEs : issue.nameEs) || issue.productId || (en ? "this product" : "este producto");
   switch (issue.code) {
     case "DELIVERY_OUTSIDE_NY":
+    case "DELIVERY_OUTSIDE_AREA":
     case "DELIVERY_AREA_UNVERIFIED":
       return deliveryAreaMessage(issue.code, locale);
     case "UNPAID_ORDER":

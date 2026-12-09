@@ -7,7 +7,7 @@ import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { subscriptionIssueMessage, validateSubscriptionSelection, type SubscriptionIssue } from "@/lib/subscriptionRules";
 
 import { nextWeeklyRun } from "@/lib/subscriptionSchedule";
-import { weeklyServiceDate } from "@/lib/serviceSchedule";
+import { isServiceDateValid, weeklyServiceDate } from "@/lib/serviceSchedule";
 import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 
 export const runtime = "nodejs";
@@ -24,11 +24,12 @@ export async function GET(req: Request) {
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 401 });
   const snap = await adminDb().doc(`subscriptions/${decoded.uid}`).get();
   const cfg = (await adminDb().doc("config/store").get()).data() ?? {};
-  const upcoming = nextWeeklyRun();
+  const now = Date.now();
+  const upcoming = nextWeeklyRun(now);
   return NextResponse.json({ subscription: snap.exists ? snap.data() : null, upcoming: {
     ...upcoming,
-    pickupDate: weeklyServiceDate(upcoming.batchDate, "pickup", cfg),
-    deliveryDate: weeklyServiceDate(upcoming.batchDate, "delivery", cfg),
+    pickupDate: weeklyServiceDate(upcoming.batchDate, "pickup", cfg, date => isServiceDateValid(date, "pickup", cfg, now)),
+    deliveryDate: weeklyServiceDate(upcoming.batchDate, "delivery", cfg, date => isServiceDateValid(date, "delivery", cfg, now)),
     deliveryFeeCents: typeof cfg.deliveryFeeCents === "number" ? cfg.deliveryFeeCents : DEFAULT_DELIVERY_FEE_CENTS,
   } });
 }
@@ -88,8 +89,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: subscriptionIssueMessage(addressIssue, locale), issue: addressIssue }, { status: 400 });
     }
     const resolved = await comprobarDireccion(textoDeDireccion(prof.address));
-    const areaIssue = deliveryAreaIssue(resolved) ?? (resolved?.precision !== "exacta" ? "DELIVERY_AREA_UNVERIFIED" : null);
-    if (areaIssue) return NextResponse.json({ ...deliveryAreaResponse(areaIssue, locale), issue: { code: areaIssue } }, { status: deliveryAreaStatus(areaIssue) });
+    const cfg = (await adminDb().doc("config/store").get()).data() ?? {};
+    const areaIssue = deliveryAreaIssue(resolved, cfg) ?? (resolved?.precision !== "exacta" ? "DELIVERY_AREA_UNVERIFIED" : null);
+    if (areaIssue) return NextResponse.json({ ...deliveryAreaResponse(areaIssue, locale, cfg), issue: { code: areaIssue } }, { status: deliveryAreaStatus(areaIssue) });
   }
 
   const update = {

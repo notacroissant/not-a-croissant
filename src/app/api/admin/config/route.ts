@@ -5,6 +5,7 @@ import { adminDb, verifyStaff } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
 
 import { deliverySchedule, schedulePatchError } from '@/lib/serviceSchedule';
+import { coverageConfig, deliveryCoveragePatchError } from "@/lib/deliveryArea";
 import { normalizarBloqueadas } from "@/lib/agenda";
 
 export const runtime = "nodejs";
@@ -21,6 +22,9 @@ const CONFIG_LABELS: Record<string, string> = {
   deliveryFeeCents: "costo de envío",
   deliveryDays: "días de reparto",
   deliveryExceptions: "excepciones de reparto",
+  deliveryWindowStart: "franja de reparto",
+  deliveryWindowEnd: "franja de reparto",
+  deliveryBoroughs: "zonas de reparto",
   cardFeePct: "recargo por tarjeta",
   heroUrl: "fotos de la página",
   storyUrl: "fotos de la página",
@@ -48,6 +52,9 @@ export async function POST(req: Request) {
     deliveryFeeCents?: unknown;
     deliveryDays?: unknown;
     deliveryExceptions?: unknown;
+    deliveryWindowStart?: unknown;
+    deliveryWindowEnd?: unknown;
+    deliveryBoroughs?: unknown;
     cardFeePct?: unknown;
     invoiceDaysUntilDue?: unknown;
     heroUrl?: unknown;
@@ -62,11 +69,16 @@ export async function POST(req: Request) {
   }
 
   if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ error: 'Configuración inválida' }, { status: 400 });
-  const scheduleError = schedulePatchError(body);
+  const scheduleError = schedulePatchError(body) ?? deliveryCoveragePatchError(body);
   if (isAdmin && scheduleError) return NextResponse.json({ error: scheduleError }, { status: 400 });
   const update: Record<string, unknown> = { updatedAt: Date.now() };
   if (isAdmin && body.deliveryDays !== undefined) update.deliveryDays = deliverySchedule(body).deliveryDays;
   if (isAdmin && body.deliveryExceptions !== undefined) update.deliveryExceptions = deliverySchedule(body).deliveryExceptions;
+  if (isAdmin && body.deliveryBoroughs !== undefined) update.deliveryBoroughs = coverageConfig(body).deliveryBoroughs;
+  if (isAdmin && body.deliveryWindowStart !== undefined && body.deliveryWindowEnd !== undefined) {
+    update.deliveryWindowStart = body.deliveryWindowStart;
+    update.deliveryWindowEnd = body.deliveryWindowEnd;
+  }
   if (typeof body.preordersOpen === "boolean" && isAdmin) update.preordersOpen = body.preordersOpen;
   if (typeof body.closedMessage === "string" && isAdmin) update.closedMessage = body.closedMessage.trim().slice(0, 300);
   if (typeof body.zelleRecipient === "string" && isAdmin) update.zelleRecipient = body.zelleRecipient.trim();

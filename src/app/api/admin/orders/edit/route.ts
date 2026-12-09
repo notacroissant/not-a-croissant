@@ -1,5 +1,5 @@
 import { comprobarDireccion, textoDeDireccion } from "@/lib/direccionServer";
-import { deliveryAreaIssue, deliveryAreaResponse, deliveryAreaStatus } from "@/lib/deliveryArea";
+import { adminDeliveryAreaIssue, deliveryAreaIssue, deliveryAreaResponse, deliveryAreaStatus } from "@/lib/deliveryArea";
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
@@ -50,6 +50,7 @@ interface Body {
   address?: Partial<DeliveryAddress> | null;
   /** El envío escrito a mano, sólo en un mayorista a domicilio. */
   deliveryFeeCents?: unknown;
+  deliveryAreaException?: boolean;
 }
 
 function limpio(v: unknown): string {
@@ -67,6 +68,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
+  if (body.deliveryAreaException !== undefined && typeof body.deliveryAreaException !== "boolean") {
+    return NextResponse.json({ error: "La autorización de zona debe ser explícita." }, { status: 400 });
+  }
   const orderId = String(body.orderId ?? "").trim();
   if (!orderId) return NextResponse.json({ error: "Falta orderId" }, { status: 400 });
 
@@ -106,6 +111,8 @@ export async function POST(req: Request) {
   // A domicilio hace falta una dirección: la del pedido si ya la tenía, o la
   // que venga escrita. Sin ella el repartidor no tiene a dónde ir.
   let direccion: DeliveryAddress | null = order.address ?? null;
+  // Unchanged legacy addresses remain editable without fresh geographic approval.
+  let deliveryAreaException: boolean | undefined = cambiaEntrega && entregaFinal === "pickup" ? false : undefined;
   if (entregaFinal === "delivery") {
     // An explicit address replaces the editable fields, including cleared
     // optional text. When omitted, preserve the current address unchanged.
@@ -120,8 +127,9 @@ export async function POST(req: Request) {
     const moved = line1 !== limpio(direccion?.line1) || city !== limpio(direccion?.city) || zip !== limpio(direccion?.zip);
     if (moved || cambiaEntrega) {
       const resolved = await comprobarDireccion(textoDeDireccion({ line1, city, zip }));
-      const areaIssue = deliveryAreaIssue(resolved);
-      if (areaIssue) return NextResponse.json(deliveryAreaResponse(areaIssue), { status: deliveryAreaStatus(areaIssue) });
+      const areaIssue = adminDeliveryAreaIssue(resolved, body.deliveryAreaException === true, cfg);
+      if (areaIssue) return NextResponse.json(deliveryAreaResponse(areaIssue, "es", cfg), { status: deliveryAreaStatus(areaIssue) });
+      deliveryAreaException = body.deliveryAreaException === true && deliveryAreaIssue(resolved, cfg) !== null;
     }
     direccion = {
       line1, city, zip,
@@ -218,6 +226,7 @@ export async function POST(req: Request) {
     // Si hubo que anular el cobro pendiente, el pedido se queda sin él: el
     // campo tiene que decirlo o la pantalla de pago intentaría uno muerto.
     ...(intentAnulado ? { stripePaymentIntentId: null } : {}),
+    ...(deliveryAreaException === undefined ? {} : { deliveryAreaException }),
     editedAt: Date.now(),
   };
   if (cambiaEntrega) {
@@ -234,7 +243,7 @@ export async function POST(req: Request) {
       const currentSnap = await tx.get(ref);
       if (!currentSnap.exists) throw new Error("ORDER_CHANGED");
       const current = { ...currentSnap.data(), id: currentSnap.id } as Order;
-      const fields = ["items", "totalCents", "fulfillment", "address", "discountCents", "discountReason", "cardFeeCents", "deliveryFeeCents", "dozens", "editedAt"] as const;
+      const fields = ["items", "totalCents", "fulfillment", "address", "deliveryAreaException", "discountCents", "discountReason", "cardFeeCents", "deliveryFeeCents", "dozens", "editedAt"] as const;
       if (current.cancelledAt || (current.refundOperation && current.refundOperation.status !== "completed") ||
         !sameRefundPayment(order, current) || (current.refundedCents ?? 0) !== (order.refundedCents ?? 0) ||
         fields.some(key => JSON.stringify(current[key]) !== JSON.stringify(order[key]))) throw new Error("ORDER_CHANGED");
@@ -304,6 +313,7 @@ export async function POST(req: Request) {
       totalDespues: next.totalCents,
       fulfillment: next.fulfillment,
       deliveryFeeCents: next.deliveryFeeCents,
+      deliveryAreaException: deliveryAreaException ?? order.deliveryAreaException ?? false,
       discountCents: next.discountCents,
       discountReason: next.discountReason || null,
       outcome: outcome.kind,

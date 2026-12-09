@@ -10,6 +10,7 @@ function google(cambios: Partial<ResultadoGoogle> = {}, comps?: ResultadoGoogle[
       { long_name: "123", short_name: "123", types: ["street_number"] },
       { long_name: "Grand Street", short_name: "Grand St", types: ["route"] },
       { long_name: "Brooklyn", short_name: "Brooklyn", types: ["sublocality"] },
+      { long_name: "Kings County", short_name: "Kings County", types: ["administrative_area_level_2"] },
       { long_name: "New York", short_name: "NY", types: ["administrative_area_level_1"] },
       { long_name: "11211", short_name: "11211", types: ["postal_code"] },
     ],
@@ -24,6 +25,8 @@ describe("una dirección exacta", () => {
     expect(d.line1).toBe("123 Grand Street");
     expect(d.city).toBe("Brooklyn");
     expect(d.state).toBe("NY");
+    expect(d.borough).toBe("Brooklyn");
+    expect(d.county).toBe("Kings County");
     expect(d.zip).toBe("11211");
     expect(d.lat).toBeCloseTo(40.7143);
     expect(d.problema).toBe("");
@@ -33,6 +36,14 @@ describe("una dirección exacta", () => {
   it("un número interpolado también sirve: cae en el tramo correcto de la cuadra", () => {
     const d = resolverDireccion(google({ geometry: { location: { lat: 40.7, lng: -73.9 }, location_type: "RANGE_INTERPOLATED" } }));
     expect(d.precision).toBe("exacta");
+  });
+  it("keeps locality, borough and county separate even when locality is New York", () => {
+    const components = google().address_components!;
+    const d = resolverDireccion(google({}, components.filter(c => !c.types?.includes("sublocality")).concat([
+      { long_name: "New York", types: ["locality"] },
+      { long_name: "Brooklyn", types: ["sublocality_level_1"] },
+    ])));
+    expect(d).toMatchObject({ city: "New York", borough: "Brooklyn", county: "Kings County" });
   });
 });
 
