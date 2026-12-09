@@ -91,6 +91,18 @@ export function discountCentsFor(d: EditDiscount, itemsCents: number): number {
   return Math.max(0, Math.min(itemsCents, Math.round(raw)));
 }
 
+/** Keep an existing discount editable without inventing a new audit reason. */
+export function missingDiscountReason(
+  order: Pick<Order, "discountCents" | "discountReason">,
+  next: Pick<RecalcResult, "discountCents" | "discountReason">
+): boolean {
+  if (next.discountCents <= 0 || next.discountReason.trim()) return false;
+  // Coupons and older orders can legitimately have a discount without a reason.
+  // Require one only when its effective amount changes, or to avoid erasing an
+  // existing reason while retaining the discount.
+  return next.discountCents !== (order.discountCents ?? 0) || !!order.discountReason?.trim();
+}
+
 /**
  * El pedido recalculado a partir de las líneas nuevas.
  *

@@ -2,7 +2,7 @@
 import EmailHistory from "./EmailHistory";
 import PaymentDateField from "./PaymentDateField";
 
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import Sheet from "@/components/ui/Sheet";
 import QtyStepper from "@/components/ui/QtyStepper";
 import { IconLabel } from "@/components/ui/Icon";
@@ -14,8 +14,10 @@ import { customerSteps, smallestStep, snapQtyAdmin, wholesaleView } from "@/lib/
 import { fmtCents, fmtQty } from "@/lib/format";
 import { envioSeEscribe } from "@/lib/envio";
 import ComprobanteZelle from "./ComprobanteZelle";
+import DireccionAdmin from "./DireccionAdmin";
 import {
   netPaidCents,
+  missingDiscountReason,
   paymentOutcome,
   recalcOrder,
   MAX_REASON_LEN,
@@ -93,6 +95,7 @@ export default function EditarPedido({
     order.discountCents ? (order.discountCents / 100).toFixed(2) : ""
   );
   const [motivo, setMotivo] = useState(order.discountReason ?? "");
+  const motivoHelpId = useId();
   const [busy, setBusy] = useState(false);
   const saveLock = useRef(false);
   const [error, setError] = useState("");
@@ -157,7 +160,7 @@ export default function EditarPedido({
     next.discountCents !== (order.discountCents ?? 0) ||
     (next.discountReason || "") !== (order.discountReason ?? "");
   const vacio = next.items.length === 0;
-  const faltaMotivo = discount.value > 0 && !motivo.trim();
+  const faltaMotivo = missingDiscountReason(order, next);
 
   async function guardar() {
     if (saveLock.current) return;
@@ -179,7 +182,7 @@ export default function EditarPedido({
       return;
     }
     if (faltaMotivo) {
-      setError("Escribe el motivo del descuento — dentro de tres meses, un −$5 sin motivo no se puede auditar.");
+      setError("Escribe el motivo del descuento para guardar los cambios.");
       return;
     }
     saveLock.current = true;
@@ -319,13 +322,7 @@ export default function EditarPedido({
 
       {entrega === "delivery" && (
         <>
-          <input className="field" value={dir.line1} onChange={(e) => setDir((a) => ({ ...a, line1: e.target.value }))} placeholder="Calle y número *" />
-          <input className="field" value={dir.line2} onChange={(e) => setDir((a) => ({ ...a, line2: e.target.value }))} placeholder="Depto / piso (opcional)" />
-          <div style={{ display: "flex", gap: 8 }}>
-            <input className="field" value={dir.city} onChange={(e) => setDir((a) => ({ ...a, city: e.target.value }))} placeholder="Ciudad *" style={{ flex: 2 }} />
-            <input className="field" value={dir.zip} onChange={(e) => setDir((a) => ({ ...a, zip: e.target.value }))} placeholder="ZIP *" style={{ flex: 1 }} />
-          </div>
-          <input className="field" value={dir.instructions} onChange={(e) => setDir((a) => ({ ...a, instructions: e.target.value }))} placeholder="Indicaciones (opcional)" />
+          <DireccionAdmin addr={dir} setAddr={setDir} />
           {envioAMano && cambiaEntrega && (
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-faint)", flex: "none" }}>Envío $</span>
@@ -401,15 +398,19 @@ export default function EditarPedido({
         placeholder="Motivo del descuento (ej. se retrasó la horneada)"
         style={{ width: "100%" }}
         aria-label="Motivo del descuento"
+        aria-invalid={faltaMotivo || undefined}
+        aria-describedby={motivoHelpId}
       />
-      <div style={{ fontSize: 11.5, color: MUTED, marginTop: 5, lineHeight: 1.45 }}>
-        El motivo queda en el registro. Dentro de tres meses, un −$5 sin motivo no se puede auditar.
+      <div id={motivoHelpId} role={faltaMotivo ? "alert" : undefined} style={{ fontSize: 11.5, color: faltaMotivo ? "var(--terracotta)" : MUTED, marginTop: 5, lineHeight: 1.45 }}>
+        {faltaMotivo
+          ? "Escribe el motivo del descuento para guardar los cambios."
+          : "Indica el motivo si añades o cambias el descuento. Puedes conservar el descuento actual sin escribir un motivo nuevo."}
       </div>
 
       <div style={{ marginTop: 16, borderTop: "1px solid rgb(var(--ink-rgb) / .1)", paddingTop: 12, fontSize: 12.5, color: MUTED, display: "flex", flexDirection: "column", gap: 4 }}>
         <Fila label="Productos" value={fmtCents(next.itemsCents)} />
         {next.discountCents > 0 && <Fila label="Descuento" value={`−${fmtCents(next.discountCents)}`} />}
-        {next.deliveryFeeCents > 0 && <Fila label="Envío (no cambia)" value={fmtCents(next.deliveryFeeCents)} />}
+        {next.deliveryFeeCents > 0 && <Fila label={cambiaEntrega ? "Envío" : "Envío (no cambia)"} value={fmtCents(next.deliveryFeeCents)} />}
         {next.cardFeeCents > 0 && <Fila label="Recargo tarjeta (ya cobrado)" value={fmtCents(next.cardFeeCents)} />}
       </div>
       </fieldset>
@@ -615,7 +616,7 @@ function ResumenDinero({
     outcome.kind === "refund"
       ? `Primero devuelve ${fmtCents(outcome.cents)} desde Reembolsar en el pedido. Después podrás guardar este cambio.`
       : outcome.kind === "due"
-        ? `Queda a deber ${fmtCents(outcome.cents)} — no se le cobra nada`
+        ? `Quedan ${fmtCents(outcome.cents)} pendientes. Puedes guardar y cobrarlos después.`
         : order.paymentStatus === "paid"
           ? "El nuevo total coincide con lo que queda pagado. Guardar no mueve dinero."
           : order.paymentStatus === "refunded"

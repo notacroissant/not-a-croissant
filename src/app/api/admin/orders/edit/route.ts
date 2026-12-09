@@ -13,6 +13,7 @@ import {
   catalogFor,
   chargedCentsOf,
   lineChanges,
+  missingDiscountReason,
   paymentOutcome,
   recalcOrder,
   MAX_EDIT_ITEMS,
@@ -170,7 +171,7 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  if (discount.value > 0 && !next.discountReason) {
+  if (missingDiscountReason(order, next)) {
     return NextResponse.json({ error: "Escribe el motivo del descuento." }, { status: 400 });
   }
 
@@ -181,7 +182,8 @@ export async function POST(req: Request) {
     !cambiaEntrega &&
     !cambiaDireccion &&
     next.totalCents === totalAntes &&
-    next.discountCents === (order.discountCents ?? 0);
+    next.discountCents === (order.discountCents ?? 0) &&
+    next.discountReason === (order.discountReason ?? "").trim();
   if (sinCambios) return NextResponse.json({ ok: true, unchanged: true });
 
   const outcome = paymentOutcome(order, next.totalCents);
