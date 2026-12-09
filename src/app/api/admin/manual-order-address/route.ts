@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
 import { comprobarDireccion, textoDeDireccion } from "@/lib/direccionServer";
-import { deliveryAreaIssue, deliveryAreaResponse, deliveryAreaStatus } from "@/lib/deliveryArea";
+import { adminDeliveryAreaIssue, deliveryAreaIssue, deliveryAreaResponse, deliveryAreaStatus } from "@/lib/deliveryArea";
 import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
 import type { Order, DeliveryAddress } from "@/lib/types";
 
@@ -18,6 +18,9 @@ export async function POST(req: Request) {
   const id = body?.orderId, action = body?.action;
   if (typeof id !== "string" || !ID.test(id) || !["apply", "reject"].includes(action))
     return NextResponse.json({ error: "Solicitud inválida" }, { status: 400 });
+  if (body.deliveryAreaException !== undefined && typeof body.deliveryAreaException !== "boolean") {
+    return NextResponse.json({ error: "La autorización de zona debe ser explícita." }, { status: 400 });
+  }
   const db = adminDb(), ref = db.doc(`orders/${id}`), before = (await ref.get()).data() as Order | undefined;
   const proposal = before?.manualCustomerAddressPending;
   if (!before || before.userId !== "manual" || before.source !== "manual" || before.fulfillment !== "delivery" ||
@@ -25,10 +28,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "No hay una dirección pendiente aplicable." }, { status: 409 });
   }
   let approved: DeliveryAddress | null = null;
+  let deliveryAreaException = false;
   if (action === "apply") {
+    const cfg = (await db.doc("config/store").get()).data() ?? {};
     const google = await comprobarDireccion(textoDeDireccion({ line1: proposal.line1, city: proposal.city, zip: proposal.zip }));
-    const areaIssue = deliveryAreaIssue(google);
-    if (areaIssue) return NextResponse.json(deliveryAreaResponse(areaIssue), { status: deliveryAreaStatus(areaIssue) });
+    const areaIssue = adminDeliveryAreaIssue(google, body.deliveryAreaException === true, cfg);
+    if (areaIssue) return NextResponse.json(deliveryAreaResponse(areaIssue, "es", cfg), { status: deliveryAreaStatus(areaIssue) });
+    deliveryAreaException = body.deliveryAreaException === true && deliveryAreaIssue(google, cfg) !== null;
     approved = {
       line1: google?.precision === "exacta" ? google.line1 || proposal.line1 : proposal.line1,
       line2: proposal.line2, city: google?.precision === "exacta" ? google.city || proposal.city : proposal.city,
@@ -48,7 +54,7 @@ export async function POST(req: Request) {
         current.fulfillment !== "delivery" || current.status >= 3 ||
         JSON.stringify(current.manualCustomerAddressPending) !== JSON.stringify(proposal))
         return null;
-      const patch = { ...(approved ? { address: approved } : {}),
+      const patch = { ...(approved ? { address: approved, deliveryAreaException } : {}),
         manualCustomerAddressPending: null, manualCustomerAddressReviewedAt: Date.now(),
       };
       tx.update(ref, patch);
@@ -61,6 +67,6 @@ export async function POST(req: Request) {
   if (approved) sincronizarEntregaEnSegundoPlano(saved as never);
   await auditLog({ action: "order.edit", actor: actorFrom(admin),
     summary: `${action === "apply" ? "Aplicó" : "Rechazó"} la dirección enviada por el cliente para el pedido manual ${saved.orderNum}`,
-    meta: { orderId: id, manualCustomerAddress: true, action }, flagged: action === "apply" });
+    meta: { orderId: id, manualCustomerAddress: true, action, ...(approved ? { deliveryAreaException } : {}) }, flagged: action === "apply" });
   return NextResponse.json({ ok: true, geocoded: approved !== null && approved.lat !== null });
 }

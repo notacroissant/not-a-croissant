@@ -5,6 +5,7 @@ import Faq from "@/components/Faq";
 import NewsletterForm from "@/components/NewsletterForm";
 import SpecialOrderDetails from "@/components/SpecialOrderDetails";
 import { OrderEntry } from "@/components/OrderInformation";
+import DeliveryPlan, { DeliveryServiceNotice } from "@/components/DeliveryPlan";
 import PreorderBadge from "@/components/PreorderBadge";
 import LandingNav from "@/components/LandingNav";
 import ThanksgivingBanner from "@/components/ThanksgivingBanner";
@@ -116,7 +117,7 @@ export default async function HomePage() {
               <em className="landing-hero-punch">{t("landing.hero.better")}</em>
             </h1>
             <p>{t("landing.hero.subtitle")}</p>
-            <p>{es ? "Retiro en East Harlem, Manhattan" : "Pickup in East Harlem, Manhattan"}</p>
+            <DeliveryServiceNotice locale={locale} link />
             <div className="landing-hero-actions">
               <Link href={shopHref} className="btn btn-cream landing-order-cta">{es ? "PEDIR" : "ORDER"}<Icon name="arrowRight" size={23} /></Link>
               <a href="#order">{copy.explore}<Icon name="chevronDown" size={16} /></a>
@@ -155,6 +156,7 @@ export default async function HomePage() {
           </div>
           <Link href={shopHref} className="landing-text-link">{t("ordering.cta")}<Icon name="arrowRight" size={21} /></Link>
         </div>
+        <DeliveryPlan locale={locale} />
         <div className="landing-product-grid">
           {featuredProducts.map((product, i) => (
             <Link className="landing-product" href={productOrderHref(product.id, locale)} key={product.id}>

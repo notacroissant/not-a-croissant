@@ -10,7 +10,7 @@ vi.mock("@/lib/firebase/admin", async () => ({
   verifyAdmin: async (token: string) => token === "Bearer admin" ? { uid: "admin1", email: "admin@example.test" } : null,
 }));
 vi.mock("@/lib/gcal", () => ({ sincronizarEntregaEnSegundoPlano: vi.fn() }));
-vi.mock("@/lib/direccionServer", () => ({ comprobarDireccion: async () => ({ precision: "exacta", state: "NY", line1: "", city: "", zip: "", lat: 40.79, lng: -73.94 }), textoDeDireccion: () => "fixture" }));
+vi.mock("@/lib/direccionServer", () => ({ comprobarDireccion: async () => ({ precision: "exacta", state: "NY", county: "New York County", line1: "", city: "", zip: "", lat: 40.79, lng: -73.94 }), textoDeDireccion: () => "fixture" }));
 let db: FirebaseFirestore.Firestore;
 let POST: typeof import("@/app/api/admin/manual-order/route").POST;
 const body = (over: Record<string, unknown> = {}) => ({ customerName: "Fixture client", customerEmail: "fixture@example.test", customerPhone: "+12125550100", items: [{ productId: "cf", qty: 1 }], fulfillment: "pickup", date: "2026-10-25", paid: true, paymentMethod: "zelle", prepaid: { deliveries: 4, requestId: randomUUID(), amountCents: 12000, paidAt: Date.now() - 60_000 }, ...over });

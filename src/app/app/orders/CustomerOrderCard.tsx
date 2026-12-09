@@ -12,7 +12,7 @@ import { canViewPickupDetails, pickupDetailsCopy } from "@/lib/pickupDetails";
 import DeliveryTracker from "./DeliveryTracker";
 import { customerOrderCardState } from "@/lib/customerOrderCardState";
 import { zelleOrderConfirmed } from "@/lib/zelleConfirmation";
-import { effectiveTimeSlot, serviceDateLabel, timeSlotLabel } from "@/lib/serviceSchedule";
+import { effectiveTimeSlot, orderTimeWindowLabel, serviceDateLabel } from "@/lib/serviceSchedule";
 import { describeItems, fmtCents, formatAddress } from "@/lib/format";
 import type { Order } from "@/lib/types";
 import styles from "./orders.module.css";
@@ -54,7 +54,7 @@ export default function CustomerOrderCard({ order, onRepeat }: { order: Order; o
         </span>
       </div>
       {slot && <div className={styles.metaItem}>
-        <span>{timeSlotLabel(slot, locale)} · {order.confirmedTimeSlot ? (en ? "agreed" : "acordado") : (en ? "preferred" : "preferido")}</span>
+        <span>{orderTimeWindowLabel(order, locale)} · {order.confirmedTimeSlot ? (en ? "agreed" : "acordado") : (en ? "requested" : "solicitado")}</span>
       </div>}
     </div>
 

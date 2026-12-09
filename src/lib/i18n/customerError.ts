@@ -5,8 +5,11 @@ import { deliveryAreaMessage } from "../deliveryArea";
 // Legacy API errors are Spanish. Keep their actions in the customer's language
 // without changing API contracts, retry flags or order/payment business rules.
 const messages: Record<string, string> = {
+  [deliveryAreaMessage("DELIVERY_OUTSIDE_AREA", "es").replace(/\.$/, "")]: deliveryAreaMessage("DELIVERY_OUTSIDE_AREA", "en"),
   [deliveryAreaMessage("DELIVERY_OUTSIDE_NY", "es").replace(/\.$/, "")]: deliveryAreaMessage("DELIVERY_OUTSIDE_NY", "en"),
   [deliveryAreaMessage("DELIVERY_AREA_UNVERIFIED", "es").replace(/\.$/, "")]: deliveryAreaMessage("DELIVERY_AREA_UNVERIFIED", "en"),
+  "Selecciona una fecha válida": "Choose a valid date.",
+  "Franja inválida": "Choose a valid time window.",
   "No autenticado": "Your session expired. Please sign in again.",
   "Sin permiso": "You don't have access to this order. Please check which account is signed in.",
   "Pedido no encontrado": "We couldn't find this order. Please reopen your order link.",
@@ -110,6 +113,9 @@ export function customerErrorMessage(value: unknown, locale: Locale, fallback: s
   const key = source.replace(/\.$/, "");
   if (Object.hasOwn(messages, key)) return messages[key];
   let match: RegExpMatchArray | null;
+  if (key.startsWith("Pide con al menos 24 horas antes del inicio de la franja de delivery:")) return "Order at least 24 hours before the delivery window starts. Check the available dates above.";
+  if (key.startsWith("Pide con al menos 24 horas antes del inicio del día elegido")) return "Order at least 24 hours before the selected day starts in New York.";
+  if (key.startsWith("El delivery se realiza únicamente de")) return "Choose the delivery window shown above. Other time slots are not available for delivery.";
   if ((match = key.match(/^Necesitas un mínimo de \$(\d+(?:\.\d+)?) para ese cupón$/))) return `Your order must total at least $${match[1]} to use this code.`;
   if ((match = key.match(/^Tienes ([\d.]+) docenas pedidas y sin pagar\. Paga o cancela alguna antes de encargar más$/))) return `You have ${match[1]} dozen in unpaid orders. Please pay or cancel an order before placing another.`;
   if ((match = key.match(/^Ese día ya casi no queda sitio: caben ([\d.]+) docenas? más\. Prueba con otro día o baja la cantidad$/))) return `There is room for ${match[1]} more dozen on that date. Please choose another day or reduce the quantity.`;

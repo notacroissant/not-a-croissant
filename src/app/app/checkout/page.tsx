@@ -15,7 +15,11 @@ import { normalizeSmsPhone, SMS_CONSENT_VERSION } from "@/lib/smsConsent";
 import QuickOrderProducts from "@/components/portal/QuickOrderProducts";
 import { FulfillmentInfo } from "@/components/OrderInformation";
 import TimeSlotPicker from '@/components/TimeSlotPicker';
-import { deliveryDateWarning, isDeliveryDate } from '@/lib/serviceSchedule';
+import { deliveryDateWarning, deliveryDaysLabel, deliveryWindowLabel, isDeliveryDate, isServiceDateValid, minServiceDate, serviceDateWarning, serviceLeadTimeLabel } from '@/lib/serviceSchedule';
+import DeliveryAvailability from '@/components/DeliveryAvailability';
+import { DeliveryOrderDeadline, DeliveryServiceNotice } from '@/components/DeliveryPlan';
+import { deliveryCoverageLabel, type DeliveryAvailabilityResult } from '@/lib/deliveryArea';
+import { readStoredDeliveryAddress, clearStoredDeliveryAddress } from '@/lib/deliveryAddressSession';
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -26,15 +30,15 @@ import { useCart } from "@/context/CartContext";
 import { funnelHeaders } from "@/lib/funnelClient";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
-import { fmtCents, fmtQtyUnit, isPickupDateValid, minPickupDate } from "@/lib/format";
+import { fmtCents, fmtQtyUnit } from "@/lib/format";
 import { useAgenda, avisoDeFecha, primerosLibres } from "@/components/useAgenda";
 import { deliveryMinimumMissing, deliveryMinimumMessage, MIN_DELIVERY_MEDIALUNAS } from "@/lib/deliveryMinimum";
-import { halfDozenRuleOk, MIN_LEAD_HOURS, soloHalfOk } from "@/lib/catalog";
+import { halfDozenRuleOk, soloHalfOk } from "@/lib/catalog";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import { usePickupDateLimit } from "@/components/usePickupDateLimit";
 import type { CouponType, DeliveryAddress, Order } from "@/lib/types";
 import { discountFor, normalizeCode } from "@/lib/coupon";
-import DeliveryFields, { EMPTY_ADDR, type AddrState } from "@/components/portal/DeliveryFields";
+import { EMPTY_ADDR, type AddrState } from "@/components/portal/DeliveryFields";
 import Icon, { IconLabel } from "@/components/ui/Icon";
 import { ZelleProof } from "@/components/portal/checkout/ZelleProof";
 import { FulfillmentButton, PaymentRow } from "@/components/portal/checkout/CheckoutChoices";
@@ -97,7 +101,7 @@ export default function CheckoutPage() {
   currentCart.current = { lines, clear };
   const clearOrderedCart = (orderId: string) => {
     const latest = currentCart.current;
-    if (consumeCheckoutOrder(orderId, latest.lines, latest.lines)) latest.clear();
+    if (consumeCheckoutOrder(orderId, latest.lines, latest.lines)) { latest.clear(); clearStoredDeliveryAddress(); }
   };
   // A cart built in the shop has already completed the products step.
   const [quickStep, setQuickStep] = useState(() => !zelleOnly && hasItems ? 1 : 0);
@@ -124,7 +128,7 @@ export default function CheckoutPage() {
     return p?.nameEn || fallback;
   };
 
-  const { minDate, now: dateNow, refresh: refreshDateLimit } = usePickupDateLimit();
+  const { minDate, now: dateNow, refresh: refreshDateLimit } = usePickupDateLimit(fulfillment, store);
   // The date already shown in the form stays selected if its cutoff passes.
   const [initialPickupDate, setInitialPickupDate] = useState(minDate);
   useEffect(() => {
@@ -141,10 +145,11 @@ export default function CheckoutPage() {
 
   // Delivery details
   const [addr, setAddr] = useState<AddrState>(EMPTY_ADDR);
+  const [coverage, setCoverage] = useState<{ key: string; result: DeliveryAvailabilityResult } | null>(null);
   const [addressIssue, setAddressIssue] = useState<CheckoutAddressIssue | null>(null);
   const addressKey = checkoutAddressKey(addr);
   const addressProblem = fulfillment === "delivery" && addressIssue?.addressKey === addressKey
-    ? checkoutAddressCopy(addressIssue.kind, locale) : null;
+    ? checkoutAddressCopy(addressIssue.kind, locale, store) : null;
   const [serverContactIssue, setServerContactIssue] = useState<{ field: ContactField; value: string } | null>(null);
   const [phone, setPhone] = useState("");
   const [smsConsent, setSmsConsent] = useState(false);
@@ -152,9 +157,19 @@ export default function CheckoutPage() {
   useEffect(() => { setSmsConsent(false); setWhatsappConsent(false); }, [locale]);
   const [saveAddr, setSaveAddr] = useState(true);
   const editedDelivery = useRef({ address: false, phone: false });
+  const checkedDeliverySession = useRef(false);
   const markAddressEdited = () => {
     editedDelivery.current.address = true;
   };
+  useEffect(() => {
+    if (authLoading || checkedDeliverySession.current) return;
+    checkedDeliverySession.current = true;
+    if (user || editedDelivery.current.address) return;
+    const stored = readStoredDeliveryAddress();
+    if (!stored) return;
+    editedDelivery.current.address = true;
+    setAddr(current => current.line1 ? current : { ...current, ...stored });
+  }, [authLoading, user]);
   const changePhone = (value: string) => {
     editedDelivery.current.phone = true;
     if (normalizeSmsPhone(value) !== normalizeSmsPhone(phone)) setSmsConsent(false);
@@ -212,6 +227,7 @@ export default function CheckoutPage() {
   const profilePhone = profile?.phone;
   useEffect(() => {
     if (seeded.current.userId !== deliveryOwner) {
+      if (seeded.current.userId !== null) clearStoredDeliveryAddress();
       seeded.current = { userId: deliveryOwner, complete: false };
       // Never carry another account's automatic values into this checkout.
       if (!editedDelivery.current.address) setAddr(EMPTY_ADDR);
@@ -265,7 +281,7 @@ export default function CheckoutPage() {
     stepHeading.current?.focus({ preventScroll: true });
   }, [quickStep, phase, zelleOnly]);
 
-  const dateOk = isPickupDateValid(pickupDate, dateNow);
+  const dateOk = isServiceDateValid(pickupDate, fulfillment, store, dateNow);
   const invalidContact = contactErrors({ name: guestName, email: guestEmail, phone }, !user || isGuest);
   const contactValue = { name: guestName, email: guestEmail, phone };
   const contactProblem = serverContactIssue && contactValue[serverContactIssue.field] === serverContactIssue.value ? serverContactIssue.field : null;
@@ -281,9 +297,10 @@ export default function CheckoutPage() {
     addr.line1.trim() !== "" && addr.city.trim() !== "" && addr.zip.trim() !== "" && phoneOk;
   // Manual guest addresses are checked by authenticated POST /api/orders after
   // the guest session is created. A preview map must not be an account gate.
-  // The server verifies both the address and its New York state coverage.
+  // The server verifies both the address and the configured borough coverage.
   // Delivery still needs staff confirmation before payment.
-  const addressOk = fulfillment === "pickup" || fieldsOk;
+  const coverageReady = fulfillment === "pickup" || coverage?.key === addressKey && coverage.result.coverage === "eligible";
+  const addressOk = fulfillment === "pickup" || fieldsOk && coverageReady;
   const storeClosed = !store.loading && !store.error && !store.preordersOpen;
   // The shop blocks a lone half dozen, but "Repetir pedido" and a bookmarked URL
   // both land here directly — re-check so the customer sees why instead of a 400.
@@ -304,7 +321,7 @@ export default function CheckoutPage() {
   // Un día cerrado o completo se dice AQUÍ, con el carrito ya hecho, y no
   // después de poner la tarjeta. Antes el rechazo llegaba al final: la peor
   // manera posible de enterarse.
-  const { dias: agendaDias } = useAgenda(store.preordersOpen);
+  const { dias: agendaDias, cargando: agendaLoading, error: agendaError } = useAgenda(store.preordersOpen);
   const docenasPedidas = useMemo(
     () =>
       lines.reduce((a, l) => {
@@ -314,7 +331,7 @@ export default function CheckoutPage() {
     [lines, catalog]
   );
   const scheduleWarning = deliveryDateWarning(pickupDate, fulfillment, store, locale) || avisoDeFecha(agendaDias, pickupDate, docenasPedidas, locale);
-  const avisoFecha = !dateOk ? t("ordering.dateLeadError", { date: minDate }) : scheduleWarning;
+  const avisoFecha = !dateOk && fulfillment === "pickup" ? t("ordering.dateLeadError", { date: minDate }) : serviceDateWarning(pickupDate, fulfillment, store, dateNow, locale) || scheduleWarning;
   const otrosDias = useMemo(
     () => (avisoFecha ? primerosLibres(agendaDias.filter(d => fulfillment !== 'delivery' || isDeliveryDate(d.fecha, store)), docenasPedidas, 3, minDate) : []),
     [avisoFecha, agendaDias, docenasPedidas, minDate, fulfillment, store]
@@ -325,12 +342,15 @@ export default function CheckoutPage() {
     // A fulfillment change must never silently replace the customer's selected date.
     // The schedule warning and date choices explain and resolve any incompatibility.
     setFulfillment(next);
+    if (next === "delivery") setTimeSlot("morning");
+    if (!dateEdited && !preferredDate) setInitialPickupDate(minServiceDate(next, store, dateNow));
   }
 
   const contactOk = !invalidContact.includes("name") && !invalidContact.includes("email") && contactProblem !== "name" && contactProblem !== "email";
   const missing = !hasItems ? (locale === "en" ? "Choose at least one product." : "Elige al menos un producto.")
     : deliveryWarning ? deliveryWarning
     : !ruleOk ? t("store.halfRule")
+    : !coverageReady ? (locale === "en" ? "Check your delivery address above, or choose pickup." : "Comprueba tu dirección de entrega arriba, o elige retiro.")
     : !contactOk ? t(invalidContact.includes("name") || contactProblem === "name" ? "checkout.nameError" : "checkout.emailError")
     : !phoneOk ? t("checkout.phoneError")
     : !addressOk ? (locale === "en" ? "Complete your street address, city and ZIP code." : "Completa la calle, la ciudad y el código postal.")
@@ -365,7 +385,7 @@ export default function CheckoutPage() {
   const orderPayload = {
     items: lines.map((l) => ({ productId: l.productId, qty: l.qty })),
     fulfillment,
-    timeSlot,
+    timeSlot: fulfillment === "delivery" ? "morning" : timeSlot,
     pickupDate: pickupDate || null,
     address: fulfillment === "delivery" ? addr : null,
     customerPhone: phone || null,
@@ -404,7 +424,7 @@ export default function CheckoutPage() {
   const needsContact = !contactOk || !phoneOk || !addressOk;
   // Missing personal fields lead to the first field, without creating an order.
   // Availability, discount validation and recovery gates still block submission.
-  const canCompleteDetails = needsContact && hasItems && ruleOk && dateOk && !deliveryWarning && !scheduleWarning
+  const canCompleteDetails = needsContact && hasItems && ruleOk && dateOk && coverageReady && !deliveryWarning && !scheduleWarning
     && store.preordersOpen && !store.loading && !store.error && !linkedPromotionPending;
   function focusField(field: string) {
     const input = formPane.current?.querySelector<HTMLInputElement>(`[data-checkout-field="${field}"]`);
@@ -422,15 +442,8 @@ export default function CheckoutPage() {
     input?.focus({ preventScroll: true });
     input?.scrollIntoView?.({ block: "center" });
   }, [addressIssue, addressKey, fulfillment, quickStep, phase]);
-  const dateChoices = useMemo(() => {
-    const choices: string[] = [];
-    const start = new Date(minDate + "T12:00:00Z").getTime();
-    for (let offset = 0; offset < 45 && choices.length < 3; offset++) {
-      const date = new Date(start + offset * 86400000).toISOString().slice(0, 10);
-      if ((fulfillment !== "delivery" || isDeliveryDate(date, store)) && !avisoDeFecha(agendaDias, date, docenasPedidas, locale)) choices.push(date);
-    }
-    return choices;
-  }, [minDate, fulfillment, store, agendaDias, docenasPedidas, locale]);
+  const availableDates = useMemo(() => primerosLibres(agendaDias.filter(day => isServiceDateValid(day.fecha, fulfillment, store, dateNow)), docenasPedidas, 60, minDate), [minDate, fulfillment, store, agendaDias, docenasPedidas, dateNow]);
+  const dateChoices = availableDates.slice(0, 3);
 
 
   async function applyCoupon() {
@@ -510,8 +523,8 @@ export default function CheckoutPage() {
     if (submitting.current || couponBusy || linkedPromotionPending) return;
     const recoveringAttempt = orderAttempt?.recoverable === true && orderAttempt.payload === serializedOrder;
     const currentDate = refreshDateLimit();
-    if (!recoveringAttempt && !isPickupDateValid(pickupDate, currentDate)) {
-      setError(t("ordering.dateLeadError", { date: minPickupDate(currentDate) }));
+    if (!recoveringAttempt && !isServiceDateValid(pickupDate, fulfillment, store, currentDate)) {
+      setError(fulfillment === "pickup" ? t("ordering.dateLeadError", { date: minServiceDate(fulfillment, store, currentDate) }) : serviceDateWarning(pickupDate, fulfillment, store, currentDate, locale) || t("ordering.dateLeadError", { date: minServiceDate(fulfillment, store, currentDate) }));
       focusField("date");
       return;
     }
@@ -534,7 +547,7 @@ export default function CheckoutPage() {
       }
       // Authentication can take long enough to cross the cutoff after the click.
       const requestDate = refreshDateLimit();
-      if (!recoveringAttempt && !isPickupDateValid(pickupDate, requestDate)) throw new Error(t("ordering.dateLeadError", { date: minPickupDate(requestDate) }));
+      if (!recoveringAttempt && !isServiceDateValid(pickupDate, fulfillment, store, requestDate)) throw new Error(fulfillment === "pickup" ? t("ordering.dateLeadError", { date: minServiceDate(fulfillment, store, requestDate) }) : serviceDateWarning(pickupDate, fulfillment, store, requestDate, locale) || t("ordering.dateLeadError", { date: minServiceDate(fulfillment, store, requestDate) }));
       markCheckoutAttemptSent(attempt.requestId, pickupDate);
       setOrderAttempt({ ...attempt, recoverable: true });
       const res = await fetch("/api/orders", {
@@ -642,7 +655,7 @@ export default function CheckoutPage() {
         <div>
           <span className="quick-step-label">{locale === "en" ? "STEP" : "PASO"} {phase === "form" ? quickStep + 1 : 3} / 3</span>
           <h1 ref={stepHeading} tabIndex={-1}>{phase === "pay" ? t("checkout.titlePay") : phase === "zelle" ? t("checkout.titleZelle") : quickStep === 0 ? (locale === "en" ? "Choose your medialunas" : "Elige tus medialunas") : t("checkout.title")}</h1>
-          {phase === "form" && quickStep === 0 && !thanksgivingSelected && <p>{locale === "en" ? "Pickup in East Harlem, Manhattan" : "Retiro en East Harlem, Manhattan"}</p>}
+          {phase === "form" && quickStep === 0 && !thanksgivingSelected && <DeliveryServiceNotice locale={locale} />}
         </div>
       </header>
       <nav className="quick-progress" aria-label={locale === "en" ? "Order progress" : "Progreso del pedido"}>
@@ -692,6 +705,56 @@ export default function CheckoutPage() {
           {storeClosed && <div className="quick-alert"><strong>{t("store.closedTitle")}</strong><p>{store.closedMessage}</p></div>}
           {!ruleOk && <div className="quick-alert"><strong>{t("store.completeTitle")}</strong><p>{t("store.halfRule")}</p></div>}
 
+          <section className="quick-section" aria-labelledby="checkout-delivery-title">
+            <h2 id="checkout-delivery-title">{locale === "en" ? "How would you like it?" : "¿Cómo lo recibes?"}</h2>
+            {thanksgivingSelected ? <div className="quick-info" role="status" style={{ padding: 12 }}>
+              <strong><Icon name="truck" size={16} /> {locale === "en" ? "Delivery selected automatically" : "Delivery seleccionado automáticamente"}</strong>
+              <p style={{ margin: "4px 0 0" }}>{locale === "en" ? `Only November 26 · Delivery fee ${fmtCents(store.deliveryFeeCents)} is separate.` : `Solo el 26 de noviembre · El delivery de ${fmtCents(store.deliveryFeeCents)} se cobra aparte.`}</p>
+            </div> : <div className="nac-seg" style={{ "--nac-seg-i": fulfillment === "delivery" ? 1 : 0 } as React.CSSProperties}>
+              <span className="nac-seg-thumb" aria-hidden />
+              <FulfillmentButton active={fulfillment === "pickup"} onClick={() => chooseFulfillment("pickup")} title={<IconLabel name="pin" size={16}>{t("checkout.pickupTitle")}</IconLabel>} sub={locale === "en" ? "East Harlem, Manhattan · No delivery fee" : "East Harlem, Manhattan · Sin coste de envío"} />
+              <FulfillmentButton active={fulfillment === "delivery"} onClick={() => chooseFulfillment("delivery")} title={<IconLabel name="truck" size={16}>{t("checkout.deliveryTitle")}</IconLabel>} sub={deliveryCoverageLabel(store, locale)} />
+            </div>}
+            {fulfillment === "pickup" && store.pickupPoints.length > 0 && <p className="quick-location"><Icon name="pin" size={15} />{store.pickupPoints.join(" · ")}</p>}
+            {fulfillment === "delivery" && <>
+              <p className="quick-hint">{t("checkout.noChargeNow")}</p>
+              <p className="quick-location"><strong>{deliveryDaysLabel(store, locale)} · {deliveryWindowLabel(store, locale)}</strong><br />{fmtCents(store.deliveryFeeCents)} {locale === "en" ? "delivery" : "de envío"} · {locale === "en" ? "Minimum" : "Mínimo"} {MIN_DELIVERY_MEDIALUNAS} medialunas</p>
+              <DeliveryAvailability key={deliveryOwner === null ? "unsigned" : `user:${deliveryOwner}`} locale={locale} config={store} initialAddress={addr} restoreStoredAddress={false} invalidField={addressProblem?.field} errorDescriptionId={addressProblem ? "checkout-address-error" : undefined}
+                onAddressEdit={draft => { markAddressEdited(); setCoverage(null); setAddressIssue(null); setAddr(current => ({ ...current, ...draft, lat: null, lng: null })); }}
+                onAddressChecked={address => { setAddressIssue(null); setAddr(current => ({ ...current, ...address })); setCoverage({ key: checkoutAddressKey(address), result: { coverage: "eligible", code: null, address, formattedAddress: null, message: "" } }); }}
+                onResult={result => setCoverage({ key: result.coverage === "eligible" && result.address ? checkoutAddressKey(result.address) : addressKey, result })}
+                onPickup={() => chooseFulfillment("pickup")} />
+              <label>{t("delivery.unitOpt")}<input className="field" autoComplete="address-line2" value={addr.line2} onChange={event => { markAddressEdited(); setAddr(current => ({ ...current, line2: event.target.value })); }} /></label>
+              <label>{t("delivery.driverInstructions")}<input className="field" value={addr.instructions} onChange={event => { markAddressEdited(); setAddr(current => ({ ...current, instructions: event.target.value })); }} /></label>
+              {addressProblem && <div className="quick-address-error" id="checkout-address-error" role="alert"><strong>{addressProblem.title}</strong><p>{addressProblem.message}</p><a href="mailto:orders@notacroissant.com">{addressProblem.help}</a></div>}
+              {user && !isGuest && <label className="quick-save-address"><input type="checkbox" checked={saveAddr} onChange={e => setSaveAddr(e.target.checked)} />{t("checkout.saveAddress")}</label>}
+            </>}
+            <div className="quick-date">
+              <h3>{thanksgivingSelected ? (locale === "en" ? "Your delivery date" : "Tu fecha de entrega") : (locale === "en" ? "Choose a date" : "Elige una fecha")}</h3>
+              {thanksgivingSelected ? <>
+                <div className="quick-info" style={{ padding: 14, border: "1px solid var(--line)", borderRadius: 12 }} role="status">
+                  <strong style={{ fontSize: 17 }}>{locale === "en" ? "Thursday, November 26, 2026" : "Jueves 26 de noviembre de 2026"}</strong>
+                  <p style={{ margin: "4px 0 0" }}>{locale === "en" ? "Selected automatically with THANKSNOT35. We'll coordinate the delivery time with you." : "Seleccionada automáticamente con THANKSNOT35. Coordinaremos contigo el horario de entrega."}</p>
+                </div>
+                {displayedDateWarning && <div id="checkout-date-error" className="quick-field-error" role="alert">{displayedDateWarning} {locale === "en" ? "Remove this promotion to choose a different date." : "Quita esta promoción para elegir otra fecha."}</div>}
+              </> : <>
+                <div className="quick-date-choices">{dateChoices.map(date => <button key={date} type="button" aria-pressed={date === pickupDate} onClick={() => setPickupDate(date)}>{new Date(`${date}T12:00:00Z`).toLocaleDateString(locale === "en" ? "en-US" : "es-US", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })}</button>)}</div>
+                <label>{t("checkout.preferredDate")}{fulfillment === "pickup" ? <input type="date" data-checkout-field="date" aria-label={t("checkout.preferredDate")} className="field" value={pickupDate} min={minDate} aria-invalid={!!displayedDateWarning} aria-describedby={displayedDateWarning ? "checkout-date-error" : undefined} onChange={e => setPickupDate(e.target.value)} /> : <select data-checkout-field="date" aria-label={t("checkout.preferredDate")} className="field" value={pickupDate} aria-invalid={!!displayedDateWarning} aria-describedby={displayedDateWarning ? "checkout-date-error" : undefined} onChange={e => setPickupDate(e.target.value)}>
+                  <option value="">{locale === "en" ? "Choose an available date" : "Elige una fecha disponible"}</option>
+                  {pickupDate && !availableDates.includes(pickupDate) && <option value={pickupDate} disabled>{pickupDate} · {locale === "en" ? "check availability" : "revisa disponibilidad"}</option>}
+                  {availableDates.map(date => <option key={date} value={date}>{new Intl.DateTimeFormat(locale === "en" ? "en-US" : "es-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(date + "T12:00:00Z"))}</option>)}
+                </select>}</label>
+                {agendaLoading ? <p role="status">{locale === "en" ? "Checking dates…" : "Consultando fechas…"}</p> : agendaError ? <p role="status">{locale === "en" ? "We couldn't load dates. Reload to try again." : "No pudimos cargar las fechas. Recarga para volver a intentarlo."}</p> : !availableDates.length && <p role="status">{locale === "en" ? "No dates are available right now." : "No quedan fechas disponibles por ahora."}</p>}
+                <small>{serviceLeadTimeLabel(fulfillment, store, locale)}</small>
+                {pickupDate && !displayedDateWarning && <DeliveryOrderDeadline date={pickupDate} fulfillment={fulfillment} store={store} locale={locale} />}
+                {displayedDateWarning && <div id="checkout-date-error" className="quick-field-error" role="status">{displayedDateWarning}{otrosDias.length > 0 && <div className="quick-date-choices">{otrosDias.map(date => <button key={date} type="button" onClick={() => setPickupDate(date)}>{new Date(`${date}T12:00:00Z`).toLocaleDateString(locale === "en" ? "en-US" : "es-US", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })}</button>)}</div>}</div>}
+              </>}
+            </div>
+            {!thanksgivingSelected && <TimeSlotPicker value={timeSlot} onChange={setTimeSlot} locale={locale} deliverySchedule={fulfillment === "delivery" ? store : undefined} />}
+            <details className="quick-info"><summary>{locale === "en" ? "Pickup & delivery details" : "Detalles de retiro y delivery"}</summary><FulfillmentInfo store={store} locale={locale} zelleOnly={zelleOnly} /></details>
+          </section>
+
+
           <section className="quick-section" aria-labelledby="checkout-contact-title">
             <h2 id="checkout-contact-title">{locale === "en" ? "Who is it for?" : "¿Para quién es?"}</h2>
             {(!user || isGuest) ? <>
@@ -716,41 +779,6 @@ export default function CheckoutPage() {
             <p className="quick-email-note">{t("checkout.emailUpdates")}</p>
           </section>
 
-          <section className="quick-section" aria-labelledby="checkout-delivery-title">
-            <h2 id="checkout-delivery-title">{locale === "en" ? "How would you like it?" : "¿Cómo lo recibes?"}</h2>
-            {thanksgivingSelected ? <div className="quick-info" role="status" style={{ padding: 12 }}>
-              <strong><Icon name="truck" size={16} /> {locale === "en" ? "Delivery selected automatically" : "Delivery seleccionado automáticamente"}</strong>
-              <p style={{ margin: "4px 0 0" }}>{locale === "en" ? `Only November 26 · Delivery fee ${fmtCents(store.deliveryFeeCents)} is separate.` : `Solo el 26 de noviembre · El delivery de ${fmtCents(store.deliveryFeeCents)} se cobra aparte.`}</p>
-            </div> : <div className="nac-seg" style={{ "--nac-seg-i": fulfillment === "delivery" ? 1 : 0 } as React.CSSProperties}>
-              <span className="nac-seg-thumb" aria-hidden />
-              <FulfillmentButton active={fulfillment === "pickup"} onClick={() => chooseFulfillment("pickup")} title={<IconLabel name="pin" size={16}>{t("checkout.pickupTitle")}</IconLabel>} sub={locale === "en" ? "East Harlem, Manhattan · No delivery fee" : "East Harlem, Manhattan · Sin coste de envío"} />
-              <FulfillmentButton active={fulfillment === "delivery"} onClick={() => chooseFulfillment("delivery")} title={<IconLabel name="truck" size={16}>{t("checkout.deliveryTitle")}</IconLabel>} sub={`${fmtCents(store.deliveryFeeCents)} · ${locale === "en" ? "min." : "mín."} ${MIN_DELIVERY_MEDIALUNAS}`} />
-            </div>}
-            {fulfillment === "pickup" && store.pickupPoints.length > 0 && <p className="quick-location"><Icon name="pin" size={15} />{store.pickupPoints.join(" · ")}</p>}
-            {fulfillment === "delivery" && <>
-              <p className="quick-hint">{t("checkout.noChargeNow")}</p>
-              <DeliveryFields key={deliveryOwner === null ? "unsigned" : `user:${deliveryOwner}`} addr={addr} setAddr={setAddr} onAddressEdit={markAddressEdited} phone={phone} setPhone={changePhone} showPhone={false} showError={showFieldErrors && !addressOk} invalidField={addressProblem?.field} errorDescriptionId={addressProblem ? "checkout-address-error" : undefined} />
-              {addressProblem && <div className="quick-address-error" id="checkout-address-error" role="alert"><strong>{addressProblem.title}</strong><p>{addressProblem.message}</p><a href="mailto:orders@notacroissant.com">{addressProblem.help}</a></div>}
-              {user && !isGuest && <label className="quick-save-address"><input type="checkbox" checked={saveAddr} onChange={e => setSaveAddr(e.target.checked)} />{t("checkout.saveAddress")}</label>}
-            </>}
-            <div className="quick-date">
-              <h3>{thanksgivingSelected ? (locale === "en" ? "Your delivery date" : "Tu fecha de entrega") : (locale === "en" ? "Choose a date" : "Elige una fecha")}</h3>
-              {thanksgivingSelected ? <>
-                <div className="quick-info" style={{ padding: 14, border: "1px solid var(--line)", borderRadius: 12 }} role="status">
-                  <strong style={{ fontSize: 17 }}>{locale === "en" ? "Thursday, November 26, 2026" : "Jueves 26 de noviembre de 2026"}</strong>
-                  <p style={{ margin: "4px 0 0" }}>{locale === "en" ? "Selected automatically with THANKSNOT35. We'll coordinate the delivery time with you." : "Seleccionada automáticamente con THANKSNOT35. Coordinaremos contigo el horario de entrega."}</p>
-                </div>
-                {displayedDateWarning && <div id="checkout-date-error" className="quick-field-error" role="alert">{displayedDateWarning} {locale === "en" ? "Remove this promotion to choose a different date." : "Quita esta promoción para elegir otra fecha."}</div>}
-              </> : <>
-                <div className="quick-date-choices">{dateChoices.map(date => <button key={date} type="button" aria-pressed={date === pickupDate} onClick={() => setPickupDate(date)}>{new Date(`${date}T12:00:00Z`).toLocaleDateString(locale === "en" ? "en-US" : "es-US", { weekday: "short", day: "numeric", month: "short" })}</button>)}</div>
-                <label>{t("checkout.preferredDate")}<input type="date" data-checkout-field="date" aria-label={t("checkout.preferredDate")} className="field" value={pickupDate} min={minDate} aria-invalid={!!displayedDateWarning} aria-describedby={displayedDateWarning ? "checkout-date-error" : undefined} onChange={e => setPickupDate(e.target.value)} /></label>
-                <small>{t("ordering.availableDatesNotice", { hours: MIN_LEAD_HOURS })}</small>
-                {displayedDateWarning && <div id="checkout-date-error" className="quick-field-error" role="status">{displayedDateWarning}{otrosDias.length > 0 && <div className="quick-date-choices">{otrosDias.map(date => <button key={date} type="button" onClick={() => setPickupDate(date)}>{new Date(`${date}T12:00:00Z`).toLocaleDateString(locale === "en" ? "en-US" : "es-US", { weekday: "short", day: "numeric", month: "short" })}</button>)}</div>}</div>}
-              </>}
-            </div>
-            {!thanksgivingSelected && <TimeSlotPicker value={timeSlot} onChange={setTimeSlot} locale={locale} />}
-            <details className="quick-info"><summary>{locale === "en" ? "Pickup & delivery details" : "Detalles de retiro y delivery"}</summary><FulfillmentInfo store={store} locale={locale} zelleOnly={zelleOnly} /></details>
-          </section>
 
           {fulfillment === "pickup" && <section className="quick-section" aria-labelledby="checkout-payment-title">
             <h2 id="checkout-payment-title">{locale === "en" ? "How will you pay?" : "¿Cómo prefieres pagar?"}</h2>

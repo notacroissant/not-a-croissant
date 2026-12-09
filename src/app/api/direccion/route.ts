@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { verifyBearer } from "@/lib/firebase/admin";
+import { adminDb, verifyBearer } from "@/lib/firebase/admin";
 import { rateLimit } from "@/lib/rateLimit";
 import { comprobacionActiva, comprobarDireccion, textoDeDireccion } from "@/lib/direccionServer";
 import { deliveryAreaIssue } from "@/lib/deliveryArea";
@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   }
 
   if (!comprobacionActiva()) {
-    // This endpoint is a preview; order creation separately requires verified NY coverage.
+    // This endpoint is a preview; order creation separately requires verified coverage.
     return NextResponse.json({ comprobada: false });
   }
 
@@ -50,7 +50,12 @@ export async function POST(req: Request) {
   });
   if (!texto) return NextResponse.json({ comprobada: false });
 
-  const d = await comprobarDireccion(texto);
-  if (!d) return NextResponse.json({ comprobada: false });
-  return NextResponse.json({ comprobada: true, ...d, areaIssue: deliveryAreaIssue(d) });
+  try {
+    const cfg = (await adminDb().doc("config/store").get()).data() ?? {};
+    const d = await comprobarDireccion(texto);
+    if (!d) return NextResponse.json({ comprobada: false });
+    return NextResponse.json({ comprobada: true, ...d, areaIssue: deliveryAreaIssue(d, cfg) }, { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return NextResponse.json({ comprobada: false });
+  }
 }

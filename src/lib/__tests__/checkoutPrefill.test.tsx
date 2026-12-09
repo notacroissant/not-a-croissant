@@ -56,6 +56,12 @@ function deferredHistory() {
   const promise = new Promise<ReturnType<typeof snapshot>>(done => { resolve = done; });
   return { promise, resolve };
 }
+function coverageResponse(value: Pick<DeliveryAddress, "line1" | "city" | "zip"> & Partial<Pick<DeliveryAddress, "lat" | "lng">>) {
+  return new Response(JSON.stringify({ coverage: "eligible", code: null,
+    address: { ...value, state: "NY", borough: value.city === "Brooklyn" ? "Brooklyn" : "Manhattan", lat: value.lat ?? 40.7, lng: value.lng ?? -74 },
+    formattedAddress: null, message: "Llegamos a esta dirección. Elige una fecha disponible.",
+  }));
+}
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   window.history.replaceState(null, "", "/app/checkout");
@@ -65,12 +71,26 @@ beforeEach(() => {
   sessionStorage.clear(); localStorage.clear();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("crypto", { randomUUID, subtle: { digest: async (_algorithm: string, data: Uint8Array) => createHash("sha256").update(data).digest() } });
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ orderId: "test-delivery", orderNum: "TEST-1", totalCents: 3000, requiresPayment: false }))));
+  vi.stubGlobal("fetch", vi.fn(async (url: RequestInfo | URL, options?: RequestInit) => {
+    if (url === "/api/delivery/availability") return coverageResponse(JSON.parse(String(options?.body)));
+    return new Response(JSON.stringify({ orderId: "test-delivery", orderNum: "TEST-1", totalCents: 3000, requiresPayment: false }));
+  }));
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 const render = (strict = false) => act(async () => root.render(strict ? createElement(StrictMode, null, createElement(CheckoutPage)) : createElement(CheckoutPage)));
-const input = (key: Parameters<typeof t>[1]) => host.querySelector<HTMLInputElement>(`input[placeholder="${t("es", key)}"]`)!;
+const input = (key: Parameters<typeof t>[1]) => {
+  const fields: Record<string, string> = { "delivery.street": "street", "delivery.city": "city", "delivery.zip": "zip", "delivery.contactPhone": "phone" };
+  if (fields[key]) return host.querySelector<HTMLInputElement>(`input[data-checkout-field="${fields[key]}"]`)!;
+  if (key === "delivery.unitOpt") return host.querySelector<HTMLInputElement>('input[autoComplete="address-line2"]')!;
+  const label = [...host.querySelectorAll("label")].find(item => item.textContent === t("es", key));
+  expect(label).toBeDefined();
+  return label!.querySelector<HTMLInputElement>("input")!;
+};
+const checkAddress = () => act(async () => {
+  const check = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Comprobar reparto")!;
+  expect(check).toBeDefined(); check.click();
+});
 async function fill(key: Parameters<typeof t>[1], value: string) {
   const field = input(key);
   expect(field).not.toBeNull();
@@ -92,12 +112,13 @@ it("submits the buyer's edited address, not a historical address that arrived wh
   await fill("delivery.contactPhone", "2125559999");
   await act(async () => old.resolve(snapshot({ address: address("10 Old Street"), customerPhone: "2125550000", createdAt: 20 })));
   expect(input("delivery.street").value).toBe("500 New Street");
+  await checkAddress();
   const submit = host.querySelector<HTMLButtonElement>("button.btn-terracotta")!;
   expect(submit.disabled).toBe(false);
   await act(async () => submit.click());
   const sent = JSON.parse(String(vi.mocked(fetch).mock.calls.find(call => call[0] === "/api/orders")?.[1]?.body));
   expect(sent).toMatchObject({ customerPhone: "2125559999", address: {
-    line1: "500 New Street", line2: "Apt 9", city: "Brooklyn", zip: "11201", instructions: "Ring once", lat: null, lng: null,
+    line1: "500 New Street", line2: "Apt 9", city: "Brooklyn", zip: "11201", instructions: "Ring once", lat: 40.7, lng: -74,
   } });
 });
 
@@ -203,13 +224,10 @@ it("clears an automatically geocoded prefill when changing accounts and signing 
   let finish!: (response: Response) => void;
   vi.mocked(fetch).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   await render();
-  await act(async () => { await vi.advanceTimersByTimeAsync(700); });
-  expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/direccion", expect.any(Object));
-  await act(async () => finish(new Response(JSON.stringify({
-    comprobada: true, precision: "exacta", line1: "10 A Resolved Street", city: "New York", zip: "10001", lat: 40.8, lng: -73.9,
-  }))));
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/delivery/availability", expect.any(Object));
+  await act(async () => finish(coverageResponse({ line1: "10 A Resolved Street", city: "New York", zip: "10001", lat: 40.8, lng: -73.9 })));
   expect(input("delivery.street").value).toBe("10 A Resolved Street");
-  expect(host.textContent).toContain("Ubicación encontrada en el mapa");
+  expect(host.textContent).toContain("Llegamos a tu dirección");
 
   mocks.uid = "buyer-b";
   await render();
@@ -228,26 +246,24 @@ it("preserves manual edits but ignores geocoding from the previous account", asy
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   mocks.maps = true;
   mocks.profile = profile("buyer-a", { ...address("10 A Saved Street"), lat: null, lng: null }, "2125550010");
+  await render();
+  vi.mocked(fetch).mockClear();
   let finishA!: (response: Response) => void, finishB!: (response: Response) => void;
   vi.mocked(fetch)
     .mockImplementationOnce(() => new Promise(resolve => { finishA = resolve; }))
     .mockImplementationOnce(() => new Promise(resolve => { finishB = resolve; }));
-  await render();
   await fill("delivery.street", "500 Buyer Street");
-  await act(async () => { await vi.advanceTimersByTimeAsync(700); });
+  await checkAddress();
   expect(fetch).toHaveBeenCalledTimes(1);
+  const oldSignal = vi.mocked(fetch).mock.calls[0][1]?.signal;
   mocks.uid = "buyer-b"; mocks.profile = profile("buyer-b", address("20 B Saved Street"), "2125550020");
   await render();
   expect(input("delivery.street").value).toBe("500 Buyer Street");
-  await act(async () => finishA(new Response(JSON.stringify({
-    comprobada: true, precision: "exacta", line1: "500 Stale A Result", city: "New York", zip: "10001", lat: 40.8, lng: -73.9,
-  }))));
+  expect(oldSignal?.aborted).toBe(true);
+  await act(async () => finishA(coverageResponse({ line1: "500 Stale A Result", city: "New York", zip: "10001", lat: 40.8, lng: -73.9 })));
   expect(input("delivery.street").value).toBe("500 Buyer Street");
-  await act(async () => { await vi.advanceTimersByTimeAsync(700); });
   expect(fetch).toHaveBeenCalledTimes(2);
-  await act(async () => finishB(new Response(JSON.stringify({
-    comprobada: true, precision: "exacta", line1: "500 Current Buyer Street", city: "New York", zip: "10001", lat: 40.9, lng: -73.8,
-  }))));
+  await act(async () => finishB(coverageResponse({ line1: "500 Current Buyer Street", city: "New York", zip: "10001", lat: 40.9, lng: -73.8 })));
   expect(input("delivery.street").value).toBe("500 Current Buyer Street");
   mocks.uid = null; mocks.profile = null;
   await render();

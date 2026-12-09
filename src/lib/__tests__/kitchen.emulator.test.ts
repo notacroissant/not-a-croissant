@@ -298,6 +298,18 @@ describe.skipIf(!emulator)("kitchen workflow against Firestore", () => {
     await configApi.POST(new Request("http://test/api/admin/config", { method: "POST", headers: { authorization: "Bearer editor", "content-type": "application/json" }, body: JSON.stringify({ deliveryDays: [1, 2, 3] }) }));
     expect((await db.doc("config/store").get()).data()?.deliveryDays).toEqual([0, 6]);
   });
+  it("saves zones and a complete delivery window without changing existing orders", async () => {
+    await db.doc("orders/one").update({ fulfillment: "delivery", timeSlot: "morning", deliveryWindowStart: "09:00", deliveryWindowEnd: "12:00" });
+    const post = (role: string, body: unknown) => configApi.POST(new Request("http://test/api/admin/config", { method: "POST", headers: { authorization: `Bearer ${role}`, "content-type": "application/json" }, body: JSON.stringify(body) }));
+    const patch = { deliveryBoroughs: ["Brooklyn", "Manhattan"], deliveryWindowStart: "10:00", deliveryWindowEnd: "13:30" };
+    expect((await post("admin", patch)).status).toBe(200);
+    expect((await db.doc("config/store").get()).data()).toMatchObject(patch);
+    expect((await db.doc("orders/one").get()).data()).toMatchObject({ deliveryWindowStart: "09:00", deliveryWindowEnd: "12:00" });
+    expect((await post("admin", { deliveryWindowStart: "15:00", deliveryWindowEnd: "12:00" })).status).toBe(400);
+    expect((await post("admin", { deliveryBoroughs: ["Jersey City"] })).status).toBe(400);
+    expect((await post("editor", { deliveryBoroughs: ["Queens"], deliveryWindowStart: "15:00", deliveryWindowEnd: "18:00" })).status).toBe(200);
+    expect((await db.doc("config/store").get()).data()).toMatchObject(patch);
+  });
   it("confirms the slot from the panel API and rejects unauthorized or invalid changes", async () => {
     const post = (role: string, patch: object) => scheduleApi.POST(new Request("http://test/api/orders/confirm-date", { method: "POST", headers: { authorization: `Bearer ${role}`, "content-type": "application/json" }, body: JSON.stringify({ orderId: "one", date: DAY, ...patch }) }));
     expect((await post("kitchen", { timeSlot: "morning" })).status).toBe(403);

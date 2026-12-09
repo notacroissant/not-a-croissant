@@ -21,7 +21,7 @@ vi.mock('@/lib/firebase/admin', () => ({
     ? { uid: header.slice(7), email: 'buyer@example.test', email_verified: true, guest: false } : null,
 }));
 vi.mock('@/lib/botProtection', () => ({ checkShopper: async () => null }));
-vi.mock('@/lib/direccionServer', () => ({ comprobarDireccion: async () => ({ precision: "exacta", state: "NY", line1: "", city: "", zip: "", lat: 40.79, lng: -73.94 }), textoDeDireccion: () => 'test-address' }));
+vi.mock('@/lib/direccionServer', () => ({ comprobarDireccion: async () => ({ precision: "exacta", state: "NY", county: "New York County", line1: "", city: "", zip: "", lat: 40.79, lng: -73.94 }), textoDeDireccion: () => 'test-address' }));
 vi.mock('@/lib/stripe', () => ({ stripe: { paymentIntents: { create: vi.fn(), cancel: vi.fn() } } }));
 vi.mock('@/lib/email', () => ({ sendEmail: vi.fn(async () => true), newOrderAdminEmail: () => ({ subject: '', body: '' }) }));
 vi.mock('@/lib/orderRecoveryEmail', () => ({ ensureOrderRecoveryEmail: vi.fn(async () => true) }));

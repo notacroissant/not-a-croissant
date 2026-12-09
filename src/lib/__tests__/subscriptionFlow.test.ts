@@ -59,7 +59,7 @@ const runWeekly = () => weekly(new Request("https://example.test/api/cron/weekly
 
 beforeEach(() => {
   vi.clearAllMocks(); state.docs.clear();
-  state.geocode.mockResolvedValue({ precision: "exacta", state: "NY" });
+  state.geocode.mockResolvedValue({ precision: "exacta", state: "NY", borough: "Manhattan", county: "New York County" });
   vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-10-12T13:00:00Z"));
   state.catalog = structuredClone(CATALOG_BY_ID);
   state.catalogRead.mockImplementation(async () => state.catalog);
@@ -72,6 +72,16 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 describe("subscription activation", () => {
+  it("blocks Queens by default but accepts it when the admin enables that borough", async () => {
+    state.geocode.mockResolvedValue({ precision: "exacta", state: "NY", borough: "Queens", county: "Queens County" });
+    const blocked = await submit({ dl: 12 });
+    expect(blocked.status).toBe(400);
+    expect(await blocked.json()).toMatchObject({ issue: { code: "DELIVERY_OUTSIDE_AREA" } });
+    expect(saved()).toBeUndefined();
+    state.docs.set("config/store", { deliveryBoroughs: ["Queens"] });
+    expect((await submit({ dl: 12 })).status).toBe(200);
+    expect(saved()).toMatchObject({ fulfillment: "delivery", active: true });
+  });
   it("rejects an out-of-state saved address when activating delivery", async () => {
     state.geocode.mockResolvedValue({ precision: "exacta", state: "NC" });
     const response = await submit({ dl: 12 });
@@ -119,6 +129,16 @@ describe("subscription activation", () => {
 });
 
 describe("weekly catalog revalidation", () => {
+  it("keeps existing orders when coverage closes but blocks a new outside-area renewal", async () => {
+    await submit({ dl: 12 });
+    const acceptedOrder = { userId: "test-customer", fulfillment: "delivery", paymentStatus: "paid", pickupDate: "2026-10-10", subscription: true };
+    state.docs.set("orders/already-accepted", acceptedOrder);
+    state.docs.set("config/store", { deliveryBoroughs: ["Brooklyn"] });
+    await runWeekly();
+    expect(state.reserve).not.toHaveBeenCalled();
+    expect(state.docs.get("orders/already-accepted")).toEqual(acceptedOrder);
+    expect(saved()).toMatchObject({ active: true, lastOrderIssue: { code: "DELIVERY_OUTSIDE_AREA" } });
+  });
   it.each(["NC", null])("does not create a recurring delivery if its saved address now resolves to %s", async region => {
     await submit({ dl: 12 });
     state.geocode.mockResolvedValue(region ? { precision: "exacta", state: region } : null);
@@ -175,6 +195,12 @@ describe("weekly catalog revalidation", () => {
 });
 
 describe("weekly service lead time", () => {
+  it("allows a Friday 9 AM renewal for Saturday's 9 AM delivery window", async () => {
+    vi.mocked(Date.now).mockReturnValue(Date.parse("2026-10-16T13:00:00Z"));
+    await submit({ dl: 12 });
+    expect(await (await runWeekly()).json()).toMatchObject({ subOrders: 1 });
+    expect(state.reserve.mock.calls[0][1]).toMatchObject({ pickupDate: "2026-10-17", timeSlot: "morning", confirmedDate: null });
+  });
   it("skips Saturday when a late Friday run leaves fewer than 24 hours", async () => {
     vi.mocked(Date.now).mockReturnValue(Date.parse("2026-10-16T19:00:00Z"));
     await submit({ dl: 12 });

@@ -4,10 +4,9 @@ import type { Order } from "./types";
 import "server-only";
 import { adminDb } from "@/lib/firebase/admin";
 import { bloqueoDeFecha, docenasSinPagar, MAX_DOCENAS_SIN_PAGAR, normalizarBloqueadas, type PedidoDelDia } from "@/lib/agenda";
-import { deliveryDateWarning, deliverySchedule } from './serviceSchedule';
+import { deliveryDateWarning, deliverySchedule, publicTimeSlotWarning, serviceDateWarning } from './serviceSchedule';
 import type { OrderItem } from "@/lib/types";
 import { completeOrderRequest, readOrderRequest, type OrderRequest } from "@/lib/orderRequest";
-import { isPickupDateValid } from "@/lib/format";
 import { prepareReferralConfirmation, ReferralReservationError } from "@/lib/referralServer";
 import { preparePromotionConfirmation, PromotionReservationError } from "./promotionUsage";
 
@@ -29,7 +28,7 @@ export async function saveReservedOrder(
   attempt?: { request: OrderRequest; response: unknown }
 ) {
   const db = adminDb();
-  await db.runTransaction(async (tx) => {
+  return db.runTransaction(async (tx) => {
     if (attempt) await readOrderRequest(tx, attempt.request);
     const userLock = db.doc(`counters/order-user-${data.userId}`);
     const dayLock = data.pickupDate ? db.doc(`counters/order-day-${data.pickupDate}`) : null;
@@ -43,7 +42,9 @@ export async function saveReservedOrder(
           : "Estamos cerrados por el momento. Vuelve a intentarlo más adelante."
       );
     }
-    const deliveryWarning = deliveryDateWarning(data.pickupDate || '', data.fulfillment, deliverySchedule(cfg));
+    const schedule = deliverySchedule(cfg);
+    const deliveryWarning = deliveryDateWarning(data.pickupDate || '', data.fulfillment, schedule)
+      ?? publicTimeSlotWarning(data.timeSlot, data.fulfillment, schedule);
     if (deliveryWarning) throw new OrderReservationError(deliveryWarning);
     const open = await tx.get(db.collection("orders").where("userId", "==", data.userId).where("status", "==", 0));
     const unpaid = docenasSinPagar(open.docs.map((d) => d.data() as PedidoDelDia));
@@ -100,9 +101,16 @@ export async function saveReservedOrder(
     // and transaction retries. Existing request replays are resolved before
     // creating a new reservation; confirmations and payments do not come here.
     const now = Date.now();
-    if (!data.pickupDate || !isPickupDateValid(data.pickupDate, new Date(now))) {
-      throw new OrderReservationError("Elige una fecha con al menos 24 horas antes del inicio del día en Nueva York.");
-    }
+    const dateWarning = serviceDateWarning(data.pickupDate || "", data.fulfillment, schedule, now);
+    if (dateWarning) throw new OrderReservationError(dateWarning);
+    // Keep the customer's delivery promise even if the live calendar changes.
+    // Only a new reservation receives this snapshot; existing orders are untouched.
+    const deliverySnapshot = data.fulfillment === "delivery" ? {
+      deliveryWindowStart: schedule.deliveryWindowStart,
+      deliveryWindowEnd: schedule.deliveryWindowEnd,
+      timeSlot: "morning" as const,
+    } : {};
+    const reserved = { ...data, ...deliverySnapshot };
     // All reads precede writes. No external calls or outer state mutation:
     // Firestore may retry this callback.
     confirmReferral();
@@ -110,9 +118,10 @@ export async function saveReservedOrder(
     tx.set(userLock, { updatedAt: now });
     if (dayLock) tx.set(dayLock, { updatedAt: now });
     for (const stock of stockWrites) tx.update(stock.ref, { stock: stock.stock });
-    tx.create(ref, { ...data, customerPhoneE164: normalizeWhatsappPhone(data.customerPhone) });
-    queueOrderWhatsapp(tx, null, { ...data, id: ref.id } as Order);
+    tx.create(ref, { ...reserved, customerPhoneE164: normalizeWhatsappPhone(data.customerPhone) });
+    queueOrderWhatsapp(tx, null, { ...reserved, id: ref.id } as Order);
     if (attempt) completeOrderRequest(tx, attempt.request, attempt.response);
+    return deliverySnapshot;
   }, { maxAttempts: 10 });
 }
 

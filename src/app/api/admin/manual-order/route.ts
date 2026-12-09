@@ -14,7 +14,7 @@ import { DEFAULT_DELIVERY_FEE_CENTS } from "@/lib/fees";
 import { envioCents, envioBlocker, envioSeEscribe } from "@/lib/envio";
 import { sincronizarEntregaEnSegundoPlano } from "@/lib/gcal";
 import { comprobarDireccion, textoDeDireccion } from "@/lib/direccionServer";
-import { deliveryAreaIssue, deliveryAreaResponse, deliveryAreaStatus } from "@/lib/deliveryArea";
+import { adminDeliveryAreaIssue, deliveryAreaIssue, deliveryAreaResponse, deliveryAreaStatus } from "@/lib/deliveryArea";
 import { prepareFirstPayment } from "@/lib/referralServer";
 import { prepaidAttempt, prepaidReplay, createPrepaidPlan, PrepaidPlanError } from "@/lib/prepaidPlanServer";
 import type { Coupon, DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
@@ -45,6 +45,8 @@ interface Body {
   wholesale?: boolean;
   /** Sólo se mira en un pedido mayorista a domicilio. Ver más abajo. */
   deliveryFeeCents?: unknown;
+  /** Explicit staff authorization to deliver outside the public boroughs, within NY State. */
+  deliveryAreaException?: boolean;
   notes?: string;
   couponCode?: string | null;
 }
@@ -84,6 +86,9 @@ export async function POST(req: Request) {
   }
 
   if (body.timeSlot != null && !isTimeSlot(body.timeSlot)) return NextResponse.json({ error: 'Franja inválida' }, { status: 400 });
+  if (body.deliveryAreaException !== undefined && typeof body.deliveryAreaException !== "boolean") {
+    return NextResponse.json({ error: "La autorización de zona debe ser explícita." }, { status: 400 });
+  }
   const timeSlot = body.timeSlot ?? null;
   const customerName = cleanStr(body.customerName);
   if (!customerName) return NextResponse.json({ error: "Falta el nombre del cliente" }, { status: 400 });
@@ -91,9 +96,11 @@ export async function POST(req: Request) {
   const items = Array.isArray(body.items) ? body.items.slice(0, MAX_ITEMS) : [];
   const fulfillment = body.fulfillment === "delivery" ? "delivery" : "pickup";
   const date = DATE_RE.test(cleanStr(body.date)) ? cleanStr(body.date) : new Date().toISOString().slice(0, 10);
+  const cfg = ((await adminDb().doc("config/store").get()).data() ?? {}) as Record<string, unknown>;
 
   // Delivery needs a full address.
   let address: DeliveryAddress | null = null;
+  let deliveryAreaException = false;
   if (fulfillment === "delivery") {
     const line1 = cleanStr(body.address?.line1);
     const city = cleanStr(body.address?.city);
@@ -127,8 +134,9 @@ export async function POST(req: Request) {
      * punto en el mapa para todos ellos.
      */
     const google = await comprobarDireccion(textoDeDireccion({ line1, city, zip }));
-    const areaIssue = deliveryAreaIssue(google);
-    if (areaIssue) return NextResponse.json(deliveryAreaResponse(areaIssue), { status: deliveryAreaStatus(areaIssue) });
+    const areaIssue = adminDeliveryAreaIssue(google, body.deliveryAreaException === true, cfg);
+    if (areaIssue) return NextResponse.json(deliveryAreaResponse(areaIssue, "es", cfg), { status: deliveryAreaStatus(areaIssue) });
+    deliveryAreaException = body.deliveryAreaException === true && deliveryAreaIssue(google, cfg) !== null;
     if (google?.precision === "exacta") {
       address = {
         ...address,
@@ -187,7 +195,6 @@ export async function POST(req: Request) {
   // La condición es `wholesale && delivery` y no sólo `delivery` a propósito:
   // un pedido normal sigue pagando la tarifa de la casa, y no se abre la puerta
   // a que un pedido cualquiera lleve el envío que sea.
-  const cfg = ((await adminDb().doc("config/store").get()).data() ?? {}) as Record<string, unknown>;
   const rawFee = Number(cfg.deliveryFeeCents);
   const configuredFee = Number.isFinite(rawFee) && rawFee >= 0 ? Math.floor(rawFee) : DEFAULT_DELIVERY_FEE_CENTS;
 
@@ -254,6 +261,7 @@ export async function POST(req: Request) {
     timeSlot,
     confirmedTimeSlot: timeSlot,
     deliveryException: fulfillment === 'delivery' && !isDeliveryDate(date, deliverySchedule(cfg)),
+    deliveryAreaException,
     dateConfirmedAt: now,
     address,
     deliveryFeeCents,
@@ -335,9 +343,9 @@ export async function POST(req: Request) {
     summary: `Creó el pedido manual ${orderNum} de ${customerName} (${fmtCents(totalCents)}${
       wholesale ? ", a precio mayorista" : ""
     }), ${paid ? "marcado como cobrado" : "pendiente de cobro"}`,
-    meta: { orderId: orderRef.id, orderNum, customerName, totalCents, paid, paymentMethod, fulfillment, wholesale, deliveryFeeCents, couponCode: couponCode || null, discountCents },
+    meta: { orderId: orderRef.id, orderNum, customerName, totalCents, paid, paymentMethod, fulfillment, wholesale, deliveryFeeCents, deliveryAreaException, couponCode: couponCode || null, discountCents },
     // Marking it already collected declares money taken outside the system.
-    flagged: paid || !!couponCode,
+    flagged: paid || !!couponCode || deliveryAreaException,
   });
 
   // El calendario, sin esperarlo: crear un pedido no puede tardar más porque

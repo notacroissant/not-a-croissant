@@ -29,6 +29,7 @@ export function customerOrderSummary(order: Order) {
     date: order.confirmedDate || order.pickupDate || null,
     requestedDate: order.pickupDate || null, confirmedDate: order.confirmedDate || null,
     timeSlot: effectiveTimeSlot(order),
+    ...(order.deliveryWindowStart && order.deliveryWindowEnd ? { deliveryWindowStart: order.deliveryWindowStart, deliveryWindowEnd: order.deliveryWindowEnd } : {}),
     createdAt: timestamp(order.createdAt), paidAt: timestamp(order.paidAt),
     totalCents: money(order.totalCents), subtotalCents: items.reduce((sum, item) => sum + item.lineTotalCents, 0),
     deliveryFeeCents: money(order.deliveryFeeCents), cardFeeCents: money(order.cardFeeCents),
@@ -67,6 +68,7 @@ export function guestOrderLinkSummary(order: Order) {
     paymentStatus: summary.paymentStatus,
     totalCents: summary.totalCents,
     date: summary.date,
+    ...(summary.deliveryWindowStart && summary.deliveryWindowEnd ? { timeSlot: summary.timeSlot, deliveryWindowStart: summary.deliveryWindowStart, deliveryWindowEnd: summary.deliveryWindowEnd } : {}),
     address: summary.address ? { line1: summary.address.line1, line2: summary.address.line2, city: summary.address.city, zip: summary.address.zip } : null,
     items: summary.items.map(({ name, qty }) => ({ name, qty })),
   };
