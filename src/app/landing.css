@@ -9,6 +9,9 @@
 
 /* The opening is a poster for the actual product, with the order action in view. */
 .landing-hero { background: var(--brand-mahogany); color: var(--brand-champagne); }
+.landing-hero .delivery-service-note a { display: inline-flex; align-items: center; min-height: 44px; color: var(--brand-champagne); }
+.landing-hero .delivery-service-note a:hover { text-decoration-thickness: 2px; }
+.landing-hero .delivery-service-note a:focus-visible { outline: 3px solid var(--brand-champagne); outline-offset: 4px; }
 .landing-hero-inner { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 64px); max-width: 1440px; margin: auto; padding: clamp(30px, 4vw, 58px) clamp(20px, 4.5vw, 64px) 44px; align-items: center; }
 .landing-hero-copy { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; padding-block: 8px; }
 .landing-hero-copy > .brand-eyebrow { margin-bottom: 0; }
