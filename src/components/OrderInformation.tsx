@@ -24,6 +24,7 @@ export function FulfillmentInfo({ store, locale, zelleOnly = false }: { store: S
       <div>
         <dt>{t("ordering.pickup")}</dt>
         <dd>{store.pickupPoints.length ? store.pickupPoints.join(" · ") : t("ordering.pickupCoordinate")}</dd>
+        <dd>{t("ordering.pickupAddressAfterPayment")}</dd>
         <dd>{zelleOnly ? (locale === "en" ? "Pay by Zelle. Your order is confirmed after your receipt is accepted." : "Pago por Zelle. Confirmamos el pedido al aceptar el comprobante.") : t("ordering.pickupPayment")}</dd>
       </div>
       <div>

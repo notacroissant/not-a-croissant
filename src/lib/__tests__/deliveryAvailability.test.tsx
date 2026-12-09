@@ -139,8 +139,9 @@ it("rechecks coverage when the live delivery areas change without discarding the
   expect(field("delivery-street-address").value).toBe(address.line1);
 });
 
-it("checks a complete autocomplete choice and clears a prior ZIP when a new choice has none", async () => {
+it("checks a same-number autocomplete choice and clears a prior ZIP when a new choice has none", async () => {
   maps.enabled = true; await render();
+  await type("delivery-street-address", "10 Atlantic Ave");
   const parts: google.maps.GeocoderAddressComponent[] = [
     { long_name: "10", short_name: "10", types: ["street_number"] },
     { long_name: "Atlantic Avenue", short_name: "Atlantic Ave", types: ["route"] },
@@ -157,6 +158,56 @@ it("checks a complete autocomplete choice and clears a prior ZIP when a new choi
   expect(field("delivery-postal-code").value).toBe("");
   expect(request).toHaveBeenCalledOnce();
   expect(readStoredDeliveryAddress()).toBeNull();
+});
+
+it.each([
+  { line1: "209 Joralemon St", city: "Brooklyn", zip: "11201", staleNumber: "20", staleRoute: "South 34th Place", staleCity: "Wyandanch", staleZip: "11798" },
+  { line1: "41-17 Main St", city: "Queens", zip: "11355", staleNumber: "209", staleRoute: "Joralemon Street", staleCity: "Brooklyn", staleZip: "11201" },
+])("ignores a stale suggestion for another building after manually changing to $line1", async value => {
+  maps.enabled = true;
+  const firstAddress = { ...address, line1: "20 West 34th Street", city: "New York", zip: "10118", borough: "Manhattan" as const };
+  request.mockResolvedValueOnce(response({ ...eligible, address: firstAddress }));
+  await render({ initialAddress: { line1: "20 W 34th St", city: "New York", zip: "10001" } });
+  expect(field("delivery-street-address").value).toBe(firstAddress.line1);
+  await type("delivery-street-address", value.line1);
+  await type("delivery-city", value.city);
+  await type("delivery-postal-code", value.zip);
+  request.mockClear(); checkedCallback.mockClear(); resultCallback.mockClear(); editedCallback.mockClear();
+  maps.place = { address_components: [
+    { long_name: value.staleNumber, short_name: value.staleNumber, types: ["street_number"] },
+    { long_name: value.staleRoute, short_name: value.staleRoute, types: ["route"] },
+    { long_name: value.staleCity, short_name: value.staleCity, types: ["locality"] },
+    { long_name: value.staleZip, short_name: value.staleZip, types: ["postal_code"] },
+  ] };
+  await act(async () => {
+    // The SDK writes into its attached input before emitting place_changed.
+    field("delivery-street-address").value = `${value.staleNumber} ${value.staleRoute}, ${value.staleCity}`;
+    maps.changed!();
+  });
+  expect(field("delivery-street-address").value).toBe(value.line1);
+  expect(field("delivery-city").value).toBe(value.city);
+  expect(field("delivery-postal-code").value).toBe(value.zip);
+  expect(request).not.toHaveBeenCalled();
+  expect(editedCallback).not.toHaveBeenCalled();
+  expect(checkedCallback).not.toHaveBeenCalled();
+  expect(readStoredDeliveryAddress()).toBeNull();
+  request.mockResolvedValueOnce(response(unavailable, 503));
+  await act(async () => button("Comprobar reparto").click());
+  expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ line1: value.line1, city: value.city, zip: value.zip, locale: "es" });
+});
+
+it("allows a suggestion to complete a house number that is still being typed", async () => {
+  maps.enabled = true; await render();
+  await type("delivery-street-address", "1");
+  maps.place = { address_components: [
+    { long_name: "10", short_name: "10", types: ["street_number"] },
+    { long_name: "Atlantic Avenue", short_name: "Atlantic Ave", types: ["route"] },
+    { long_name: "Brooklyn", short_name: "Brooklyn", types: ["sublocality_level_1"] },
+    { long_name: "11201", short_name: "11201", types: ["postal_code"] },
+  ] };
+  await act(async () => maps.changed!());
+  expect(editedCallback).toHaveBeenLastCalledWith({ line1: address.line1, city: address.city, zip: address.zip });
+  expect(checkedCallback).toHaveBeenCalledWith(address);
 });
 
 it("keeps manual checking usable when the autocomplete SDK fails", async () => {
