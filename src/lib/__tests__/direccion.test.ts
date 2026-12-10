@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resolverDireccion, sirveParaRepartir, type ResultadoGoogle } from "../direccion";
+import { deliveryAreaIssue } from "../deliveryArea";
 
 /** Una respuesta de Google como las de verdad, con lo que se le pida cambiado. */
 function google(cambios: Partial<ResultadoGoogle> = {}, comps?: ResultadoGoogle["address_components"]): ResultadoGoogle {
@@ -44,6 +45,73 @@ describe("una dirección exacta", () => {
       { long_name: "Brooklyn", types: ["sublocality_level_1"] },
     ])));
     expect(d).toMatchObject({ city: "New York", borough: "Brooklyn", county: "Kings County" });
+  });
+});
+
+describe("centro de un edificio con dirección completa", () => {
+  // Public building and the metadata observed from Google. The coordinate pair
+  // is a synthetic fixture; no apartment or customer data is needed here.
+  function edificio(changes: Partial<ResultadoGoogle> = {}): ResultadoGoogle {
+    return {
+      formatted_address: "100 Barclay St, New York, NY 10007, USA",
+      types: ["premise", "street_address"],
+      partial_match: false,
+      geometry: { location: { lat: 40.71, lng: -74.01 }, location_type: "GEOMETRIC_CENTER" },
+      address_components: [
+        { long_name: "100", types: ["street_number"] },
+        { long_name: "Barclay Street", types: ["route"] },
+        { long_name: "New York", types: ["locality"] },
+        { long_name: "Manhattan", types: ["sublocality_level_1", "sublocality"] },
+        { long_name: "New York County", types: ["administrative_area_level_2"] },
+        { long_name: "New York", short_name: "NY", types: ["administrative_area_level_1"] },
+        { long_name: "10007", types: ["postal_code"] },
+      ],
+      ...changes,
+    };
+  }
+
+  it("accepts the observed 100 Barclay building shape without changing Manhattan coverage", () => {
+    const address = resolverDireccion(edificio());
+    expect(address).toMatchObject({ precision: "exacta", line1: "100 Barclay Street", city: "New York",
+      state: "NY", zip: "10007", borough: "Manhattan", county: "New York County", problema: "" });
+    expect(sirveParaRepartir(address)).toBe(true);
+    expect(deliveryAreaIssue(address)).toBeNull();
+  });
+
+  it.each(["premise", "subpremise"])("accepts a complete %s without an additional street_address tag", type => {
+    expect(resolverDireccion(edificio({ types: [type] })).precision).toBe("exacta");
+  });
+
+  it.each(["route", "locality", "postal_code", "street_address", "establishment", "point_of_interest"])("still rejects a %s center even with address-like components", type => {
+    expect(resolverDireccion(edificio({ types: [type] })).precision).toBe("aproximada");
+  });
+
+  it("does not accept an untyped center or an approximate building", () => {
+    expect(resolverDireccion(edificio({ types: undefined })).precision).toBe("aproximada");
+    expect(resolverDireccion(edificio({ geometry: { location: { lat: 40.71, lng: -74.01 }, location_type: "APPROXIMATE" } })).precision).toBe("aproximada");
+  });
+
+  it("does not bypass a partial match for a building", () => {
+    const address = resolverDireccion(edificio({ partial_match: true }));
+    expect(address.precision).toBe("aproximada");
+    expect(address.problema).toMatch(/parecida/);
+  });
+
+  it.each(["street_number", "route", "postal_code", "administrative_area_level_1"])("requires the building's %s component", missing => {
+    const address_components = edificio().address_components!.filter(component => !component.types?.includes(missing));
+    expect(resolverDireccion(edificio({ address_components })).precision).toBe("aproximada");
+  });
+
+  it("requires a city or borough component as well as the county", () => {
+    const address_components = edificio().address_components!.filter(component =>
+      !component.types?.some(type => ["locality", "sublocality_level_1", "sublocality", "postal_town"].includes(type)));
+    expect(resolverDireccion(edificio({ address_components })).precision).toBe("aproximada");
+  });
+
+  it("does not turn building precision into geographic authorization", () => {
+    const address = resolverDireccion(edificio());
+    expect(deliveryAreaIssue({ ...address, borough: "Queens", county: "Queens County" })).toBe("DELIVERY_OUTSIDE_AREA");
+    expect(deliveryAreaIssue({ ...address, state: "NJ" })).toBe("DELIVERY_OUTSIDE_NY");
   });
 });
 

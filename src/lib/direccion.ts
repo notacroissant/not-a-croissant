@@ -19,6 +19,7 @@
 export interface ResultadoGoogle {
   formatted_address?: string;
   partial_match?: boolean;
+  types?: string[];
   geometry?: {
     location?: { lat?: number; lng?: number };
     location_type?: string;
@@ -46,15 +47,16 @@ export interface DireccionResuelta {
 }
 
 /**
- * Los dos niveles que valen para llevar una caja a una puerta.
+ * Los niveles que valen para llevar una caja a una dirección concreta.
  *
  * ROOFTOP es el portal. RANGE_INTERPOLATED es un número calculado entre dos
  * conocidos: no es perfecto, pero cae en el tramo correcto de la cuadra y en
  * Nueva York es lo que se consigue en muchas calles residenciales. Rechazarlo
  * dejaría fuera direcciones perfectamente entregables.
  *
- * GEOMETRIC_CENTER (el centro de una calle o un polígono) y APPROXIMATE (el
- * centro de un barrio o una ciudad) NO valen: son un área, no una puerta.
+ * GEOMETRIC_CENTER sólo vale para un edificio identificado como premise o
+ * subpremise, con dirección completa. El centro de una calle, ciudad o ZIP,
+ * y cualquier resultado APPROXIMATE, siguen siendo áreas, no un edificio.
  */
 const PRECISOS = new Set(["ROOFTOP", "RANGE_INTERPOLATED"]);
 
@@ -134,7 +136,10 @@ export function resolverDireccion(r: ResultadoGoogle | null | undefined): Direcc
       problema: "Google no encontró esa dirección exacta y devolvió la más parecida. Compruébala.",
     };
   }
-  if (!PRECISOS.has(tipo)) {
+  const edificioCompleto = tipo === "GEOMETRIC_CENTER" &&
+    (r.types ?? []).some(type => type === "premise" || type === "subpremise") &&
+    !!numero && !!calle && !!city && !!state && !!zip;
+  if (!PRECISOS.has(tipo) && !edificioCompleto) {
     return {
       ...base,
       precision: "aproximada",
