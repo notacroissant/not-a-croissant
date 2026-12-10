@@ -19,6 +19,7 @@
 export interface ResultadoGoogle {
   formatted_address?: string;
   partial_match?: boolean;
+  types?: string[];
   geometry?: {
     location?: { lat?: number; lng?: number };
     location_type?: string;

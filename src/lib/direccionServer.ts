@@ -68,7 +68,24 @@ export async function comprobarDireccion(texto: string): Promise<DireccionResuel
       console.warn("[direccion] Google:", data.status, data.error_message ?? "");
       return null;
     }
-    return resolverDireccion(data.results?.[0]);
+    const result = data.results?.[0];
+    const resolved = resolverDireccion(result);
+    if (resolved.precision !== "exacta") {
+      // Diagnose the precision gate without logging the customer's address,
+      // ZIP, coordinates, submitted query or API key. `problema` is local copy.
+      console.warn("[direccion] precision-no-exacta", {
+        precision: resolved.precision,
+        problema: resolved.problema,
+        resultTypes: result?.types ?? [],
+        locationType: result?.geometry?.location_type ?? null,
+        partialMatch: result?.partial_match === true,
+        componentTypes: result?.address_components?.map(component => component.types ?? []) ?? [],
+        state: resolved.state || null,
+        borough: resolved.borough || null,
+        county: resolved.county || null,
+      });
+    }
+    return resolved;
   } catch (e) {
     console.warn("[direccion] no se pudo preguntar a Google:", (e as Error).message);
     return null;
