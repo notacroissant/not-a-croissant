@@ -100,7 +100,7 @@ async function llamar(ruta: string, init: RequestInit): Promise<Response | null>
   }
 }
 
-/** El evento tal como lo quiere Google: de día completo, porque no hay hora. */
+/** Google interpreta las horas locales con las reglas de verano de Nueva York. */
 function cuerpo(e: EventoEntrega) {
   return {
     id: e.id,
@@ -110,10 +110,14 @@ function cuerpo(e: EventoEntrega) {
     // Enviar vacío también limpia la antigua dirección al cambiar a pickup.
     location: e.location,
     description: e.description,
-    // `end.date` es EXCLUSIVO en Google: para un evento de un solo día hay que
-    // poner el día siguiente. Con la misma fecha en los dos, Google lo rechaza.
-    start: { date: e.date },
-    end: { date: diaSiguiente(e.date) },
+    // PUT reemplaza también un antiguo evento de día completo sin duplicarlo.
+    // Sin franja acordada, `end.date` es exclusivo y debe ser el día siguiente.
+    start: e.timeWindow
+      ? { dateTime: `${e.date}T${e.timeWindow.start}:00`, timeZone: "America/New_York" }
+      : { date: e.date },
+    end: e.timeWindow
+      ? { dateTime: `${e.date}T${e.timeWindow.end}:00`, timeZone: "America/New_York" }
+      : { date: diaSiguiente(e.date) },
     // Sin invitados y sin avisos: es la agenda del obrador, no una invitación.
     reminders: { useDefault: false },
   };
