@@ -1,0 +1,12 @@
+# Reviewed historical false positives only. Fingerprints are commit-specific.
+# The two webhook test values are published Svix documentation fixtures.
+a8f48bb43c7c29328164fcab29319c1fed698c59:src/lib/__tests__/emailWebhook.test.ts:generic-api-key:15
+85279d59eb09bf2c4bc25d74ba593162b63d9a32:src/lib/__tests__/emailWebhook.test.ts:generic-api-key:15
+# Historical bundled QA CSS module class name, not a credential.
+47a75f607ac5469ab8b2d16827c85501e7f7867d:public/__qa-analytics-expenses/assets/index-D3CLyM-C.js:generic-api-key:11
+# localStorage privacy preference keys (public client identifiers).
+9ac0c68077b6f4b471ddec75668afde6e29a4d77:src/lib/privacyClient.ts:generic-api-key:8
+cae7786b4773a5eac324beaa1f4d0d9973593734:src/lib/privacyClient.ts:generic-api-key:8
+# Old invalid 19-character dummy sk_test placeholders, not usable Stripe credentials.
+6b00a2fc36edb2ce2af579b6ba3ed88748644021:src/lib/stripe.ts:stripe-access-token:11
+40d3d7d227a7436799ffc41d1a873cf2e88b9a24:src/lib/stripe.ts:stripe-access-token:10

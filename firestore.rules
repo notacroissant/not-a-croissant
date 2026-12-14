@@ -18,6 +18,10 @@ service cloud.firestore {
       return roleOf() == 'admin';
     }
 
+    function isStoreStaff() {
+      return roleOf() in ['admin', 'editor'];
+    }
+
     // Admins can also drive.
     function isDriver() {
       return roleOf() == 'admin' || roleOf() == 'driver';
@@ -55,16 +59,17 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ── Products ── public read; writes are server/console only.
+    // Product documents contain internal wholesale pricing. Customers use the
+    // filtered /api/catalog projection, never raw product documents.
     match /products/{id} {
-      allow read: if true;
+      allow read: if isStoreStaff();
       allow write: if false;
     }
 
-    // Public store configuration stays readable. Mail settings include private
-    // internal recipient addresses, so their document requires an admin.
+    // Store configuration also contains private operating settings. Public
+    // visitors use /api/store, which explicitly filters the available fields.
     match /config/{doc} {
-      allow read: if doc != 'emails' || isAdmin();
+      allow read: if doc == 'emails' ? isAdmin() : isStoreStaff();
       allow write: if false;
     }
 
@@ -135,14 +140,36 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // ── Driver live locations (one doc per in-transit order) ──
-    // Drivers write their GPS; the order's own customer (or any driver) may read it.
+    // GPS is sensitive: only the customer, admins and the location's driver
+    // may read it; client writes must belong to an in-transit delivery.
     match /driverLocations/{orderId} {
-      allow read: if isDriver()
-        || (isSignedIn()
-            && exists(/databases/$(database)/documents/orders/$(orderId))
-            && get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid);
-      allow write: if isDriver();
+      function liveDelivery() {
+        return exists(/databases/$(database)/documents/orders/$(orderId))
+          && get(/databases/$(database)/documents/orders/$(orderId)).data.fulfillment == 'delivery'
+          && get(/databases/$(database)/documents/orders/$(orderId)).data.status == 3
+          && (!('cancelledAt' in get(/databases/$(database)/documents/orders/$(orderId)).data)
+            || get(/databases/$(database)/documents/orders/$(orderId)).data.cancelledAt == null);
+      }
+      function validDriverLocation() {
+        return request.resource.data.keys().hasOnly(['orderId', 'driverUid', 'lat', 'lng', 'updatedAt', 'active'])
+          && request.resource.data.keys().hasAll(['orderId', 'driverUid', 'lat', 'lng', 'updatedAt', 'active'])
+          && request.resource.data.orderId == orderId
+          && request.resource.data.driverUid == request.auth.uid
+          && request.resource.data.lat is number && request.resource.data.lat >= -90 && request.resource.data.lat <= 90
+          && request.resource.data.lng is number && request.resource.data.lng >= -180 && request.resource.data.lng <= 180
+          && request.resource.data.updatedAt is int && request.resource.data.updatedAt > 0
+          && request.resource.data.active is bool;
+      }
+      allow read: if isSignedIn() && (
+        isAdmin()
+        || ('driverUid' in resource.data && resource.data.driverUid == request.auth.uid)
+        || (exists(/databases/$(database)/documents/orders/$(orderId))
+            && get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid));
+      allow create: if isDriver() && liveDelivery() && validDriverLocation();
+      allow update: if isDriver() && validDriverLocation()
+        && (!('driverUid' in resource.data) || resource.data.driverUid == request.auth.uid)
+        && (liveDelivery() || (resource.data.driverUid == request.auth.uid && request.resource.data.active == false));
+      allow delete: if false;
     }
 
     // ── Counters & order-number reservations ── server-side only.

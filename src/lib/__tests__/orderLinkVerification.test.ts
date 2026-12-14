@@ -84,6 +84,15 @@ it("uses a one-time code sent to the saved address and keeps privacy scoped to t
   expect(mocks.mint).not.toHaveBeenCalled();
 });
 
+it("does not sign order links with the email provider API key", async () => {
+  vi.stubEnv("ORDER_LINK_VERIFICATION_SECRET", "");
+  vi.stubEnv("RESEND_API_KEY", "test-email-key-must-not-sign-cookies");
+  const response = await POST(request({ action: "send-code" }));
+  expect(response.status).toBe(503);
+  expect(await response.json()).toEqual({ code: "VERIFICATION_UNAVAILABLE" });
+  expect(mocks.send).not.toHaveBeenCalled();
+});
+
 it("allows the already authenticated owner to open their order without exchanging the URL for authentication", async () => {
   mocks.bearer.mockResolvedValue({ uid: order.userId, guest: true });
   expect(await (await POST(request({ action: "open" }))).json()).toEqual({ orderId: "one" });

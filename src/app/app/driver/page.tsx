@@ -118,12 +118,12 @@ export default function DriverPage() {
       navigator.geolocation.clearWatch(watchId.current);
       watchId.current = null;
     }
-    // Mark any in-transit location docs inactive.
-    enRouteIdsRef.current.forEach((id) => {
-      void setDoc(doc(db, "driverLocations", id), { active: false }, { merge: true });
+    // Only this authenticated driver may deactivate their own locations.
+    if (user?.uid) enRouteIdsRef.current.forEach((id) => {
+      void setDoc(doc(db, "driverLocations", id), { active: false, driverUid: user.uid }, { merge: true }).catch(() => {});
     });
     setSharing(false);
-  }, []);
+  }, [user?.uid]);
 
   const startSharing = useCallback(() => {
     if (!("geolocation" in navigator)) {
@@ -135,8 +135,10 @@ export default function DriverPage() {
     watchId.current = navigator.geolocation.watchPosition(
       (pos) => {
         const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude, updatedAt: Date.now(), active: true };
+        if (!user?.uid) return;
         enRouteIdsRef.current.forEach((id) => {
-          void setDoc(doc(db, "driverLocations", id), { orderId: id, ...loc }, { merge: true });
+          void setDoc(doc(db, "driverLocations", id), { orderId: id, driverUid: user.uid, ...loc }, { merge: true })
+            .catch(() => setGpsError(t("driver.gpsFailed")));
         });
       },
       (err) => {
@@ -145,7 +147,7 @@ export default function DriverPage() {
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 }
     );
-  }, [stopSharing, t]);
+  }, [stopSharing, t, user?.uid]);
 
   // Clean up the watcher on unmount.
   useEffect(() => {
