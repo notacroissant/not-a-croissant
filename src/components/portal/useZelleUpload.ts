@@ -5,7 +5,7 @@ import { storage } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { compressImage, DOC_OPTS } from "@/lib/imageCompress";
 import { receiptImageHash } from "@/lib/receiptHash";
-import { zelleReceiptPath } from "@/lib/zelleReceiptPath";
+import { requestZelleUploadGrant } from "@/lib/zelleUploadGrant";
 import { useI18n } from "@/context/I18nContext";
 import { customerErrorMessage } from "@/lib/i18n/customerError";
 
@@ -19,7 +19,7 @@ import { customerErrorMessage } from "@/lib/i18n/customerError";
  * signed in who knew an order id could read a stranger's proof or overwrite it.
  */
 export function useZelleUpload() {
-  const { user, getToken } = useAuth();
+  const { getToken } = useAuth();
   const { locale } = useI18n();
   const failure = (message: unknown) => new Error(customerErrorMessage(message, locale,
     locale === "en" ? "We couldn't upload your receipt. Please try again." : "No se pudo subir el comprobante. Intenta de nuevo."));
@@ -27,7 +27,7 @@ export function useZelleUpload() {
   return async function upload(orderId: string, file: File): Promise<void> {
     if (!file.type.startsWith("image/")) throw failure("Sube una imagen (foto o captura).");
     const token = await getToken();
-    if (!token || !user) throw failure("Sesión expirada, inicia sesión de nuevo.");
+    if (!token) throw failure("Sesión expirada, inicia sesión de nuevo.");
 
     // A receipt photographed with a phone is easily over the 5 MB the rules
     // allow — and a customer who can't upload their proof can't pay. Shrink it
@@ -40,7 +40,8 @@ export function useZelleUpload() {
     const ext = (small.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "jpg";
     let url: string;
     try {
-      const snap = await uploadBytes(storageRef(storage, zelleReceiptPath(user.uid, orderId, ext)), small, {
+      const uploadPath = await requestZelleUploadGrant(orderId, token, ext);
+      const snap = await uploadBytes(storageRef(storage, uploadPath), small, {
         contentType: small.type,
       });
       url = await getDownloadURL(snap.ref);

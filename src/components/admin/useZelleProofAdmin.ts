@@ -5,7 +5,7 @@ import { storage } from "@/lib/firebase/client";
 import { useAuth } from "@/context/AuthContext";
 import { compressImage, DOC_OPTS } from "@/lib/imageCompress";
 import { receiptImageHash } from "@/lib/receiptHash";
-import { zelleReceiptPath } from "@/lib/zelleReceiptPath";
+import { requestZelleUploadGrant } from "@/lib/zelleUploadGrant";
 
 /**
  * Adjuntar el comprobante de un Zelle desde el panel.
@@ -22,13 +22,13 @@ import { zelleReceiptPath } from "@/lib/zelleReceiptPath";
  * descarga lleva su propia llave.
  */
 export function useZelleProofAdmin() {
-  const { user, getToken } = useAuth();
+  const { getToken } = useAuth();
 
   /** Sube la imagen y la deja anotada en el pedido. */
   async function adjuntar(orderId: string, file: File): Promise<void> {
     if (!file.type.startsWith("image/")) throw new Error("Sube una imagen (foto o captura).");
     const token = await getToken();
-    if (!token || !user) throw new Error("Sesión expirada, inicia sesión de nuevo.");
+    if (!token) throw new Error("Sesión expirada, inicia sesión de nuevo.");
 
     // Una captura de pantalla de un teléfono pasa de los 5 MB que dejan las
     // reglas con facilidad. DOC_OPTS achica sin que se pierdan el importe ni la
@@ -42,7 +42,7 @@ export function useZelleProofAdmin() {
     let url: string;
     try {
       const snap = await uploadBytes(
-        storageRef(storage, zelleReceiptPath(user.uid, orderId, ext)),
+        storageRef(storage, await requestZelleUploadGrant(orderId, token, ext)),
         small,
         { contentType: small.type }
       );

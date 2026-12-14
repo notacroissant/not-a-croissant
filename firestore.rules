@@ -208,6 +208,12 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Short-lived upload grants can only be issued by authenticated server
+    // endpoints after ownership, state and abuse-budget checks.
+    match /zelleUploadGrants/{id} {
+      allow read, write: if false;
+    }
+
     // ── Rate-limit counters ── written only by the Admin SDK.
     match /rateLimits/{key} {
       allow read, write: if false;

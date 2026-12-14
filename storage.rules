@@ -30,19 +30,117 @@ service firebase.storage {
     // worse, OVERWRITE it and destroy the evidence of a payment.
     // Receipts uploaded before this change live at the old flat path and stay
     // reachable through the tokenized URL recorded on the order.
+    // Existing receipts remain readable by their owner, but old paths are
+    // never writable again: an unlimited number of orphan files was possible.
     match /zelle-proofs/{uid}/{orderId}/{fileName} {
       allow read: if request.auth != null && request.auth.uid == uid;
-      // Every new upload has its own versioned order folder. Existing receipts
-      // are immutable, including historical fixed paths: a stale form cannot
-      // replace the bytes behind a receipt already accepted by the server.
-      // This keeps the existing auth/filename contract and adds no Firestore
-      // lookup or cross-service permission dependency for customer uploads.
+      allow write: if false;
+    }
+
+    // New uploads require a short-lived, rate-limited server-issued grant.
+    // The grant binds ONE immutable file to one user and one existing order.
+    match /zelle-proofs/{uid}/{orderId}/{uploadId}/{fileName} {
+      function uploadGrant() {
+        return firestore.get(/databases/(default)/documents/zelleUploadGrants/$(uploadId)).data;
+      }
+      allow read: if request.auth != null && request.auth.uid == uid;
       allow create: if request.auth != null
         && request.auth.uid == uid
         && resource == null
-        && fileName.matches('^comprobante\\.[a-z0-9]{2,8}$')
+        && uploadId.matches('^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}
+
+    // El respaldo nocturno de la base de datos. Lo escribe la cuenta de
+    // servicio, que se salta estas reglas; para todo lo demás no existe.
+    // Explícito y no por el catch-all de abajo: es el fichero con más datos
+    // personales de todo el proyecto y merece decirlo en voz alta.
+    match /backups/{fileName} {
+      allow read, write: if false;
+    }
+
+    // Product photos: publicly readable (the shop shows them). Writes are staff
+    // only — otherwise any signed-in customer could fill the bucket, or replace
+    // the photo sitting at a known product path.
+    match /product-images/{productId}/{fileName} {
+      allow read: if true;
+      allow write: if isStaff() && request.resource.size < 5 * 1024 * 1024 && isImage();
+    }
+
+    // Landing-page photos (hero / story / process / gallery): public read, same
+    // staff-only write.
+    match /site-media/{fileName} {
+      allow read: if true;
+      allow write: if isStaff() && request.resource.size < 8 * 1024 * 1024 && isImage();
+    }
+
+    // Expense receipts / invoices (image or PDF, ≤10MB). This is the business's
+    // own paperwork: no client reads at all — the panel opens them through the
+    // tokenized URL stored on the expense doc.
+    match /expense-receipts/{fileName} {
+      allow read: if false;
+      allow write: if isStaff()
+        && request.resource.size < 10 * 1024 * 1024
+        && (isImage() || request.resource.contentType == 'application/pdf');
+    }
+
+    // Everything else — including the old flat zelle-proofs/{orderId}/ path —
+    // is locked down.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
+)
+        && fileName.matches('^comprobante\\.(jpg|jpeg|png|webp)
+
+    // El respaldo nocturno de la base de datos. Lo escribe la cuenta de
+    // servicio, que se salta estas reglas; para todo lo demás no existe.
+    // Explícito y no por el catch-all de abajo: es el fichero con más datos
+    // personales de todo el proyecto y merece decirlo en voz alta.
+    match /backups/{fileName} {
+      allow read, write: if false;
+    }
+
+    // Product photos: publicly readable (the shop shows them). Writes are staff
+    // only — otherwise any signed-in customer could fill the bucket, or replace
+    // the photo sitting at a known product path.
+    match /product-images/{productId}/{fileName} {
+      allow read: if true;
+      allow write: if isStaff() && request.resource.size < 5 * 1024 * 1024 && isImage();
+    }
+
+    // Landing-page photos (hero / story / process / gallery): public read, same
+    // staff-only write.
+    match /site-media/{fileName} {
+      allow read: if true;
+      allow write: if isStaff() && request.resource.size < 8 * 1024 * 1024 && isImage();
+    }
+
+    // Expense receipts / invoices (image or PDF, ≤10MB). This is the business's
+    // own paperwork: no client reads at all — the panel opens them through the
+    // tokenized URL stored on the expense doc.
+    match /expense-receipts/{fileName} {
+      allow read: if false;
+      allow write: if isStaff()
+        && request.resource.size < 10 * 1024 * 1024
+        && (isImage() || request.resource.contentType == 'application/pdf');
+    }
+
+    // Everything else — including the old flat zelle-proofs/{orderId}/ path —
+    // is locked down.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
+)
+        && request.resource.size > 100
         && request.resource.size < 5 * 1024 * 1024
-        && isImage();
+        && request.resource.contentType.matches('image/(jpeg|png|webp)')
+        && firestore.exists(/databases/(default)/documents/zelleUploadGrants/$(uploadId))
+        && uploadGrant().uid == uid
+        && uploadGrant().orderId == orderId
+        && uploadGrant().fileName == fileName
+        && request.time < uploadGrant().expiresAt;
       allow update, delete: if false;
     }
 
