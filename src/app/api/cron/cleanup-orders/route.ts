@@ -4,6 +4,7 @@ import { dispatchOrderEmail, retryOrderEmails } from "@/lib/orderEmailEvents";
 import { sendOrderNotification } from "@/lib/orderNotifications";
 import { runBackup } from "@/lib/backupServer";
 import { expireLegacyUploads } from "@/lib/expiredUploads";
+import { expireZelleUploadGrants } from "@/lib/zelleUploadGrantCleanup";
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
 import { sendEmail, paymentReminderEmail } from "@/lib/email";
@@ -45,6 +46,7 @@ export async function GET(req: Request) {
   const now = Date.now();
   const db = adminDb();
   const expiredUploads = await expireLegacyUploads(now);
+  const expiredReceiptGrants = await expireZelleUploadGrants(now).catch(() => { console.error("[zelle-grants] cleanup unavailable"); return null; });
   const expiredFunnelSessions = await expireFunnelSessions(now).catch(() => { console.error("[analytics] session cleanup unavailable"); return null; });
 
   // status == 0 is a single-field (auto-indexed) filter that bounds the read;
@@ -104,7 +106,7 @@ export async function GET(req: Request) {
 
   const emailRetries = await retryOrderEmails();
   await Promise.all([dispatchPendingWhatsapp(), reconciliarEntregasDesde(kitchenDate(new Date(now)))]);
-  return NextResponse.json({ ok: backup.state !== "error", reminded, cancelled, expiredUploads, expiredFunnelSessions, emailRetries, backup: backup.state }, { status: backup.state === "error" ? 503 : 200 });
+  return NextResponse.json({ ok: backup.state !== "error", reminded, cancelled, expiredUploads, expiredReceiptGrants, expiredFunnelSessions, emailRetries, backup: backup.state }, { status: backup.state === "error" ? 503 : 200 });
 }
 
 
