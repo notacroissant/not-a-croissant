@@ -3,6 +3,7 @@ import { adminDb, verifyStaff } from "@/lib/firebase/admin";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import { effectiveTimeSlot } from '@/lib/serviceSchedule';
 import type { Order } from "@/lib/types";
+import { mayDriverViewOrder } from "@/lib/driverAssignment";
 
 export const runtime = "nodejs";
 
@@ -43,6 +44,8 @@ export async function GET(req: Request) {
   const entregas = snap.docs
     .map((d) => ({ id: d.id, ...(d.data() as Omit<Order, "id">) }))
     .filter((o) => !o.cancelledAt)
+    // A driver must never see customer contact details for another route.
+    .filter((o) => staff.role === "admin" || mayDriverViewOrder(o, staff.decoded!.uid))
     // En reparto (listo o en camino), o entregado hace poco: lo entregado el
     // mes pasado no lo necesita nadie con una moto.
     .filter((o) => o.status === 2 || o.status === 3 || (o.status === 4 && o.createdAt >= desde))

@@ -45,7 +45,7 @@ beforeAll(async () => {
     ["active", "delivery", 3, null], ["ready", "delivery", 2, null],
     ["pickup", "pickup", 3, null], ["cancelled", "delivery", 3, 1_800_000_000_000],
   ] as const) {
-    batch.set(admin.doc(`orders/${id}`), { userId: "customer", fulfillment, status, cancelledAt });
+    batch.set(admin.doc(`orders/${id}`), { userId: "customer", fulfillment, status, cancelledAt, assignedDriverUid: "driver" });
   }
   await batch.commit();
   for (const role of ["anonymous", "customer", "driver", "otherDriver", "admin"]) clientFor(role);

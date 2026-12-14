@@ -165,10 +165,16 @@ service cloud.firestore {
         || ('driverUid' in resource.data && resource.data.driverUid == request.auth.uid)
         || (exists(/databases/$(database)/documents/orders/$(orderId))
             && get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid));
-      allow create: if isDriver() && liveDelivery() && validDriverLocation();
+      // Driver-role users may only publish the GPS of deliveries explicitly
+      // assigned to them by an administrator. Admins can dispatch themselves.
+      function assignedDriver() {
+        return isAdmin() || (roleOf() == 'driver'
+          && get(/databases/$(database)/documents/orders/$(orderId)).data.assignedDriverUid == request.auth.uid);
+      }
+      allow create: if isDriver() && liveDelivery() && assignedDriver() && validDriverLocation();
       allow update: if isDriver() && validDriverLocation()
         && (!('driverUid' in resource.data) || resource.data.driverUid == request.auth.uid)
-        && (liveDelivery() || (resource.data.driverUid == request.auth.uid && request.resource.data.active == false));
+        && (liveDelivery() && assignedDriver() || (resource.data.driverUid == request.auth.uid && request.resource.data.active == false));
       allow delete: if false;
     }
 
