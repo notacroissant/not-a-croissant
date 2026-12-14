@@ -44,7 +44,8 @@ it("does not let a response from a previous visit reopen the shop", async () => 
 });
 
 it("preserves consistent public settings across identical API refreshes", async () => {
-  vi.mocked(fetch).mockResolvedValue(response({ preordersOpen: true }));
+  // Each real fetch returns a new Response; reusing one consumes its body twice.
+  vi.mocked(fetch).mockImplementation(async () => response({ preordersOpen: true }));
   await render();
   const initial = host.textContent;
   expect(initial).toMatch(/^false:false:true:/);
