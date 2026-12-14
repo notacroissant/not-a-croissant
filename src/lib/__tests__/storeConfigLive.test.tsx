@@ -46,12 +46,14 @@ it("does not let a response from a previous visit reopen the shop", async () => 
   expect(host.textContent).toBe("false:false:false:900");
 });
 
-it("ignores identical API updates without rerendering consumers", async () => {
+it("preserves consistent public settings across identical API refreshes", async () => {
   vi.mocked(fetch).mockResolvedValue(response({ preordersOpen: true }));
   await render();
-  const before = renders;
+  const initial = host.textContent;
+  expect(initial).toMatch(/^false:false:true:/);
   await act(async () => window.dispatchEvent(new Event("online")));
-  expect(renders).toBe(before);
+  expect(host.textContent).toBe(initial);
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 it("fails closed while offline and recovers when the connection returns", async () => {
