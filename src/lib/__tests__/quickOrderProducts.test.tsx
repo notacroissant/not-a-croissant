@@ -4,22 +4,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import QuickOrderProducts from "@/components/portal/QuickOrderProducts";
 import { CartProvider, useCart } from "@/context/CartContext";
+import { buildCatalog } from "@/lib/catalog";
 
 const state = vi.hoisted(() => ({
   docs: {} as Record<string, Record<string, unknown>>,
   locale: "es" as "es" | "en",
 }));
-vi.mock("@/lib/firebase/client", () => ({ db: {} }));
 vi.mock("@/context/I18nContext", () => ({ useI18n: () => ({ locale: state.locale }) }));
-vi.mock("firebase/firestore", () => ({
-  collection: () => "products",
-  onSnapshot: (_ref: unknown, next: (snapshot: unknown) => void) => {
-    next({ empty: false, forEach: (visit: (doc: unknown) => void) => {
-      for (const [id, data] of Object.entries(state.docs)) visit({ id, data: () => data });
-    } });
-    return () => {};
-  },
-}));
 
 let host: HTMLDivElement, root: Root, cart: ReturnType<typeof useCart>;
 function Order() { cart = useCart(); return <QuickOrderProducts />; }
@@ -32,7 +23,7 @@ beforeEach(() => {
   state.locale = "es";
   localStorage.clear(); sessionStorage.clear();
   vi.stubGlobal("React", React); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({}) })));
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ productos: buildCatalog(state.docs) }) })));
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
