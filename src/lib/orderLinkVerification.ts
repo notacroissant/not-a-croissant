@@ -11,7 +11,8 @@ const SESSION_MS = 8 * 60 * 60_000;
 const SEND_INTERVAL_MS = 60_000;
 const HOUR = 60 * 60_000;
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
-const signingKey = () => process.env.ORDER_LINK_VERIFICATION_SECRET || process.env.RESEND_API_KEY || "";
+// Never reuse an email-provider credential as a cookie-signing key.
+const signingKey = () => process.env.ORDER_LINK_VERIFICATION_SECRET || "";
 const sign = (key: string, data: unknown[]) => createHmac("sha256", key).update(JSON.stringify(data)).digest("hex");
 function matches(actual: string, expected: unknown) {
   return typeof expected === "string" && /^[a-f0-9]{64}$/.test(expected)
