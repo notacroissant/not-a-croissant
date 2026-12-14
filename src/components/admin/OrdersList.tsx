@@ -7,6 +7,7 @@ import { adminOrderAttention, adminPaymentSummary } from "@/lib/adminOrderAttent
 import { needsCoordination, awaitingCustomerProof } from "@/lib/adminWorkQueues";
 import { adminOrderDateError, adminOrderDateSummary, DEFAULT_ORDER_DATE_FILTER, matchesAdminOrderDate, type AdminOrderDateField, type AdminOrderDatePeriod } from "@/lib/adminOrderDateFilter";
 import OrderSummaryRow from "./OrderSummaryRow";
+import DriverAssignments from "./DriverAssignments";
 import ShareOrderLink from "./ShareOrderLink";
 import styles from "./ordersList.module.css";
 
@@ -86,6 +87,7 @@ export default function OrdersList({ orders, unread, onOpen, seed, historyIncomp
     <div className={styles.sortRow}><label>Ordenar por<select className="field" value={sort} onChange={e => setSort(e.target.value as AdminOrderSort)}><option value="newest">Entrada: más recientes</option><option value="oldest">Entrada: más antiguos</option><option value="delivery">Entrega: más próxima</option></select></label></div>
     <div className={styles.results}><span role="status">{dateError ? "Completa las fechas para ver los pedidos" : `${shown.length} ${shown.length === 1 ? "pedido" : "pedidos"} · ${labels[filter]} · ${adminOrderDateSummary(dateFilter, today)}`}{fulfillment !== "all" ? ` · ${fulfillment === "delivery" ? "A domicilio" : "Retiro"}` : ""}</span>{(search || extra || filter !== "active" || sort !== "newest" || dateFilter.period !== "all" || dateFilter.field !== "delivery") && <button type="button" onClick={reset}>Restablecer vista</button>}</div>
     {shown.length ? <div className={styles.list}><div className={styles.columns} aria-hidden="true"><span>Pedido / cliente</span><span>Productos</span><span>Entrega</span><span>Pago / total</span><span>Siguiente paso</span></div>{shown.map(order => <OrderSummaryRow key={order.id} order={order} onOpen={onOpen} isNew={unreadSet.has(order.id)} layout="list" showReceived={dateFilter.field === "created"} />)}</div> : !dateError && <div className={styles.empty}><strong>{orders.length ? "No hay pedidos en esta vista" : "Todavía no hay pedidos"}</strong><p>{orders.length ? "Prueba otra fecha, cambia la vista o restablece los filtros." : "Los nuevos aparecerán aquí."}</p>{!!orders.length && <button type="button" className="btn" onClick={reset}>Restablecer vista</button>}</div>}
+    <DriverAssignments orders={orders} />
     <details className={styles.listTools}><summary>Compartir enlace para nuevos pedidos</summary><ShareOrderLink /></details>
     <p className={styles.hint}>Horas de entrada de Nueva York. «Nuevo» indica que aún no abriste el pedido en este dispositivo. Los conteos corresponden a los pedidos cargados.</p>
   </section>;
