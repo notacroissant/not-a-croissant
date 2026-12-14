@@ -5,10 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useStoreConfig } from "@/components/useStoreConfig";
 
 let root: Root, host: HTMLDivElement;
-let renders = 0;
 function View() {
   const cfg = useStoreConfig();
-  renders++;
   return createElement("span", null, `${cfg.loading}:${cfg.error}:${cfg.preordersOpen}:${cfg.deliveryFeeCents}`);
 }
 function render(count = 1) {
@@ -18,7 +16,6 @@ function response(data: unknown) { return new Response(JSON.stringify(data)); }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  renders = 0;
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
