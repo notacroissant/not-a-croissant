@@ -5,6 +5,15 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # Payment SDK major upgrades need coordinated code changes and checkout
+    # testing. Keep patch/minor dependency and security updates enabled.
+    ignore:
+      - dependency-name: "stripe"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@stripe/react-stripe-js"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@stripe/stripe-js"
+        update-types: ["version-update:semver-major"]
     labels:
       - dependencies
   - package-ecosystem: github-actions
