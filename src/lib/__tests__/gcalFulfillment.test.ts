@@ -64,12 +64,38 @@ describe("calendar fulfillment sync", () => {
     request.mockResolvedValueOnce(new Response(null, { status: 410 }));
     request.mockResolvedValueOnce(new Response("{}", { status: 200 }));
     const { sincronizarEntrega } = await import("../gcal");
-    const delivery = { ...order, fulfillment: "delivery" as const, confirmedDate: "2026-12-05" };
+    const delivery = { ...order, fulfillment: "delivery" as const, confirmedDate: "2026-12-05", timeSlot: "morning" as const, deliveryWindowStart: "09:00", deliveryWindowEnd: "12:00" };
     expect(await sincronizarEntrega({ ...delivery, paymentStatus: "pending" })).toBe(true);
     expect(await sincronizarEntrega(delivery)).toBe(true);
     expect(request.mock.calls.map(call => call[1]?.method)).toEqual(["DELETE", "PUT", "POST"]);
     expect(request.mock.calls[0][0]).toBe(request.mock.calls[1][0]);
-    expect(payload(2)).toMatchObject({ status: "confirmed", start: { date: "2026-12-05" } });
+    expect(payload(2)).toMatchObject({ status: "confirmed", start: { dateTime: "2026-12-05T09:00:00", timeZone: "America/New_York" }, end: { dateTime: "2026-12-05T12:00:00", timeZone: "America/New_York" } });
+    expect(payload(2).start.date).toBeUndefined();
+    expect(payload(2).end.date).toBeUndefined();
+    request.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    expect(await sincronizarEntrega({ ...delivery, cancelledAt: 123 })).toBe(true);
+    expect(request.mock.calls[3][0]).toBe(request.mock.calls[0][0]);
+    expect(request.mock.calls[3][1]?.method).toBe("DELETE");
+  });
+
+  it.each(["2026-12-19", "2027-07-10", "2027-03-14", "2027-11-07"])("keeps 9–12 in New York on %s, letting Google resolve daylight saving", async date => {
+    vi.stubEnv("TZ", "Pacific/Honolulu");
+    request.mockImplementation(async () => new Response("{}", { status: 200 }));
+    const { sincronizarEntrega } = await import("../gcal");
+    const delivery = { ...order, fulfillment: "delivery" as const, timeSlot: "morning" as const, confirmedDate: date, deliveryWindowStart: "09:00", deliveryWindowEnd: "12:00" };
+    // Upgrade an existing all-day event and then retry: same id and PUT path.
+    await sincronizarEntrega({ ...delivery, deliveryWindowStart: undefined, deliveryWindowEnd: undefined });
+    await sincronizarEntrega(delivery);
+    await sincronizarEntrega(delivery);
+    expect(payload(0).start).toEqual({ date });
+    expect(payload(1).start).toEqual({ dateTime: `${date}T09:00:00`, timeZone: "America/New_York" });
+    expect(payload(1).end).toEqual({ dateTime: `${date}T12:00:00`, timeZone: "America/New_York" });
+    expect(payload(2)).toEqual(payload(1));
+    expect(new Set(request.mock.calls.map(call => call[0])).size).toBe(1);
+    expect(request.mock.calls.every(call => call[1]?.method === "PUT")).toBe(true);
+    await sincronizarEntrega({ ...delivery, fulfillment: "pickup" });
+    expect(payload(3).start).toEqual({ date });
+    expect(payload(3).end.dateTime).toBeUndefined();
   });
 
   it.each([

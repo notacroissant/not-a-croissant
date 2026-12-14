@@ -1,4 +1,4 @@
-import { effectiveTimeSlot, timeSlotLabel } from './serviceSchedule';
+import { orderDeliveryWindow, orderTimeWindowLabel } from './serviceSchedule';
 import { formatAddress } from "./format";
 import type { Order } from "./types";
 
@@ -6,11 +6,9 @@ import type { Order } from "./types";
  * Delivery y pickup, en el calendario del obrador. El título y el color
  * distinguen los dos servicios incluso en la vista compacta del teléfono.
  *
- * **Un pedido tiene fecha pero no hora.** No existe en ningún sitio de la
- * aplicación: ni el cliente la elige ni el panel la pregunta. Así que el evento
- * es de DÍA COMPLETO, y eso es lo honesto. Inventar un "9:00" pondría en el
- * calendario una hora que nadie acordó, y a la tercera vez alguien saldría a
- * repartir a esa hora creyendo que era lo pactado.
+ * El delivery usa la franja guardada en el pedido, en hora de Nueva York.
+ * Los retiros y pedidos antiguos sin una franja horaria acordada conservan
+ * el evento de día completo; cambiar la configuración no cambia su promesa.
  *
  * El id del evento se deriva del id del pedido, y de ahí sale todo lo demás:
  * crear, actualizar y borrar son la misma operación repetida sin miedo. Un
@@ -29,8 +27,10 @@ export interface EventoEntrega {
   location: string;
   /** El detalle, para cuando se abre el evento. */
   description: string;
-  /** yyyy-mm-dd. Evento de día completo: un pedido no tiene hora. */
+  /** yyyy-mm-dd, fecha de servicio en Nueva York. */
   date: string;
+  /** Horas locales HH:mm acordadas; sin franja, el evento es de día completo. */
+  timeWindow?: { start: string; end: string };
 }
 
 /**
@@ -92,7 +92,7 @@ export function eventoDeEntrega(o: Order): EventoEntrega | null {
     o.orderNum ? `Pedido ${o.orderNum}` : "",
     nombre,
     pickup ? "Retiro · el cliente recoge el pedido" : "Entrega a domicilio",
-    `Franja: ${timeSlotLabel(effectiveTimeSlot(o))} · hora de Nueva York`,
+    `Franja: ${orderTimeWindowLabel(o)} · hora de Nueva York`,
     o.customerPhone ? `Tel. ${o.customerPhone}` : "",
     donde,
     !pickup && o.address?.instructions ? `Indicaciones: ${o.address.instructions}` : "",
@@ -103,7 +103,8 @@ export function eventoDeEntrega(o: Order): EventoEntrega | null {
     .filter(Boolean)
     .join("\n");
 
-  return { id: idDeEvento(o.id), summary, colorId: pickup ? "10" : "9", location: donde, description: detalle, date };
+  const timeWindow = orderDeliveryWindow(o);
+  return { id: idDeEvento(o.id), summary, colorId: pickup ? "10" : "9", location: donde, description: detalle, date, ...(timeWindow ? { timeWindow } : {}) };
 }
 
 

@@ -124,6 +124,27 @@ describe("eventoDeEntrega", () => {
     expect(eventoDeEntrega(pedido({ confirmedDate: "2026-08-29" }))!.date).toBe("2026-08-29");
   });
 
+  it("usa la franja guardada del delivery y la fecha confirmada", () => {
+    const e = eventoDeEntrega(pedido({ confirmedDate: "2026-12-19", timeSlot: "morning", deliveryWindowStart: "09:00", deliveryWindowEnd: "12:00" }))!;
+    expect(e.date).toBe("2026-12-19");
+    expect(e.timeWindow).toEqual({ start: "09:00", end: "12:00" });
+    expect(e.description).toContain("9:00 a. m. – 12:00 p. m. (Nueva York)");
+  });
+
+  it.each<Partial<Order>>([
+    { fulfillment: "pickup" },
+    { confirmedTimeSlot: "midday" },
+    { deliveryWindowStart: undefined },
+    { deliveryWindowEnd: "08:00" },
+    { deliveryWindowEnd: "25:00" },
+  ])("no inventa una hora para pickups, excepciones o franjas inválidas: %j", changes => {
+    expect(eventoDeEntrega(pedido({ timeSlot: "morning", deliveryWindowStart: "09:00", deliveryWindowEnd: "12:00", ...changes }))!.timeWindow).toBeUndefined();
+  });
+
+  it("conserva una franja histórica distinta al default actual", () => {
+    expect(eventoDeEntrega(pedido({ timeSlot: "morning", deliveryWindowStart: "10:30", deliveryWindowEnd: "13:30" }))!.timeWindow).toEqual({ start: "10:30", end: "13:30" });
+  });
+
   it("los cancelados no dan evento, sean delivery o pickup", () => {
     expect(eventoDeEntrega(pedido({ fulfillment: "pickup", cancelledAt: 1 }))).toBeNull();
     expect(eventoDeEntrega(pedido({ cancelledAt: 1 }))).toBeNull();

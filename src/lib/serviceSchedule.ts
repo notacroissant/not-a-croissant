@@ -112,14 +112,19 @@ export function deliveryWindowLabel(config: ScheduleInput = {}, locale: "es" | "
   return `${clockLabel(schedule.deliveryWindowStart, locale)} – ${clockLabel(schedule.deliveryWindowEnd, locale)} (${locale === "en" ? "New York time" : "Nueva York"})`;
 }
 
-/** Never infer a new window for old orders or a staff-agreed midday exception. */
-export function orderTimeWindowLabel(order: {
+type OrderWindow = {
   fulfillment?: string; timeSlot?: unknown; confirmedTimeSlot?: unknown;
   deliveryWindowStart?: string; deliveryWindowEnd?: string;
-}, locale: "es" | "en" = "es"): string {
-  const slot = effectiveTimeSlot(order);
-  return order.fulfillment === "delivery" && slot === "morning" && validWindow(order.deliveryWindowStart, order.deliveryWindowEnd)
-    ? deliveryWindowLabel(order, locale) : timeSlotLabel(slot, locale);
+};
+
+/** Never infer a new window for old orders or a staff-agreed midday exception. */
+export function orderDeliveryWindow(order: OrderWindow): { start: string; end: string } | null {
+  return order.fulfillment === "delivery" && effectiveTimeSlot(order) === "morning" && validWindow(order.deliveryWindowStart, order.deliveryWindowEnd)
+    ? { start: order.deliveryWindowStart!, end: order.deliveryWindowEnd! } : null;
+}
+
+export function orderTimeWindowLabel(order: OrderWindow, locale: "es" | "en" = "es"): string {
+  return orderDeliveryWindow(order) ? deliveryWindowLabel(order, locale) : timeSlotLabel(effectiveTimeSlot(order), locale);
 }
 
 /** The exact instant the lead time counts back from. Pickup keeps its own rule. */
