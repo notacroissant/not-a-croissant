@@ -1,8 +1,6 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { collection, onSnapshot } from "firebase/firestore";
-import { db } from "@/lib/firebase/client";
 import { allowsHalfDozen, buildCatalog, lineTotalCents, snapQty } from "@/lib/catalog";
 import { isPreparation, type Preparation } from "@/lib/kitchen";
 import { isTimeSlot, type TimeSlot } from '@/lib/serviceSchedule';
@@ -41,10 +39,9 @@ export function CartProvider({ children, initialCatalog, initialPreparations }: 
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
   const [qty, setQtyState] = useState<CartQty>(EMPTY);
   const [hydrated, setHydrated] = useState(false);
-  const [productDocs, setProductDocs] = useState<Record<string, Record<string, unknown>>>({});
   const [preparations, setPreparations] = useState<Record<string, Preparation>>(initialPreparations ?? {});
-  // The same public retail projection is used for server HTML and first hydration.
-  // Live Firestore updates and the /api/catalog fallback still take precedence.
+  // Use only the filtered retail projection; raw Firestore products include
+  // private wholesale pricing and are now readable by staff only.
   const [delServidor, setDelServidor] = useState<Product[] | null>(initialCatalog ?? null);
 
   useEffect(() => {
@@ -64,33 +61,36 @@ export function CartProvider({ children, initialCatalog, initialPreparations }: 
   }, [preferredDate, fulfillment, timeSlot, hydrated]);
 
   useEffect(() => {
-    let vivo = true;
+    let alive = true;
     let fetching = false;
-    async function red() {
-      if (fetching) return;
+    async function refresh() {
+      if (!alive || fetching) return;
       fetching = true;
       try {
         const res = await fetch("/api/catalog");
         if (!res.ok) return;
         const data = (await res.json()) as { productos?: Product[]; preparations?: Record<string, unknown> };
-        if (vivo && Array.isArray(data.productos) && data.productos.length) setDelServidor(data.productos);
-        if (vivo && data.preparations) setPreparations(Object.fromEntries(Object.entries(data.preparations).filter((entry): entry is [string, Preparation] => isPreparation(entry[1]))));
-      } catch { /* Retain the last successful public catalog. */ }
+        if (alive && Array.isArray(data.productos) && data.productos.length) setDelServidor(data.productos);
+        if (alive && data.preparations) setPreparations(Object.fromEntries(Object.entries(data.preparations).filter((entry): entry is [string, Preparation] => isPreparation(entry[1]))));
+      } catch { /* Preserve the last filtered retail catalog. */ }
       finally { fetching = false; }
     }
-    void red();
-    const unsub = onSnapshot(collection(db, "products"), snap => {
-      const next: Record<string, Record<string, unknown>> = {};
-      snap.forEach(d => (next[d.id] = d.data()));
-      setProductDocs(next);
-      if (snap.empty) void red();
-    }, () => void red());
-    return () => { vivo = false; unsub(); };
+    void refresh();
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 30_000);
+    const onVisible = () => { if (document.visibilityState === "visible") void refresh(); };
+    const onOnline = () => { void refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onOnline);
+    return () => {
+      alive = false;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onOnline);
+    };
   }, []);
-  const catalog = useMemo<Product[]>(
-    () => (Object.keys(productDocs).length ? buildCatalog(productDocs) : delServidor ?? buildCatalog(productDocs)),
-    [productDocs, delServidor]
-  );
+  const catalog = useMemo<Product[]>(() => delServidor ?? buildCatalog({}), [delServidor]);
   useEffect(() => {
     if (!hydrated) return;
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(qty)); } catch { /* ignore */ }

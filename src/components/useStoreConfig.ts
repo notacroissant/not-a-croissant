@@ -1,8 +1,6 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { doc, onSnapshot } from "firebase/firestore";
-import { db } from "@/lib/firebase/client";
 import { publicStoreConfig, type PublicStoreConfig } from "@/lib/storeConfig";
 export { DEFAULT_CLOSED_MESSAGE } from "@/lib/storeConfig";
 
@@ -26,11 +24,10 @@ function publish(next: StoreConfig) {
 
 function start() {
   let alive = true;
-  let received = false;
   let fetching = false;
   const controller = new AbortController();
-  async function fallback() {
-    if (fetching || received || !alive) return;
+  async function refresh() {
+    if (!alive || fetching) return;
     fetching = true;
     try {
       const res = await fetch("/api/store", {
@@ -39,29 +36,25 @@ function start() {
       });
       if (!res.ok) throw new Error("Store unavailable");
       const data = await res.json();
-      if (alive && !received) publish({ ...publicStoreConfig(data), loading: false, error: false });
+      if (alive) publish({ ...publicStoreConfig(data), loading: false, error: false });
     } catch {
-      if (alive && !received) publish({ ...current, preordersOpen: false, loading: false, error: true });
+      if (alive) publish({ ...current, preordersOpen: false, loading: false, error: true });
     } finally { fetching = false; }
   }
-  // Race the public endpoint with Firebase: restricted networks need not wait 4s.
-  void fallback();
-  const unsub = onSnapshot(doc(db, "config", "store"), snap => {
-    if (!alive) return;
-    received = true;
-    publish({ ...publicStoreConfig(snap.data()), loading: false, error: false });
-  }, () => {
-    if (!alive) return;
-    received = false;
-    void fallback();
-  });
-  const online = () => { void fallback(); };
-  window.addEventListener("online", online);
+  void refresh();
+  const interval = window.setInterval(() => {
+    if (document.visibilityState === "visible") void refresh();
+  }, 30_000);
+  const onVisible = () => { if (document.visibilityState === "visible") void refresh(); };
+  const onOnline = () => { void refresh(); };
+  document.addEventListener("visibilitychange", onVisible);
+  window.addEventListener("online", onOnline);
   return () => {
     alive = false;
     controller.abort();
-    unsub();
-    window.removeEventListener("online", online);
+    window.clearInterval(interval);
+    document.removeEventListener("visibilitychange", onVisible);
+    window.removeEventListener("online", onOnline);
   };
 }
 

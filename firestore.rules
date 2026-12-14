@@ -18,6 +18,10 @@ service cloud.firestore {
       return roleOf() == 'admin';
     }
 
+    function isStoreStaff() {
+      return roleOf() in ['admin', 'editor'];
+    }
+
     // Admins can also drive.
     function isDriver() {
       return roleOf() == 'admin' || roleOf() == 'driver';
@@ -55,16 +59,17 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ── Products ── public read; writes are server/console only.
+    // Product documents contain internal wholesale pricing. Customers use the
+    // filtered /api/catalog projection, never raw product documents.
     match /products/{id} {
-      allow read: if true;
+      allow read: if isStoreStaff();
       allow write: if false;
     }
 
-    // Public store configuration stays readable. Mail settings include private
-    // internal recipient addresses, so their document requires an admin.
+    // Store configuration also contains private operating settings. Public
+    // visitors use /api/store, which explicitly filters the available fields.
     match /config/{doc} {
-      allow read: if doc != 'emails' || isAdmin();
+      allow read: if doc == 'emails' ? isAdmin() : isStoreStaff();
       allow write: if false;
     }
 

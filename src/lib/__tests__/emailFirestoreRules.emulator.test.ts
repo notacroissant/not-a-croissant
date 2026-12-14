@@ -44,7 +44,8 @@ beforeAll(async () => {
   for (const existing of await admin.listCollections()) await admin.recursiveDelete(existing);
   const batch = admin.batch();
   for (const role of ["admin", "customer", "editor"]) batch.set(admin.doc(`users/${role}`), { role, email: `${role}@example.test` });
-  batch.set(admin.doc("config/store"), { open: true });
+  batch.set(admin.doc("config/store"), { open: true, internalCapacity: 40 });
+  batch.set(admin.doc("products/one"), { priceCents: 2000, wholesalePriceCents: 1400 });
   batch.set(admin.doc("config/emails"), { avisosInternos: ["internal@example.test"], apagados: [] });
   for (const path of privatePaths) batch.set(admin.doc(path), { private: true });
   await batch.commit();
@@ -59,12 +60,23 @@ afterAll(async () => {
 });
 
 describe.skipIf(!enabled)("real Firestore rules for private mail data", () => {
-  it("keeps public store settings readable and internal mail recipients restricted to admins", async () => {
+  it("limits raw store settings to staff and mail settings to admins", async () => {
     for (const [role, client] of clients) {
-      expect((await getDocFromServer(doc(client, "config/store"))).data()).toEqual({ open: true });
+      const store = getDocFromServer(doc(client, "config/store"));
+      if (role === "admin" || role === "editor") {
+        expect((await store).data()).toEqual({ open: true, internalCapacity: 40 });
+      } else await expect(store).rejects.toMatchObject({ code: "permission-denied" });
       const internal = getDocFromServer(doc(client, "config/emails"));
       if (role === "admin") expect((await internal).data()?.avisosInternos).toEqual(["internal@example.test"]);
       else await expect(internal).rejects.toMatchObject({ code: "permission-denied" });
+    }
+  }, 15_000);
+  it("denies public and customer access to wholesale pricing documents", async () => {
+    for (const [role, client] of clients) {
+      const product = getDocFromServer(doc(client, "products/one"));
+      if (role === "admin" || role === "editor") {
+        expect((await product).data()?.wholesalePriceCents).toBe(1400);
+      } else await expect(product).rejects.toMatchObject({ code: "permission-denied" });
     }
   }, 15_000);
   it("denies client mail-configuration writes even for an administrator", async () => {
