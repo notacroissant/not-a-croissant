@@ -37,7 +37,8 @@ export function useZelleUpload() {
       throw failure("No pudimos achicar esta imagen lo suficiente. Prueba con otra foto.");
     }
 
-    const ext = (small.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "jpg";
+    const ext = small.type === "image/jpeg" ? "jpg" : small.type === "image/png" ? "png" : small.type === "image/webp" ? "webp" : null;
+    if (!ext) throw failure("Necesitamos un comprobante JPG, PNG o WebP.");
     let url: string;
     try {
       const uploadPath = await requestZelleUploadGrant(orderId, token, ext);

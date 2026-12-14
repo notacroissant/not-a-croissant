@@ -53,7 +53,8 @@ export function targetDimensions(width: number, height: number, maxDim: number):
 export function needsCompression(file: { type: string; size: number }, opts: CompressOpts): boolean {
   if (!file.type.startsWith("image/")) return false;
   if (file.type === "image/gif") return false; // would lose the animation
-  if (file.size <= opts.maxBytes && file.type !== "image/jpeg") return false;
+  // HEIC and other phone formats should be re-encoded to JPEG even if small.
+  if (file.size <= opts.maxBytes && ["image/png", "image/webp"].includes(file.type)) return false;
   return true;
 }
 

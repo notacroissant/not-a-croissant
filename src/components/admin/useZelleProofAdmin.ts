@@ -38,7 +38,8 @@ export function useZelleProofAdmin() {
       throw new Error("No pudimos achicar esta imagen lo suficiente. Prueba con otra foto.");
     }
 
-    const ext = (small.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "jpg";
+    const ext = small.type === "image/jpeg" ? "jpg" : small.type === "image/png" ? "png" : small.type === "image/webp" ? "webp" : null;
+    if (!ext) throw new Error("Necesitamos un comprobante JPG, PNG o WebP.");
     let url: string;
     try {
       const snap = await uploadBytes(
