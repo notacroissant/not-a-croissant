@@ -24,6 +24,7 @@ export type AuditAction =
   | "order.cancel"
   // Order flow
   | "order.advance"
+  | "driver.assign"
   | "order.confirm-date"
   | "order.note"
   | "order.manual-create"
