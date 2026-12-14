@@ -117,6 +117,10 @@ export interface Order {
   id: string;
   orderNum: string; // e.g. "#0042"
   userId: string;
+  /** Exact staff assignment for delivery access; never user-writable. */
+  assignedDriverUid?: string | null;
+  driverAssignedAt?: number | null;
+  driverAssignedBy?: string | null;
   customerName: string;
   customerEmail: string;
   /** Private-link customer details for orders originally entered by staff. */

@@ -2,6 +2,10 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+// Unit tests render the list without an authenticated app shell.
+vi.mock("@/context/AuthContext", () => ({
+  useAuth: () => ({ isAdmin: false, getToken: async () => null }),
+}));
 import OrdersList from '@/components/admin/OrdersList';
 import type { Order } from '../types';
 const order = (id: string, patch: Partial<Order> = {}) => ({ id, orderNum: id, customerName: `Cliente ${id}`, customerEmail: `${id}@example.com`, customerPhone: '2125551234', items: [], totalCents: 3000, status: 0, paymentStatus: 'pending', paymentMethod: 'zelle', fulfillment: 'pickup', createdAt: 1000, confirmedDate: '2026-10-10', ...patch }) as Order;

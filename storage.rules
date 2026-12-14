@@ -30,19 +30,32 @@ service firebase.storage {
     // worse, OVERWRITE it and destroy the evidence of a payment.
     // Receipts uploaded before this change live at the old flat path and stay
     // reachable through the tokenized URL recorded on the order.
+    // Historical URLs remain readable only by the uploader; old paths are
+    // no longer writable because anyone could generate unlimited orphan files.
     match /zelle-proofs/{uid}/{orderId}/{fileName} {
       allow read: if request.auth != null && request.auth.uid == uid;
-      // Every new upload has its own versioned order folder. Existing receipts
-      // are immutable, including historical fixed paths: a stale form cannot
-      // replace the bytes behind a receipt already accepted by the server.
-      // This keeps the existing auth/filename contract and adds no Firestore
-      // lookup or cross-service permission dependency for customer uploads.
+      allow write: if false;
+    }
+
+    // New uploads: one short-lived grant = one immutable object.
+    match /zelle-proofs/{uid}/{orderId}/{uploadId}/{fileName} {
+      function grant() {
+        return firestore.get(/databases/(default)/documents/zelleUploadGrants/$(uploadId)).data;
+      }
+      allow read: if request.auth != null && request.auth.uid == uid;
       allow create: if request.auth != null
         && request.auth.uid == uid
         && resource == null
-        && fileName.matches('^comprobante\\.[a-z0-9]{2,8}$')
+        && uploadId.matches('^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$')
+        && fileName.matches('^comprobante\\.(jpg|jpeg|png|webp)$')
+        && request.resource.size > 100
         && request.resource.size < 5 * 1024 * 1024
-        && isImage();
+        && request.resource.contentType.matches('image/(jpeg|png|webp)')
+        && firestore.exists(/databases/(default)/documents/zelleUploadGrants/$(uploadId))
+        && grant().uid == uid
+        && grant().orderId == orderId
+        && grant().fileName == fileName
+        && request.time < grant().expiresAt;
       allow update, delete: if false;
     }
 

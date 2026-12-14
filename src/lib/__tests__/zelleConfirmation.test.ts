@@ -29,7 +29,7 @@ describe("receipt evidence for link orders", () => {
   });
 });
 
-it("confirms preparation without claiming bank payment, and invalidates after order changes", () => {
+it("records receipt verification without authorizing production until bank confirmation or explicit admin release", () => {
   const order = { id: "link", checkoutMode: "zelle-link", paymentMethod: "zelle", paymentStatus: "pending", totalCents: 3000,
     status: 0, fulfillment: "pickup", confirmedDate: "2026-10-04", pickupDate: "2026-10-04", timeSlot: "morning",
     items: [{ productId: "cf", unit: "dozen", qty: 1, name: "Clásicas" }], zelleProofUrl: "https://test/proof", zelleProofSha256: "a".repeat(64),
@@ -37,7 +37,8 @@ it("confirms preparation without claiming bank payment, and invalidates after or
   order.zelleOrderConfirmedSignature = zelleConfirmationSignature(order);
   expect(zelleOrderConfirmed(order)).toBe(true);
   expect(needsAction(order)).toBe(false);
-  expect(toKitchenOrder(order, {}, { kinds: {}, trayCapacity: 24 }, "", "v", "staff", false)).toMatchObject({ stage: "queued", paid: false, approved: true, paymentPending: true });
+  expect(toKitchenOrder(order, {}, { kinds: {}, trayCapacity: 24 }, "", "v", "staff", false)).toMatchObject({ stage: "review", paid: false, approved: false, paymentPending: true });
+  expect(toKitchenOrder({ ...order, paymentStatus: "paid" }, {}, { kinds: {}, trayCapacity: 24 }, "", "v", "staff", false)).toMatchObject({ stage: "queued", paid: true });
   for (const patch of [{ totalCents: 4000 }, { confirmedDate: null }, { confirmedTimeSlot: "midday" }, { zelleProofSha256: "b".repeat(64) }, { cancelledAt: 1 }, { paymentStatus: "refunded" }, { zelleProofWarnings: ["duplicate"] }]) {
     expect(zelleOrderConfirmed({ ...order, ...patch } as Order)).toBe(false);
   }

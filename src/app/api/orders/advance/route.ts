@@ -6,6 +6,7 @@ import { auditLog, actorFrom } from "@/lib/audit";
 import { nextStatus, STATUS_LABELS } from "@/lib/catalog";
 import { sendEmail, statusChangeEmail } from "@/lib/email";
 import type { Fulfillment, Order, OrderStatus } from "@/lib/types";
+import { mayDriverAdvanceOrder } from "@/lib/driverAssignment";
 import { prepareManualLinkClosure } from "@/lib/manualLinkLifecycle";
 
 export const runtime = "nodejs";
@@ -46,8 +47,8 @@ export async function POST(req: Request) {
   }
 
   // Drivers only touch delivery orders.
-  if (role === "driver" && order.fulfillment !== "delivery") {
-    return NextResponse.json({ error: "Sin permiso para este pedido" }, { status: 403 });
+  if (role === "driver" && !mayDriverAdvanceOrder(order, decoded.uid)) {
+    return NextResponse.json({ error: "Esta entrega no está asignada a tu cuenta o no está lista para reparto." }, { status: 403 });
   }
 
   const next = nextStatus(order.status, order.fulfillment as Fulfillment);
@@ -59,6 +60,7 @@ export async function POST(req: Request) {
     const current = await tx.get(ref);
     if (!current.exists || !current.updateTime?.isEqual(snap.updateTime!)) return false;
     const before = { ...current.data(), id: ref.id } as Order;
+    if (role === "driver" && !mayDriverAdvanceOrder(before, decoded.uid)) return false;
     const closeLinks = next === 4 ? await prepareManualLinkClosure(tx, before, Date.now()) : () => {};
     closeLinks();
     tx.update(ref, { status: next, statusEditedAt: Date.now() });
