@@ -349,7 +349,7 @@ describe.skipIf(!enabled)("Zelle link order confirmation", () => {
     expect(order).toMatchObject({ confirmedDate: "2099-10-04", paymentStatus: "pending" });
     expect(order.zelleOrderConfirmedAt).toBeGreaterThan(0);
     const { toKitchenOrder } = await import("../kitchen");
-    expect(toKitchenOrder(order, {}, { kinds: {}, trayCapacity: 24 }, "", "version", "staff", false)).toMatchObject({ stage: "queued", paid: false, approved: true });
+    expect(toKitchenOrder(order, {}, { kinds: {}, trayCapacity: 24 }, "", "version", "staff", false)).toMatchObject({ stage: "review", paid: false, approved: false });
     expect(email).toHaveBeenCalledOnce();
     expect(email).toHaveBeenCalledWith(expect.objectContaining({ subject: "Order confirmed" }));
   });
