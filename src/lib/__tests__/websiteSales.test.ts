@@ -4,6 +4,13 @@ import { filterSalesSource, websitePayment, websiteSalesSummary } from '../websi
 const now = Date.UTC(2026, 9, 5, 16);
 const order = (patch: Partial<Order> = {}) => ({ id: 'sale', source: 'app', paymentStatus: 'paid', paymentMethod: 'card', totalCents: 6000, paidAt: now, deliveryFeeCents: 1000, ...patch }) as Order;
 describe('website sales scope and money', () => {
+  it('uses the receipt after edits, excluding unpaid increases and subtracting refunds only once', () => {
+    const more = order({ chargedCents: 6000, totalCents: 7200, balanceDueCents: 1200 });
+    const less = order({ chargedCents: 6000, totalCents: 5000, refundedCents: 1000, tipCents: 200 });
+    expect(websitePayment(more)).toMatchObject({ gross: 6000, net: 6000, fee: 204 });
+    expect(websitePayment(less)).toMatchObject({ gross: 6200, net: 5200, fee: 204 });
+    expect(websiteSalesSummary([more, less], 0, now).net).toBe(11200);
+  });
   it('separates manual, online and unclassified historical orders', () => {
     const rows = [order(), order({ source: 'manual' }), order({ source: undefined })];
     expect(filterSalesSource(rows, 'all')).toHaveLength(3);

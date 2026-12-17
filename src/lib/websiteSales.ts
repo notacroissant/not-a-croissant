@@ -11,7 +11,9 @@ export const hasRecordedPayment = (o: Order) => o.paymentStatus === 'paid' || o.
 const cents = (n: number | undefined | null) => Number.isFinite(n) ? Math.max(0, Math.floor(n!)) : 0;
 export function websitePayment(o: Order) {
   if (!hasRecordedPayment(o)) return { gross: 0, refunds: 0, net: 0, fee: 0, estimated: false, feeUnverified: false };
-  const gross = cents(o.totalCents) + propinaDe(o);
+  // Editing a paid order changes the price, not the original receipt.
+  const charged = cents(o.chargedCents ?? o.totalCents);
+  const gross = charged + propinaDe(o);
   // A fully refunded legacy order may not have a refundedCents field.
   const refunds = o.paymentStatus === 'refunded' ? gross : Math.min(gross, reembolsadoDe(o));
   const actualFee = typeof o.stripeFeeCents === 'number' && Number.isFinite(o.stripeFeeCents) && o.stripeFeeCents >= 0;
@@ -20,7 +22,7 @@ export function websitePayment(o: Order) {
   const feeUnverified = hasInvoice && !actualFee && !externalInvoice && o.stripeInvoicePaymentSource !== 'stripe';
   const estimated = !actualFee && (hasInvoice ? o.stripeInvoicePaymentSource === 'stripe' : ['card', 'apple', 'google'].includes(o.paymentMethod));
   // Cancellation/refund does not erase a processor fee already incurred.
-  const fee = externalInvoice ? 0 : actualFee ? cents(o.stripeFeeCents) : estimated ? stripeFeeFor(cents(o.totalCents)) : 0;
+  const fee = externalInvoice ? 0 : actualFee ? cents(o.stripeFeeCents) : estimated ? stripeFeeFor(charged) : 0;
   return { gross, refunds, net: gross - refunds, fee, estimated, feeUnverified };
 }
 export function websiteSalesSummary(orders: Order[], days: number, now: number) {

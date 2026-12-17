@@ -1,5 +1,5 @@
 import { ledgerReport, type AccountingData } from "./accounting";
-import { paymentDate } from "./paymentDate";
+import { newYorkDateTime, paymentDate } from "./paymentDate";
 import { websitePayment } from "./websiteSales";
 import type { Order } from "./types";
 
@@ -18,15 +18,24 @@ export function monthRange(month: string, today: string) {
 
 export function monthlyResult(data: AccountingData, range: ReturnType<typeof monthRange>) {
   const entries = [...new Map(data.entries.map(entry => [entry.id, entry])).values()];
-  const incomplete = !data.complete || !!data.config.lastSyncError || !data.config.lastSyncAt
-    || data.issues.some(issue => issue.blocking);
+  const blocking = data.issues.filter(issue => issue.blocking);
+  const { lastSyncAt, lastSyncError, startDate } = data.config;
+  const syncedThrough = lastSyncAt ? newYorkDateTime(lastSyncAt).slice(0, 10) : null;
   function period(from: string, to: string) {
     const report = ledgerReport(data.accounts, entries, from, to);
     const unknown = report.period.some(e => e.lines.some(l => !data.accounts.some(a => a.id === l.accountId)));
     const activity = report.balances.some(a => (a.type === "income" || a.type === "expense") && (a.debit || a.credit));
-    const partial = incomplete || from < data.config.startDate || !report.balanced || unknown;
+    const reasons: string[] = [];
+    if (from < startDate) reasons.push(`El libro comienza el ${startDate.split("-").reverse().join("/")}. Este mes no está cubierto por completo.`);
+    if (lastSyncError) reasons.push(lastSyncError);
+    else if (!syncedThrough) reasons.push("Falta importar los cobros y gastos. En Gastos, pulsa «Importar registros anteriores».");
+    else if (!data.complete) reasons.push("La lectura del libro está incompleta. Revisa la importación en Gastos.");
+    else if (syncedThrough < to) reasons.push("La última sincronización es anterior al fin del período. Actualiza los cobros en el libro.");
+    if (blocking.length) reasons.push(blocking.length === 1 ? "Hay un aviso pendiente en el libro." : `Hay ${blocking.length} avisos pendientes en el libro.`);
+    if (!report.balanced || unknown) reasons.push("Revisa los asientos y sus cuentas. El libro no cuadra o contiene cuentas sin identificar.");
+    const partial = reasons.length > 0;
     return {
-      income: report.income, expenses: report.expenses, activity, partial,
+      income: report.income, expenses: report.expenses, activity, partial, reasons, blocking,
       result: activity && !partial ? report.result : null,
       categories: report.balances.filter(a => a.type === "expense" && a.movement)
         .sort((a, b) => b.movement - a.movement),
@@ -37,7 +46,7 @@ export function monthlyResult(data: AccountingData, range: ReturnType<typeof mon
 
 export interface ProductSales { id: string; name: string; units: number; gross: number }
 function channel(name: string) {
-  return { name, count: 0, net: 0, fees: 0, estimated: 0, incomplete: false, units: new Map<string, number>() };
+  return { name, count: 0, deliveries: 0, net: 0, fees: 0, estimated: 0, incomplete: false, units: new Map<string, number>() };
 }
 
 const nyDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -46,34 +55,46 @@ const nyDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/New_York", y
 // their estimated costs from the ledger, which already records purchases and fees.
 export function salesMix(orders: Order[], from: string, to: string) {
   const channels = { delivery: channel("Delivery"), pickup: channel("Pickup") };
+  const customers = { wholesale: channel("Mayoristas"), retail: channel("Particulares") };
   const products = new Map<string, ProductSales>();
-  let undated = 0, excluded = 0;
+  const undatedOrders: Pick<Order, "id" | "orderNum">[] = [];
+  let excluded = 0;
   for (const order of orders) {
     if (order.paymentStatus !== "paid" || order.cancelledAt) continue;
     const paid = paymentDate(order);
-    if (!paid || paid > 8640000000000000) { undated++; continue; }
+    if (!paid || paid > 8640000000000000) {
+      undatedOrders.push({ id: order.id, orderNum: order.orderNum });
+      continue;
+    }
     const day = nyDay.format(paid);
     if (day < from || day > to) continue;
     if (order.fulfillment !== "delivery" && order.fulfillment !== "pickup") { excluded++; continue; }
-    const group = channels[order.fulfillment];
+    // Use the price tier at the time of sale, even if the customer changed later.
+    const groups = [channels[order.fulfillment], order.wholesale ? customers.wholesale : customers.retail];
     const payment = websitePayment(order);
-    group.count++;
-    group.net += payment.net;
-    group.fees += payment.fee;
-    group.estimated += Number(payment.estimated);
-    if (payment.feeUnverified || !order.items?.length || !Number.isSafeInteger(order.totalCents) || order.totalCents < 0) group.incomplete = true;
+    for (const group of groups) {
+      group.count++;
+      if (order.fulfillment === "delivery") group.deliveries++;
+      group.net += payment.net;
+      group.fees += payment.fee;
+      group.estimated += Number(payment.estimated);
+      if (payment.feeUnverified || !order.items?.length || !Number.isSafeInteger(order.totalCents) || order.totalCents < 0) group.incomplete = true;
+    }
     for (const item of order.items ?? []) {
       const units = item.giftUnits ?? item.qty * (item.unit === "dozen" ? 12 : 1);
       if (!item.productId || !["unit", "dozen"].includes(item.unit) || !Number.isSafeInteger(units)
-        || units <= 0 || !Number.isSafeInteger(item.lineTotalCents)) { group.incomplete = true; continue; }
+        || units <= 0 || !Number.isSafeInteger(item.lineTotalCents)) {
+        for (const group of groups) group.incomplete = true;
+        continue;
+      }
       const row = products.get(item.productId) ?? { id: item.productId, name: item.name, units: 0, gross: 0 };
       row.units += units;
       row.gross += item.lineTotalCents;
       products.set(row.id, row);
-      group.units.set(row.id, (group.units.get(row.id) ?? 0) + units);
+      for (const group of groups) group.units.set(row.id, (group.units.get(row.id) ?? 0) + units);
     }
   }
-  return { channels, products: [...products.values()].sort((a, b) => b.gross - a.gross), undated, excluded };
+  return { channels, customers, products: [...products.values()].sort((a, b) => b.gross - a.gross), undated: undatedOrders.length, undatedOrders, excluded };
 }
 
 export function estimateMargins(mix: ReturnType<typeof salesMix>, costs: Map<string, number | null>,
@@ -83,8 +104,8 @@ export function estimateMargins(mix: ReturnType<typeof salesMix>, costs: Map<str
     const margin = cost != null && Number.isFinite(cost) && cost >= 0 ? row.gross - Math.round(cost * row.units) : null;
     return { ...row, margin };
   });
-  const channels = Object.entries(mix.channels).map(([key, group]) => {
-    const shipping = key === "delivery" ? deliveryCost : 0;
+  function summarize(group: ReturnType<typeof channel>) {
+    const shipping = group.deliveries ? deliveryCost : 0;
     let missing = shipping === null || shipping < 0 || group.incomplete;
     let materials = 0;
     for (const [id, units] of group.units) {
@@ -93,9 +114,11 @@ export function estimateMargins(mix: ReturnType<typeof salesMix>, costs: Map<str
       else materials += units * cost;
     }
     const contribution = !group.count || missing ? null
-      : group.net - group.fees - Math.round(materials) - (shipping ?? 0) * group.count;
+      : group.net - group.fees - Math.round(materials) - (shipping ?? 0) * group.deliveries;
     return { ...group, contribution };
-  });
+  }
+  const channels = Object.values(mix.channels).map(summarize);
+  const customers = Object.values(mix.customers).map(summarize);
   const net = channels.reduce((sum, row) => sum + row.net, 0);
   const complete = !partial && !mix.undated && !mix.excluded && net > 0
     && channels.every(row => !row.count || row.contribution !== null);
@@ -104,5 +127,5 @@ export function estimateMargins(mix: ReturnType<typeof salesMix>, costs: Map<str
   const target = contribution !== null && contribution > 0 && fixed !== null && fixed >= 0
     && [net, fixed, contribution].every(Number.isSafeInteger)
     ? Number((BigInt(fixed) * BigInt(net) + BigInt(contribution) - BigInt(1)) / BigInt(contribution)) : null;
-  return { products, channels, net, contribution, target: Number.isSafeInteger(target) ? target : null };
+  return { products, channels, customers, net, contribution, target: Number.isSafeInteger(target) ? target : null };
 }
