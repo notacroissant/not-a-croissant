@@ -27,3 +27,4 @@
   .shop-hero.shop-hero--compact .shop-eyebrow { font-size: 8px; letter-spacing: .08em; }
   .shop-hero.shop-hero--compact .shop-hero-art svg { width: 64px; height: 64px; }
 }
+.shop-hero.shop-hero--compact .shop-hero-link { min-height: 44px; margin-top: 0; padding-block: 6px; letter-spacing: .04em; }

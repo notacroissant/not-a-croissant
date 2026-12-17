@@ -2,7 +2,8 @@ import Link from "next/link";
 import { getServerLocale } from "@/lib/i18n/server";
 import { getPublicCatalog } from "@/lib/publicCatalogServer";
 import { canonicalUrl, localeHref, productPath, seoMetadata } from "@/lib/seo";
-import { priceLabel, productName } from "@/lib/catalog";
+import { halfNeedsMix, priceLabel, productName } from "@/lib/catalog";
+import { t } from "@/lib/i18n";
 import PublicSeoPage from "@/components/PublicSeoPage";
 import SeoProductPhoto from "@/components/SeoProductPhoto";
 import SeoJsonLd from "@/components/SeoJsonLd";
@@ -25,6 +26,7 @@ export default async function MedialunasPage() {
     <div className="seo-public-grid">{catalog.products.map(p => <article key={p.id} className="seo-public-card">
       <Link href={localeHref(productPath(p), locale)}><SeoProductPhoto src={p.imageUrl} alt={productName(p, locale)} /><h2>{productName(p, locale)}</h2></Link>
       <p>{priceLabel(p, locale)}</p>
+      {halfNeedsMix(p) && <p>{t(locale, "shop.halfHint")}</p>}
       {p.stock === 0 && <p>{es ? "Temporalmente agotado" : "Currently sold out"}</p>}
       <Link href={localeHref(productPath(p), locale)}>{es ? "Ver formatos y detalles" : "See sizes and details"} →</Link>
     </article>)}</div>

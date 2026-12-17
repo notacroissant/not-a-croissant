@@ -202,6 +202,12 @@ export function soloHalfOk(p: Product): boolean {
   return allowsHalfDozen(p) && typeof p.minQty === "number" && p.minQty > 0 && p.minQty <= 0.5;
 }
 
+/** Show a mix-and-match note only when six can actually be selected and
+ * the half-dozen rule requires more items in the basket. */
+export function halfNeedsMix(p: Product): boolean {
+  return minQtyOf(p) === 0.5 && !soloHalfOk(p);
+}
+
 /**
  * Line total for `qty` of a product. Single source of truth for pricing — used
  * by the cart, checkout, order APIs and the subscription cron. Two special cases:

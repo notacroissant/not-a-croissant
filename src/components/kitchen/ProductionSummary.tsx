@@ -15,13 +15,18 @@ export default function ProductionSummary({ production, complete, compact = fals
       const working = rows.reduce((n, r) => n + r.working, 0);
       const ready = rows.reduce((n, r) => n + r.ready, 0);
       return <article className={`production-stat ${kind}`} key={kind}>
-        <h3>{kind === "bake" ? "Horno · total previsto" : "Congeladas · total previsto"}</h3>
-        <strong>{plannedComplete ? total + review : "—"}<span>u</span></strong>
+        <h3>{kind === "bake" ? "Horno" : "Congeladas"} · por preparar</h3>
+        <strong>{complete ? pending : "—"}<span>u</span></strong>
         <p>{kind === "bake" ? "Incluye clásicas y rellenas" : "Separar y empaquetar · sin horno"}</p>
-        <div className="production-progress"><span><b>{complete ? pending : "—"}</b> por preparar · confirmadas</span><span className="production-review-count"><b>{plannedComplete ? review : "—"}</b> por revisar</span><span>{complete ? working : "—"} en preparación</span><span>{complete ? ready : "—"} listas / entregadas</span></div>
+        <div className="production-progress">
+          <span><b>{complete ? working : "—"}</b> en preparación</span>
+          <span><b>{complete ? ready : "—"}</b> listas / entregadas</span>
+          <span className="production-review-count"><b>{plannedComplete ? review : "—"}</b> por revisar</span>
+          <span>Total previsto <b>{plannedComplete ? total + review : "—"} u</b></span>
+        </div>
         <footer>{scope === 'day' ? 'Confirmadas en el día' : 'Confirmadas en la franja'} <b>{complete ? total : "—"} u</b>{complete && total >= 12 && <small>{unitLabel(total)}</small>}</footer>
       </article>;
     })}
-    <p className="production-filled"><b>{plannedComplete ? production.plannedFilled : "—"} rellenas previstas {scope === 'day' ? 'en el día' : 'en esta franja'}</b> · incluidas en el total de horno. Lo previsto incluye pedidos por revisar; prepara los confirmados.</p>
+    <p className="production-filled"><b>Por preparar</b> cuenta solo unidades confirmadas que aún no se empezaron. El total previsto incluye las que faltan por confirmar y las ya preparadas. <b>{plannedComplete ? production.plannedFilled : "—"} rellenas previstas {scope === 'day' ? 'en el día' : 'en esta franja'}</b> · incluidas en el total de horno.</p>
   </section>;
 }

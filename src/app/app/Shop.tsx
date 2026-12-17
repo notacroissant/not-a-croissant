@@ -10,7 +10,7 @@ import { useRouter } from "next/navigation";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { fmtCents, fmtQty, fmtQtyUnit } from "@/lib/format";
-import { allowsHalfDozen, belowMinimum, completionOptions, halfDozenRuleOk, MAX_QTY, minQtyOf, priceLabel, snapQty, soloHalfOk, stepDown } from "@/lib/catalog";
+import { allowsHalfDozen, belowMinimum, completionOptions, halfDozenRuleOk, halfNeedsMix, MAX_QTY, minQtyOf, priceLabel, snapQty, soloHalfOk, stepDown } from "@/lib/catalog";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
@@ -136,14 +136,14 @@ export default function Shop({ heroUrl }: { heroUrl: string }) {
             <div className="shop-hero-copy">
               <span className="shop-eyebrow">NOT A CROISSANT · NEW YORK</span>
               <h1 id="shop-title">{t("shop.choose")}</h1>
-              <p>{locale === "es" ? "Elige tus variedades y cantidades. La próxima caja empieza aquí." : "Choose your varieties and quantities. Your next box starts here."}</p>
+              <a href="#shop-products" className="shop-hero-link">{locale === "es" ? "Ver variedades y precios" : "View varieties and prices"} <Icon name="chevronDown" size={16} /></a>
             </div>
             <HeroPhoto src={heroUrl} />
           </div>
         </section>
         <div className="shop-availability"><DeliveryPlan locale={locale} /></div>
         <div className="shop-layout">
-          <div id="shop-products" className="shop-catalog">
+          <div id="shop-products" className="shop-catalog" tabIndex={-1}>
             {!store.loading && !store.error && !store.preordersOpen && (
               <details className="shop-status">
                 <summary><Icon name="moon" size={15} /><strong>{t("store.closedTitle")}</strong><span>{t("shop.readNotice")}</span><Icon name="chevronRight" size={15} /></summary>
@@ -460,7 +460,7 @@ function ProductCard({
             {t("store.minLabel", { n: fmtQtyUnit(p.unit, min, locale) })}
           </div>
         )}
-        {!soldOut && allowsHalfDozen(p) && !soloHalfOk(p) && <p className="shop-half-hint">{t("shop.halfHint")}</p>}
+        {!soldOut && halfNeedsMix(p) && <p className="shop-half-hint">{t("shop.halfHint")}</p>}
         {!soldOut && (
           // Pushed to the bottom so the steppers line up across a row whose
           // names wrap to a different number of lines.

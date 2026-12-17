@@ -42,6 +42,17 @@ export function funnelChange(current: number, previous: number): string {
   const change = (current - previous) / previous * 100;
   return `${change > 0 ? "+" : ""}${change.toLocaleString("es", { maximumFractionDigits: 1 })}% vs. período anterior`;
 }
+/** Funnel stages are cumulative within the original session cohort.
+ * A created order exits this group even while its payment is pending. */
+export function openCarts({ cart, checkout, order }: FunnelCounts) {
+  if (!cart || checkout > cart || order > checkout || order < 0) return null;
+  return {
+    total: cart - order,
+    share: funnelPercent(cart - order, cart),
+    beforeCheckout: cart - checkout,
+    inCheckout: checkout - order,
+  };
+}
 const NEXT_STEP = ["visita a carrito", "carrito a checkout", "checkout a pedido", "pedido a pago"];
 export function funnelInsights(report: FunnelReport): { title: string; body: string }[] {
   const c = report.totals, insights: { title: string; body: string }[] = [];

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { FUNNEL_STAGES, FUNNEL_SOURCE_LABELS, emptyFunnel, type FunnelReport, type FunnelWindow } from "@/lib/funnel";
-import { funnelChange, funnelCsv, funnelInsights, funnelPercent, funnelRate } from "@/lib/funnelReport";
+import { funnelChange, funnelCsv, funnelInsights, funnelPercent, funnelRate, openCarts } from "@/lib/funnelReport";
 import FunnelTrend from "./FunnelTrend";
 import FunnelCampaigns from "./FunnelCampaigns";
 import ShoppingActivity from "./ShoppingActivity";
@@ -45,6 +45,7 @@ function Metrics({ report }: { report: FunnelReport }) {
 
 function Overview({ report, onCampaigns }: { report: FunnelReport; onCampaigns: () => void }) {
   const counts = report.totals;
+  const carts = openCarts(counts);
   return <>
     <Metrics report={report} />
     {!counts.visit && <div role="status" className={styles.emptyState}><strong>Las próximas visitas empiezan aquí.</strong><p>Todavía no hay visitas registradas en este período. Comparte un enlace de campaña para reconocer de dónde llegan las nuevas sesiones que aceptan la analítica.</p><button type="button" className={styles.button} onClick={onCampaigns}>Preparar un enlace de campaña</button></div>}
@@ -56,7 +57,13 @@ function Overview({ report, onCampaigns }: { report: FunnelReport; onCampaigns: 
           const count = counts[key], previous = index ? counts[FUNNEL_STAGES[index - 1]] : count;
           return <li key={key}><div className={styles.stageHead}><span><span className={styles.stageNumber}>{index + 1}</span>{LABELS[index]}</span><strong>{number(count)}</strong></div><div aria-hidden="true" className={styles.bar}><div style={{ width: `${counts.visit ? Math.min(100, 100 * count / counts.visit) : 0}%`, opacity: .45 + index * .1375 }} /></div>{index > 0 && <div className={styles.muted}>{funnelPercent(count, previous)} de la etapa anterior · {number(Math.max(0, previous - count))} sin avanzar todavía</div>}</li>;
         })}
-      </ol><p className={styles.muted}>“Sin avanzar” no significa una venta perdida: esa sesión todavía puede completar el siguiente paso.</p></section>
+      </ol>
+      {carts && <div className={styles.notice}>
+        <strong>Carritos sin pedido · {number(carts.total)} de {number(counts.cart)} ({carts.share})</strong>
+        <div>Antes de iniciar la compra · {number(carts.beforeCheckout)}</div>
+        <div>En el formulario de compra · {number(carts.inCheckout)}</div>
+      </div>}
+      <p className={styles.muted}>Cada sesión medida cuenta una vez y puede avanzar más tarde. Los pedidos creados con pago pendiente quedan fuera de los carritos sin pedido.</p></section>
       <section className={styles.section}><h3>Qué revisar ahora</h3><p className={styles.muted}>Pistas basadas en estos datos; no explican por sí solas por qué ocurre algo.</p><div className={styles.insights}>{funnelInsights(report).map(insight => <div className={styles.insight} key={insight.title}><strong>{insight.title}</strong><p>{insight.body}</p></div>)}</div></section>
     </div>
   </>;
