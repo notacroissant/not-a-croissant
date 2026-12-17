@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_ACCOUNTS, defaultLedgerConfig, signedLine, type AccountingData, type LedgerEntry } from "../accounting";
-import { estimateMargins, monthRange, monthlyResult, salesMix } from "../profitability";
+import { estimateMargins, monthRange, monthlyResult, outstandingOrders, salesMix } from "../profitability";
 import type { Order } from "../types";
 
 const range = monthRange("2026-03", "2026-03-17");
@@ -60,6 +60,29 @@ const order = (patch: Partial<Order> = {}) => ({
 const costs = new Map([["cf", 100], ["dl", 50]]);
 const mix = salesMix([order()], range.from, range.to);
 describe("simulated order contribution", () => {
+  it("separates outstanding balances across all dates from collected sales", () => {
+    const unpaid = [35200, 10200, 21600, 10200, 25200].map((totalCents, i) =>
+      order({ id: String(i), totalCents, status: i < 2 ? 0 : 4, paymentStatus: "pending" }));
+    const sample = [...unpaid, order({ paymentStatus: "refunded", balanceDueCents: 1200 }),
+      order({ cancelledAt: 1, paymentStatus: "pending" }), order({ adminNote: "Pedido de prueba", paymentStatus: "pending" })];
+    const due = outstandingOrders(sample);
+    expect(due).toMatchObject({ deliveredCount: 3, deliveredTotal: 57000, total: 102400 });
+    expect(due.rows).toHaveLength(5);
+    expect(outstandingOrders([order({ balanceDueCents: 250 })]).total).toBe(250);
+    expect(estimateMargins(salesMix(sample, range.from, range.to), costs, 0, 0, false).net).toBe(0);
+  });
+  it("uses the price actually charged per dozen for each saved tier, with a single material cost", () => {
+    const sample = salesMix([2500, 3000].map((gross, i) => order({ wholesale: !i, totalCents: gross,
+      items: [{ ...order().items[0], qty: 1, lineTotalCents: gross }] })), range.from, range.to);
+    const [product] = estimateMargins(sample, costs, 0, 0, false).products;
+    expect(product.tiers).toEqual([
+      { name: "Mayorista", units: 12, gross: 2500, margin: 1300 },
+      { name: "Particular", units: 12, gross: 3000, margin: 1800 },
+    ]);
+    expect(product.margin).toBe(3100);
+    const [fractional] = estimateMargins(sample, new Map([["cf", 85.04]]), 0, 0, false).products;
+    expect(fractional.tiers.reduce((n, tier) => n + tier.margin!, 0)).toBe(fractional.margin);
+  });
   it("splits paid orders by saved price tier without counting them twice or billing delivery on pickups", () => {
     const sample = salesMix([order({ wholesale: true }), order({ wholesale: true, fulfillment: "pickup" }),
       order({ fulfillment: "pickup" }), order({ paidAt: null, orderNum: "UNDATED" })], range.from, range.to);

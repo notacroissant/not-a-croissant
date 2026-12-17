@@ -258,6 +258,47 @@ describe.skipIf(!enabled)("bank reconciliation", () => {
   });
 });
 describe.skipIf(!enabled)("automatic sources and immutable history", () => {
+  it("posts only the remaining external refund on cancellation, once, without editing orders", async () => {
+    const cancelledAt = Date.parse("2026-02-02T14:10:00Z");
+    await seedOrder({ paymentStatus: "refunded", refundedCents: 6000, cancelledAt });
+    const original = (await db.doc("orders/o1").get()).data();
+    await db.doc("auditLog/partial").set({ action: "order.refund", createdAt: cancelledAt - 86400000,
+      meta: { orderId: "o1", amountCents: 1000, operationId: "1" } });
+    expect((await server.syncLedger(actor, db)).issues).toHaveLength(1);
+    const event = { action: "order.cancel", createdAt: cancelledAt,
+      meta: { orderId: "o1", refunded: true, refundedCents: 5000, operationId: "2" } };
+    await db.doc("auditLog/cancel").set(event);
+    await db.doc("auditLog/replay").set(event);
+    await server.syncLedger(actor, db);
+    const data = await server.syncLedger(actor, db);
+    expect(data.complete).toBe(true);
+    expect(data.issues).toHaveLength(0);
+    expect(data.entries).toHaveLength(3);
+    expect(data.entries.find(e => e.sourceKey === "refund-total:o1")?.date).toBe("2026-02-02");
+    expect((await report()).income).toBe(0);
+    expect((await db.doc("orders/o1").get()).data()).toEqual(original);
+    await db.doc("auditLog/standalone").set({ action: "order.refund", createdAt: cancelledAt,
+      meta: { orderId: "o1", amountCents: 5000, operationId: "2" } });
+    await server.syncLedger(actor, db);
+    expect((await report()).income).toBe(0);
+  });
+  it("pairs matching availability holds outside the Stripe window while preserving original entries", async () => {
+    await db.doc("accountingAccounts/stripe-hold").delete();
+    const description = "Delaying availability of ch_example to 2026-01-24 due to review.";
+    const hold = tx({ description, id: "txn_hold", amount: -3368, net: -3368, fee: 0, reporting_category: "advance_funding" });
+    const release = tx({ description, id: "txn_release", amount: 3368, net: 3368, fee: 0, reporting_category: "advance" });
+    processor.list.mockResolvedValueOnce({ data: [hold], has_more: false });
+    expect((await server.syncLedger(actor, db)).issues).toHaveLength(1);
+    processor.list.mockResolvedValueOnce({ data: [release], has_more: false });
+    const paired = await server.syncLedger(actor, db);
+    expect(paired.complete).toBe(true);
+    expect(paired.issues).toHaveLength(0);
+    expect(paired.entries.filter(e => e.reversedBy)).toHaveLength(2);
+    expect(paired.entries.filter(e => entryMovement(e, "stripe-hold"))).toHaveLength(2);
+    processor.list.mockResolvedValueOnce({ data: [hold, release], has_more: false });
+    expect((await server.syncLedger(actor, db)).entries).toHaveLength(6);
+    expect(await report()).toMatchObject({ balanced: true, income: 0, expenses: 0 });
+  });
   async function seedOrder(patch: Record<string, unknown> = {}) { await db.doc("orders/o1").set({ orderNum: "NOT-001", customerName: "Example", totalCents: 6000, paidAt: Date.parse(`${date}T17:00Z`), paymentMethod: "zelle", paymentStatus: "paid", ...patch }); }
   it("keeps a confirmed invoice once and reverses only the duplicate order even outside the incremental Stripe window", async () => {
     await seedOrder({ paymentMethod: "other" });

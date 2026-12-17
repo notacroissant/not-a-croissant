@@ -16,9 +16,10 @@ export interface AccountingData { invoiceDrafts?: InvoiceDraft[]; config: Ledger
 export const ACCOUNT_TYPES: Record<AccountType, string> = { asset: "Activo", liability: "Deuda / pasivo", equity: "Capital", income: "Ingreso", expense: "Gasto" };
 export const KIND_LABEL: Record<EntryKind, string> = { income: "Ingreso", expense: "Gasto", transfer: "Transferencia", contribution: "Aporte del dueño", withdrawal: "Retiro del dueño", loan: "Préstamo recibido", repayment: "Devolución de préstamo", asset: "Compra de equipo", journal: "Asiento manual", opening: "Saldo inicial", refund: "Devolución", reversal: "Anulación" };
 const account = (id: string, code: string, name: string, type: AccountType, money = false): LedgerAccount => ({ id, code, name, type, money, system: true });
+export const STRIPE_HOLD = account("stripe-hold", "1030", "Stripe · fondos retenidos", "asset");
 export const DEFAULT_ACCOUNTS: LedgerAccount[] = [
   account("cash", "1000", "Caja · efectivo", "asset", true), account("bank", "1010", "Banco · Zelle y depósitos", "asset", true), account("stripe", "1020", "Stripe · cobros y liquidaciones", "asset", true),
-  account("unassigned", "1090", "Movimientos por clasificar", "asset"), account("equipment", "1500", "Equipos y mobiliario", "asset"),
+  STRIPE_HOLD, account("unassigned", "1090", "Movimientos por clasificar", "asset"), account("equipment", "1500", "Equipos y mobiliario", "asset"),
   account("credit-card", "2000", "Tarjeta del negocio", "liability", true), account("loans", "2100", "Préstamos", "liability"), account("tax-payable", "2200", "Impuestos por pagar", "liability"),
   account("capital", "3000", "Aportes del dueño", "equity"), account("draws", "3100", "Retiros del dueño", "equity"), account("opening", "3900", "Saldos de apertura", "equity"),
   account("sales", "4000", "Ventas", "income"), account("tips", "4010", "Propinas registradas", "income"), account("returns", "4090", "Devoluciones de ventas", "income"), account("other-income", "4100", "Otros ingresos", "income"),

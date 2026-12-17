@@ -91,6 +91,24 @@ it("lists blocking issues while keeping the result pending even when some income
   expect(host.textContent).toContain("Ingresos registrados · parcial");
   expect(host.textContent).not.toContain("Falta importar");
 });
+it("separates outstanding balances, commission-only books and provisional results", async () => {
+  const ledger = demoAccounting();
+  ledger.entries = ledger.entries.filter(e => e.id === "demo-stripe");
+  ledger.issues = [{ id: "unresolved", message: "Fecha pendiente", blocking: true }];
+  const onOpenPayment = vi.fn();
+  const orders = [{ id: "p", orderNum: "NAC-EXAMPLE", customerName: "Mayorista", paymentStatus: "pending",
+    status: 4, totalCents: 10200 }] as Order[];
+  await act(async () => root.render(<ProfitReport sources={{ ledger, ingredients: null, packaging: null }} orders={orders}
+    partial={false} onOpenPayment={onOpenPayment} onExpenses={vi.fn()} onCosts={vi.fn()} />));
+  expect(host.textContent).toContain("Solo hay comisiones");
+  expect(host.textContent).toContain("Diferencia provisional");
+  expect(host.textContent).toContain("$1,924.30");
+  expect(host.textContent).not.toContain("Margen estimado");
+  const balance = host.querySelector('[aria-label="Saldo de pedidos"]')!;
+  expect(balance.textContent).toContain("Entregados (1) · $102.00");
+  await act(async () => balance.querySelector("button")!.click());
+  expect(onOpenPayment).toHaveBeenCalledWith("p");
+});
 it("does not present an empty book as a result after an error and can retry", async () => {
   vi.stubGlobal("fetch", async () => ({ ok: false }));
   await render();
