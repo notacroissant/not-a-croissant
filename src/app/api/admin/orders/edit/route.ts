@@ -44,6 +44,7 @@ export const runtime = "nodejs";
 interface Body {
   orderId?: string;
   items?: EditLine[];
+  expectedItemsCents?: number;
   discount?: Partial<EditDiscount>;
   /** Pasar de retiro a domicilio o al revés. Ausente = se deja como está. */
   fulfillment?: "pickup" | "delivery";
@@ -168,8 +169,13 @@ export async function POST(req: Request) {
       }
     : undefined;
 
-  const catalogById = catalogFor(order, await getCatalogById());
+  const catalog = await getCatalogById({ requireLive: !!order.wholesale }).catch(() => null);
+  if (!catalog) return NextResponse.json({ error: "No se pudo confirmar la tarifa mayorista. Vuelve a intentar." }, { status: 503 });
+  const catalogById = catalogFor(order, catalog);
   const next = recalcOrder(order, catalogById, rawItems, discount, Number(cfg.cardFeePct) || 0, entrega);
+  if (order.wholesale && body.expectedItemsCents !== undefined && next.itemsCents !== body.expectedItemsCents) {
+    return NextResponse.json({ error: "Cambió la tarifa mayorista. Revisa los productos y el total antes de guardar." }, { status: 409 });
+  }
 
   // Un pedido sin nada dentro no es una edición, es una cancelación — y ésa
   // avisa al cliente de otra manera y devuelve el dinero entero.

@@ -246,7 +246,8 @@ export function lineTotalCents(p: Product, qty: number): number {
 
 /** ¿Este producto tiene precio mayorista puesto? */
 export function hasWholesalePrice(p: Product): boolean {
-  return typeof p.wholesalePriceCents === "number" && p.wholesalePriceCents > 0;
+  return (typeof p.wholesalePriceCents === "number" && p.wholesalePriceCents > 0)
+    || (p.unit === "unit" && typeof p.wholesaleDozenPriceCents === "number" && p.wholesaleDozenPriceCents > 0);
 }
 
 /**
@@ -269,7 +270,9 @@ export function hasWholesalePrice(p: Product): boolean {
  */
 export function wholesaleView(p: Product): Product {
   if (!hasWholesalePrice(p)) return p;
-  const price = p.wholesalePriceCents as number;
+  // Filled varieties can have only a wholesale pack price. Loose pieces
+  // retain the normal unit rate until a wholesale unit rate is configured.
+  const price = p.wholesalePriceCents && p.wholesalePriceCents > 0 ? p.wholesalePriceCents : p.priceCents;
   const dz =
     typeof p.wholesaleDozenPriceCents === "number" && p.wholesaleDozenPriceCents > 0
       ? p.wholesaleDozenPriceCents

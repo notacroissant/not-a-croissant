@@ -101,6 +101,28 @@ beforeEach(async () => {
 
 afterEach(() => vi.restoreAllMocks());
 
+describe.skipIf(!HAY_EMULADOR)("tarifa mayorista del pedido manual", () => {
+  const items = [{ productId: "cz", qty: 1 }, { productId: "dl", qty: 14 }];
+  it("guarda congeladas por docena y rellenas por docena y unidad al subtotal mostrado", async () => {
+    await db.doc("products/cz").set({ priceCents: 3000, wholesalePriceCents: 2500 });
+    await db.doc("products/dl").set({ priceCents: 475, wholesalePriceCents: 350, wholesaleDozenPriceCents: 3600 });
+    const { res, json } = await crear({ items, wholesale: true, expectedItemsCents: 6800, fulfillment: "pickup" });
+    expect(res.status).toBe(200);
+    const order = await pedidoCreado(json.orderId!);
+    expect(order.totalCents).toBe(6800);
+    expect(order.items).toMatchObject([
+      { productId: "cz", unitPriceCents: 2500, lineTotalCents: 2500 },
+      { productId: "dl", unitPriceCents: 350, lineTotalCents: 4300 },
+    ]);
+  });
+  it("no crea el pedido si cambió la tarifa al guardar", async () => {
+    const before = (await db.collection("orders").get()).size;
+    const { res } = await crear({ wholesale: true, expectedItemsCents: 30000 });
+    expect(res.status).toBe(409);
+    expect((await db.collection("orders").get()).size).toBe(before);
+  });
+});
+
 describe.skipIf(!HAY_EMULADOR)("explicit staff delivery area exception", () => {
   it("rejects Queens by default, then saves an explicit NY exception with the order", async () => {
     geography.geocode.mockResolvedValue({ precision: "aproximada", state: "NY", county: "Queens County" });

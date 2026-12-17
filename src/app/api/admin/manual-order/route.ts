@@ -43,6 +43,7 @@ interface Body {
   paid?: boolean;
   paymentMethod?: string;
   wholesale?: boolean;
+  expectedItemsCents?: number;
   /** Sólo se mira en un pedido mayorista a domicilio. Ver más abajo. */
   deliveryFeeCents?: unknown;
   /** Explicit staff authorization to deliver outside the public boroughs, within NY State. */
@@ -154,7 +155,9 @@ export async function POST(req: Request) {
   // aplicada, no un cálculo aparte: así el total de un pedido mayorista pasa
   // exactamente por el mismo código que el de cualquier otro.
   const wholesale = body.wholesale === true;
-  const catalogById = wholesale ? wholesaleById(await getCatalogById()) : await getCatalogById();
+  const catalog = await getCatalogById({ requireLive: wholesale }).catch(() => null);
+  if (!catalog) return NextResponse.json({ error: "No se pudo confirmar la tarifa mayorista. Vuelve a intentar." }, { status: 503 });
+  const catalogById = wholesale ? wholesaleById(catalog) : catalog;
   const orderItems: OrderItem[] = [];
   let totalCents = 0;
   let dozens = 0;
@@ -179,6 +182,9 @@ export async function POST(req: Request) {
       unitPriceCents: product.priceCents,
       lineTotalCents: lineTotal,
     });
+  }
+  if (wholesale && body.expectedItemsCents !== undefined && totalCents !== body.expectedItemsCents) {
+    return NextResponse.json({ error: "Cambió la tarifa mayorista. Revisa los productos y el total antes de crear el pedido." }, { status: 409 });
   }
   if (orderItems.length === 0 || totalCents <= 0) {
     return NextResponse.json({ error: "Agrega al menos un producto" }, { status: 400 });

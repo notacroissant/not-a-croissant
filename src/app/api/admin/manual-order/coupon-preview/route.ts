@@ -28,7 +28,9 @@ export async function POST(req: Request) {
   if (!couponSnap.exists) return NextResponse.json({ valid: false, reason: "Ese cupón no existe." }, { status: 400 });
   const data = couponSnap.data() as Record<string, unknown>;
   const wholesale = body.wholesale === true;
-  const catalog = wholesale ? wholesaleById(await getCatalogById()) : await getCatalogById();
+  const products = await getCatalogById({ requireLive: wholesale }).catch(() => null);
+  if (!products) return NextResponse.json({ valid: false, reason: "No se pudo confirmar la tarifa mayorista." }, { status: 503 });
+  const catalog = wholesale ? wholesaleById(products) : products;
   const items: OrderItem[] = [];
   let itemsCents = 0;
   for (const line of lines) {
