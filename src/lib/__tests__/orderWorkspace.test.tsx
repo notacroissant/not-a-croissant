@@ -21,9 +21,9 @@ describe("one workspace for pending orders", () => {
   it("keeps delivered quantities in the compact planning summary", () => {
     const production = productionFor(orders, date);
     const html = renderToStaticMarkup(<OrdersOverview production={production} complete onReview={() => {}} />);
-    expect(html).toContain("180 <small>u</small>");
-    expect(html).toContain("48 <small>u</small>");
-    expect(html).toContain("60 por preparar · confirmadas");
+    expect(html).toContain("Total previsto · 180 u");
+    expect(html).toContain("Total previsto · 48 u");
+    expect(html).toContain("Horno · por preparar</span><strong>60 <small>u</small>");
     expect(production.rows.find(r => r.id === "cf:bake")?.ready).toBe(24);
   });
   it("offers the same ready action for approved baked and frozen orders, never for review", () => {

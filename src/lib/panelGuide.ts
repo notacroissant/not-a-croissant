@@ -97,7 +97,7 @@ export const TOUR: Record<GuideRole, TourStep[]> = {
   ],
   kitchen: [
     { title: "Tu pantalla de obrador", body: "Elige el día de entrega. Por atender muestra los pedidos pendientes; Producción conserva todos los totales del día." },
-    { title: "Primero lo pendiente", body: "Los números grandes son las unidades previstas, incluidas las que siguen por revisar. El total del día también incluye lo preparado y entregado. Las congeladas se empaquetan sin horno." },
+    { title: "Primero lo pendiente", body: "Los números grandes indican las unidades confirmadas que faltan por empezar. El total previsto incluye también las que están en preparación, por revisar, listas y entregadas. Las congeladas se empaquetan sin horno." },
     { title: "Avanzar un pedido", body: "Abre Pedidos y toca Marcar listo cuando esté preparado y empaquetado. Registrar el inicio de preparación es opcional, en Más opciones. Administración confirma fecha y autorización en una sola pantalla." },
   ],
   driver: [
@@ -136,7 +136,8 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
       heading: "Hoy",
       lead: "El tablero con el que se arranca la mañana: qué hornear, qué cobrar, qué coordinar y qué solicitudes atender.",
       can: [
-        "Accedes a Preparar para consultar las cantidades de cada fecha.",
+        "Abre Preparar para consultar cualquier fecha o Producción de mañana para ir al obrador del día siguiente.",
+        "Cobros resume hoy, el mes y lo pendiente. Si la vista es parcial, abre Ventas y amplía el historial. La comparación de siete días requiere el historial completo y pagos con fecha.",
         "Los cuadros de arriba te llevan a coordinación, cobros, WhatsApp y consultas web.",
         "Tienes un acceso al calendario y a la apertura de la tienda.",
         "Preparar y Entregar abren sus propias listas, sin mezclar sus formularios en Hoy.",

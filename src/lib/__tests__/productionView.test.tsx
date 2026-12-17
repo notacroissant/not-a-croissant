@@ -17,8 +17,14 @@ describe("production planning before confirmation", () => {
     expect(table).toContain('<td><b>30</b>');
     expect(table).toContain('<td class="production-review-cell">30</td>');
     const summary = renderToStaticMarkup(<ProductionSummary production={production} complete />);
-    expect(summary).toContain("Horno · total previsto");
-    expect(summary).toContain('<strong>30<span>u</span></strong>');
-    expect(summary).toContain("prepara los confirmados");
+    expect(summary).toContain("Horno · por preparar</h3><strong>0<span>u</span></strong>");
+    expect(summary).toContain("Total previsto <b>30 u</b>");
+    expect(summary).toContain("<b>30</b> por revisar");
+    const partial = renderToStaticMarkup(<ProductionSummary production={production} complete={false} />);
+    expect(partial).toContain("<strong>—<span>u</span></strong>");
+    expect(partial).toContain("Total previsto <b>— u</b>");
+    const unknown = renderToStaticMarkup(<ProductionSummary production={{ ...production, forecastQuantitiesComplete: false }} complete />);
+    expect(unknown).toContain("<strong>0<span>u</span></strong>");
+    expect(unknown).toContain("Total previsto <b>— u</b>");
   });
 });

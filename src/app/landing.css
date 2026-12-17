@@ -52,6 +52,7 @@
 .landing-product-copy { display: flex; flex: 1; flex-direction: column; padding-top: 18px; }
 .landing-product h3 { margin: 0 0 8px; font-size: clamp(21px, 2.2vw, 28px); line-height: 1.12; font-weight: 700; letter-spacing: -.035em; }
 .landing-product-price { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.6; }
+.landing-half-hint { margin: 6px 0 0; font-size: 13px; line-height: 1.4; }
 .landing-product-description { margin: 12px 0 18px; font-size: 13px; line-height: 1.6; color: var(--text-muted); }
 .landing-product-action { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: auto; padding: 13px 0; border-bottom: 1px solid var(--line-strong); font-size: 12px; font-weight: 700; }
 .landing-product-action svg { flex: none; transition: transform .2s ease; }
@@ -167,8 +168,11 @@
 @media (max-width: 600px) {
   .landing-section { padding: 58px 20px; }
   .landing-page section h2 { font-size: clamp(34px, 9vw, 48px); }
-  .landing-hero-inner { padding: 30px 20px 24px; gap: 26px; }
-  .landing-hero h1 { font-size: clamp(44px, 11.3vw, 66px); margin: 22px 0; }
+  .landing-hero-inner { padding: 24px 20px; gap: 0; grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .landing-hero-copy { display: contents; }
+  .landing-hero-visual { margin-top: 20px; }
+  .landing-hero-copy > .delivery-service-note { order: 1; margin: 16px 0 0; }
+  .landing-hero h1 { font-size: clamp(44px, 11.3vw, 66px); margin: 16px 0; }
   .landing-hero-copy > p { font-size: 16px; }
   .landing-hero-actions { gap: 12px 18px; margin-top: 24px; }
   .landing-order-cta { min-height: 60px; font-size: 25px; padding: 15px 25px; }

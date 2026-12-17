@@ -16,7 +16,7 @@ import { bindText } from "@/lib/i18n/siteText";
 import { getServerLocale } from "@/lib/i18n/server";
 import { getSiteMedia } from "@/lib/firebase/siteMediaServer";
 import { getActiveCatalog } from "@/lib/firebase/catalogServer";
-import { MIN_LEAD_HOURS, menuLine, priceLabel, productName } from "@/lib/catalog";
+import { halfNeedsMix, MIN_LEAD_HOURS, menuLine, priceLabel, productName } from "@/lib/catalog";
 import { MIN_DELIVERY_MEDIALUNAS } from "@/lib/deliveryMinimum";
 import { canOptimize } from "@/lib/imageHost";
 import Icon from "@/components/ui/Icon";
@@ -117,12 +117,12 @@ export default async function HomePage() {
               <em className="landing-hero-punch">{t("landing.hero.better")}</em>
             </h1>
             <p>{t("landing.hero.subtitle")}</p>
-            <DeliveryServiceNotice locale={locale} link />
             <div className="landing-hero-actions">
               <Link href={shopHref} className="btn btn-cream landing-order-cta">{es ? "PEDIR" : "ORDER"}<Icon name="arrowRight" size={23} /></Link>
               <a href="#order">{copy.explore}<Icon name="chevronDown" size={16} /></a>
             </div>
             <p className="landing-guest-note">{copy.shopNote}</p>
+            <DeliveryServiceNotice locale={locale} link />
             <PreorderBadge text={text} />
           </div>
           <div className="landing-hero-visual">
@@ -169,6 +169,7 @@ export default async function HomePage() {
               <div className="landing-product-copy">
                 <h3>{productName(product, locale)}</h3>
                 <p className="landing-product-price">{priceLabel(product, locale)}</p>
+                {halfNeedsMix(product) && <p className="landing-half-hint">{t("shop.halfHint")}</p>}
                 <p className="landing-product-description">{productDescription(product, locale)}</p>
                 <span className="landing-product-action">{copy.choose}<Icon name="arrowRight" size={18} /></span>
               </div>

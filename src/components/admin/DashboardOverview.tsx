@@ -1,6 +1,8 @@
 "use client";
 import DailyBrief from "./DailyBrief";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { dailySales } from "@/lib/dailySales";
+import { fmtCentsShort } from "@/lib/money";
 import Link from "next/link";
 import PushToggle from "@/components/portal/PushToggle";
 import Icon from "@/components/ui/Icon";
@@ -33,14 +35,41 @@ export function ProductionTab({ onOpenOrder }: { onOpenOrder: (id: string) => vo
   );
 }
 
-export function HoyTab({ orders, go, onOrdersView, preorderCount, whatsappUnread }: {
+type SalesState = "partial" | "complete" | "unavailable";
+
+function SalesSnapshot({ orders, state, open }: { orders: Order[]; state: SalesState; open: () => void }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  const sales = useMemo(() => dailySales(orders, now), [orders, now]);
+  if (state === "unavailable") return null;
+  return <section className={styles.sales} aria-label="Resumen de cobros">
+    <header><h2>Cobros</h2><button type="button" onClick={open}>Ver ventas →</button></header>
+    {state === "partial" && <p role="status"><strong>Vista parcial</strong> · Solo pedidos cargados. Amplía el historial en Ventas.</p>}
+    <dl>
+      <div><dt>Hoy</dt><dd>{fmtCentsShort(sales.day)}</dd></div>
+      <div><dt>Este mes</dt><dd>{fmtCentsShort(sales.month)}</dd></div>
+      <div><dt>Por cobrar</dt><dd>{fmtCentsShort(sales.due)}</dd></div>
+    </dl>
+    {sales.undated > 0 ? <p>Pagos sin fecha excluidos de los períodos · {sales.undated}</p> :
+      state === "complete" && <p>Últimos 7 días <b>{fmtCentsShort(sales.lastSeven)}</b> · 7 anteriores <b>{fmtCentsShort(sales.priorSeven)}</b></p>}
+    <small>Fecha de cobro en Nueva York · Incluye propinas y descuenta devoluciones. Por cobrar abarca todas las fechas.</small>
+  </section>;
+}
+
+export function HoyTab({ orders, go, onOrdersView, preorderCount, whatsappUnread, salesState = "unavailable" }: {
   orders: Order[];
+  salesState?: SalesState;
   go: (section: Section) => void;
   onOrdersView: (filter: OrderListFilter) => void;
   preorderCount: number;
   whatsappUnread: number;
 }) {
   const { abierta } = useConfigTienda();
+  const today = useKitchenToday();
+  const tomorrow = today && new Date(Date.parse(today + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
   const coordinate = orders.filter(needsCoordination).length;
   const payments = orders.filter(needsPaymentReview).length;
   const waitingProof = orders.filter(awaitingCustomerProof).length;
@@ -52,17 +81,19 @@ export function HoyTab({ orders, go, onOrdersView, preorderCount, whatsappUnread
     { key: "requests", title: "Consultas web", detail: "Solicitudes por responder", count: preorderCount, icon: "mail" as const, open: () => go("solicitudes") },
   ];
   return <div className={styles.home}>
-    <DailyBrief />
     <BackupStatus compact />
     <div className={styles.store}><strong>Tienda {abierta ? "abierta" : "cerrada"}</strong><button onClick={() => go("disponibilidad")}>Calendario y apertura →</button></div>
-    <header className={styles.heading}><h2>Por atender</h2><p>Elige una tarea para abrir su lista de trabajo.</p></header>
+    <header className={styles.heading}><h2>Por atender</h2></header>
     <section className={styles.priorities} aria-label="Tareas pendientes">{tasks.map(task => <button type="button" className={styles.task} key={task.key} data-empty={task.count === 0} onClick={task.open}><span><Icon name={task.icon} size={20} /><b>{task.count}</b></span><strong>{task.title}</strong><small>{task.detail}</small></button>)}</section>
     {waitingProof > 0 && <p className={styles.hint} role="status"><strong>{waitingProof} {waitingProof === 1 ? "pedido Zelle espera" : "pedidos Zelle esperan"} comprobante del cliente.</strong> Aún no requieren revisión de cobro ni deben pasar al obrador. <button type="button" className="btn-link" onClick={() => onOrdersView("waiting")}>Ver pedidos en espera</button></p>}
     <section className={styles.workflow} aria-label="Preparar y entregar">
       <button onClick={() => go("produccion")}><Icon name="flame" size={22} /><span><strong>Preparar</strong><small>Cantidades por fecha y acceso al obrador</small></span><span aria-hidden="true">→</span></button>
       <button onClick={() => go("entregas")}><Icon name="truck" size={22} /><span><strong>Entregar · {deliveries}</strong><small>Listos para retirar y en reparto</small></span><span aria-hidden="true">→</span></button>
     </section>
+    {tomorrow && <Link className={styles.tomorrow} href={`/app/obrador?date=${tomorrow}&view=production`} prefetch={false}>Producción de mañana · {tomorrow.slice(5).split("-").reverse().join("/")} →</Link>}
     <p className={styles.hint}>Los conteos de pedidos corresponden a los datos cargados. Incluyen pendientes de días anteriores.</p>
+    <SalesSnapshot orders={orders} state={salesState} open={() => go("ventas")} />
+    <DailyBrief />
     <details className={styles.preferences}><summary>Avisos en este dispositivo</summary><PushToggle /></details>
   </div>;
 }

@@ -47,7 +47,6 @@ export default function TodayProduction({ date, title = "Producción de hoy", on
         {!selected.length && <p>No hay pedidos en esta selección.</p>}
         {selected.map(order => <button type="button" key={order.id} className="btn" onClick={() => onOpenOrder(order.id)} style={{ padding: 14, textAlign: "left", display: "grid", gap: 5 }}><strong>{order.orderNum} · {order.customerName} →</strong><span>{STAGE_LABEL[order.stage]} · {order.fulfillment === "delivery" ? "Delivery" : "Pickup"}</span></button>)}
       </section>}
-      <small>Los números grandes muestran todo lo previsto, incluidas las unidades por revisar, listas y entregadas. “Por preparar · confirmadas” indica lo que ya puedes empezar.</small>
     </>}
   </section>;
 }

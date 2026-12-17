@@ -9,6 +9,7 @@ import {
   statusNote,
   lineTotalCents,
   halfDozenRuleOk,
+  halfNeedsMix,
   priceLabel,
   minQtyOf,
   smallestStep,
@@ -192,6 +193,13 @@ describe("completionOptions", () => {
 });
 
 describe("priceLabel", () => {
+  it("warns only for selectable halves that require a mixed order", () => {
+    const classic = CATALOG_BY_ID.cf;
+    expect(halfNeedsMix({ ...classic, minQty: undefined })).toBe(true);
+    expect(halfNeedsMix({ ...classic, minQty: 0.5 })).toBe(false);
+    expect(halfNeedsMix({ ...classic, minQty: 1 })).toBe(false);
+    expect(halfNeedsMix(CATALOG_BY_ID.dl)).toBe(false);
+  });
   it("arma el precio de una docena desde los numeros, con su media", () => {
     expect(priceLabel(CATALOG_BY_ID["cf"])).toBe("$30 / docena · ½ docena $15");
   });

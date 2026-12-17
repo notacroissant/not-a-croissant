@@ -10,12 +10,41 @@ vi.mock("@/components/admin/TodayProduction", () => ({ default: () => null }));
 vi.mock("@/components/admin/useConfigTienda", () => ({ useConfigTienda: () => ({ abierta: true }) }));
 import { HoyTab } from "@/components/admin/DashboardOverview";
 import DeliveryQueue from "@/components/admin/DeliveryQueue";
+import { dailySales } from "../dailySales";
 
 const order = (id: string, patch: Partial<Order> = {}) => ({ id, orderNum: id, customerName: id, items: [], totalCents: 3000, paymentStatus: "paid", paymentMethod: "zelle", fulfillment: "pickup", confirmedDate: "2026-10-23", status: 1, createdAt: 1, ...patch }) as Order;
 let host: HTMLDivElement, root: Root;
 beforeEach(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 const button = (text: string) => [...host.querySelectorAll("button")].find(b => b.textContent?.includes(text))!;
+it("uses NY payment dates, excludes test orders and keeps consecutive weeks disjoint", () => {
+  const now = Date.parse("2026-11-01T08:00:00Z");
+  const at = (paidAt: number, extra: Partial<Order> = {}) => order("sale", { paidAt, ...extra });
+  expect(dailySales([
+    at(Date.parse("2026-11-01T03:59:59Z")), at(Date.parse("2026-11-01T04:00:00Z"), { tipCents: 100, refundedCents: 500 }),
+    at(now - 7 * 86400000), at(now - 14 * 86400000), at(now + 1000),
+    at(now, { adminNote: "pedido de prueba" }), at(now, { paymentStatus: "refunded" }),
+    order("old"), order("pending", { paymentStatus: "pending" }),
+    order("void", { paymentStatus: "pending", cancelledAt: now }),
+  ], now)).toEqual({ day: 2600, month: 2600, lastSeven: 8600, priorSeven: 3000, undated: 1, due: 3000 });
+});
+it("prioritizes work, labels partial figures, suppresses unreliable comparisons and links to sales", async () => {
+  const go = vi.fn();
+  const props = { orders: [order("paid", { paidAt: Date.now() })], go, onOrdersView: vi.fn(), preorderCount: 0, whatsappUnread: 0 };
+  const show = async (salesState: "complete" | "partial" | "unavailable") => {
+    await act(async () => root.render(<HoyTab {...props} salesState={salesState} />));
+  };
+  await show("partial");
+  expect(host.textContent).toMatch(/Por atender.*Vista parcial.*Hoy\$30/);
+  expect(host.textContent).not.toContain("7 anteriores");
+  expect(host.querySelector("a")?.getAttribute("href")).toMatch(/^\/app\/obrador\?date=\d{4}-\d{2}-\d{2}&view=production$/);
+  await act(async () => button("Ver ventas").click());
+  expect(go).toHaveBeenCalledWith("ventas");
+  await show("complete");
+  expect(host.textContent).toContain("7 anteriores");
+  await show("unavailable");
+  expect(host.querySelector('[aria-label="Resumen de cobros"]')).toBeNull();
+});
 it("routes priorities to the corresponding work area instead of stacking another workspace in Hoy", async () => {
   const go = vi.fn(), onOrdersView = vi.fn();
   const orders = [order("missing", { confirmedDate: null }), order("balance", { status: 4, balanceDueCents: 500 }), order("ready", { status: 2 })];

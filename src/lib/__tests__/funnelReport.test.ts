@@ -1,6 +1,14 @@
 import { expect, it } from "vitest";
 import { campaignIdFromUrl, campaignInput, campaignLink, emptyFunnel, type FunnelCampaign } from "../funnel";
-import { buildFunnelReport, funnelChange, funnelCsv, funnelInsights, funnelPercent, funnelRange } from "../funnelReport";
+import { buildFunnelReport, funnelChange, funnelCsv, funnelInsights, funnelPercent, funnelRange, openCarts } from "../funnelReport";
+it("splits carts without an order by stage and excludes orders awaiting payment", () => {
+  const counts = { visit: 30, cart: 20, checkout: 12, order: 5, paid: 1 };
+  expect(openCarts(counts)).toEqual({ total: 15, share: "75%", beforeCheckout: 8, inCheckout: 7 });
+  expect(openCarts({ ...counts, order: 20, checkout: 20 })?.total).toBe(0);
+  expect(openCarts(emptyFunnel())).toBeNull();
+  expect(openCarts({ ...counts, checkout: 4 })).toBeNull();
+  expect(openCarts({ ...counts, checkout: 21 })).toBeNull();
+});
 const campaign: FunnelCampaign = { id: "12345678-1234-4567-89ab-123456789abc", name: "Instagram · bio", source: "instagram", landing: "/app", createdAt: 1 };
 const now = Date.parse("2026-11-03T12:00:00Z");
 it("uses adjacent New York calendar windows through DST and includes today only once", () => {

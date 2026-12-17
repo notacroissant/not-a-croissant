@@ -4,7 +4,8 @@ import { canOptimize } from "@/lib/imageHost";
 
 import { useCart } from "@/context/CartContext";
 import { useI18n } from "@/context/I18nContext";
-import { allowsHalfDozen, lineTotalCents, minQtyOf, smallestStep, snapQty, stepDown } from "@/lib/catalog";
+import { allowsHalfDozen, halfNeedsMix, lineTotalCents, minQtyOf, smallestStep, snapQty, stepDown } from "@/lib/catalog";
+import { t } from "@/lib/i18n";
 import { fmtCents, fmtQtyUnit } from "@/lib/format";
 
 export default function QuickOrderProducts() {
@@ -33,6 +34,7 @@ export default function QuickOrderProducts() {
             <button type="button" aria-label={`${en ? "Add" : "Añadir"} ${name}`} disabled={!canAdd} onClick={() => setQty(p.id, next)}>+</button>
           </div>
           <div className="quick-product-foot">{p.stock === 0 ? (en ? "Sold out" : "Agotado") : value ? <><span>{p.unit === "dozen" ? `${value * 12} medialunas` : `${value} ${en ? "filled medialunas" : "medialunas rellenas"}`}</span><strong>{fmtCents(lineTotalCents(p, value))}</strong></> : p.unit === "dozen" ? allowsHalfDozen(p) ? (en ? "Sold by the half dozen or dozen" : "Por media docena o docena") : (en ? "Sold by the dozen" : "Por docena") : (en ? "Choose your quantity" : "Elige tu cantidad")}</div>
+          {p.stock !== 0 && halfNeedsMix(p) && <p className="quick-product-foot">{t(locale, "shop.halfHint")}</p>}
         </article>;
       })}
     </div>

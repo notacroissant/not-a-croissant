@@ -404,9 +404,6 @@ export default function AdminPage() {
                 </button>
               </div>
             )}
-            {isAdmin && ["hoy", "pedidos", "solicitudes"].includes(section) && (
-              <ShoppingActivity onOrders={() => { setOrderSeed({ q: "", filter: "all", n: Date.now() }); setSection("pedidos"); }} onPayments={() => setSection("pagos")} />
-            )}
             <PreorderInbox
               visible={section === "solicitudes"}
               expanded={section === "solicitudes"}
@@ -440,6 +437,7 @@ export default function AdminPage() {
                 {section === "hoy" ? (
                   <HoyTab
                     orders={orders}
+                    salesState={!isAdmin || orderFeed.error ? "unavailable" : orderFeed.hasMoreHistory || orderFeed.incompleteWork ? "partial" : "complete"}
                     go={setSection}
                     preorderCount={preorderCount}
                     whatsappUnread={whatsappUnread}
@@ -586,6 +584,9 @@ export default function AdminPage() {
                   </>
                 )}
               </>
+            )}
+            {isAdmin && ["hoy", "pedidos", "solicitudes"].includes(section) && (
+              <ShoppingActivity onOrders={() => { setOrderSeed({ q: "", filter: "all", n: Date.now() }); setSection("pedidos"); }} onPayments={() => setSection("pagos")} />
             )}
           </div>
 
