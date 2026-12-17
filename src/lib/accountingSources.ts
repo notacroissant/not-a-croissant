@@ -7,12 +7,33 @@ export type SourceEntry = Omit<LedgerEntry, "id" | "createdAt" | "createdBy">;
 export interface Projection { key: string; entry: SourceEntry | null; issues: LedgerIssue[]; preserve?: boolean; receiptId?: string }
 const cents = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v <= 1_000_000_000;
 const issue = (key: string, message: string, orderId?: string): LedgerIssue => ({ id: key, sourceKey: key, message, blocking: true, ...(orderId ? { orderId } : {}) });
-export const onlineOrder = (o: Order) => ["card", "apple", "google"].includes(o.paymentMethod);
+// Manual orders retain their original payment method after an invoice settles.
+// A paid invoice can also have been settled outside Stripe.
+export function processorReceipt(o: Order) {
+  if (o.stripeInvoiceId && o.stripeInvoiceStatus !== "void") {
+    if (o.stripeInvoicePaymentSource === "external") return null;
+    if (o.stripeInvoicePaymentSource === "stripe") return o.stripeInvoicePaymentIntentId || null;
+  }
+  return o.stripePaymentIntentId || null;
+}
+export function onlineOrder(o: Order) {
+  if (o.stripeInvoiceId && o.stripeInvoiceStatus !== "void") {
+    if (o.stripeInvoicePaymentSource === "external") return false;
+    if (o.stripeInvoicePaymentSource === "stripe") return true;
+  }
+  return ["card", "apple", "google"].includes(o.paymentMethod);
+}
+
+function unknownInvoice(o: Order) {
+  return !!o.stripeInvoiceId && o.stripeInvoiceStatus !== "void" &&
+    o.stripeInvoicePaymentSource !== "stripe" && o.stripeInvoicePaymentSource !== "external" && !onlineOrder(o);
+}
 
 /** Payment state is not a receipt. Only actual, dated receipts enter the books. */
 export function projectOrder(o: Order, config: LedgerConfig): Projection {
   const key = `order:${o.id}`, result: Projection = { key, entry: null, issues: [] };
   if (!["paid", "refunded"].includes(o.paymentStatus)) return result;
+  if (unknownInvoice(o)) return { ...result, preserve: true, issues: [issue(key, `Pedido ${o.orderNum}: comprueba si la factura fue cobrada por Stripe o por otro medio.`, o.id)] };
   if (onlineOrder(o)) {
     if (!o.stripePaymentIntentId && !o.stripeInvoiceId) result.issues.push(issue(key, `Pedido ${o.orderNum}: figura pagado con tarjeta pero no tiene referencia de Stripe. Comprueba el cobro y corrige el método o registra su ingreso con el comprobante.`, o.id));
     return result;
@@ -59,6 +80,7 @@ export function projectStripe(bt: Stripe.BalanceTransaction, config: LedgerConfi
 
 export function projectRefund(id: string, record: { createdAt?: number; meta?: { orderId?: string; amountCents?: number } }, order: Order, config: LedgerConfig): Projection {
   const key = `refund:${id}`, result: Projection = { key, entry: null, issues: [] };
+  if (unknownInvoice(order)) return { ...result, preserve: true, issues: [issue(key, `Devolución de ${order.orderNum}: verifica el medio de cobro de la factura.`, order.id)] };
   if (onlineOrder(order)) return result;
   const amount = record.meta?.amountCents;
   if (!cents(amount) || !amount || !record.createdAt || !Number.isSafeInteger(record.createdAt)) return { ...result, preserve: true, issues: [issue(key, `Devolución de ${order.orderNum}: faltan fecha o importe verificables.`, order.id)] };

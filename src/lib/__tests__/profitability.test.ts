@@ -9,7 +9,7 @@ const entry = (id: string, date: string, lines: [string, number][]) => ({
 }) as LedgerEntry;
 const payment = entry("sale", "2026-03-01", [["stripe", 9700], ["fees", 300], ["sales", -10000]]);
 const ledger: AccountingData = {
-  config: { ...defaultLedgerConfig(), startDate: "2025-01-01", lastSyncAt: 10 },
+  config: { ...defaultLedgerConfig(), startDate: "2025-01-01", lastSyncAt: Date.parse("2026-03-17T18:00Z") },
   accounts: DEFAULT_ACCOUNTS, complete: true, issues: [], bills: [], statements: [], receivables: [],
   entries: [
     payment, payment, entry("expense", "2026-03-17", [["ingredients", 1200], ["cash", -1200]]),
@@ -21,6 +21,14 @@ const ledger: AccountingData = {
   ],
 };
 describe("monthly book result", () => {
+  it("distinguishes no import, an incomplete month, and a completed month without activity", () => {
+    const report = (lastSyncAt: number) => monthlyResult({ ...ledger, entries: [], config: { ...ledger.config, lastSyncAt } }, range);
+    expect(report(0).current.reasons.join(" ")).toContain("Falta importar");
+    const beforeMidnight = report(Date.parse("2026-03-17T03:59:00Z"));
+    expect(beforeMidnight.current.partial).toBe(true);
+    expect(beforeMidnight.previous.partial).toBe(false);
+    expect(report(Date.parse("2026-03-17T04:00:00Z")).current).toMatchObject({ partial: false, activity: false, result: null });
+  });
   it("compares elapsed days, completed months and year boundaries", () => {
     expect(range.previousTo).toBe("2026-02-17");
     expect(monthRange("2024-03", "2024-03-31").previousTo).toBe("2024-02-29");
@@ -52,6 +60,18 @@ const order = (patch: Partial<Order> = {}) => ({
 const costs = new Map([["cf", 100], ["dl", 50]]);
 const mix = salesMix([order()], range.from, range.to);
 describe("simulated order contribution", () => {
+  it("splits paid orders by saved price tier without counting them twice or billing delivery on pickups", () => {
+    const sample = salesMix([order({ wholesale: true }), order({ wholesale: true, fulfillment: "pickup" }),
+      order({ fulfillment: "pickup" }), order({ paidAt: null, orderNum: "UNDATED" })], range.from, range.to);
+    expect(sample.undatedOrders).toEqual([{ id: "order", orderNum: "UNDATED" }]);
+    const model = estimateMargins(sample, costs, 300, 5000, false);
+    expect(model.net).toBe(6600);
+    expect(model.customers[0]).toMatchObject({ count: 2, deliveries: 1, net: 4400, contribution: 2500 });
+    expect(model.customers[1]).toMatchObject({ count: 1, deliveries: 0, net: 2200, contribution: 1400 });
+    const noShipping = estimateMargins(sample, costs, null, 5000, false);
+    expect(noShipping.customers[0].contribution).toBeNull();
+    expect(noShipping.customers[1].contribution).toBe(1400);
+  });
   it("uses physical pieces, includes gifts and takes discounts, tips and refunds only once", () => {
     const model = estimateMargins(mix, costs, 300, 5000, false);
     expect(model.products.map(row => [row.units, row.margin])).toEqual([[6, 900], [2, -100]]);

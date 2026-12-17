@@ -259,6 +259,48 @@ describe.skipIf(!enabled)("bank reconciliation", () => {
 });
 describe.skipIf(!enabled)("automatic sources and immutable history", () => {
   async function seedOrder(patch: Record<string, unknown> = {}) { await db.doc("orders/o1").set({ orderNum: "NOT-001", customerName: "Example", totalCents: 6000, paidAt: Date.parse(`${date}T17:00Z`), paymentMethod: "zelle", paymentStatus: "paid", ...patch }); }
+  it("keeps a confirmed invoice once and reverses only the duplicate order even outside the incremental Stripe window", async () => {
+    await seedOrder({ paymentMethod: "other" });
+    processor.list.mockResolvedValueOnce({ data: [tx()], has_more: false });
+    await server.syncLedger(actor, db);
+    expect((await report()).income).toBe(12000);
+    const ref = db.doc("orders/o1");
+    await ref.update({ stripeInvoiceId: "in_test", stripeInvoiceStatus: "paid", stripeInvoicePaymentSource: "stripe", stripeInvoicePaymentIntentId: "pi_invoice" });
+    const before = (await ref.get()).data();
+    await server.syncLedger(actor, db);
+    const data = await server.syncLedger(actor, db);
+    expect(data.issues).toHaveLength(0);
+    expect(data.entries).toHaveLength(3);
+    const original = data.entries.find(e => e.origin === "order")!;
+    expect(data.entries.find(e => e.id === original.reversedBy)?.reversalOf).toBe(original.id);
+    expect((await ref.get()).data()).toEqual(before);
+    expect(await report()).toMatchObject({ income: 6000, expenses: 204, balanced: true });
+  });
+  it("does not use an amount match or an unknown invoice source to discard an existing receipt", async () => {
+    await seedOrder();
+    await server.syncLedger(actor, db);
+    await db.doc("orders/o1").update({ stripeInvoiceId: "in_test", stripeInvoiceStatus: "paid", stripeInvoicePaymentSource: "unknown" });
+    expect((await server.syncLedger(actor, db)).issues.some(i => i.blocking)).toBe(true);
+    await db.doc("orders/o1").update({ stripeInvoicePaymentSource: "stripe", stripeInvoicePaymentIntentId: "pi_invoice" });
+    processor.list.mockResolvedValueOnce({ data: [tx({ id: "txn_other", source: { payment_intent: "pi_other" } })], has_more: false });
+    const pending = await server.syncLedger(actor, db);
+    expect(pending.issues.some(i => i.sourceKey === "card-receipt:o1")).toBe(true);
+    expect(pending.entries.some(e => e.reversalOf)).toBe(false);
+    await db.doc("orders/o1").update({ stripeInvoicePaymentSource: "external", stripeInvoicePaymentIntentId: null });
+    expect((await server.syncLedger(actor, db)).issues).toHaveLength(0);
+    expect((await report()).income).toBe(12000);
+  });
+  it("requires a verified simulation reference, date, method and amount even for a cancelled test-like order", async () => {
+    await seedOrder({ paymentStatus: "refunded", cancelledAt: 1, customerName: "PRUEBA ZELLE", totalCents: 4000, paidAt: Date.parse("2026-12-14T17:00Z") });
+    const order = (await db.doc("orders/o1").get()).data() as import("../types").Order;
+    const ids = new Set([server.ledgerHash(order.orderNum)]);
+    expect(server.verifiedSimulation(order, ids)).toBe(true);
+    for (const patch of [{ cancelledAt: null }, { totalCents: 4050 }, { tipCents: 1 }, { stripeInvoiceId: "in" }, { paidAt: 1 }, { orderNum: "OTHER" }]) {
+      expect(server.verifiedSimulation({ ...order, ...patch }, ids)).toBe(false);
+    }
+    await server.syncLedger(actor, db);
+    expect((await report()).income).toBe(4000);
+  });
   it("books Stripe invoice income once despite the paid order and repeat syncs", async () => {
     await seedOrder({ paymentMethod: "card", stripePaymentIntentId: "pi_invoice", stripeInvoiceId: "in_test", stripeInvoiceStatus: "paid" }); processor.list.mockResolvedValue({ data: [tx()], has_more: false });
     await server.syncLedger(actor, db); await server.syncLedger(actor, db); const r = await report(); expect(r.income).toBe(6000); expect(r.expenses).toBe(204); expect(r.balances.find(a => a.id === "stripe")?.balance).toBe(5796); expect(r.period).toHaveLength(1);

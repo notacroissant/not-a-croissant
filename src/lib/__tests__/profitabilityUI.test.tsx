@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import Profitability from "@/components/admin/accounting/Profitability";
+import Profitability, { ProfitReport } from "@/components/admin/accounting/Profitability";
 import { demoAccounting, demoIngredientCatalog } from "@/components/admin/accounting/demo";
 import type { Order } from "../types";
 
@@ -59,6 +59,37 @@ it("falls back to manual costs if packaging is unavailable", async () => {
   expect(host.textContent).toContain("importes manuales");
   expect(host.textContent).toContain("USD por unidad de Clásicas");
   expect(host.textContent).toContain("Falta costo");
+});
+it("shows dated orders while the ledger is pending and opens the correct payment without syncing", async () => {
+  const ledger = demoAccounting();
+  ledger.config.lastSyncAt = 0;
+  ledger.complete = false;
+  ledger.entries = [];
+  const onOpenPayment = vi.fn(), onExpenses = vi.fn(), api = vi.fn();
+  vi.stubGlobal("fetch", api);
+  const paid = { id: "a", orderNum: "DEMO-1", paidAt: Date.now(), totalCents: 3000, paymentStatus: "paid", fulfillment: "pickup", paymentMethod: "cash" } as Order;
+  const orders = [paid, { ...paid, id: "b", orderNum: "DEMO-2", paidAt: null }];
+  const report = () => <ProfitReport sources={{ ledger, ingredients: null, packaging: null }} orders={orders}
+    partial={false} onExpenses={onExpenses} onOpenPayment={onOpenPayment} onCosts={vi.fn()} />;
+  await act(async () => root.render(report()));
+  expect(host.textContent).toContain("Falta importar");
+  expect(host.textContent).not.toContain("Sin ingresos ni gastos");
+  expect(host.querySelector('[aria-label="Cobros de pedidos"]')?.textContent).toContain("$30.00");
+  const button = (name: string) => Array.from(host.querySelectorAll("button")).find(b => b.textContent === name)!;
+  await act(async () => { button("Revisar cobro").click(); button("Abrir Gastos").click(); });
+  expect(onOpenPayment).toHaveBeenCalledWith("b");
+  expect(onExpenses).toHaveBeenCalledOnce();
+  expect(api).not.toHaveBeenCalled();
+});
+it("lists blocking issues while keeping the result pending even when some income was imported", async () => {
+  const ledger = demoAccounting();
+  ledger.issues = [{ id: "test", blocking: true, message: "Verificar el comprobante" }];
+  await act(async () => root.render(<ProfitReport sources={{ ledger, ingredients: null, packaging: null }} orders={[]}
+    partial={false} onExpenses={vi.fn()} onCosts={vi.fn()} />));
+  expect(host.textContent).toContain("Verificar el comprobante");
+  expect(host.textContent).toContain("Resultado pendiente de verificar");
+  expect(host.textContent).toContain("Ingresos registrados · parcial");
+  expect(host.textContent).not.toContain("Falta importar");
 });
 it("does not present an empty book as a result after an error and can retry", async () => {
   vi.stubGlobal("fetch", async () => ({ ok: false }));

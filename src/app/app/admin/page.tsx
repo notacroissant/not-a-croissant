@@ -518,6 +518,7 @@ export default function AdminPage() {
                       key={user?.uid}
                       orders={realOrders}
                       partial={!ready || !!orderFeed.error || orderFeed.hasMoreHistory || orderFeed.incompleteWork}
+                      onOpenPayment={id => openOrderId(id, "pago")}
                       onExpenses={() => setSection("gastos")}
                       onCosts={() => setSection("costos")}
                     /> : <WebsiteSales

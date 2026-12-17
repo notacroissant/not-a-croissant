@@ -29,7 +29,7 @@ function Amount({ label, value, change }: { label: string; value: string; change
   </label>;
 }
 
-interface Props { orders: Order[]; partial: boolean; onExpenses: () => void; onCosts: () => void }
+interface Props { orders: Order[]; partial: boolean; onExpenses: () => void; onCosts: () => void; onOpenPayment?: (id: string) => void }
 interface Sources { ledger: AccountingData; ingredients: IngredientData | null; packaging: PackagingData | null }
 
 export default function Profitability(props: Props) {
@@ -63,7 +63,7 @@ export default function Profitability(props: Props) {
   return <ProfitReport {...props} sources={sources} />;
 }
 
-export function ProfitReport({ sources, orders, partial, onExpenses, onCosts }: Props & { sources: Sources }) {
+export function ProfitReport({ sources, orders, partial, onExpenses, onCosts, onOpenPayment }: Props & { sources: Sources }) {
   const { ledger, ingredients, packaging } = sources;
   const today = ledgerToday();
   const [month, setMonth] = useState(today.slice(0, 7));
@@ -71,6 +71,7 @@ export function ProfitReport({ sources, orders, partial, onExpenses, onCosts }: 
   const [selection, setSelection] = useState<Record<string, string>>({});
   const [shipping, setShipping] = useState("");
   const [fixed, setFixed] = useState("");
+  const [minimum, setMinimum] = useState("");
   const range = useMemo(() => monthRange(month, today), [month, today]);
   const { current, previous } = useMemo(() => monthlyResult(ledger, range), [ledger, range]);
   const mix = useMemo(() => salesMix(orders, range.from, range.to), [orders, range]);
@@ -86,6 +87,13 @@ export function ProfitReport({ sources, orders, partial, onExpenses, onCosts }: 
   const costs = new Map(mix.products.map(p => [p.id, selection[p.id]
     ? options.find(o => o.id === selection[p.id])?.unit ?? null : readAmount(manual[p.id] ?? "")]));
   const estimate = estimateMargins(mix, costs, readAmount(shipping), readAmount(fixed), partial);
+  const count = estimate.channels.reduce((sum, group) => sum + group.count, 0);
+  const samplePartial = partial || mix.undated > 0 || mix.excluded > 0;
+  const threshold = readAmount(minimum);
+  const invalidMinimum = !!minimum && (threshold === null || threshold > 10000);
+  const missing = estimate.products.filter(p => p.margin === null).length;
+  const needsReview = (margin: number | null, gross: number) => margin !== null &&
+    (margin <= 0 || (!invalidMinimum && threshold !== null && margin * 10000 < gross * threshold));
   const delta = current.result !== null && previous.result !== null ? current.result - previous.result : null;
   const months = Array.from({ length: 12 }, (_, i) => {
     const date = new Date(today.slice(0, 7) + "-01T12:00:00Z");
@@ -99,18 +107,48 @@ export function ProfitReport({ sources, orders, partial, onExpenses, onCosts }: 
         {months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}
       </select>
     </header>
-    {current.partial && <p role="status" className={styles.warning}>Libro incompleto para este período. Revisa la fecha de inicio, la sincronización y los avisos en Gastos. El resultado queda pendiente.</p>}
-    {!current.activity && <p role="status">Sin ingresos ni gastos registrados en este período.</p>}
+    {current.partial && <div className={styles.warning}>
+      <div role="status">
+        <strong>Resultado pendiente de verificar</strong>
+        {current.reasons.map(reason => <p key={reason}>{reason}</p>)}
+      </div>
+      {current.blocking.length > 0 && <details>
+        <summary>Revisar avisos del libro ({current.blocking.length})</summary>
+        <ul>{current.blocking.map(issue => <li key={issue.id}>{issue.message}
+          {issue.orderId && onOpenPayment && orders.some(order => order.id === issue.orderId) &&
+            <button className="btn" onClick={() => onOpenPayment(issue.orderId!)}>Revisar cobro</button>}
+        </li>)}</ul>
+      </details>}
+      {ledger.config.lastSyncAt ? <p>Para sincronizar, abre Gastos → Herramientas contables → Abrir libro y cuentas → Actualizar cobros.</p> : null}
+      <button className="btn" onClick={onExpenses}>Abrir Gastos</button>
+    </div>}
+    {count > 0 && <section className={styles.receipts} aria-label="Cobros de pedidos">
+      <div className={styles.line}><b>{count} {count === 1 ? "pedido cobrado" : "pedidos cobrados"}{samplePartial ? " · parcial" : ""}</b><strong>{money(estimate.net)}</strong></div>
+      <p>{estimate.channels.map(row => `${row.name} · ${money(row.net)}`).join("  /  ")}</p>
+      <p>Según la fecha de cobro del pedido, antes de gastos y comisiones. Esta referencia se muestra por separado del libro.</p>
+      {samplePartial && <p>{partial && "Falta cargar o verificar el historial. "}{mix.undated > 0 && `Sin fecha de cobro en el historial · ${mix.undated}. `}{mix.excluded > 0 && `Sin modalidad en el período · ${mix.excluded}.`}</p>}
+    </section>}
+    {mix.undated > 0 && onOpenPayment && <details className={styles.card}>
+      <summary>Pagos del historial sin fecha ({mix.undated})</summary>
+      <p>Quedan fuera de los meses hasta verificar el día de cobro con el comprobante.</p>
+      {mix.undatedOrders.map(order => <div className={styles.line} key={order.id}>
+        <b>{order.orderNum}</b>
+        <button className="btn" onClick={() => onOpenPayment(order.id)}>Revisar cobro</button>
+      </div>)}
+    </details>}
+    {!current.partial && !current.activity && <p role="status">{count
+      ? "Hay pedidos cobrados sin movimientos de ingresos o gastos en el libro. Revisa la sincronización en Gastos."
+      : "Sin ingresos ni gastos registrados en el libro durante este período."}</p>}
     <div className={styles.summary}>
       <div className={styles.balance}>
         <span>Resultado estimado · {shortDate(range.from)} al {shortDate(range.to)}</span>
-        <strong>{money(current.result)}</strong>
+        <strong>{current.partial ? "Pendiente" : money(current.result)}</strong>
         {delta !== null ? <span>{delta > 0 ? "+" : ""}{money(delta)} frente al {shortDate(range.previousFrom)} – {shortDate(range.previousTo)}</span>
           : <span>Sin comparación completa</span>}
       </div>
       <dl>
-        <div><dt>Ingresos</dt><dd>{money(current.activity ? current.income : null)}</dd></div>
-        <div><dt>Gastos</dt><dd>{money(current.activity ? current.expenses : null)}</dd></div>
+        <div><dt>{current.partial ? "Ingresos registrados · parcial" : "Ingresos"}</dt><dd>{money(current.activity ? current.income : null)}</dd></div>
+        <div><dt>{current.partial ? "Gastos registrados · parcial" : "Gastos"}</dt><dd>{money(current.activity ? current.expenses : null)}</dd></div>
         <div><dt>Margen estimado</dt><dd>{percent(current.result, current.income)}</dd></div>
       </dl>
     </div>
@@ -128,11 +166,18 @@ export function ProfitReport({ sources, orders, partial, onExpenses, onCosts }: 
       <button className="btn" onClick={onCosts}>Recetas y costos</button>
     </div>
     <p>Usa el costo actual de una presentación o escribe el costo por pieza con envase. Se aplica a las unidades vendidas y regaladas. Los valores se borran al salir y no cambian el libro.</p>
-    {(partial || mix.undated > 0 || mix.excluded > 0) && <p className={styles.warning} role="status">Muestra parcial. {partial && "Falta cargar o verificar el historial. "}Cobros sin fecha en el historial · {mix.undated}. Pedidos sin modalidad en el período · {mix.excluded}.</p>}
-    {!mix.products.length && <p>Sin productos de pedidos cobrados para este período.</p>}
+    {samplePartial && <p className={styles.warning} role="status">Muestra parcial. El punto de equilibrio requiere el historial completo con fechas de cobro y modalidades verificadas.</p>}
+    {!mix.products.length && <p>Sin productos de pedidos cobrados disponibles para este período.</p>}
     {mix.products.length > 0 && <>
       {!available && <p className={styles.warning}>Costos de recetas o envases incompletos. Puedes introducir importes manuales.</p>}
       <div className={styles.card}>
+        <div className={styles.line}>
+          <div><b>Revisión de márgenes</b><p>{missing ? `Productos sin costo · ${missing}` : "Todos los productos tienen costo."}</p></div>
+          <label>Margen mínimo (%) · opcional
+            <input inputMode="decimal" placeholder="0" value={minimum} aria-invalid={invalidMinimum} onChange={event => setMinimum(event.target.value)} />
+            {invalidMinimum && <small>Usa un porcentaje de 0 a 100.</small>}
+          </label>
+        </div>
         {estimate.products.map(p => <div key={p.id} className={styles.product}>
           <div><b>{p.name}</b><p>{p.units} uds. · {money(p.gross)}</p></div>
           <div>{options.length > 0 && <label>Presentación de {p.name}
@@ -142,15 +187,22 @@ export function ProfitReport({ sources, orders, partial, onExpenses, onCosts }: 
             </select></label>}
             {!selection[p.id] && <Amount label={"USD por unidad de " + p.name} value={manual[p.id] ?? ""} change={v => setManual({ ...manual, [p.id]: v })} />}
           </div>
-          <div className={styles.margin}><b>{p.margin === null ? "Falta costo" : money(p.margin)}</b><p>{percent(p.margin, p.gross)}</p></div>
+          <div className={styles.margin}><b>{p.margin === null ? "Falta costo" : money(p.margin)}</b><p>{percent(p.margin, p.gross)}</p>
+            {p.margin !== null && needsReview(p.margin, p.gross) && <span className={styles.flag}>{p.gross === 0 ? "Sin venta directa" : p.margin <= 0 ? "Sin margen positivo" : "Bajo el mínimo"}</span>}
+          </div>
         </div>)}
         <p>Margen sobre las líneas de producto antes de descuentos del pedido, devoluciones, comisiones y reparto. Las presentaciones prorratean el costo entre sus piezas.</p>
       </div>
       <h3>Delivery y pickup</h3>
       <p>Pedidos pagados según su fecha de cobro en Nueva York. Excluye cancelados y reembolsados por completo. Incluye propinas, descuentos, envío cobrado y devoluciones parciales.</p>
-      <div className={styles.channels}>
-        {estimate.channels.map(row => <div key={row.name} className={styles.card}>
-          <div className={styles.line}><b>{row.name}</b><span>{row.count} pedidos</span></div>
+      {[estimate.channels, estimate.customers].map((rows, index) => <section key={rows[0].name} className={styles.comparison}>
+        {index === 1 && <>
+          <h3>Mayoristas y particulares</h3>
+          <p>Los mismos pedidos agrupados por la tarifa guardada al vender. Los pedidos sin marca mayorista se incluyen en particulares. El costo de reparto solo se aplica a los envíos.</p>
+        </>}
+        <div className={styles.channels}>
+        {rows.map(row => <div key={row.name} className={styles.card}>
+          <div className={styles.line}><b>{row.name}</b><span>{row.count} {row.count === 1 ? "pedido" : "pedidos"}</span></div>
           {row.count > 0 ? <>
             <div className={styles.line}><span>Cobrado</span><b>{money(row.net)}</b></div>
             <div className={styles.line}><span>Comisiones{row.estimated > 0 && " (est.)"}</span><b>{row.incomplete ? "—" : money(row.fees)}</b></div>
@@ -159,7 +211,8 @@ export function ProfitReport({ sources, orders, partial, onExpenses, onCosts }: 
             {row.contribution === null && <p>{row.incomplete ? "Revisa las líneas y comisiones de los pedidos." : "Completa los costos para calcularla."}</p>}
           </> : <p>Sin pedidos en este período.</p>}
         </div>)}
-      </div>
+        </div>
+      </section>)}
       <div className={styles.card}>
         <h3>Punto de equilibrio mensual</h3>
         <p>La contribución descuenta materiales, comisiones y reparto. Introduce solo los gastos fijos mensuales, como el alquiler. Evita repetir esos costos variables.</p>
