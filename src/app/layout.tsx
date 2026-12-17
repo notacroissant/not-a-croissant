@@ -5,6 +5,7 @@ import "./globals.css";
 import "./brand.css";
 import CookieBanner from "@/components/CookieBanner";
 import OptionalAnalytics from "@/components/OptionalAnalytics";
+import OptionalGoogleAnalytics from "@/components/OptionalGoogleAnalytics";
 import { AuthProvider } from "@/context/AuthContext";
 import { I18nProvider } from "@/context/I18nContext";
 import { CartProvider } from "@/context/CartContext";
@@ -62,7 +63,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <AuthProvider>
           <I18nProvider initialLocale={locale}>
             <CartProvider initialCatalog={path === "/app" ? catalog?.products ?? [] : undefined} initialPreparations={catalog?.preparations}>
-              {children}<FunnelTracker /><OptionalAnalytics /><CookieBanner />
+              {children}<FunnelTracker /><OptionalAnalytics /><OptionalGoogleAnalytics /><CookieBanner />
             </CartProvider>
           </I18nProvider>
         </AuthProvider>
