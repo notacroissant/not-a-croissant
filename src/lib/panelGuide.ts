@@ -357,7 +357,7 @@ export const HELP: Record<GuideRole, HelpSection[]> = {
     },
     {
       id: "ventas", heading: "Ventas de la tienda",
-      lead: "Cobros y devoluciones de los pedidos gestionados en la web, sin movimientos bancarios.",
+      lead: "Ventas muestra cobros y devoluciones de pedidos. En Rentabilidad puedes comparar el resultado del libro con el mes anterior y simular márgenes sin modificar tus cuentas.",
       can: ["Filtras entre compras online, pedidos manuales o todos los pedidos del panel.", "Consultas productos vendidos, métodos de pago y comisiones reales o estimadas.", "Cargas más historial antes de exportar los pedidos en CSV."],
       howTo: [{ goal: "Revisar las ventas", steps: ["Abre Ventas y comprueba si el historial está completo.", "Elige el origen y el período; las devoluciones se descuentan del pedido original.", "Descarga el CSV de los pedidos cargados cuando necesites el detalle."] }],
     },
