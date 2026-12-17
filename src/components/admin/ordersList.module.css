@@ -47,6 +47,7 @@
 .listTools { font-size: 12px; border-top: 1px solid var(--line); }
 .listTools summary { min-height: 44px; padding: 12px 0; cursor: pointer; }
 .productText { min-width: 0; }
+.serviceDate { flex-basis: 100%; font-weight: 700; }
 @media(max-width:500px) { .options { grid-template-columns: 1fr; } .filters button { font-size: 12px; } .results { font-size: 12px; } .sortRow label { display: grid; gap: 5px; width: 100%; } .sortRow select { width: 100%; } }
 @media(max-width:360px) { .dateFilters,.dateInputs { grid-template-columns: minmax(0,1fr); } .sortRow label { display: grid; gap: 5px; width: 100%; } .sortRow select { width: 100%; } }
 @media(max-width:1000px) {
@@ -59,7 +60,6 @@
 .products { grid-column: 1 / -1; grid-row: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
 .productText { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .delivery { grid-column: 1 / -1; grid-row: 3; display: flex; flex-wrap: wrap; gap: 4px 7px; font-size: 12px; }
-.delivery strong { font-weight: 500; }
 .next { grid-column: 1 / -1; grid-row: 4; border-top: 1px solid var(--line); padding-top: 8px; display: flex; justify-content: space-between; gap: 8px; align-items: center; font-size: 12px; }
 .next strong { flex: 1; }
 .received,.method,.label { display: none; }
@@ -75,7 +75,6 @@
 .products { grid-column: 1 / -1; grid-row: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
 .productText { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .delivery { grid-column: 1 / -1; grid-row: 3; display: flex; flex-wrap: wrap; gap: 4px 7px; font-size: 12px; }
-.delivery strong { font-weight: 500; }
 .next { grid-column: 1 / -1; grid-row: 4; border-top: 1px solid var(--line); padding-top: 8px; display: flex; justify-content: space-between; gap: 8px; align-items: center; font-size: 12px; }
 .next strong { flex: 1; }
 .received,.method,.label { display: none; }
@@ -87,7 +86,6 @@
 .cardRow .products { grid-column: 1 / -1; grid-row: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
 .cardRow .productText { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .cardRow .delivery { grid-column: 1 / -1; grid-row: 3; display: flex; flex-wrap: wrap; gap: 4px 7px; font-size: 12px; }
-.cardRow .delivery strong { font-weight: 500; }
 .cardRow .next { grid-column: 1 / -1; grid-row: 4; border-top: 1px solid var(--line); padding-top: 8px; display: flex; justify-content: space-between; gap: 8px; align-items: center; font-size: 12px; }
 .cardRow .next strong { flex: 1; }
 .cardRow .received, .cardRow .method, .cardRow .label { display: none; }

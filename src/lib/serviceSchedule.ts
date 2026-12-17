@@ -30,10 +30,18 @@ export function timeSlotLabel(slot: unknown, locale: "es" | "en" = "es"): string
 }
 
 /** A service date is a calendar day, never a timestamp in the device timezone. */
-export function serviceDateLabel(date: string, locale: "es" | "en"): string {
+export function serviceDateLabel(
+  date: string,
+  locale: "es" | "en",
+  style: "standard" | "weekday" | "compactWeekday" = "standard",
+): string {
   if (!validServiceDate(date)) return date;
   return new Intl.DateTimeFormat(locale === "en" ? "en-US" : "es-US", {
-    year: "numeric", month: "long", day: "numeric", timeZone: "UTC",
+    weekday: style === "standard" ? undefined : "long",
+    year: style === "compactWeekday" ? undefined : "numeric",
+    month: style === "compactWeekday" ? "short" : "long",
+    day: "numeric",
+    timeZone: "UTC",
   }).format(new Date(`${date}T12:00:00Z`));
 }
 export function matchesSlot(slot: unknown, filter: SlotFilter): boolean {

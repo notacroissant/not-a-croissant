@@ -29,6 +29,7 @@ vi.mock("@/components/admin/WorkTabs", () => ({
   ),
 }));
 import OrderWorkspaceBody from "@/components/admin/OrderWorkspaceBody";
+import OrderSummaryRow from "@/components/admin/OrderSummaryRow";
 
 const order = (patch: Partial<Order> = {}) => ({
   id: "new-1", orderNum: "NAC-NEW1", customerName: "Agustina", customerPhone: "2125550170",
@@ -68,6 +69,7 @@ it("shows an actionable date confirmation for a newly received order at status 0
   expect(input).not.toBeNull();
   expect(input.disabled).toBe(false);
   expect(input.value).toBe("2026-11-13");
+  expect(host.querySelector('[aria-label="Resumen del pedido"]')?.textContent).toContain("viernes, 13 de noviembre de 2026");
   expect(host.querySelectorAll('[aria-label="Dónde está este pedido"] li')).toHaveLength(3);
   expect(host.textContent).toContain("Sin confirmar");
   expect(host.textContent).toContain("No solicitar aún");
@@ -127,3 +129,16 @@ it("hides customer and date actions for a cancelled order", async () => {
   expect(button("Confirmar fecha y avisar al cliente")).toBeUndefined();
 });
 
+
+it("shows the confirmed service day on both the order card and detail", async () => {
+  const confirmed = order({ confirmedDate: "2026-12-19", pickupDate: "2026-12-20" });
+  await act(async () => root.render(<OrderSummaryRow order={confirmed} onOpen={vi.fn()} />));
+  expect(host.textContent).toContain("sábado, 19 de diciembre de 2026");
+  expect(host.textContent).toContain("A domicilio · Por la mañana");
+  expect(host.textContent).not.toContain("domingo");
+
+  await render(confirmed);
+  const overview = host.querySelector('[aria-label="Resumen del pedido"]');
+  expect(overview?.textContent).toContain("sábado, 19 de diciembre de 2026");
+  expect(overview?.textContent).toContain("Confirmada · Por la mañana");
+});

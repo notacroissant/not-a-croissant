@@ -1,4 +1,5 @@
 import type { Order } from "./types";
+import { serviceDateLabel } from "./serviceSchedule";
 import { zelleOrderConfirmed } from "./zelleConfirmation";
 
 export type ReadinessState = "done" | "needs-action" | "waiting" | "blocked";
@@ -7,7 +8,7 @@ export interface ReadinessStep { id: "date" | "payment" | "production"; name: st
 /** Display-only states. Never infer a bank transfer from an uploaded Zelle receipt. */
 export function adminOrderReadiness(o: Order): ReadinessStep[] {
   const closed = !!o.cancelledAt || o.paymentStatus === "refunded";
-  const dateConfirmed = !!o.confirmedDate;
+  const dateConfirmed = o.confirmedDate;
   const bankPaid = o.paymentStatus === "paid";
   const allowedForProduction = bankPaid || zelleOrderConfirmed(o);
   const hasAddress = o.fulfillment !== "delivery" || !!(o.address?.line1?.trim() && o.address?.city?.trim() && o.address?.zip?.trim());
@@ -15,10 +16,10 @@ export function adminOrderReadiness(o: Order): ReadinessStep[] {
   const date: ReadinessStep = closed
     ? { id: "date", name: "1. Fecha", state: "blocked", title: "Cerrado", detail: "No confirmar fechas de un pedido cerrado" }
     : dateConfirmed
-      ? { id: "date", name: "1. Fecha", state: "done", title: "Confirmada", detail: `Acordada: ${o.confirmedDate}` }
+      ? { id: "date", name: "1. Fecha", state: "done", title: "Confirmada", detail: serviceDateLabel(dateConfirmed, "es", "compactWeekday") }
       : addressPending
         ? { id: "date", name: "1. Fecha", state: "blocked", title: "Falta dirección", detail: "Comprueba la dirección antes de confirmar" }
-        : { id: "date", name: "1. Fecha", state: "needs-action", title: "Sin confirmar", detail: o.pickupDate ? `Solicitada: ${o.pickupDate}` : "Acordar fecha con el cliente" };
+        : { id: "date", name: "1. Fecha", state: "needs-action", title: "Sin confirmar", detail: o.pickupDate ? `Solicitada: ${serviceDateLabel(o.pickupDate, "es", "compactWeekday")}` : "Acordar fecha con el cliente" };
   const payment: ReadinessStep = closed
     ? { id: "payment", name: "2. Pago", state: "blocked", title: "Pedido cerrado", detail: "No solicitar otro pago" }
     : bankPaid
