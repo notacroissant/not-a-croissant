@@ -16,6 +16,8 @@
 .kitchen-dialog::backdrop { background: #23160fa8; }
 .kitchen-dialog h2 { font-size: 24px; margin: 0 0 14px; }
 .kitchen-dialog p { font-size: 16px; line-height: 1.6; }
+.kitchen-approval { display: grid; gap: 10px; margin-top: 16px; }
+.kitchen-approval strong { background: var(--surface); padding: 12px; border-radius: var(--radius-card); font-size: 15px; line-height: 1.5; }
 .kitchen-dialog > div { display: flex; gap: 12px; justify-content: flex-end; margin-top: 22px; }
 .kitchen-confirm-fields { display: grid; gap: 18px; margin-top: 18px; }
 .kitchen-confirm-fields > label { display: grid; gap: 6px; font-size: 15px; font-weight: 600; }
