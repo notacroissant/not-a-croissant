@@ -47,6 +47,7 @@ const RegistroTab = dynamic(() => import("@/components/admin/RegistroTab"), { lo
 const ShoppingActivity = dynamic(() => import("@/components/admin/ShoppingActivity"), { loading: PanelLoading });
 const PreorderInbox = dynamic(() => import("@/components/admin/PreorderInbox"), { loading: PanelLoading });
 const WebsiteSales = dynamic(() => import("@/components/admin/WebsiteSales"), { loading: PanelLoading });
+const Profitability = dynamic(() => import("@/components/admin/accounting/Profitability"), { loading: PanelLoading });
 const AnalyticsWorkspace = dynamic(() => import("@/components/admin/ConversionFunnel"), { loading: PanelLoading });
 const NuevoPedidoForm = dynamic(() => import("@/components/admin/ManualOrderForm").then(m => m.NuevoPedidoForm), { loading: PanelLoading });
 const ProductosTab = dynamic(() => import("@/components/admin/ProductCatalog").then(m => m.ProductosTab), { loading: PanelLoading });
@@ -111,7 +112,9 @@ export default function AdminPage() {
   // the same result twice still re-triggers the effect.
   const [gq, setGq] = useState("");
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [showProfit, setShowProfit] = useState(false);
   useEffect(() => {
+    if (section !== "ventas") setShowProfit(false);
     setGlobalSearchOpen(false);
     setGq("");
   }, [section]);
@@ -489,12 +492,16 @@ export default function AdminPage() {
                   />
                 ) : section === "solicitudes" ? null : section === "ventas" ? (
                   <>
-                    <div className="card" role="status" style={{ padding: 16 }}>
-                      <p>
+                    {isAdmin && <div role="group" aria-label="Informe de ventas" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <button className={showProfit ? "btn" : "btn btn-primary"} aria-pressed={!showProfit} onClick={() => setShowProfit(false)}>Ventas</button>
+                      <button className={showProfit ? "btn btn-primary" : "btn"} aria-pressed={showProfit} onClick={() => setShowProfit(true)}>Rentabilidad</button>
+                    </div>}
+                    {(!showProfit || orderFeed.hasMoreHistory) && <div className="card" role="status" style={{ padding: 16 }}>
+                      {showProfit ? <p>Amplía el historial para calcular el punto de equilibrio con todos los pedidos.</p> : <p>
                         {orderFeed.hasMoreHistory || orderFeed.incompleteWork
                           ? "Vista parcial: las cifras y el CSV incluyen únicamente los pedidos cargados. Amplía el historial para revisar ventas anteriores."
                           : "Historial cargado completo. Las cifras corresponden a los pedidos gestionados en este panel."}
-                      </p>
+                      </p>}
                       {orderFeed.hasMoreHistory && (
                         <button
                           className="btn"
@@ -506,12 +513,18 @@ export default function AdminPage() {
                             : "Cargar 100 pedidos anteriores"}
                         </button>
                       )}
-                    </div>
-                    <WebsiteSales
+                    </div>}
+                    {isAdmin && showProfit ? <Profitability
+                      key={user?.uid}
+                      orders={realOrders}
+                      partial={!ready || !!orderFeed.error || orderFeed.hasMoreHistory || orderFeed.incompleteWork}
+                      onExpenses={() => setSection("gastos")}
+                      onCosts={() => setSection("costos")}
+                    /> : <WebsiteSales
                       orders={realOrders}
                       onOpen={(order) => openOrder(order, "pago")}
                       onAnalytics={() => setSection("analitica")}
-                    />
+                    />}
                   </>
                 ) : section === "pagos" ? (
                   <PendingPayments
