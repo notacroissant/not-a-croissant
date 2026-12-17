@@ -16,6 +16,7 @@
 .delivery-date-buttons{display:flex;flex-wrap:wrap;gap:9px}
 .delivery-date-buttons button{display:grid;gap:4px;min-height:48px;padding:11px 14px;border:1px solid var(--line-strong);border-radius:11px;background:var(--surface,#fff);color:inherit;text-align:left;cursor:pointer}
 .delivery-date-buttons button small{font-size:11px}
+.delivery-plan .delivery-plan-more-dates{display:block;width:100%;min-height:44px;margin-top:10px;font-size:16px;color:inherit;background-color:var(--surface,#fff)}
 .delivery-plan-deadline{font-size:13px;line-height:1.5;margin:12px 0}
 .delivery-plan-dates>small{display:block;font-size:12px;line-height:1.45;margin-top:10px}
 .delivery-plan button:focus-visible{outline:3px solid var(--ink,#490000);outline-offset:3px}
