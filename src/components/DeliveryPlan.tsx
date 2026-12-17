@@ -8,7 +8,7 @@ import { usePickupDateLimit } from "./usePickupDateLimit";
 import DeliveryAvailability from "./DeliveryAvailability";
 import Icon from "./ui/Icon";
 import { deliveryCoverageLabel } from "@/lib/deliveryArea";
-import { deliveryDaysLabel, deliveryWindowLabel, isServiceDateValid, serviceOrderCutoff } from "@/lib/serviceSchedule";
+import { deliveryDaysLabel, deliveryWindowLabel, isServiceDateValid, serviceDateLabel, serviceOrderCutoff } from "@/lib/serviceSchedule";
 import { fmtCents } from "@/lib/format";
 import { MIN_DELIVERY_MEDIALUNAS } from "@/lib/deliveryMinimum";
 import "./delivery-plan.css";
@@ -44,7 +44,15 @@ export default function DeliveryPlan({ locale }: { locale: Locale }) {
   const { now, minDate } = usePickupDateLimit(fulfillment, store);
   const { dias, cargando, error } = useAgenda(!store.loading && !store.error && store.preordersOpen);
   const dozens = lines.reduce((sum, line) => sum + line.qty * (catalog.find(p => p.id === line.productId)?.dozenFactor ?? 0), 0);
-  const choices = primerosLibres(dias.filter(day => isServiceDateValid(day.fecha, fulfillment, store, now)), Math.max(dozens, fulfillment === "delivery" ? MIN_DELIVERY_MEDIALUNAS / 12 : 0), 3, minDate);
+  const availableDates = primerosLibres(
+    dias.filter(day => isServiceDateValid(day.fecha, fulfillment, store, now)),
+    fulfillment === "delivery" ? Math.max(dozens, MIN_DELIVERY_MEDIALUNAS / 12) : dozens,
+    fulfillment === "pickup" ? dias.length : 3,
+    minDate,
+  );
+  const choices = availableDates.slice(0, 3);
+  const morePickupDates = fulfillment === "pickup" ? availableDates.slice(3) : [];
+  const moreDatesLabel = locale === "en" ? "More pickup dates" : "Más fechas de retiro";
   const choose = (kind: "pickup" | "delivery") => {
     setFulfillment(kind);
     if (kind === "delivery") setTimeSlot("morning");
@@ -77,12 +85,22 @@ export default function DeliveryPlan({ locale }: { locale: Locale }) {
           <h3>{locale === "en" ? "Choose an available date" : "Elige una fecha disponible"}</h3>
           {cargando ? <p role="status">{locale === "en" ? "Checking dates…" : "Consultando fechas…"}</p>
             : error ? <p role="status">{locale === "en" ? "We couldn't check dates. Please try again shortly." : "No pudimos consultar las fechas. Inténtalo de nuevo en un momento."}</p>
-            : choices.length ? <div className="delivery-date-buttons">{choices.map(date => <button key={date} type="button" aria-pressed={preferredDate === date} onClick={() => { setPreferredDate(date); if (fulfillment === "delivery") setTimeSlot("morning"); }}>
+            : choices.length ? <><div className="delivery-date-buttons">{choices.map(date => <button key={date} type="button" aria-pressed={preferredDate === date} onClick={() => { setPreferredDate(date); if (fulfillment === "delivery") setTimeSlot("morning"); }}>
               <strong>{new Intl.DateTimeFormat(locale === "en" ? "en-US" : "es-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(date + "T12:00:00Z"))}</strong>
               {fulfillment === "delivery" && <small>{deliveryWindowLabel(store, locale)}</small>}
             </button>)}</div>
+              {morePickupDates.length > 0 && <select
+                className="field delivery-plan-more-dates"
+                aria-label={moreDatesLabel}
+                value={morePickupDates.includes(preferredDate) ? preferredDate : ""}
+                onChange={event => setPreferredDate(event.target.value)}
+              >
+                <option value="" disabled>{moreDatesLabel}</option>
+                {morePickupDates.map(date => <option key={date} value={date}>{serviceDateLabel(date, locale, "weekday")}</option>)}
+              </select>}
+            </>
               : <p role="status">{locale === "en" ? "No dates available right now. Please check again soon." : "No quedan fechas disponibles por ahora. Vuelve a consultar pronto."}</p>}
-          {preferredDate && choices.includes(preferredDate) && <DeliveryOrderDeadline date={preferredDate} fulfillment={fulfillment} store={store} locale={locale} />}
+          {preferredDate && availableDates.includes(preferredDate) && <DeliveryOrderDeadline date={preferredDate} fulfillment={fulfillment} store={store} locale={locale} />}
           {fulfillment === "delivery" && <small>{locale === "en" ? "We confirm your delivery date before requesting payment." : "Confirmamos la fecha de entrega antes de solicitar el pago."}</small>}
         </div>}
       </>}

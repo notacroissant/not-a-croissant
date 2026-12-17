@@ -121,3 +121,28 @@ it("lets the early service notice select delivery and move to the address check"
   expect(host.textContent).toContain("Brooklyn and Manhattan");
   expect(host.textContent).toContain("9:00 AM – 12:00 PM");
 });
+
+it("shows more eligible pickup dates beyond the first three and saves a later selection", async () => {
+  flow.fulfillment = "pickup";
+  flow.agenda.dias.push({ fecha: "2026-12-21", estado: "cerrado", quedan: 8 });
+  await render();
+
+  expect(dates().map(button => button.querySelector("strong")?.textContent)).toEqual([
+    "Fri, Dec 11", "Sat, Dec 12", "Sun, Dec 13",
+  ]);
+  const select = host.querySelector<HTMLSelectElement>('select[aria-label="More pickup dates"]')!;
+  expect([...select.options].map(option => option.value)).toEqual(["", "2026-12-14", "2026-12-26"]);
+  await act(async () => {
+    select.value = "2026-12-14";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await render();
+  expect(flow.setPreferredDate).toHaveBeenCalledWith("2026-12-14");
+  expect(select.value).toBe("2026-12-14");
+  expect(host.querySelector(".delivery-plan-deadline")?.textContent).toContain("Sunday, Dec 13, 12:00 AM");
+
+  await act(async () => dates()[0].click());
+  await render();
+  expect(select.value).toBe("");
+  expect(flow.setPreferredDate).toHaveBeenLastCalledWith("2026-12-11");
+});
