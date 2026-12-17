@@ -2,6 +2,8 @@ import { ledgerReport, type AccountingData } from "./accounting";
 import { newYorkDateTime, paymentDate } from "./paymentDate";
 import { websitePayment } from "./websiteSales";
 import type { Order } from "./types";
+import { adminPaymentSummary } from "./adminOrderAttention";
+import { operationalOrder } from "./adminWorkQueues";
 
 export function monthRange(month: string, today: string) {
   const [year, number] = month.split("-").map(Number);
@@ -31,12 +33,15 @@ export function monthlyResult(data: AccountingData, range: ReturnType<typeof mon
     else if (!syncedThrough) reasons.push("Falta importar los cobros y gastos. En Gastos, pulsa «Importar registros anteriores».");
     else if (!data.complete) reasons.push("La lectura del libro está incompleta. Revisa la importación en Gastos.");
     else if (syncedThrough < to) reasons.push("La última sincronización es anterior al fin del período. Actualiza los cobros en el libro.");
-    if (blocking.length) reasons.push(blocking.length === 1 ? "Hay un aviso pendiente en el libro." : `Hay ${blocking.length} avisos pendientes en el libro.`);
     if (!report.balanced || unknown) reasons.push("Revisa los asientos y sus cuentas. El libro no cuadra o contiene cuentas sin identificar.");
-    const partial = reasons.length > 0;
+    const partial = reasons.length > 0 || blocking.length > 0;
     return {
       income: report.income, expenses: report.expenses, activity, partial, reasons, blocking,
       result: activity && !partial ? report.result : null,
+      // The recorded difference is useful even while reconciliation is pending.
+      // Never show it for truncated, stale or unbalanced data.
+      recordedDifference: activity && blocking.length > 0 && !reasons.length ? report.result : null,
+      feesOnly: report.expenses > 0 && report.balances.filter(a => a.type === "expense" && a.movement).every(a => a.id === "fees"),
       categories: report.balances.filter(a => a.type === "expense" && a.movement)
         .sort((a, b) => b.movement - a.movement),
     };
@@ -44,7 +49,20 @@ export function monthlyResult(data: AccountingData, range: ReturnType<typeof mon
   return { current: period(range.from, range.to), previous: period(range.previousFrom, range.previousTo) };
 }
 
-export interface ProductSales { id: string; name: string; units: number; gross: number }
+/** Live orders across all dates. Keep these balances out of monthly proceeds. */
+export function outstandingOrders(orders: Order[]) {
+  const rows = orders.filter(operationalOrder).flatMap(order => {
+    const { dueCents } = adminPaymentSummary(order);
+    if (!Number.isSafeInteger(dueCents) || dueCents <= 0) return [];
+    return [{ id: order.id, number: order.orderNum, customer: order.customerName, delivered: order.status === 4, dueCents }];
+  }).sort((a, b) => Number(b.delivered) - Number(a.delivered));
+  const total = rows.reduce((sum, row) => sum + row.dueCents, 0);
+  const delivered = rows.filter(row => row.delivered);
+  return { rows, total, deliveredCount: delivered.length, deliveredTotal: delivered.reduce((sum, row) => sum + row.dueCents, 0) };
+}
+
+type ProductAmount = { units: number; gross: number };
+export interface ProductSales extends ProductAmount { id: string; name: string; wholesale: ProductAmount; retail: ProductAmount }
 function channel(name: string) {
   return { name, count: 0, deliveries: 0, net: 0, fees: 0, estimated: 0, incomplete: false, units: new Map<string, number>() };
 }
@@ -87,7 +105,11 @@ export function salesMix(orders: Order[], from: string, to: string) {
         for (const group of groups) group.incomplete = true;
         continue;
       }
-      const row = products.get(item.productId) ?? { id: item.productId, name: item.name, units: 0, gross: 0 };
+      const row = products.get(item.productId) ?? { id: item.productId, name: item.name, units: 0, gross: 0,
+        wholesale: { units: 0, gross: 0 }, retail: { units: 0, gross: 0 } };
+      const tier = order.wholesale ? row.wholesale : row.retail;
+      tier.units += units;
+      tier.gross += item.lineTotalCents;
       row.units += units;
       row.gross += item.lineTotalCents;
       products.set(row.id, row);
@@ -101,8 +123,17 @@ export function estimateMargins(mix: ReturnType<typeof salesMix>, costs: Map<str
   deliveryCost: number | null, fixed: number | null, partial: boolean) {
   const products = mix.products.map(row => {
     const cost = costs.get(row.id);
-    const margin = cost != null && Number.isFinite(cost) && cost >= 0 ? row.gross - Math.round(cost * row.units) : null;
-    return { ...row, margin };
+    const valid = cost != null && Number.isFinite(cost) && cost >= 0;
+    const margin = valid ? row.gross - Math.round(cost * row.units) : null;
+    const wholesaleCost = valid ? Math.round(cost * row.wholesale.units) : null;
+    const wholesaleMargin = wholesaleCost === null ? null : row.wholesale.gross - wholesaleCost;
+    // Assign any fractional-cent rounding remainder once, so the two tiers add up.
+    const retailMargin = margin === null || wholesaleMargin === null ? null : margin - wholesaleMargin;
+    const tiers = [
+      { name: "Mayorista", ...row.wholesale, margin: wholesaleMargin },
+      { name: "Particular", ...row.retail, margin: retailMargin },
+    ].filter(t => t.units);
+    return { ...row, margin, tiers };
   });
   function summarize(group: ReturnType<typeof channel>) {
     const shipping = group.deliveries ? deliveryCost : 0;

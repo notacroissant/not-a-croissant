@@ -78,8 +78,8 @@ export function projectStripe(bt: Stripe.BalanceTransaction, config: LedgerConfi
   return result;
 }
 
-export function projectRefund(id: string, record: { createdAt?: number; meta?: { orderId?: string; amountCents?: number } }, order: Order, config: LedgerConfig): Projection {
-  const key = `refund:${id}`, result: Projection = { key, entry: null, issues: [] };
+export function projectRefund(id: string, record: { createdAt?: number; meta?: { orderId?: string; amountCents?: number } }, order: Order, config: LedgerConfig, key = `refund:${id}`): Projection {
+  const result: Projection = { key, entry: null, issues: [] };
   if (unknownInvoice(order)) return { ...result, preserve: true, issues: [issue(key, `Devolución de ${order.orderNum}: verifica el medio de cobro de la factura.`, order.id)] };
   if (onlineOrder(order)) return result;
   const amount = record.meta?.amountCents;
@@ -88,4 +88,43 @@ export function projectRefund(id: string, record: { createdAt?: number; meta?: {
   const account = order.paymentMethod === "cash" ? config.cashAccount : order.paymentMethod === "zelle" ? config.bankAccount : "unassigned";
   result.entry = { sourceKey: key, origin: "order", date, description: `Devolución pedido ${order.orderNum}`, reference: order.orderNum, kind: "refund", lines: [signedLine("returns", amount), signedLine(account, -amount)] };
   return result;
+}
+
+export interface CancellationAudit {
+  createdAt?: number;
+  meta?: { orderId?: string; orderNum?: string; refunded?: boolean; refundedCents?: number; operationId?: string; stripeRefundId?: string };
+}
+
+// A cancellation is terminal. Use one stable source per order, never the text
+// of an audit message or the difference alone to create a new refund.
+export function projectCancellation(order: Order, events: CancellationAudit[], prior: number,
+  config: LedgerConfig, operations: ReadonlySet<string> = new Set()): Projection {
+  const key = `refund-total:${order.id}`;
+  const empty = { key, entry: null, issues: [] };
+  const total = order.refundedCents ?? 0;
+  if (onlineOrder(order)) return empty;
+  const review = (): Projection => ({ ...empty, preserve: true, issues: [
+    issue(key, `Pedido ${order.orderNum}: la devolución acumulada no coincide con su historial. Revisa los movimientos antes de cerrar las cuentas.`, order.id),
+  ] });
+  const refunds = events.filter(e => e.meta?.refunded === true);
+  if (prior === total && (total > 0 || !refunds.length)) return empty;
+  if (!order.cancelledAt || order.paymentStatus !== "refunded" || !refunds.length ||
+      order.stripePaymentIntentId || unknownInvoice(order) || !["cash", "zelle"].includes(order.paymentMethod)) return review();
+  const { meta, createdAt } = refunds[0];
+  const amount = meta?.refundedCents;
+  const paid = paymentDate(order);
+  // The cancellation operation refunds the charged price, excluding a separate tip.
+  const gross = order.chargedCents ?? order.totalCents;
+  if (!paid || !createdAt || !Number.isSafeInteger(createdAt) || !Number.isSafeInteger(order.cancelledAt) ||
+      order.cancelledAt < paid || createdAt < order.cancelledAt || createdAt > Date.now() ||
+      !amount || !cents(amount) || !cents(prior) || prior + amount !== total || total !== gross ||
+      (meta?.operationId && operations.has(meta.operationId))) return review();
+  if (refunds.some(e => e.meta?.orderId !== order.id || (e.meta.orderNum && e.meta.orderNum !== order.orderNum) ||
+      e.meta.stripeRefundId || e.meta.refundedCents !== amount ||
+      (e !== refunds[0] && (!meta?.operationId || e.meta.operationId !== meta.operationId || e.createdAt !== createdAt)))) return review();
+  const op = order.refundOperation;
+  if (op && (op.status !== "completed" || op.kind !== "cancel" || op.source !== "external" ||
+      op.id !== meta?.operationId || op.amountCents !== amount || op.refundedBeforeCents !== prior ||
+      op.chargedCents !== gross || op.paymentIntentId || op.stripeRefundId)) return review();
+  return projectRefund(order.id, { createdAt, meta: { amountCents: amount } }, order, config, key);
 }

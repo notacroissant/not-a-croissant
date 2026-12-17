@@ -7,13 +7,15 @@ import { adminDb } from "./firebase/admin";
 import { stripe } from "./stripe";
 import { auditLog } from "./audit";
 import { ACCOUNT_TYPES, DEFAULT_ACCOUNTS, defaultLedgerConfig, dayStart, entryMovement, ledgerToday, makeSimpleLines, orderReceivable, reverseLines, signedLine, validLedgerDate, validLines, validateSimpleAccounts, type AccountingData, type Bill, type EntryKind, type LedgerAccount, type LedgerConfig, type LedgerEntry, type LedgerIssue, type StatementRow } from "./accounting";
-import { onlineOrder, processorReceipt, projectExpense, projectOrder, projectRefund, projectStripe, type Projection, type SourceEntry } from "./accountingSources";
+import { onlineOrder, processorReceipt, projectCancellation, projectExpense, projectOrder, projectRefund, projectStripe, type CancellationAudit, type Projection, type SourceEntry } from "./accountingSources";
 import { invoiceIdentity, validatePurchaseInvoice, type InvoiceDraft, type InvoiceRecordRef, type PurchaseInvoice } from "./purchaseInvoice";
 import { canCorrectInvoice, invoiceCorrectionLineMap } from "./invoiceCorrections";
 import { ingredientCost, type BaseUnit, type IngredientLink } from "./ingredientCosts";
 import { packagingPurchaseCost, type PackagingLink } from "./packagingCosts";
 import type { Expense, Order } from "./types";
 import { newYorkDateTime, paymentDate } from "./paymentDate";
+import { STRIPE_HOLD } from "./accounting";
+import { matchedHolds, type HoldCandidate } from "./stripeHolds";
 import { parsePrivateReceipt } from "./receiptRef";
 import { AccountingReceiptError, assertPrivateInvoiceReceipt, assertPrivateReceipt } from "./accountingReceiptServer";
 
@@ -102,6 +104,50 @@ async function applySource(db: Firestore, projection: Projection, accounts: Ledg
   });
 }
 
+// An unresolved hold can predate the incremental Stripe window. Revisit only
+// its active immutable entries, not historical charges or manually assigned rows.
+async function reconcileHolds(db: Firestore, config: Config, accounts: LedgerAccount[], token: string) {
+  const issues = await rows<LedgerIssue>(db, "accountingIssues");
+  if (!issues.complete) return;
+  const candidates: HoldCandidate[] = [];
+  const retry: HoldCandidate[] = [];
+  for (const issue of issues.data) {
+    if (!issue.sourceKey?.startsWith("stripe:") || !/\(advance(_funding)?\):/.test(issue.message)) continue;
+    const head = (await db.doc(`accountingSources/${ledgerHash(issue.sourceKey)}`).get()).data();
+    if (!head?.entryId || (head.classification && head.classification !== STRIPE_HOLD.id)) continue;
+    const entry = (await db.doc(`accountingEntries/${head.entryId}`).get()).data() as LedgerEntry | undefined;
+    if (!entry || entry.reversedBy || entry.sourceKey !== issue.sourceKey || !validLines(entry.lines, accounts)) continue;
+    // Never copy an old row's identity or revision fields into a replacement.
+    const { sourceKey, date, description, reference, contact, lines, kind, origin } = entry;
+    (head.classification ? retry : candidates).push({ entry: { sourceKey, date, description, reference, contact, lines, kind, origin }, issue });
+  }
+  const pairs = matchedHolds(candidates, config);
+  if (!pairs.length && !retry.length) return;
+  const account = accounts.find(a => a.id === STRIPE_HOLD.id);
+  if (account && (account.archived || !account.system || account.type !== "asset" || account.money)) return;
+  if (!account) {
+    if (accounts.some(a => a.code === STRIPE_HOLD.code)) return;
+    await db.doc(`accountingAccounts/${STRIPE_HOLD.id}`).create(STRIPE_HOLD);
+    accounts.push(STRIPE_HOLD);
+  }
+  for (const pair of pairs) {
+    // Reserve both classifications together. A retry after interruption will
+    // pick up any still-open side via its issue, even outside the Stripe window.
+    await db.runTransaction(async tx => {
+      const cfg = await tx.get(configRef(db));
+      if (cfg.data()?.syncToken !== token) fail("La sincronización cambió.", 409);
+      const heads = await tx.getAll(...pair.map(row => db.doc(`accountingSources/${ledgerHash(row.entry.sourceKey!)}`)));
+      if (heads.some((head, i) => head.data()?.classification || head.data()?.fingerprint !== sourceFingerprint(pair[i].entry)))
+        fail("Los movimientos de Stripe cambiaron. Actualiza el libro.", 409);
+      for (const head of heads) tx.update(head.ref, { classification: STRIPE_HOLD.id });
+    });
+    retry.push(...pair);
+  }
+  for (const { entry, issue } of retry) {
+    await applySource(db, { key: entry.sourceKey!, entry, issues: [issue] }, accounts, token);
+  }
+}
+
 // Two verified, cancelled Zelle simulations on 2026-12-14 had no real transfer.
 // Scope this correction to their server-issued order numbers. Customer names,
 // free text, cancellation alone or a matching amount never authorize exclusion.
@@ -126,7 +172,11 @@ export async function syncLedger(actor: Actor, db = adminDb()) {
   let syncError: string | null = null;
   const startedAt = Date.now();
   try {
-    const [orders, expenses, accounts, heads, refundSnap] = await Promise.all([rows<Order>(db, "orders"), rows<Expense>(db, "expenses"), rows<LedgerAccount>(db, "accountingAccounts"), rows<{ key: string; receiptId?: string; entryId?: string }>(db, "accountingSources"), db.collection("auditLog").where("action", "==", "order.refund").limit(LIMIT + 1).get()]);
+    const [orders, expenses, accounts, heads, refundSnap] = await Promise.all([
+      rows<Order>(db, "orders"), rows<Expense>(db, "expenses"), rows<LedgerAccount>(db, "accountingAccounts"),
+      rows<{ key: string; receiptId?: string; entryId?: string }>(db, "accountingSources"),
+      db.collection("auditLog").where("action", "in", ["order.refund", "order.cancel"]).limit(LIMIT + 1).get(),
+    ]);
     if (![orders, expenses, accounts, heads].every(r => r.complete) || refundSnap.size > LIMIT) fail("Hay más movimientos de los que caben en esta lectura. La sincronización quedó incompleta; no cierres el período.");
     const byId = new Map(orders.data.map(o => [o.id, o])), byPi = new Map(orders.data.filter(o => o.stripePaymentIntentId).map(o => [o.stripePaymentIntentId, o]));
     const projections = expenses.data.map(e => projectExpense(e, c));
@@ -165,6 +215,7 @@ export async function syncLedger(actor: Actor, db = adminDb()) {
         if (head?.entryId && head.receiptId === p.receiptId) cardReceipts.add(p.receiptId);
       }
     }
+    if (!syncError) await reconcileHolds(db, c, accounts.data, token);
     const missingReceipt = (o: Order) => {
       const paidAt = paymentDate(o), receipt = processorReceipt(o);
       return onlineOrder(o) && ["paid", "refunded"].includes(o.paymentStatus) &&
@@ -172,9 +223,22 @@ export async function syncLedger(actor: Actor, db = adminDb()) {
         (!receipt || !cardReceipts.has(receipt));
     };
     const refunded = new Map<string, number>();
+    const cancellations = new Map<string, CancellationAudit[]>();
+    const operations = new Map<string, Set<string>>();
     for (const doc of refundSnap.docs) {
       const record = doc.data(), order = byId.get(record.meta?.orderId);
       if (!order || missingReceipt(order)) continue;
+      if (record.action === "order.cancel") {
+        const events = cancellations.get(order.id) ?? [];
+        events.push(record);
+        cancellations.set(order.id, events);
+        continue;
+      }
+      if (record.meta?.operationId) {
+        const ids = operations.get(order.id) ?? new Set<string>();
+        ids.add(record.meta.operationId);
+        operations.set(order.id, ids);
+      }
       refunded.set(order.id, (refunded.get(order.id) || 0) + (record.meta?.amountCents || 0));
       const refund = simulations.has(order.id) ? skipped(`refund:${doc.id}`) : projectRefund(doc.id, record, order, c);
       await applySource(db, refund, accounts.data, token);
@@ -186,12 +250,10 @@ export async function syncLedger(actor: Actor, db = adminDb()) {
       const simulated = simulations.has(o.id);
       await applySource(db, simulated ? skipped(`order:${o.id}`) : projectOrder(o, c), accounts.data, token);
       const refundKey = `refund-total:${o.id}`;
-      if (onlineOrder(o) || simulated) {
-        if (o.stripeInvoiceId || simulated) await applySource(db, skipped(refundKey), accounts.data, token);
-      } else {
-        const mismatch = (o.refundedCents || 0) !== (refunded.get(o.id) || 0);
-        await applySource(db, { key: refundKey, entry: null, issues: mismatch ? [{ id: refundKey, sourceKey: refundKey, orderId: o.id, message: `Pedido ${o.orderNum}: la devolución acumulada no coincide con su historial. Revísala antes de cerrar las cuentas.`, blocking: true }] : [] }, accounts.data, token);
-      }
+      if (onlineOrder(o) && !o.stripeInvoiceId) continue;
+      const cancellation = simulated ? skipped(refundKey) : projectCancellation(o,
+        cancellations.get(o.id) ?? [], refunded.get(o.id) ?? 0, c, operations.get(o.id));
+      await applySource(db, cancellation, accounts.data, token);
     }
   } catch (e) { syncError = e instanceof AccountingError ? e.message : "No se pudo completar la sincronización. Los movimientos ya guardados se conservan."; }
   finally {

@@ -5,7 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { ledgerToday, moneyCents, type AccountingData } from "@/lib/accounting";
 import { invoiceCostSources, purchaseCostsComplete, type IngredientData } from "@/lib/ingredientCosts";
 import { presentationCost, type PackagingData } from "@/lib/packagingCosts";
-import { estimateMargins, monthlyResult, monthRange, salesMix } from "@/lib/profitability";
+import { estimateMargins, monthlyResult, monthRange, outstandingOrders, salesMix } from "@/lib/profitability";
 import { newYorkDateTime } from "@/lib/paymentDate";
 import type { Order } from "@/lib/types";
 import styles from "./Profitability.module.css";
@@ -75,6 +75,7 @@ export function ProfitReport({ sources, orders, partial, onExpenses, onCosts, on
   const range = useMemo(() => monthRange(month, today), [month, today]);
   const { current, previous } = useMemo(() => monthlyResult(ledger, range), [ledger, range]);
   const mix = useMemo(() => salesMix(orders, range.from, range.to), [orders, range]);
+  const pending = useMemo(() => outstandingOrders(orders), [orders]);
   const available = ingredients?.complete && packaging?.complete && purchaseCostsComplete(ledger);
   const options = useMemo(() => {
     if (!available || !ingredients || !packaging) return [];
@@ -107,52 +108,74 @@ export function ProfitReport({ sources, orders, partial, onExpenses, onCosts, on
         {months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}
       </select>
     </header>
-    {current.partial && <div className={styles.warning}>
-      <div role="status">
-        <strong>Resultado pendiente de verificar</strong>
-        {current.reasons.map(reason => <p key={reason}>{reason}</p>)}
-      </div>
-      {current.blocking.length > 0 && <details>
-        <summary>Revisar avisos del libro ({current.blocking.length})</summary>
-        <ul>{current.blocking.map(issue => <li key={issue.id}>{issue.message}
-          {issue.orderId && onOpenPayment && orders.some(order => order.id === issue.orderId) &&
-            <button className="btn" onClick={() => onOpenPayment(issue.orderId!)}>Revisar cobro</button>}
-        </li>)}</ul>
-      </details>}
-      {ledger.config.lastSyncAt ? <p>Para sincronizar, abre Gastos → Herramientas contables → Abrir libro y cuentas → Actualizar cobros.</p> : null}
-      <button className="btn" onClick={onExpenses}>Abrir Gastos</button>
-    </div>}
-    {count > 0 && <section className={styles.receipts} aria-label="Cobros de pedidos">
-      <div className={styles.line}><b>{count} {count === 1 ? "pedido cobrado" : "pedidos cobrados"}{samplePartial ? " · parcial" : ""}</b><strong>{money(estimate.net)}</strong></div>
-      <p>{estimate.channels.map(row => `${row.name} · ${money(row.net)}`).join("  /  ")}</p>
-      <p>Según la fecha de cobro del pedido, antes de gastos y comisiones. Esta referencia se muestra por separado del libro.</p>
-      {samplePartial && <p>{partial && "Falta cargar o verificar el historial. "}{mix.undated > 0 && `Sin fecha de cobro en el historial · ${mix.undated}. `}{mix.excluded > 0 && `Sin modalidad en el período · ${mix.excluded}.`}</p>}
-    </section>}
-    {mix.undated > 0 && onOpenPayment && <details className={styles.card}>
-      <summary>Pagos del historial sin fecha ({mix.undated})</summary>
-      <p>Quedan fuera de los meses hasta verificar el día de cobro con el comprobante.</p>
-      {mix.undatedOrders.map(order => <div className={styles.line} key={order.id}>
-        <b>{order.orderNum}</b>
-        <button className="btn" onClick={() => onOpenPayment(order.id)}>Revisar cobro</button>
-      </div>)}
-    </details>}
     {!current.partial && !current.activity && <p role="status">{count
       ? "Hay pedidos cobrados sin movimientos de ingresos o gastos en el libro. Revisa la sincronización en Gastos."
       : "Sin ingresos ni gastos registrados en el libro durante este período."}</p>}
     <div className={styles.summary}>
       <div className={styles.balance}>
-        <span>Resultado estimado · {shortDate(range.from)} al {shortDate(range.to)}</span>
-        <strong>{current.partial ? "Pendiente" : money(current.result)}</strong>
-        {delta !== null ? <span>{delta > 0 ? "+" : ""}{money(delta)} frente al {shortDate(range.previousFrom)} – {shortDate(range.previousTo)}</span>
+        <span>{current.recordedDifference !== null ? "Diferencia provisional" : "Resultado estimado"} · {shortDate(range.from)} al {shortDate(range.to)}</span>
+        <strong>{current.recordedDifference !== null ? money(current.recordedDifference) : current.partial ? "Pendiente" : money(current.result)}</strong>
+        {current.partial ? <span>{current.recordedDifference !== null ? "Ingresos menos gastos registrados. Ganancia pendiente de verificar." : "Falta verificar el libro."}</span> : delta !== null ? <span>{delta > 0 ? "+" : ""}{money(delta)} frente al {shortDate(range.previousFrom)} – {shortDate(range.previousTo)}</span>
           : <span>Sin comparación completa</span>}
       </div>
+      <div className={styles.figures}>
       <dl>
         <div><dt>{current.partial ? "Ingresos registrados · parcial" : "Ingresos"}</dt><dd>{money(current.activity ? current.income : null)}</dd></div>
         <div><dt>{current.partial ? "Gastos registrados · parcial" : "Gastos"}</dt><dd>{money(current.activity ? current.expenses : null)}</dd></div>
-        <div><dt>Margen estimado</dt><dd>{percent(current.result, current.income)}</dd></div>
+        {current.result !== null && <div><dt>Margen estimado</dt><dd>{percent(current.result, current.income)}</dd></div>}
       </dl>
+      {current.feesOnly && <p className={styles.costNote}>Solo hay comisiones registradas. Revisa si faltan ingredientes, envases u otros gastos.</p>}
+      </div>
     </div>
     <p>Última sincronización en Nueva York · {ledger.config.lastSyncAt ? newYorkDateTime(ledger.config.lastSyncAt).replace("T", " ") : "Pendiente"}</p>
+    <div className={styles.channels}>
+      <section className={styles.receipts} aria-label="Cobros de pedidos">
+        <b>Cobrado en pedidos</b>
+        <strong>{count ? money(estimate.net) : samplePartial ? "—" : money(0)}</strong>
+        <p>{count} {count === 1 ? "pedido cobrado" : "pedidos cobrados"}{samplePartial ? " · parcial" : ""} · {shortDate(range.from)} al {shortDate(range.to)}</p>
+        <p>Antes de comisiones y gastos. No se suma al libro.</p>
+        {partial && <p>Solo pedidos cargados.</p>}
+        {mix.undated > 0 && <p>Sin fecha de cobro en el historial · {mix.undated}</p>}
+        {mix.excluded > 0 && <p>Sin modalidad en el período · {mix.excluded}</p>}
+      </section>
+      <details className={styles.receipts} aria-label="Saldo de pedidos">
+        <summary>
+          <b>Por cobrar ahora</b>
+          <strong>{partial && !pending.rows.length ? "—" : money(pending.total)}</strong>
+          <span>{pending.rows.length} {pending.rows.length === 1 ? "pedido" : "pedidos"} · Todas las fechas{partial ? " · parcial" : ""}</span>
+        </summary>
+        <p>Entregados ({pending.deliveredCount}) · {money(pending.deliveredTotal)}</p>
+        <p>Sin entregar ({pending.rows.length - pending.deliveredCount}) · {money(pending.total - pending.deliveredTotal)}</p>
+        {pending.rows.map(row => <div className={styles.pending} key={row.id}>
+          <div><b>{row.customer}</b><p>{row.number} · {row.delivered ? "Entregado" : "Sin entregar"}</p></div>
+          {onOpenPayment ? <button className="btn" aria-label={"Ver saldo de " + row.number} onClick={() => onOpenPayment(row.id)}>{money(row.dueCents)}</button> : <b>{money(row.dueCents)}</b>}
+        </div>)}
+      </details>
+    </div>
+    {current.partial && <div className={styles.warning}>
+      <div role="status">
+        <strong>Resultado pendiente de verificar</strong>
+        {current.reasons.map(reason => <p key={reason}>{reason}</p>)}
+        {current.blocking.length > 0 && <p>Los avisos son del historial contable. No indican pagos pendientes de clientes.</p>}
+      </div>
+      {current.blocking.length > 0 && <details>
+        <summary>Revisar avisos del libro ({current.blocking.length})</summary>
+        <ul>{current.blocking.map(issue => <li key={issue.id}>{issue.message}
+          {issue.orderId && onOpenPayment && orders.some(order => order.id === issue.orderId) &&
+            <button className="btn" onClick={() => onOpenPayment(issue.orderId!)}>{issue.sourceKey?.startsWith("refund") || orders.find(o => o.id === issue.orderId)?.cancelledAt ? "Ver pedido" : "Revisar cobro"}</button>}
+        </li>)}</ul>
+      </details>}
+      {!!ledger.config.lastSyncAt && <p>Para actualizar el libro, abre Gastos → Herramientas contables → Abrir libro y cuentas → Actualizar cobros.</p>}
+      <button className="btn" onClick={onExpenses}>Abrir Gastos</button>
+    </div>}
+    {mix.undated > 0 && onOpenPayment && <details className={styles.card}>
+      <summary>Pagos del historial sin fecha ({mix.undated})</summary>
+      <p>Estos pedidos ya figuran pagados. Falta saber en qué mes incluirlos. El libro también revisa pedidos cancelados.</p>
+      {mix.undatedOrders.map(order => <div className={styles.line} key={order.id}>
+        <b>{order.orderNum}</b>
+        <button className="btn" onClick={() => onOpenPayment(order.id)}>Revisar cobro</button>
+      </div>)}
+    </details>}
     <details className={styles.card}>
       <summary>Desglose y comparación mensual</summary>
       <p>Ingresos menos gastos registrados, con ajustes y comisiones del libro. Las compras se cuentan al registrarlas. El resultado depende de que hayas cargado todos los movimientos.</p>
@@ -190,6 +213,14 @@ export function ProfitReport({ sources, orders, partial, onExpenses, onCosts, on
           <div className={styles.margin}><b>{p.margin === null ? "Falta costo" : money(p.margin)}</b><p>{percent(p.margin, p.gross)}</p>
             {p.margin !== null && needsReview(p.margin, p.gross) && <span className={styles.flag}>{p.gross === 0 ? "Sin venta directa" : p.margin <= 0 ? "Sin margen positivo" : "Bajo el mínimo"}</span>}
           </div>
+          <dl className={styles.tiers} aria-label={"Margen por tarifa de " + p.name}>
+            {p.tiers.map(t => <div key={t.name}>
+              <dt>{t.name} · {t.units} uds. · {money(t.gross)}</dt>
+              <dd>{t.margin === null ? "Falta costo" : money(t.margin) + " · " + percent(t.margin, t.gross)}
+                {needsReview(t.margin, t.gross) && <span className={styles.flag}>{t.gross === 0 ? "Sin venta directa" : t.margin! <= 0 ? "Sin margen positivo" : "Bajo el mínimo"}</span>}
+              </dd>
+            </div>)}
+          </dl>
         </div>)}
         <p>Margen sobre las líneas de producto antes de descuentos del pedido, devoluciones, comisiones y reparto. Las presentaciones prorratean el costo entre sus piezas.</p>
       </div>

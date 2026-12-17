@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type Stripe from "stripe";
 import { DEFAULT_ACCOUNTS, defaultLedgerConfig, entryMovement, ledgerCsv, ledgerReport, makeSimpleLines, moneyCents, orderReceivable, parseStatementCsv, reverseLines, signedLine, statementCandidates, validLedgerDate, validLines, type LedgerEntry, type StatementRow } from "../accounting";
-import { projectExpense, projectOrder, projectRefund, projectStripe } from "../accountingSources";
+import { projectCancellation, projectExpense, projectOrder, projectRefund, projectStripe } from "../accountingSources";
+import { matchedHolds } from "../stripeHolds";
 import type { Order } from "../types";
 const config = { ...defaultLedgerConfig(), startDate: "2026-01-01" };
 const order = (patch: Partial<Order> = {}): Order => ({ id: "order1", orderNum: "NOT-001", paymentStatus: "paid", paymentMethod: "zelle", totalCents: 6000, customerName: "Test", paidAt: Date.parse("2026-04-10T15:00:00Z"), ...patch } as Order);
@@ -9,6 +10,35 @@ const row = (id: string, kind: LedgerEntry["kind"], date: string, lines: LedgerE
 const bt = (patch: Partial<Stripe.BalanceTransaction> = {}): Stripe.BalanceTransaction => ({ id: "txn_test", currency: "usd", amount: 6000, fee: 204, net: 5796, reporting_category: "charge", created: Date.parse("2026-04-10T15:00Z") / 1000, ...patch } as Stripe.BalanceTransaction);
 
 describe("cash accounting and signed cents", () => {
+  it("requires a corroborated external cancellation and leaves unknown dates or mixed sources for review", () => {
+    const createdAt = Date.parse("2026-04-12T02:00Z");
+    const o = order({ cancelledAt: createdAt, paymentStatus: "refunded", refundedCents: 6000 });
+    const meta = { orderId: o.id, refunded: true, refundedCents: 6000, operationId: "1" };
+    const event = { createdAt, meta };
+    expect(projectCancellation(o, [event], 0, config).entry?.date).toBe("2026-04-11");
+    for (const bad of [[], [{ meta }], [{ createdAt, meta: { ...meta, refunded: false } }],
+      [{ createdAt, meta: { ...meta, stripeRefundId: "re_1" } }], [{ createdAt, meta: { ...meta, refundedCents: 5000 } }],
+      [event, { createdAt, meta: { ...meta, operationId: "2" } }]]) {
+      expect(projectCancellation(o, bad, 0, config)).toMatchObject({ entry: null, preserve: true });
+    }
+    expect(projectCancellation({ ...o, paidAt: null }, [event], 0, config).preserve).toBe(true);
+    expect(projectCancellation(o, [event], 0, config, new Set(["1"])).preserve).toBe(true);
+    expect(projectCancellation(o, [event], 6000, config)).toMatchObject({ entry: null, issues: [] });
+    expect(projectCancellation({ ...o, paymentMethod: "card" }, [event], 0, config)).toMatchObject({ entry: null, issues: [] });
+  });
+  it("does not clear unrelated, ambiguous, fee-bearing or closed-period Stripe holds", () => {
+    const make = (amount: number, charge = "ch_one", fee = 0) => {
+      const p = projectStripe(bt({ amount, fee, net: amount - fee, id: "txn_" + amount,
+        description: "Delaying availability of " + charge + " to 2026-04-24 due to review.",
+        reporting_category: amount > 0 ? "advance" : "advance_funding" }), config);
+      return { entry: p.entry!, issue: p.issues[0] };
+    };
+    const a = make(1000), b = make(-1000);
+    expect(matchedHolds([a, b], config)).toHaveLength(1);
+    for (const group of [[a], [a, b, b], [a, make(-1000, "ch_other")], [a, make(-999)], [a, make(-1000, "ch_one", 10)]])
+      expect(matchedHolds(group, config)).toHaveLength(0);
+    expect(matchedHolds([a, b], { ...config, closedThrough: "2026-04-30" })).toHaveLength(0);
+  });
   it("does not silently turn a decimal comma into a hundredfold amount", () => { expect(moneyCents("10,50")).toBeNull(); expect(moneyCents("$1,234.56")).toBe(123456); expect(moneyCents("-0.10")).toBe(-10); expect(moneyCents("1.009")).toBeNull(); });
   it("validates real dates and balanced integer entries", () => { expect(validLedgerDate("2026-02-30")).toBe(false); expect(validLedgerDate("2024-02-29")).toBe(true); expect(validLines([signedLine("bank", 5000), signedLine("sales", -5000)], DEFAULT_ACCOUNTS)).toBe(true); expect(validLines([signedLine("bank", 5000), signedLine("sales", -4999)], DEFAULT_ACCOUNTS)).toBe(false); expect(validLines([signedLine("missing", 1), signedLine("sales", -1)], DEFAULT_ACCOUNTS)).toBe(false); });
   it("keeps loans, owner funding, opening balances and internal transfers out of income", () => {
