@@ -2,11 +2,12 @@
 import { useSyncExternalStore } from "react";
 import { CONSENT_MAX_AGE, CONSENT_VERSION, validAnalyticsConsent, type AnalyticsConsent } from "./analyticsConsent";
 import { validFunnelId } from "./funnel";
+import { GOOGLE_ANALYTICS_ENABLED } from "./googleAnalytics";
 
 export const PRIVACY_KEY = "nac_privacy_v1";
 export const PRIVACY_EVENT = "nac:privacy";
 const REVOKE_KEY = "nac_privacy_revocations_v1";
-type Preference = AnalyticsConsent & { analytics: boolean };
+type Preference = AnalyticsConsent & { analytics: boolean; google?: boolean };
 let storageUnavailable = false;
 export function privacySignal() {
   return typeof navigator !== "undefined" && (navigator.doNotTrack === "1"
@@ -27,6 +28,10 @@ export function analyticsConsent(): AnalyticsConsent | null {
   const pref = privacyPreference();
   if (storageUnavailable || !pref?.analytics || privacySignal()) return null;
   return { id: pref.id, version: pref.version, chosenAt: pref.chosenAt };
+}
+// Older grants never imply permission to send data to the newly disclosed provider.
+export function googleAnalyticsConsent(): boolean {
+  return GOOGLE_ANALYTICS_ENABLED && !!analyticsConsent() && storedPreference()?.google === true;
 }
 // A persistent, minimal queue lets withdrawal reach the server after an offline choice.
 const queued = new Set<string>();
@@ -64,12 +69,13 @@ function revoke(pref: Preference | null) {
   if (!pref?.analytics) return;
   readQueue(); queued.add(pref.id); persistQueue(); void flushPrivacyRevocations();
 }
-export function choosePrivacy(analytics: boolean): boolean {
+export function choosePrivacy(analytics: boolean, googleDisclosure = false): boolean {
   const previous = storedPreference();
   const allowed = analytics && !privacySignal();
   const next: Preference = {
     id: allowed && analyticsConsent() ? previous!.id : crypto.randomUUID(),
     version: CONSENT_VERSION, chosenAt: allowed && analyticsConsent() ? previous!.chosenAt : Date.now(), analytics: allowed,
+    ...(allowed && GOOGLE_ANALYTICS_ENABLED && (googleDisclosure || googleAnalyticsConsent()) ? { google: true } : {}),
   };
   // Opt-out takes effect locally before making any network request.
   try { localStorage.setItem(PRIVACY_KEY, JSON.stringify(next)); storageUnavailable = false; }
@@ -85,7 +91,7 @@ export function choosePrivacy(analytics: boolean): boolean {
 export function openPrivacyPreferences() { window.dispatchEvent(new Event("nac:open-privacy")); }
 function snapshot() {
   const pref = privacyPreference();
-  return JSON.stringify([pref?.analytics ?? null, analyticsConsent() !== null, privacySignal()]);
+  return JSON.stringify([pref?.analytics ?? null, analyticsConsent() !== null, privacySignal(), googleAnalyticsConsent()]);
 }
 const serverSnapshot = () => "";
 const subscribers = new Set<() => void>();
@@ -141,6 +147,6 @@ function subscribe(callback: () => void) {
 }
 export function usePrivacy() {
   const value = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
-  const [choice, allowed, signal] = value ? JSON.parse(value) as [boolean | null, boolean, boolean] : [null, false, false];
-  return { ready: !!value, choice, allowed, signal };
+  const [choice, allowed, signal, googleAllowed] = value ? JSON.parse(value) as [boolean | null, boolean, boolean, boolean] : [null, false, false, false];
+  return { ready: !!value, choice, allowed, signal, googleAllowed };
 }
