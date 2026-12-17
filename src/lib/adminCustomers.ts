@@ -1,30 +1,84 @@
 import type { Order } from './types';
 import type { CustomerMeta } from '@/app/api/admin/customer-meta/route';
-import { customerKeyOf } from './customerKey';
+import { customerKeyOf, isManualKey } from './customerKey';
+import { isAccountId } from './userDelete';
+import { normalizeWhatsappPhone } from './whatsappWorkspace';
 import { autoBadgesFor } from './badges';
 import { isTestOrder } from './kitchen';
 import { websitePayment } from './websiteSales';
 export interface AdminCustomer {
  key: string; name: string; email: string; phone: string; orders: Order[];
  count: number; active: number; pending: number; pendingCents: number; paidCents: number; lastAt: number;
+ linkedMeta: CustomerMeta[];
  badges: string[]; manualBadges: string[]; autoBadges: string[]; note: string; deletedAt: number | null; wholesale: boolean;
 }
+function orderContact(order: Order): string | null {
+ const email = order.customerEmail?.trim().toLowerCase();
+ const phone = normalizeWhatsappPhone(order.customerPhone);
+ return email && phone ? JSON.stringify([email, phone]) : null;
+}
+
+export function isUnregisteredCustomerKey(key: string): boolean {
+ return key.startsWith('guest_') || isManualKey(key);
+}
+
 export function adminCustomers(orders: Order[], metas: Record<string, CustomerMeta>): AdminCustomer[] {
- const groups = new Map<string, Order[]>();
- for (const o of orders) { if (isTestOrder(o, o.adminNote || '')) continue; const key = customerKeyOf(o); const list = groups.get(key) || []; list.push(o); groups.set(key,list); }
- return [...groups].map(([key, list]) => {
+ const groups = new Map<string, { orders: Order[]; linkedKeys: string[] }>();
+ const accountsByContact = new Map<string, Set<string>>();
+ for (const order of orders) {
+  if (isTestOrder(order, order.adminNote || '')) continue;
+  const key = customerKeyOf(order);
+  const group = groups.get(key) ?? { orders: [], linkedKeys: [] };
+  group.orders.push(order);
+  groups.set(key, group);
+  if (!isAccountId(key)) continue;
+  const contact = orderContact(order);
+  if (!contact) continue;
+  const accounts = accountsByContact.get(contact) ?? new Set<string>();
+  accounts.add(key);
+  accountsByContact.set(contact, accounts);
+ }
+
+ const unregisteredByContact = new Map<string, string>();
+ // Keep the oldest available guest/manual key when there is no account.
+ const unregistered = [...groups]
+  .filter(([key]) => isUnregisteredCustomerKey(key))
+  .map(([key, group]) => ({
+   key,
+   group,
+   firstAt: group.orders.reduce((oldest, order) => Math.min(oldest, order.createdAt), Infinity),
+  }))
+  .sort((a, b) => a.firstAt - b.firstAt || a.key.localeCompare(b.key));
+ for (const { key, group } of unregistered) {
+  const contact = orderContact(group.orders[0]);
+  if (!contact || group.orders.some(order => orderContact(order) !== contact)) continue;
+  const accounts = accountsByContact.get(contact);
+  const account = accounts?.size === 1 ? [...accounts][0] : undefined;
+  const targetKey = account && !metas[account]?.deletedAt ? account : unregisteredByContact.get(contact);
+  if (!targetKey) {
+   unregisteredByContact.set(contact, key);
+   continue;
+  }
+  const target = groups.get(targetKey)!;
+  for (const order of group.orders) target.orders.push(order);
+  target.linkedKeys.push(key);
+  groups.delete(key);
+ }
+ return [...groups].map(([key, { orders: list, linkedKeys }]) => {
   list.sort((a,b) => b.createdAt-a.createdAt); const latest = list[0], meta = metas[key];
   const valid = list.filter(o => !o.cancelledAt && o.paymentStatus !== 'refunded');
   const pending = valid.filter(o => o.paymentStatus === 'pending');
   const auto = autoBadgesFor({ orderCount: valid.length, paidCount: valid.filter(o => o.paymentStatus === 'paid').length });
   const manual = meta?.badges || [];
+  const linkedMeta = linkedKeys.flatMap(linkedKey => metas[linkedKey] ? [metas[linkedKey]] : []);
+  const badges = [...new Set([...auto, ...manual, ...linkedMeta.flatMap(m => m.badges ?? [])])];
   return { key, name: meta?.nameOverride || latest.customerName, email: meta?.emailOverride || latest.customerEmail || '', phone: meta?.phoneOverride ?? list.find(o => o.customerPhone)?.customerPhone ?? '', orders: list,
    count: list.length, active: valid.filter(o => o.status < 4).length, pending: pending.length, pendingCents: pending.reduce((sum,o) => sum+Math.max(0,o.totalCents),0), paidCents: list.reduce((sum,o) => sum+websitePayment(o).net,0), lastAt: latest.createdAt,
-   badges: [...new Set([...auto,...manual])], manualBadges: manual, autoBadges: auto, note: meta?.note || '', deletedAt: meta?.deletedAt || null, wholesale: valid.some(o => o.wholesale) || manual.includes('mayorista') };
+   linkedMeta, badges, manualBadges: manual, autoBadges: auto, note: meta?.note || '', deletedAt: meta?.deletedAt || null, wholesale: valid.some(o => o.wholesale) || badges.includes('mayorista') };
  }).sort((a,b) => b.lastAt-a.lastAt || a.key.localeCompare(b.key));
 }
 export function customerMatches(c: AdminCustomer, query: string) {
  const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const q = normalize(query.trim()), digits = query.replace(/\D/g,'');
- return !q || [c.name,c.email,c.phone,...c.orders.map(o=>o.orderNum)].some(value => normalize(value).includes(q)) || (digits.length >= 3 && c.phone.replace(/\D/g,'').includes(digits));
+ return !q || [c.name,c.email,c.phone,...c.orders.flatMap(o=>[o.orderNum,o.customerName || '',o.customerEmail || ''])].some(value => normalize(value).includes(q)) || (digits.length >= 3 && c.phone.replace(/\D/g,'').includes(digits));
 }

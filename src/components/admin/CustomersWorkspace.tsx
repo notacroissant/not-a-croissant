@@ -2,10 +2,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Order } from '@/lib/types';
 import type { CustomerMeta } from '@/app/api/admin/customer-meta/route';
-import { adminCustomers, customerMatches, type AdminCustomer } from '@/lib/adminCustomers';
+import { adminCustomers, customerMatches, isUnregisteredCustomerKey, type AdminCustomer } from '@/lib/adminCustomers';
 import { AUTO_BADGE_IDS, BUILTIN_BADGES, mergeBadges, type Badge } from '@/lib/badges';
 import { MANUAL_USER_ID, isAccountId } from '@/lib/userDelete';
-import { isManualKey } from '@/lib/customerKey';
+import { customerKeyOf } from '@/lib/customerKey';
 import { fmtCents } from '@/lib/format';
 import { formatPhoneInput, telHref } from '@/lib/phone';
 import { waLink } from '@/lib/whatsapp';
@@ -38,7 +38,7 @@ export default function CustomersWorkspace({orders,onOpen,badgeActions,metaActio
  useEffect(()=>{let live=true;setError('');setLoaded(false); void Promise.all([actions.current.badgeActions.list(),actions.current.metaActions.list()]).then(([badges,list])=>{if(!live)return;setCustom(badges);setMetas(Object.fromEntries(list.map(m=>[m.key,m])));setLoaded(true);}).catch(()=>{if(live)setError('No pudimos cargar las notas y etiquetas. Reintenta antes de editarlas.');});return()=>{live=false;};},[attempt]);
  const allBadges=useMemo(()=>mergeBadges(custom),[custom]);
  const customers=useMemo(()=>adminCustomers(orders,metas),[orders,metas]);
- const current=customers.find(c=>c.key===selected);
+ const current=customers.find(c=>c.key===selected || c.orders.some(o=>customerKeyOf(o)===selected));
  const byView=(c:AdminCustomer,key:string)=>key==='active'?c.active>0:key==='pending'?c.pending>0:key==='wholesale'?c.wholesale:true;
  const shown=customers.filter(c=>byView(c,view)&&(!tag||c.badges.includes(tag))&&customerMatches(c,q)).sort((a,b)=>sort==='name'?a.name.localeCompare(b.name):sort==='value'?b.paidCents-a.paidCents:b.lastAt-a.lastAt);
  async function reloadMetas(){try{const list=await metaActions.list();setMetas(Object.fromEntries(list.map(m=>[m.key,m])));}catch{setLoaded(false);setError('No se pudo actualizar la ficha. Reintenta para ver el estado actual.');}}
@@ -75,14 +75,19 @@ function CustomerDetails({c,allBadges,ready,onSave,onOpen,accountActions,onDelet
  async function save(patch:Patch,message:string){setBusy(true);setError('');setSaved('');try{await onSave(c.key,patch);setSaved(message);}catch(e){setError(e instanceof Error?e.message:'No se pudo guardar.');}finally{setBusy(false);}}
  const orders=c.orders.filter(o=>history==='all'||(history==='pending'?o.paymentStatus==='pending'&&!o.cancelledAt:o.status<4&&!o.cancelledAt&&o.paymentStatus!=='refunded'));
  return <div className={styles.workspace}>
-  <p>{c.email||'Sin email'} · {c.phone||'Sin teléfono'}{c.deletedAt?' · Cuenta eliminada':isManualKey(c.key)?' · Contacto sin cuenta':''}</p>
+  <p>{c.email||'Sin email'} · {c.phone||'Sin teléfono'}{c.deletedAt?' · Cuenta eliminada':isUnregisteredCustomerKey(c.key)?' · Contacto sin cuenta':''}</p>
   <div className={styles.contact}>{wa&&<a className="btn" href={wa} target="_blank" rel="noreferrer">WhatsApp</a>}{telHref(c.phone)&&<a className="btn" href={telHref(c.phone)!}>Llamar</a>}{c.email&&<a className="btn" href={`mailto:${encodeURIComponent(c.email)}`}>Email</a>}</div>
   <div className={styles.stats}><span><small>Pedidos</small><strong>{c.count}</strong></span><span><small>Activos</small><strong>{c.active}</strong></span><span><small>Cobrado neto</small><strong>{fmtCents(c.paidCents)}</strong></span><span><small>Por cobrar</small><strong>{fmtCents(c.pendingCents)}</strong></span></div>
   {error&&<p role="alert">{error}</p>}{saved&&<p role="status">{saved}</p>}
   <WorkTabs label="Ficha del cliente" disabled={busy} items={[
    {key:'orders',label:'Pedidos',content:<><div className={styles.filters}>{[['all','Todos'],['active','Activos'],['pending','Por cobrar']].map(([key,label])=><button key={key} aria-pressed={history===key} onClick={()=>setHistory(key)}>{label}</button>)}</div><div className={styles.history}>{orders.map(o=><OrderSummaryRow key={o.id} order={o} onOpen={onOpen}/>)}</div>{!orders.length&&<p>No hay pedidos en esta vista.</p>}</>},
    {key:'data',label:'Datos de contacto',content:<form onSubmit={e=>{e.preventDefault();void save(form,'Datos guardados.');}}><fieldset className={styles.form} disabled={!ready||busy}><label>Nombre<input className="field" required maxLength={120} value={form.name} onChange={e=>{setSaved('');setForm({...form,name:e.target.value});}}/></label><label>Teléfono<input className="field" type="tel" maxLength={40} value={form.phone} onChange={e=>{setSaved('');setForm({...form,phone:formatPhoneInput(e.target.value)});}}/></label><label>Email<input className="field" type="email" maxLength={200} value={form.email} onChange={e=>{setSaved('');setForm({...form,email:e.target.value});}}/></label><p className={styles.hint}>Estos datos se usan en la ficha. No cambian el email de acceso ni los datos de pedidos anteriores.</p><button className="btn btn-primary" type="submit">{busy?'Guardando…':'Guardar datos'}</button></fieldset></form>},
-   {key:'notes',label:'Notas y etiquetas',content:<fieldset className={styles.form} disabled={!ready||busy}><label>Nota interna<textarea className="field" rows={4} maxLength={500} value={note} onChange={e=>{setSaved('');setNote(e.target.value);}} placeholder="Preferencias y detalles para el equipo"/></label><button className="btn btn-primary" onClick={()=>void save({note},'Nota guardada.')}>{busy?'Guardando…':'Guardar nota'}</button><strong>Etiquetas</strong><div className={styles.tags}>{allBadges.map(b=>AUTO_BADGE_IDS.has(b.id)?(c.autoBadges.includes(b.id)?<span key={b.id}><BadgePill badge={b}/> <small>automática</small></span>:null):<BadgePill key={b.id} badge={b} active={c.manualBadges.includes(b.id)} onClick={()=>void save({badges:c.manualBadges.includes(b.id)?c.manualBadges.filter(id=>id!==b.id):[...c.manualBadges,b.id]},'Etiquetas guardadas.')}/>)}</div><p className={styles.hint}>«Nuevo» y «Frecuente» se calculan según los pedidos cargados.</p></fieldset>}
+   {key:'notes',label:'Notas y etiquetas',content:<><fieldset className={styles.form} disabled={!ready||busy}><label>Nota interna<textarea className="field" rows={4} maxLength={500} value={note} onChange={e=>{setSaved('');setNote(e.target.value);}} placeholder="Preferencias y detalles para el equipo"/></label><button className="btn btn-primary" onClick={()=>void save({note},'Nota guardada.')}>{busy?'Guardando…':'Guardar nota'}</button><strong>Etiquetas</strong><div className={styles.tags}>{allBadges.map(b=>AUTO_BADGE_IDS.has(b.id)?(c.autoBadges.includes(b.id)?<span key={b.id}><BadgePill badge={b}/> <small>automática</small></span>:null):<BadgePill key={b.id} badge={b} active={c.manualBadges.includes(b.id)} onClick={()=>void save({badges:c.manualBadges.includes(b.id)?c.manualBadges.filter(id=>id!==b.id):[...c.manualBadges,b.id]},'Etiquetas guardadas.')}/>)}</div><p className={styles.hint}>«Nuevo» y «Frecuente» se calculan según los pedidos cargados.</p></fieldset>
+    {c.linkedMeta.filter(m=>m.note||m.badges?.length).map(m=><div className={styles.notice} key={m.key}>
+     <strong>Notas y etiquetas de una ficha anterior</strong>
+     {m.note&&<p>{m.note}</p>}
+     <div className={styles.tags}>{(m.badges??[]).map(id=>{const badge=allBadges.find(b=>b.id===id);return badge?<BadgePill key={id} badge={badge}/>:null;})}</div>
+    </div>)}</>}
   ]}/>
   {ready&&isAccountId(c.key)&&!c.deletedAt&&<details className={styles.notice}><summary>Administrar cuenta</summary><DeleteAccountBlock uid={c.key} fallbackName={c.name} actions={accountActions} onDeleted={onDeleted}/></details>}
  </div>;
