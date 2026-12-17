@@ -7,7 +7,7 @@ import PrepaidPlanFields from "@/components/admin/PrepaidPlanFields";
 
 import ShareOrderLink from "@/components/admin/ShareOrderLink";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useCart } from "@/context/CartContext";
+import { useOrderCatalog, wholesaleLabel } from "./useOrderCatalog";
 import { useAuth } from "@/context/AuthContext";
 import { normalizeCode } from "@/lib/coupon";
 import { isThanksgivingCode, THANKSGIVING_DELIVERY_DATE } from "@/lib/thanksgivingCheckout";
@@ -117,7 +117,7 @@ function ListaDePrecios({
 }
 
 export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, onCreated, aiDraft }: { aiDraft?: WhatsappOrderDraft; showTrigger?: boolean; onCreated?: (id: string) => void; onCreate: (payload: Record<string, unknown>) => Promise<string | null>; autoOpen?: number; orders?: Order[] }) {
-  const { catalog } = useCart();
+  const [open, setOpen] = useState(false);
   const { getToken } = useAuth();
   const store = useStoreConfig();
   // A precio mayorista, el catálogo entero se cuenta con la otra lista. No hay
@@ -125,12 +125,12 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
   // los totales, los escalones y el resumen de abajo siguen siendo el mismo
   // código que en un pedido normal.
   const [wholesale, setWholesale] = useState(false);
+  const { catalog, notice } = useOrderCatalog(open && wholesale);
   const activos = catalog.filter((p) => p.active !== false);
   const products = wholesale ? activos.map(wholesaleView) : activos;
   const sinMayorista = wholesale ? missingWholesale(activos) : [];
   const today = toDateInput(new Date());
 
-  const [open, setOpen] = useState(false);
   // The floating "＋" bumps `autoOpen` to land here with the form expanded.
   useEffect(() => {
     if (autoOpen) setOpen(true);
@@ -287,7 +287,7 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
   }
 
   async function submit() {
-    if (submitLock.current) return;
+    if (submitLock.current || notice) return;
     setMsg("");
     if (aiDraft && (!aiReviewed || !validLedgerDate(date) || !fulfillment || paid || weeklyPlan)) { setMsg("Revisa fecha y modalidad, y confirma la revisión. Este borrador se crea pendiente de pago."); return; }
     if (!name.trim()) { setMsg("Falta el nombre."); return; }
@@ -323,6 +323,7 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
         paid,
         paymentMethod: method,
         wholesale,
+        ...(wholesale ? { expectedItemsCents: itemsCents } : {}),
         ...(appliedCoupon ? { couponCode: appliedCoupon.code } : {}),
         ...(envioAMano ? { deliveryFeeCents: envioCents } : {}),
         notes: notes.trim() || null,
@@ -380,7 +381,7 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
           <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontWeight: 700, fontSize: 15 }}>
               <span>{weeklyPlan ? `Total · ${Number.isInteger(weeks) ? weeks : "—"} entregas` : "Total"}{fee > 0 ? " (con envío)" : ""}</span>
-              <span style={{ color: "var(--terracotta)" }}>{fmtCents(total * (weeklyPlan ? (Number.isInteger(weeks) ? weeks : 0) : 1))}</span>
+              <span style={{ color: "var(--terracotta)" }}>{notice ? "—" : fmtCents(total * (weeklyPlan ? (Number.isInteger(weeks) ? weeks : 0) : 1))}</span>
             </div>
             {appliedCoupon && <div role="status" style={{ fontSize: 12, display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8 }}>
               <span>{appliedCoupon.code} · Descuento −{fmtCents(appliedCoupon.discountCents)}</span>
@@ -460,11 +461,12 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
           escondida abajo porque cambia todos los números que hay debajo: verla
           después de haber cargado el pedido es verla tarde. */}
       <ListaDePrecios wholesale={wholesale} onChange={setWholesale} sinMayorista={sinMayorista} />
+      {notice}
 
       <SectionLabel>Productos</SectionLabel>
       {products.map((p) => (
         <div key={p.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-          <div style={{ fontSize: 13.5, flex: 1, minWidth: 0 }}>{p.emoji} {p.nameEs} <span style={{ color: "var(--text-faint)", fontSize: 12 }}>· {fmtCents(p.priceCents)}</span></div>
+          <div style={{ fontSize: 13.5, flex: 1, minWidth: 0 }}>{p.emoji} {p.nameEs} <span style={{ color: "var(--text-faint)", fontSize: 12 }}>· {wholesale ? wholesaleLabel(p) : fmtCents(p.priceCents)}</span></div>
           {/* Tocando el número sale el teclado: treinta docenas son treinta
               toques con los botones, y eso en un pedido mayorista es absurdo. */}
           <QtyStepper

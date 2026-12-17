@@ -342,6 +342,15 @@ describe.skipIf(!HAY_EMULADOR)("editar un pedido contra Firestore", () => {
   // El error caro que esto evita: tocar la cantidad de un pedido de un café y
   // que se repreciara solo a precio de mostrador. Aquí se comprueba de punta a
   // punta, con el precio mayorista guardado en el documento del producto.
+  it("no modifica el pedido si el subtotal mayorista ya no coincide", async () => {
+    await sembrar([linea("cf", 2)], { cf: 100 }, { wholesale: true });
+    await db.doc("products/cf").set({ wholesalePriceCents: 2500 }, { merge: true });
+    const before = await pedido();
+    const response = await editar({ items: [{ productId: "cf", qty: 3 }], expectedItemsCents: 9000 });
+    expect(response.status).toBe(409);
+    expect(await pedido()).toEqual(before);
+  });
+
   it("un pedido mayorista se sigue editando a precio mayorista", async () => {
     await sembrar([{ ...linea("cf", 2), lineTotalCents: 4400, unitPriceCents: 2200 }], {}, {
       wholesale: true,

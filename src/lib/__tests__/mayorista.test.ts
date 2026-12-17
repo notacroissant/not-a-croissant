@@ -64,6 +64,14 @@ describe("la segunda lista de precios", () => {
     expect(lineTotalCents(w, 12)).toBe(4200);
   });
 
+  it("aplica la docena mayorista de rellenas aunque no haya tarifa para piezas sueltas", () => {
+    const p = mayorista(DL, { wholesalePriceCents: null, wholesaleDozenPriceCents: 3600 });
+    expect(lineTotalCents(wholesaleView(p), 12)).toBe(3600);
+    expect(lineTotalCents(wholesaleView(p), 14)).toBe(3600 + 2 * DL.priceCents);
+    expect(lineTotalCents(p, 12)).toBe(5000);
+    expect(missingWholesale([p])).toEqual([]);
+  });
+
   it("nombra los productos que se quedaron sin precio mayorista", () => {
     const lista: Product[] = [
       mayorista(CF, { wholesalePriceCents: 2200 }),

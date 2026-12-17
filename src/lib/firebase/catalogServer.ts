@@ -21,14 +21,17 @@ export async function getActiveCatalog(): Promise<Product[]> {
     .sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
-export async function getCatalogById(): Promise<Record<string, Product>> {
+export async function getCatalogById(options?: { requireLive: boolean }): Promise<Record<string, Product>> {
   try {
     const snap = await adminDb().collection("products").get();
+    if (options?.requireLive && snap.empty) throw new Error("Catálogo vacío");
     const docs: Record<string, Record<string, unknown>> = {};
     snap.forEach((doc) => (docs[doc.id] = doc.data()));
     const list = buildCatalog(docs);
     return Object.fromEntries(list.map((p) => [p.id, p]));
-  } catch {
+  } catch (error) {
+    // Never replace an unavailable private price list with public defaults.
+    if (options?.requireLive) throw error;
     // Firestore unreachable/misconfigured → use the code catalog as-is.
     return { ...CATALOG_BY_ID };
   }

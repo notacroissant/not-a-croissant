@@ -423,7 +423,7 @@ export function ProductRow({
             {product.unit === "unit" && (
               <PriceField
                 label="Mayorista · la docena (12 unidades)"
-                help="Precio mayorista por llevar 12. Vacío = se cobran 12 × el precio mayorista de unidad."
+                help="Se aplica a cada grupo de 12. Las unidades sueltas usan el precio mayorista por unidad si está configurado o el normal si se dejó vacío."
                 value={wsDzStr}
                 onChange={setWsDzStr}
                 valid={validWsDz}

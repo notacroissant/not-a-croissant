@@ -8,7 +8,7 @@ import QtyStepper from "@/components/ui/QtyStepper";
 import { IconLabel } from "@/components/ui/Icon";
 import SectionLabel from "@/components/ui/SectionLabel";
 import HelpTip from "@/components/ui/HelpTip";
-import { useCart } from "@/context/CartContext";
+import { useOrderCatalog, wholesaleLabel } from "./useOrderCatalog";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import { customerSteps, smallestStep, snapQtyAdmin, wholesaleView } from "@/lib/catalog";
 import { fmtCents, fmtQty } from "@/lib/format";
@@ -68,7 +68,7 @@ export default function EditarPedido({
   /** Fijar el estado del pedido, también hacia atrás. */
   onStatus: (status: number) => Promise<string | null>;
 }) {
-  const { catalog } = useCart();
+  const { catalog, notice } = useOrderCatalog(open && !!order.wholesale);
   const store = useStoreConfig();
 
   // El catálogo de esta pantalla: lo que está a la venta MÁS lo que este pedido
@@ -165,7 +165,7 @@ export default function EditarPedido({
   const faltaMotivo = missingDiscountReason(order, next);
 
   async function guardar() {
-    if (saveLock.current) return;
+    if (saveLock.current || notice) return;
     setError("");
     if (outcome.kind === "refund") {
       setError(`Primero devuelve ${fmtCents(outcome.cents)} desde Reembolsar en el pedido. Después podrás guardar este cambio.`);
@@ -193,6 +193,7 @@ export default function EditarPedido({
       const err = await onSave({
         orderId: order.id,
         items: lines,
+        ...(order.wholesale ? { expectedItemsCents: next.itemsCents } : {}),
         discount,
         ...(entrega === "delivery" && (cambiaDireccion || cambiaEntrega) ? { deliveryAreaException } : {}),
         ...(cambiaDireccion && !cambiaEntrega ? { address: dir } : {}),
@@ -215,6 +216,8 @@ export default function EditarPedido({
   }
 
   const Frame = embedded ? InlineEditor : Sheet;
+  if (notice) return <Frame open={open} onClose={onClose} title={`Editar ${order.orderNum}`}
+    subtitle="Precios mayoristas" footer={<button className="btn" onClick={onClose}>Cerrar</button>}>{notice}</Frame>;
   return (
     <Frame
       open={open}
@@ -262,7 +265,7 @@ export default function EditarPedido({
             <div key={p.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
               <div style={{ fontSize: 13.5, flex: 1, minWidth: 0 }}>
                 {p.emoji} {p.nameEs}
-                <span style={{ color: "var(--text-faint)", fontSize: 12 }}> · {fmtCents(p.priceCents)}</span>
+                <span style={{ color: "var(--text-faint)", fontSize: 12 }}> · {order.wholesale ? wholesaleLabel(p) : fmtCents(p.priceCents)}</span>
                 {/* En línea y no debajo: partido en dos renglones, el escalón de
                     al lado deja de estar a la altura del nombre y la fila se ve
                     torcida justo en la que acabas de tocar. */}
