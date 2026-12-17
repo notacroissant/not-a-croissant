@@ -29,7 +29,7 @@ describe("staff order acceptance", () => {
       ["payment", "waiting", "Esperando cliente"],
       ["production", "blocked", "No preparar"],
     ]);
-    expect(adminOrderReadiness(confirmed)[0].detail).toContain("2026-11-13");
+    expect(adminOrderReadiness(confirmed)[0].detail).toBe("viernes, 13 de nov");
   });
   it("needs a bank check after a receipt, not a second payment request", () => {
     const proof = base({confirmedDate: "2026-11-13", zelleProofUrl: "synthetic-proof"});

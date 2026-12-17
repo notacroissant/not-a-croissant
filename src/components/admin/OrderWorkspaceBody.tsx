@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Order, Fulfillment } from "@/lib/types";
 import type { OrderActions, OrderWorkspaceTab } from "./orderWorkspaceTypes";
-import { effectiveTimeSlot, timeSlotLabel, type TimeSlot } from "@/lib/serviceSchedule";
+import { effectiveTimeSlot, serviceDateLabel, timeSlotLabel, type TimeSlot } from "@/lib/serviceSchedule";
 import OrderStatusBadge from "./OrderStatusBadge";
 import { describeItems, fmtCents, formatOrderDate, formatAddress, mapsUrl } from "@/lib/format";
 import { invoiceBlocker } from "@/lib/invoice";
@@ -27,14 +27,16 @@ const PAY_LABEL: Record<string, string> = { apple: "Apple Pay", google: "Google 
 
 /** Shows the confirmed date (✅) if set, else the customer's preferred date (a coordinar). */
 function DateLine({ order: o, mt }: { order: Order; mt: number }) {
+  const date = o.confirmedDate || o.pickupDate;
   return <div style={{ marginTop: mt, fontSize: 12, color: "var(--maroon)" }}>
-    <IconLabel name="calendar" size={13}>{o.confirmedDate ? `${o.confirmedDate} · confirmada` : o.pickupDate ? `${o.pickupDate} · a coordinar` : "Sin fecha"}</IconLabel>
+    <IconLabel name="calendar" size={13}>{date ? `${serviceDateLabel(date, "es", "weekday")} · ${o.confirmedDate ? "confirmada" : "a coordinar"}` : "Sin fecha"}</IconLabel>
     <div style={{ fontWeight: 700, marginTop: 3 }}>{timeSlotLabel(effectiveTimeSlot(o))}{o.deliveryException ? " · reparto excepcional" : ""}</div>
   </div>;
 }
 
 export default function OrderWorkspaceBody({ order: o, actions, onVerify, initialTab = "pedido", onReturnToConversation }: { onReturnToConversation?: () => void; initialTab?: OrderWorkspaceTab; order: Order; actions: OrderActions; onVerify: (order: Order) => Promise<void> }) {
   const fulfillment = o.fulfillment as Fulfillment;
+  const serviceDate = o.confirmedDate || o.pickupDate;
   const cancelled = !!o.cancelledAt;
   const [active, setActive] = useState<string>(initialTab);
   const [editorVersion, setEditorVersion] = useState(0);
@@ -180,7 +182,7 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
         <p className={styles.products}>{describeItems(o.items)}</p>
         <dl className={styles.facts}>
           <div><dt>Total · {PAY_LABEL[o.paymentMethod] ?? o.paymentMethod}</dt><dd>{fmtCents(o.totalCents)}<small>{payment.dueCents > 0 ? `Por cobrar ${fmtCents(payment.dueCents)}` : payment.label}</small></dd></div>
-          <div><dt>{fulfillment === "delivery" ? "Entrega" : "Retiro"}</dt><dd>{o.confirmedDate || o.pickupDate || "Sin fecha"}<small>{o.confirmedDate ? "Confirmada" : o.pickupDate ? "Solicitada · sin confirmar" : "Por coordinar"} · {timeSlotLabel(effectiveSlot)}</small></dd></div>
+          <div><dt>{fulfillment === "delivery" ? "Entrega" : "Retiro"}</dt><dd>{serviceDate ? serviceDateLabel(serviceDate, "es", "weekday") : "Sin fecha"}<small>{o.confirmedDate ? "Confirmada" : o.pickupDate ? "Solicitada · sin confirmar" : "Por coordinar"} · {timeSlotLabel(effectiveSlot)}</small></dd></div>
         </dl>
       </div>
       <ol className={styles.readiness} aria-label="Dónde está este pedido">
@@ -206,7 +208,7 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
             <div style={{ marginTop: 10 }}><TimeSlotPicker value={slotVal} onChange={setSlotVal} confirmed /></div>
             {fulfillment === "delivery" && <p style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 6 }}>Una fecha fuera del calendario habitual se acuerda como excepción solo para este pedido.</p>}
             {o.pickupDate && !o.confirmedDate && (
-              <div style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 4 }}>Preferida del cliente: {o.pickupDate}</div>
+              <div style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 4 }}>Preferida del cliente: {serviceDateLabel(o.pickupDate, "es", "weekday")}</div>
             )}
             {deliveryDraft.conflict && <div className={styles.conflict} role="alert"><p>La fecha o franja cambió mientras editabas. Tu borrador sigue aquí. Elige qué conservar antes de guardar.</p><div><button type="button" className="btn" onClick={() => { deliveryDraft.useRemote(); setDateSaved(false); }}>Cargar fecha guardada</button><button type="button" className="btn" onClick={deliveryDraft.keepDraft}>Conservar mi fecha</button></div></div>}
             <button onClick={confirmDate} className="btn btn-terracotta" disabled={!!actionBusy || !dateVal || deliveryDraft.conflict || addressNeedsReview} style={{ marginTop: 8, padding: "11px 14px", fontSize: 12 }}>
