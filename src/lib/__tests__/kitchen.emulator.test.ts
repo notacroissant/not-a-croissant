@@ -182,6 +182,20 @@ describe.skipIf(!emulator)("kitchen workflow against Firestore", () => {
     await db.doc("orders/one").update({ items: [{ productId: "cf", name: "Clásicas", unit: "dozen", qty: 2 }] });
     await expect(changeKitchenOrder({ orderId: "one", version: await version(), action: "ready" }, "kitchen", "kitchen")).rejects.toThrow(/Revisa/);
   });
+  it("approves an already scheduled order without editing it or notifying the customer again", async () => {
+    const ref = db.doc("orders/one");
+    await ref.update({ paymentStatus: "pending", timeSlot: "morning", confirmedTimeSlot: "morning" });
+    const before = (await ref.get()).data();
+    const response = await api.POST(new Request("http://test/api/kitchen", {
+      method: "POST", headers: { authorization: "Bearer admin", "content-type": "application/json" },
+      body: JSON.stringify({ orderId: "one", version: await version(), action: "approve" }),
+    }));
+    expect(response.status).toBe(200);
+    for (const [callback] of vi.mocked(after).mock.calls) if (typeof callback === "function") await callback();
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect((await ref.get()).data()).toEqual(before);
+    expect((await loadKitchen(DAY, "kitchen", "kitchen")).orders[0]).toMatchObject({ stage: "queued", approved: true, paymentPending: true });
+  });
   it("notifies once for ready and once for a changed date, not for a release alone", async () => {
     const post = async (patch: object) => api.POST(new Request("http://test/api/kitchen", { method: "POST", headers: { authorization: "Bearer admin", "content-type": "application/json" }, body: JSON.stringify({ orderId: "one", version: await version(), ...patch }) }));
     await db.doc("orders/one").update({ confirmedDate: null, paymentStatus: "pending" });

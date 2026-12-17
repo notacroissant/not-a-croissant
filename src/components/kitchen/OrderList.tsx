@@ -6,7 +6,7 @@ import OrderCard from "./OrderCard";
 export default function OrderList({ orders, date, toolbar, admin, disabled, onReady, onAdvance, onUndo, onReview, onReadyMany }: {
   orders: KitchenOrder[]; date: string; toolbar?: ReactNode; admin: boolean; disabled: boolean;
   onReady: (order: KitchenOrder) => void; onAdvance: (order: KitchenOrder) => void;
-  onUndo: (order: KitchenOrder) => void; onReview: (order: KitchenOrder) => void;
+  onUndo: (order: KitchenOrder) => void; onReview: (order: KitchenOrder, action: "confirm" | "approve") => void;
   onReadyMany: (orders: KitchenOrder[]) => Promise<boolean>;
 }) {
   const [selecting, setSelecting] = useState(false);
@@ -29,7 +29,7 @@ export default function OrderList({ orders, date, toolbar, admin, disabled, onRe
       {selecting && <small>Solo pedidos confirmados para preparar · máximo {MAX_READY_BATCH} por tanda.</small>}
       {changed && <p role="alert">La selección cambió. Revisa los pedidos y vuelve a seleccionarlos antes de continuar.</p>}
     </div>
-    <div className="kitchen-cards">{orders.map(order => <OrderCard key={order.id} order={order} admin={admin} disabled={busy} onReady={() => onReady(order)} onAdvance={() => onAdvance(order)} onUndo={() => onUndo(order)} onReview={() => onReview(order)} selection={selecting ? { checked: selected.some(o => o.id === order.id), disabled: !eligible.some(o => o.id === order.id) || (selected.length >= MAX_READY_BATCH && !selected.some(o => o.id === order.id)), onChange: checked => setSelected(previous => checked ? previous.length >= MAX_READY_BATCH ? previous : [...previous.filter(o => o.id !== order.id), order] : previous.filter(o => o.id !== order.id)) } : undefined} />)}</div>
+    <div className="kitchen-cards">{orders.map(order => <OrderCard key={order.id} order={order} admin={admin} disabled={busy} onReady={() => onReady(order)} onAdvance={() => onAdvance(order)} onUndo={() => onUndo(order)} onReview={action => onReview(order, action)} selection={selecting ? { checked: selected.some(o => o.id === order.id), disabled: !eligible.some(o => o.id === order.id) || (selected.length >= MAX_READY_BATCH && !selected.some(o => o.id === order.id)), onChange: checked => setSelected(previous => checked ? previous.length >= MAX_READY_BATCH ? previous : [...previous.filter(o => o.id !== order.id), order] : previous.filter(o => o.id !== order.id)) } : undefined} />)}</div>
     {confirming && <BatchConfirmation orders={selected} busy={saving} blocked={disabled} changed={changed} onClose={() => setConfirming(false)} onConfirm={() => void save()} />}
   </>;
 }

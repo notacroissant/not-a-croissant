@@ -3,7 +3,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { useKitchen } from "@/components/kitchen/useKitchen";
 import { useKitchenToday } from "@/components/kitchen/useKitchenToday";
 import OrderActions from "@/components/kitchen/OrderActions";
-import Confirmation, { handoffConfirmation, reviewConfirmation, type KitchenConfirmation } from "@/components/kitchen/Confirmation";
+import Confirmation, { handoffConfirmation, kitchenChangeMessage, reviewConfirmation, type KitchenConfirmation } from "@/components/kitchen/Confirmation";
 import type { KitchenOrder } from "@/lib/kitchen";
 import type { Order } from "@/lib/types";
 
@@ -11,7 +11,7 @@ interface WorkflowContext {
   kitchen: ReturnType<typeof useKitchen>;
   disabled: boolean;
   change: (order: KitchenOrder, action: string, extra?: object) => Promise<void>;
-  review: (order: KitchenOrder) => void;
+  review: (order: KitchenOrder, action: "confirm" | "approve") => void;
   advance: (order: KitchenOrder) => void;
 }
 const Context = createContext<WorkflowContext | null>(null);
@@ -29,7 +29,7 @@ export function OrderWorkflowProvider({ children, orderId = "" }: { children: Re
     if (await kitchen.change(order, action, extra)) {
       setFocus(order.id);
       setConfirmation(null);
-      setMessage(action === "undo" ? "Estado corregido. Los avisos ya enviados no se retiran." : `${order.orderNum}: ${action === "ready" ? "marcado como listo" : "cambio guardado"}.`);
+      setMessage(kitchenChangeMessage(order, action, extra));
     }
   }
   function advance(order: KitchenOrder) {
@@ -37,7 +37,7 @@ export function OrderWorkflowProvider({ children, orderId = "" }: { children: Re
     if (order.status >= 2 && order.paymentPending) setConfirmation(handoffConfirmation(order));
     else void change(order, "advance");
   }
-  return <Context.Provider value={{ kitchen, disabled, change, advance, review: order => { kitchen.clearActionError(); setConfirmation(reviewConfirmation(order, today)); } }}>
+  return <Context.Provider value={{ kitchen, disabled, change, advance, review: (order, action) => { kitchen.clearActionError(); setConfirmation(reviewConfirmation(order, today, action)); } }}>
     {(kitchen.actionError || kitchen.error || (kitchen.data && kitchen.stale)) && <div className="workflow-notice" role="alert">{kitchen.actionError || kitchen.error || "Actualizando los pedidos. Los cambios están pausados hasta recuperar la conexión."}<button onClick={kitchen.refresh} disabled={kitchen.refreshing}>Actualizar</button>{kitchen.actionError && <button onClick={kitchen.clearActionError}>Cerrar aviso</button>}</div>}
     {message && <div className="workflow-notice" role="status">{message}{undo && <button disabled={disabled} onClick={() => void change(undo, "undo")}>Deshacer · {undo.orderNum}</button>}<button onClick={() => setMessage("")}>Cerrar aviso</button></div>}
     {children}
@@ -51,5 +51,5 @@ export default function PanelOrderWorkflow({ order }: { order: Order }) {
   const view = context.kitchen.data?.orders.find(o => o.id === order.id);
   if (!view) return order.status >= 4 ? <p>Pedido entregado.</p> : <div className="order-workflow"><button disabled>Comprobando estado…</button></div>;
   if (view.stage === "excluded") return <p>Pedido excluido de producción.</p>;
-  return <OrderActions order={view} admin={context.kitchen.data?.role === "admin"} disabled={context.disabled} onReady={() => void context.change(view, "ready")} onAdvance={() => context.advance(view)} onUndo={() => void context.change(view, "undo")} onReview={() => context.review(view)} />;
+  return <OrderActions order={view} admin={context.kitchen.data?.role === "admin"} disabled={context.disabled} onReady={() => void context.change(view, "ready")} onAdvance={() => context.advance(view)} onUndo={() => void context.change(view, "undo")} onReview={action => context.review(view, action)} />;
 }

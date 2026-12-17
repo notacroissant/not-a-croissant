@@ -33,8 +33,11 @@ export interface KitchenData {
 }
 
 export const MAX_READY_BATCH = 20;
+export function hasValidKitchenProducts(o: KitchenOrder): boolean {
+  return o.lines.length > 0 && o.lines.every(l => l.units !== null && l.kind !== "unknown");
+}
 export function canMarkKitchenReady(o: KitchenOrder): boolean {
-  return o.stage !== "excluded" && (o.status === 0 || o.status === 1) && o.confirmed && (o.paid || o.approved) && o.lines.length > 0 && o.lines.every(l => l.units !== null && l.kind !== "unknown");
+  return o.stage !== "excluded" && (o.status === 0 || o.status === 1) && o.confirmed && (o.paid || o.approved) && hasValidKitchenProducts(o);
 }
 export function needsKitchenAttention(o: KitchenOrder): boolean { return o.stage !== "excluded" && o.stage !== "done"; }
 export function compareKitchenPriority(a: KitchenOrder, b: KitchenOrder): number {

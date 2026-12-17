@@ -16,7 +16,7 @@ import ProductionSummary from "./ProductionSummary";
 import ProductionTable from "./ProductionTable";
 import OrderList from "./OrderList";
 import OrdersOverview from "./OrdersOverview";
-import Confirmation, { handoffConfirmation, reviewConfirmation, type KitchenConfirmation } from "./Confirmation";
+import Confirmation, { handoffConfirmation, kitchenChangeMessage, reviewConfirmation, type KitchenConfirmation } from "./Confirmation";
 import type { KitchenFilter as Filter } from "@/lib/kitchenNavigation";
 import "./hub.css";
 
@@ -64,6 +64,9 @@ export default function Hub({ demo = false }: { demo?: boolean }) {
     if (demo) {
       setSample(previous => previous && ({ ...previous, orders: previous.orders.map(o => {
         if (o.id !== order.id) return o;
+        if (action === "approve") {
+          return { ...o, version: `demo-${Date.now()}`, approved: true, reasons: [], stage: "queued", canUndo: false, undoStatus: null };
+        }
         if (action === "confirm") {
           const patch = extra as { date: string; timeSlot: TimeSlot | null; allowUnpaid: boolean };
           const approved = patch.allowUnpaid || (o.date === patch.date && (o.timeSlot ?? null) === patch.timeSlot && o.approved);
@@ -80,7 +83,7 @@ export default function Hub({ demo = false }: { demo?: boolean }) {
     const ok = await real.change(order, action, extra);
     if (ok) {
       setLastChangeId(["ready", "advance"].includes(action) ? order.id : null);
-      setMessage(action === "undo" ? "Estado corregido. Los avisos ya enviados no se retiran." : `${order.orderNum}: ${action === "ready" ? "marcado como listo" : "cambio guardado"}.`);
+      setMessage(kitchenChangeMessage(order, action, extra));
       setConfirm(null);
     }
     else setMessage("No se confirmó el cambio. Revisa el aviso y el estado actualizado antes de repetirlo.");
@@ -90,7 +93,7 @@ export default function Hub({ demo = false }: { demo?: boolean }) {
     if (o.status >= 2 && o.paymentPending) setConfirm(handoffConfirmation(o));
     else void change(o, "advance");
   }
-  function reviewOrder(o: KitchenOrder) { real.clearActionError(); setConfirm(reviewConfirmation(o, date)); }
+  function reviewOrder(o: KitchenOrder, action: "confirm" | "approve") { real.clearActionError(); setConfirm(reviewConfirmation(o, date, action)); }
   async function readyMany(orders: KitchenOrder[]) {
     if (disabled || orders.some(o => !canMarkKitchenReady(o))) return false;
     if (demo) {
@@ -138,7 +141,7 @@ export default function Hub({ demo = false }: { demo?: boolean }) {
     {data?.complete === false && <div className="kitchen-warning" role="alert">Hay más pedidos de los que puede mostrar esta vista. Los totales están ocultos para evitar una producción incompleta. Revisa el panel.</div>}
     {!demo && real.newOrders.length > 0 && <div className="kitchen-new" role="status"><strong>{real.newOrders.length} pedido{real.newOrders.length > 1 ? "s" : ""} nuevo{real.newOrders.length > 1 ? "s" : ""} o confirmado{real.newOrders.length > 1 ? "s" : ""}</strong><button onClick={() => showOrders("new")}>Ver avisos</button><button onClick={() => { real.acknowledge(); if (filter === "new") setFilter("all"); }}>Revisado · silenciar</button></div>}
     {message && <div className="kitchen-message" role="status">{message}{batchDone && <button onClick={() => showOrders("ready")}>Ver listos y deshacer</button>}{undoOrder && <button disabled={disabled} onClick={() => void change(undoOrder, "undo")}>Deshacer · {undoOrder.orderNum}</button>}<button onClick={() => setMessage("")} aria-label="Cerrar aviso">×</button></div>}
-    {help && <section className="kitchen-help"><h2>Cómo usar el obrador</h2><p>Elige el día de entrega. El resumen cuenta piezas reales: una docena son 12 y media docena son 6. Las rellenas ya están incluidas en el total de horno.</p><p>La lista muestra todos los productos previstos para el día, incluidos los pedidos que esperan confirmación. La columna “Por revisar” indica las unidades sin fecha confirmada o sin pago. Administración puede autorizar su preparación sin marcar el pago como cobrado. Los pedidos de prueba, cancelados y reembolsados se excluyen.</p><p>Confirma el pedido una vez y, cuando esté preparado y empaquetado, toca “Marcar listo”. Se avisará al cliente. En Más opciones puedes registrar el inicio de preparación si te resulta útil; es opcional. Seleccionar pedidos permite marcar como listos varios pedidos preparados en una tanda. Por atender muestra los pendientes; los entregados tienen su propio filtro y siguen contando en producción. Los pedidos listos y entregados siguen en el total previsto y en el confirmado del día. Los congelados se apartan y empaquetan: no se suman al horno.</p><p>En Opciones puedes activar el sonido, mantener la pantalla encendida e imprimir. Mantén esta pantalla visible. Los avisos se repiten cada 20 segundos hasta revisarlos. Si se pierde la conexión, el hub conserva la última lectura y pausa los cambios.</p><p>Para instalarlo en la tablet: abre este hub en Chrome y usa su menú → Añadir a la pantalla de inicio o Instalar aplicación. Al abrirlo seguirá pidiendo una cuenta autorizada.</p><Link href="/demo/obrador">Practicar con pedidos ficticios →</Link></section>}
+    {help && <section className="kitchen-help"><h2>Cómo usar el obrador</h2><p>Elige el día de entrega. El resumen cuenta piezas reales: una docena son 12 y media docena son 6. Las rellenas ya están incluidas en el total de horno.</p><p>La lista muestra todos los productos previstos para el día, incluidos los pedidos que esperan confirmación. La columna “Por revisar” indica las unidades sin fecha confirmada o sin pago. Administración puede autorizar su preparación sin marcar el pago como cobrado. Los pedidos de prueba, cancelados y reembolsados se excluyen.</p><p>Confirma la fecha y la franja. Si falta el pago, puedes esperar a cobrar o elegir “Autorizar preparación”. Cuando el pedido esté preparado y empaquetado, toca “Marcar listo”. Se avisará al cliente. En Más opciones puedes registrar el inicio de preparación si te resulta útil; es opcional. Seleccionar pedidos permite marcar como listos varios pedidos preparados en una tanda. Por atender muestra los pendientes; los entregados tienen su propio filtro y siguen contando en producción. Los pedidos listos y entregados siguen en el total previsto y en el confirmado del día. Los congelados se apartan y empaquetan: no se suman al horno.</p><p>En Opciones puedes activar el sonido, mantener la pantalla encendida e imprimir. Mantén esta pantalla visible. Los avisos se repiten cada 20 segundos hasta revisarlos. Si se pierde la conexión, el hub conserva la última lectura y pausa los cambios.</p><p>Para instalarlo en la tablet: abre este hub en Chrome y usa su menú → Añadir a la pantalla de inicio o Instalar aplicación. Al abrirlo seguirá pidiendo una cuenta autorizada.</p><Link href="/demo/obrador">Practicar con pedidos ficticios →</Link></section>}
     <section className="kitchen-datebar" aria-label="Día de producción">
       <div className="kitchen-date-picker"><button onClick={() => chooseDate(masDias(date, -1))} disabled={!date} aria-label="Día anterior"><Icon name="arrowLeft" size={18} /></button><label>Fecha de entrega · Nueva York<input type="date" aria-label="Fecha de producción" value={date} onChange={e => chooseDate(e.target.value)} /></label><button onClick={() => chooseDate(masDias(date, 1))} disabled={!date} aria-label="Día siguiente"><Icon name="arrowRight" size={18} /></button></div>
       <div className="kitchen-quickdates"><button aria-pressed={date === today} onClick={() => location.navigate({ date: "", filter: "active" })}>Hoy</button><button aria-pressed={date === (today && masDias(today, 1))} onClick={() => chooseDate(masDias(today, 1))}>Mañana</button>{today && [2, 3].map(n => <button key={n} onClick={() => chooseDate(masDias(today, n))} aria-pressed={date === masDias(today, n)}>{shortDate(masDias(today, n))}</button>)}</div>
