@@ -48,6 +48,11 @@
 .card { min-width: 0; padding: 18px; }
 .card > * + * { margin-top: 12px; }
 .card summary { cursor: pointer; font-weight: 600; }
+.editor { border: 0; padding: 0; min-width: 0; display: grid; gap: 12px; margin: 14px 0 0; }
+.editor details { border-top: 1px solid var(--line); }
+.editor summary { padding: 12px 0 0; }
+.fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(150px,100%), 1fr)); align-items: end; margin-top: 12px; }
+.fields label + label { margin: 0; }
 .card > .line:last-of-type { border-top: 1px solid var(--line); padding-top: 12px; }
 .product { display: grid; grid-template-columns: 1fr minmax(0,1.5fr) 1fr; gap: 12px; align-items: center; padding-bottom: 14px; }
 .product > div { min-width: 0; }

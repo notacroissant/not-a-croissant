@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import Profitability, { ProfitReport } from "@/components/admin/accounting/Profitability";
 import { demoAccounting, demoIngredientCatalog } from "@/components/admin/accounting/demo";
 import type { Order } from "../types";
+import { emptyValues } from "../productCosts";
 
 const { user } = vi.hoisted(() => ({ user: { getIdToken: async () => "fixture-only" } }));
 vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({ user }) }));
@@ -52,6 +53,30 @@ it("reads only on mount and lets the admin explicitly choose a recipe and packag
   expect(host.textContent).not.toContain("Falta costo");
   expect(host.textContent).toContain("Gastos fijos divididos");
   expect(api).toHaveBeenCalledTimes(3);
+});
+it("uses saved tier costs and only persists the private draft on explicit save", async () => {
+  const profile = { base: "classic", version: 3, values: { ...emptyValues(),
+    white: 1, whiteLb: 1, brown: 1, brownLb: 1, whiteG: 100, brownG: 100, syrupYield: 4 } };
+  const writes: unknown[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (init.method === "POST") {
+      writes.push(JSON.parse(String(init.body)));
+      return { ok: true, json: async () => ({ version: 4 }) };
+    }
+    return { ok: true, json: async () => url.endsWith("ingredients") ? { ...response(url), profile } : response(url) };
+  });
+  await render();
+  expect(host.textContent).toContain("Automático por tarifa");
+  expect(host.textContent).toContain("Todos los productos tienen costo.");
+  const input = host.querySelector<HTMLInputElement>('input[name="delivery"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "3,50");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(writes).toHaveLength(0);
+  await act(async () => Array.from(host.querySelectorAll("button")).find(b => b.textContent === "Guardar costos")!.click());
+  expect(writes).toEqual([{ ...profile, action: "profitSettings", values: { ...profile.values, delivery: 3.5 } }]);
+  expect(host.textContent).toContain("Costos guardados");
 });
 it("falls back to manual costs if packaging is unavailable", async () => {
   vi.stubGlobal("fetch", async (url: string) => ({ ok: !url.endsWith("packaging"), json: async () => response(url) }));

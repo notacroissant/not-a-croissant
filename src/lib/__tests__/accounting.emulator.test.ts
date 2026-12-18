@@ -398,6 +398,29 @@ describe.skipIf(!enabled)("automatic sources and immutable history", () => {
 
 
 describe.skipIf(!enabled)("ingredient cost linking transactions", () => {
+  it("persists private estimates with version checks and leaves original purchase amounts intact", async () => {
+    const { mutateIngredient, ingredientData } = await import("../ingredientCostsServer");
+    const { ingredientHistory } = await import("../ingredientCosts");
+    const { emptyValues } = await import("../productCosts");
+    const input = { action: "profitSettings", version: 0, base: "box", values: { ...emptyValues(), delivery: 2.75 } };
+    await expect(mutateIngredient(input, actor, db)).rejects.toThrow("presentación");
+    await db.doc("costPackagingPresentations/box").set({ pieces: 12 });
+    await mutateIngredient(input, actor, db);
+    expect((await ingredientData(db)).profile).toEqual({ base: "box", version: 1, values: input.values });
+    await expect(mutateIngredient(input, actor, db)).rejects.toThrow("cambiaron");
+    await expect(mutateIngredient({ ...input, values: { ...input.values, delivery: -1 } }, actor, db)).rejects.toThrow("importes");
+    const { id } = await mutateIngredient({ action: "create", name: "Test", baseUnit: "g" }, actor, db);
+    const invoice = { ...blankInvoice(), date, items: [{ quantity: 2, description: "Item", unit: "bag", unitPriceCents: null, amountCents: 500 }] };
+    const ref = db.doc("accountingBills/fixture");
+    await ref.set({ direction: "payable", invoice });
+    const link = { action: "link", sourceType: "bill", sourceId: "fixture", lineIndex: 0, ingredientId: id, content: 1, contentUnit: "lb", version: 0 };
+    await mutateIngredient(link, actor, db);
+    await mutateIngredient({ ...link, perPackage: true, version: 1 }, actor, db);
+    const data = await ingredientData(db);
+    expect(ingredientHistory(data.ingredients[0], data.links, [{ sourceType: "bill", sourceId: "fixture", invoice }])[0].amountCents).toBe(1000);
+    expect((await ref.get()).data()?.invoice).toEqual(invoice);
+    expect((await db.collection("accountingEntries").get()).size).toBe(0);
+  });
   it("uses recorded invoice values, rejects stale edits and allows safe retry and unlink", async () => {
     const { mutateIngredient, ingredientData } = await import("../ingredientCostsServer");
     const { ingredientHistory, invoiceCostSources } = await import("../ingredientCosts");

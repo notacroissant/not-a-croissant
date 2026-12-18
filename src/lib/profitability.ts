@@ -1,3 +1,4 @@
+import type { TierCost } from "./productCosts";
 import { ledgerReport, type AccountingData } from "./accounting";
 import { newYorkDateTime, paymentDate } from "./paymentDate";
 import { websitePayment } from "./websiteSales";
@@ -64,7 +65,7 @@ export function outstandingOrders(orders: Order[]) {
 type ProductAmount = { units: number; gross: number };
 export interface ProductSales extends ProductAmount { id: string; name: string; wholesale: ProductAmount; retail: ProductAmount }
 function channel(name: string) {
-  return { name, count: 0, deliveries: 0, net: 0, fees: 0, estimated: 0, incomplete: false, units: new Map<string, number>() };
+  return { name, count: 0, deliveries: 0, net: 0, fees: 0, estimated: 0, feeUnknown: false, incomplete: false, wholesale: new Map<string, number>(), retail: new Map<string, number>() };
 }
 
 const nyDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -96,7 +97,8 @@ export function salesMix(orders: Order[], from: string, to: string) {
       group.net += payment.net;
       group.fees += payment.fee;
       group.estimated += Number(payment.estimated);
-      if (payment.feeUnverified || !order.items?.length || !Number.isSafeInteger(order.totalCents) || order.totalCents < 0) group.incomplete = true;
+      if (payment.feeUnverified) group.feeUnknown = true;
+      if (!order.items?.length || !Number.isSafeInteger(order.totalCents) || order.totalCents < 0) group.incomplete = true;
     }
     for (const item of order.items ?? []) {
       const units = item.giftUnits ?? item.qty * (item.unit === "dozen" ? 12 : 1);
@@ -113,40 +115,49 @@ export function salesMix(orders: Order[], from: string, to: string) {
       row.units += units;
       row.gross += item.lineTotalCents;
       products.set(row.id, row);
-      for (const group of groups) group.units.set(row.id, (group.units.get(row.id) ?? 0) + units);
+      for (const group of groups) {
+        const amounts = order.wholesale ? group.wholesale : group.retail;
+        amounts.set(row.id, (amounts.get(row.id) ?? 0) + units);
+      }
     }
   }
   return { channels, customers, products: [...products.values()].sort((a, b) => b.gross - a.gross), undated: undatedOrders.length, undatedOrders, excluded };
 }
 
-export function estimateMargins(mix: ReturnType<typeof salesMix>, costs: Map<string, number | null>,
+export function estimateMargins(mix: ReturnType<typeof salesMix>, costs: ReadonlyMap<string, number | null | TierCost>,
   deliveryCost: number | null, fixed: number | null, partial: boolean) {
+  const totals = new Map<ReturnType<typeof channel>, number | null>();
+  function allocate(group: ReturnType<typeof channel>, cents: number | null) {
+    const prior = totals.get(group);
+    totals.set(group, prior === null || cents === null ? null : (prior ?? 0) + cents);
+  }
   const products = mix.products.map(row => {
     const cost = costs.get(row.id);
-    const valid = cost != null && Number.isFinite(cost) && cost >= 0;
-    const margin = valid ? row.gross - Math.round(cost * row.units) : null;
-    const wholesaleCost = valid ? Math.round(cost * row.wholesale.units) : null;
-    const wholesaleMargin = wholesaleCost === null ? null : row.wholesale.gross - wholesaleCost;
-    // Assign any fractional-cent rounding remainder once, so the two tiers add up.
-    const retailMargin = margin === null || wholesaleMargin === null ? null : margin - wholesaleMargin;
-    const tiers = [
-      { name: "Mayorista", ...row.wholesale, margin: wholesaleMargin },
-      { name: "Particular", ...row.retail, margin: retailMargin },
-    ].filter(t => t.units);
+    let fraction = 0;
+    const tiers = (["wholesale", "retail"] as const).filter(key => row[key].units).map(key => {
+      const { units, gross } = row[key];
+      const price = cost && typeof cost === "object" ? cost[key] : cost;
+      const valid = price != null && Number.isFinite(price) && price >= 0 && Number.isSafeInteger(Math.round(price * units));
+      const raw = valid ? price * units + fraction : 0;
+      const total = valid ? Math.round(raw) : null;
+      fraction = raw - (total ?? 0);
+      // Allocate rounding once, so delivery + pickup and wholesale + retail reconcile.
+      const sent = mix.channels.delivery[key].get(row.id) ?? 0;
+      const delivery = total === null ? null : Math.round(total * sent / units);
+      if (sent) allocate(mix.channels.delivery, delivery);
+      if (sent < units) allocate(mix.channels.pickup, total === null ? null : total - delivery!);
+      allocate(mix.customers[key], total);
+      return { name: key === "wholesale" ? "Mayorista" : "Particular", units, gross, margin: total === null ? null : gross - total };
+    });
+    const margin = tiers.some(t => t.margin === null) ? null : tiers.reduce((s, t) => s + t.margin!, 0);
     return { ...row, margin, tiers };
   });
   function summarize(group: ReturnType<typeof channel>) {
     const shipping = group.deliveries ? deliveryCost : 0;
-    let missing = shipping === null || shipping < 0 || group.incomplete;
-    let materials = 0;
-    for (const [id, units] of group.units) {
-      const cost = costs.get(id);
-      if (cost == null || !Number.isFinite(cost) || cost < 0) missing = true;
-      else materials += units * cost;
-    }
-    const contribution = !group.count || missing ? null
-      : group.net - group.fees - Math.round(materials) - (shipping ?? 0) * group.deliveries;
-    return { ...group, contribution };
+    const materials = group.incomplete ? null : totals.get(group);
+    const contribution = !group.count || group.feeUnknown || materials == null || shipping === null || shipping < 0 ? null
+      : group.net - group.fees - materials - Math.round(shipping * group.deliveries);
+    return { ...group, materials, contribution };
   }
   const channels = Object.values(mix.channels).map(summarize);
   const customers = Object.values(mix.customers).map(summarize);
@@ -158,5 +169,26 @@ export function estimateMargins(mix: ReturnType<typeof salesMix>, costs: Map<str
   const target = contribution !== null && contribution > 0 && fixed !== null && fixed >= 0
     && [net, fixed, contribution].every(Number.isSafeInteger)
     ? Number((BigInt(fixed) * BigInt(net) + BigInt(contribution) - BigInt(1)) / BigInt(contribution)) : null;
-  return { products, channels, customers, net, contribution, target: Number.isSafeInteger(target) ? target : null };
+  const materials = channels.some(c => c.count && c.materials == null) || !products.length
+    ? null : channels.reduce((s, c) => s + (c.materials ?? 0), 0);
+  return { products, channels, customers, net, materials, contribution, target: Number.isSafeInteger(target) ? target : null };
+}
+
+// A consumption estimate is independent of cash purchases. Only use ledger amounts
+// when receipts match, and keep unresolved periods visibly provisional.
+export function periodEstimate(estimate: ReturnType<typeof estimateMargins>, period: {
+  reasons: string[]; activity: boolean; income: number; categories: { id: string; movement: number }[];
+},
+  delivery: number | null, additional: number | null, partial: boolean) {
+  const matched = !partial && !period.reasons.length && period.activity && period.income === estimate.net;
+  const recordedFees = matched ? period.categories.find(c => c.id === "fees")?.movement : undefined;
+  const fees = recordedFees ?? (estimate.channels.some(c => c.feeUnknown || c.incomplete) ? null : estimate.channels.reduce((s, c) => s + c.fees, 0));
+  const other = matched ? period.categories.filter(c => !["ingredients","packaging","fees","delivery"].includes(c.id))
+    .reduce((s, c) => s + c.movement, 0) : 0;
+  const deliveries = estimate.channels[0].deliveries;
+  const recordedDelivery = matched ? period.categories.find(c => c.id === "delivery")?.movement : undefined;
+  const shipping = recordedDelivery ?? (!deliveries ? 0 : delivery === null ? null : Math.round(delivery * deliveries));
+  const remaining = estimate.materials === null || fees === null || shipping === null || additional === null
+    ? null : estimate.net - estimate.materials - fees - shipping - other - additional;
+  return { fees, other, shipping, matched, deliveries, remaining, bookFees: recordedFees !== undefined, bookDelivery: recordedDelivery !== undefined };
 }
