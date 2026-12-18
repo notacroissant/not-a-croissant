@@ -5,7 +5,9 @@ import { useAuth } from "@/context/AuthContext";
 import { ledgerToday, moneyCents, type AccountingData } from "@/lib/accounting";
 import { invoiceCostSources, purchaseCostsComplete, type IngredientData } from "@/lib/ingredientCosts";
 import { presentationCost, type PackagingData } from "@/lib/packagingCosts";
-import { estimateMargins, monthlyResult, monthRange, outstandingOrders, salesMix } from "@/lib/profitability";
+import { productCosts, type CostProfile, type TierCost } from "@/lib/productCosts";
+import ProductCostPanel from "./ProductCostPanel";
+import { estimateMargins, periodEstimate, monthlyResult, monthRange, outstandingOrders, salesMix } from "@/lib/profitability";
 import { newYorkDateTime } from "@/lib/paymentDate";
 import type { Order } from "@/lib/types";
 import styles from "./Profitability.module.css";
@@ -60,15 +62,27 @@ export default function Profitability(props: Props) {
   function refresh() { setError(false); setSources(null); setRetry(n => n + 1); }
   if (error) return <div role="alert">No pudimos leer el libro contable. <button className="btn" onClick={refresh}>Reintentar</button></div>;
   if (!sources) return <p role="status">Consultando el libro y los costos…</p>;
-  return <ProfitReport {...props} sources={sources} />;
+  async function save(profile: CostProfile) {
+    if (!user) throw new Error("Inicia sesión para guardar.");
+    const response = await fetch("/api/admin/accounting/ingredients", {
+      method: "POST", headers: { Authorization: "Bearer " + await user.getIdToken(), "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "profitSettings", ...profile }),
+    });
+    const data = await response.json();
+    if (!response.ok || !data.version) throw new Error(data.error || "No se pudieron guardar los costos.");
+    return data.version as number;
+  }
+  return <ProfitReport {...props} sources={sources} save={save} />;
 }
 
-export function ProfitReport({ sources, orders, partial, onExpenses, onCosts, onOpenPayment }: Props & { sources: Sources }) {
+export function ProfitReport({ sources, orders, partial, onExpenses, onCosts, onOpenPayment, save }: Props & { sources: Sources; save?: (draft: CostProfile) => Promise<number> }) {
   const { ledger, ingredients, packaging } = sources;
   const today = ledgerToday();
   const [month, setMonth] = useState(today.slice(0, 7));
   const [manual, setManual] = useState<Record<string, string>>({});
   const [selection, setSelection] = useState<Record<string, string>>({});
+  const [profile, setProfile] = useState(ingredients?.profile);
+  const [additional, setAdditional] = useState("");
   const [shipping, setShipping] = useState("");
   const [fixed, setFixed] = useState("");
   const [minimum, setMinimum] = useState("");
@@ -80,14 +94,23 @@ export function ProfitReport({ sources, orders, partial, onExpenses, onCosts, on
   const options = useMemo(() => {
     if (!available || !ingredients || !packaging) return [];
     const invoices = invoiceCostSources(ledger);
-    return packaging.presentations.map(p => ({
-      id: p.id, name: p.name, pieces: p.pieces,
-      unit: presentationCost(p, packaging, ingredients.recipes ?? [], ingredients.ingredients, ingredients.links, invoices, true).unitCents,
-    }));
+    return packaging.presentations.map(p => {
+      const result = presentationCost(p, packaging, ingredients.recipes ?? [], ingredients.ingredients, ingredients.links, invoices, true);
+      return { id: p.id, name: p.name, pieces: p.pieces, unit: result.unitCents, food: result.foodCents, box: result.packagingCents };
+    });
   }, [available, ingredients, packaging, ledger]);
-  const costs = new Map(mix.products.map(p => [p.id, selection[p.id]
-    ? options.find(o => o.id === selection[p.id])?.unit ?? null : readAmount(manual[p.id] ?? "")]));
-  const estimate = estimateMargins(mix, costs, readAmount(shipping), readAmount(fixed), partial);
+  const bases = options.filter(o => o.pieces === 12);
+  const model = profile && productCosts(profile.values, bases.find(b => b.id === profile.base));
+  const costs = new Map<string, TierCost | number | null>(mix.products.map(p => {
+    const choice = selection[p.id];
+    if (!choice && model?.costs.has(p.id)) return [p.id, model.costs.get(p.id)!] as const;
+    return [p.id, choice && choice !== "_manual"
+      ? options.find(o => o.id === choice)?.unit ?? null : readAmount(manual[p.id] ?? "")] as const;
+  }));
+  const delivery = profile ? profile.values.delivery === null ? null : Math.round(profile.values.delivery * 100) : readAmount(shipping);
+  const monthly = profile ? profile.values.monthly === null ? null : Math.round(profile.values.monthly * 100) : readAmount(fixed);
+  const estimate = estimateMargins(mix, costs, delivery, monthly, partial);
+  const period = periodEstimate(estimate, current, delivery, readAmount(additional), partial || !!mix.excluded);
   const count = estimate.channels.reduce((sum, group) => sum + group.count, 0);
   const samplePartial = partial || mix.undated > 0 || mix.excluded > 0;
   const threshold = readAmount(minimum);
@@ -104,7 +127,7 @@ export function ProfitReport({ sources, orders, partial, onExpenses, onCosts, on
   return <section className={styles.panel} aria-label="Rentabilidad">
     <header className={styles.head}>
       <div><small>LIBRO CONTABLE · USD</small><h2>Rentabilidad</h2></div>
-      <select aria-label="Mes del informe" value={month} onChange={event => setMonth(event.target.value)}>
+      <select aria-label="Mes del informe" value={month} onChange={event => { setMonth(event.target.value); setAdditional(""); }}>
         {months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}
       </select>
     </header>
@@ -152,6 +175,27 @@ export function ProfitReport({ sources, orders, partial, onExpenses, onCosts, on
         </div>)}
       </details>
     </div>
+    {profile && model && <>
+      {count > 0 && <section className={styles.card} aria-label="Estimación de pedidos">
+        <div className={styles.line}><h3>Lo que queda de los cobros</h3><b>{period.remaining === null ? "Pendiente" : money(period.remaining)}</b></div>
+        <p>Estimación {samplePartial || current.partial || !period.matched ? "provisional " : ""}del {shortDate(range.from)} al {shortDate(range.to)} · {estimate.products.reduce((s, p) => s + p.units, 0)} piezas</p>
+        <dl className={styles.tiers}>
+          <div><dt>Cobrado</dt><dd>{money(estimate.net)}</dd></div>
+          <div><dt>Costo de lo vendido con envases</dt><dd>{money(estimate.materials)}</dd></div>
+          <div><dt>Comisiones · {period.bookFees ? "libro" : "pedidos (est.)"}</dt><dd>{money(period.fees)}</dd></div>
+          <div><dt>Reparto · {period.bookDelivery ? "libro" : period.deliveries + " envíos"}</dt><dd>{money(period.shipping)}</dd></div>
+          {period.matched && <div><dt>Otros gastos del libro</dt><dd>{money(period.other)}</dd></div>}
+        </dl>
+        {!period.matched && <p className={styles.costNote}>No se incorporan gastos del libro porque falta verificar los cobros del período.</p>}
+        <Amount label="Gastos fijos y otros aún sin descontar · USD del período" value={additional} change={setAdditional} />
+        <p>Solo para esta simulación. Escribe 0 si no falta ningún gasto. Excluye el trabajo propio. Las compras de ingredientes y envases ya se cuentan por pieza.</p>
+        {period.remaining === null && <p className={styles.costNote}>Falta completar {[
+          estimate.materials === null && "costos de productos", period.fees === null && "comisiones", period.shipping === null && "reparto",
+          readAmount(additional) === null && "gastos del período",
+        ].filter(Boolean).join(", ")}.</p>}
+      </section>}
+      <ProductCostPanel profile={profile} change={setProfile} bases={bases} model={model} save={save} deliveries={period.deliveries} month={month} />
+    </>}
     {current.partial && <div className={styles.warning}>
       <div role="status">
         <strong>Resultado pendiente de verificar</strong>
@@ -188,7 +232,7 @@ export function ProfitReport({ sources, orders, partial, onExpenses, onCosts, on
       <div><small>SIMULADOR · PEDIDOS COBRADOS</small><h3>Margen por producto</h3></div>
       <button className="btn" onClick={onCosts}>Recetas y costos</button>
     </div>
-    <p>Usa el costo actual de una presentación o escribe el costo por pieza con envase. Se aplica a las unidades vendidas y regaladas. Los valores se borran al salir y no cambian el libro.</p>
+    {profile ? <p>Se aplican los costos actuales por variedad y tarifa. Cambiar la presentación o escribir un costo manual sustituye ambas tarifas solo en esta simulación.</p> : <p>Usa el costo actual de una presentación o escribe el costo por pieza con envase. Se aplica a las unidades vendidas y regaladas. Los valores se borran al salir y no cambian el libro.</p>}
     {samplePartial && <p className={styles.warning} role="status">Muestra parcial. El punto de equilibrio requiere el historial completo con fechas de cobro y modalidades verificadas.</p>}
     {!mix.products.length && <p>Sin productos de pedidos cobrados disponibles para este período.</p>}
     {mix.products.length > 0 && <>
@@ -203,12 +247,12 @@ export function ProfitReport({ sources, orders, partial, onExpenses, onCosts, on
         </div>
         {estimate.products.map(p => <div key={p.id} className={styles.product}>
           <div><b>{p.name}</b><p>{p.units} uds. · {money(p.gross)}</p></div>
-          <div>{options.length > 0 && <label>Presentación de {p.name}
+          <div>{(options.length > 0 || model?.costs.has(p.id)) && <label>Presentación de {p.name}
             <select value={selection[p.id] ?? ""} onChange={event => setSelection({ ...selection, [p.id]: event.target.value })}>
-              <option value="">Costo manual</option>
+              {model?.costs.has(p.id) ? <><option value="">Automático por tarifa</option><option value="_manual">Costo manual</option></> : <option value="">Costo manual</option>}
               {options.map(o => <option key={o.id} value={o.id} disabled={o.unit === null}>{o.name} · {o.pieces} uds. · {o.unit === null ? "Incompleto" : money(o.unit) + "/ud."}</option>)}
             </select></label>}
-            {!selection[p.id] && <Amount label={"USD por unidad de " + p.name} value={manual[p.id] ?? ""} change={v => setManual({ ...manual, [p.id]: v })} />}
+            {(selection[p.id] === "_manual" || (!selection[p.id] && !model?.costs.has(p.id))) && <Amount label={"USD por unidad de " + p.name} value={manual[p.id] ?? ""} change={v => setManual({ ...manual, [p.id]: v })} />}
           </div>
           <div className={styles.margin}><b>{p.margin === null ? "Falta costo" : money(p.margin)}</b><p>{percent(p.margin, p.gross)}</p>
             {p.margin !== null && needsReview(p.margin, p.gross) && <span className={styles.flag}>{p.gross === 0 ? "Sin venta directa" : p.margin <= 0 ? "Sin margen positivo" : "Bajo el mínimo"}</span>}
@@ -236,10 +280,12 @@ export function ProfitReport({ sources, orders, partial, onExpenses, onCosts, on
           <div className={styles.line}><b>{row.name}</b><span>{row.count} {row.count === 1 ? "pedido" : "pedidos"}</span></div>
           {row.count > 0 ? <>
             <div className={styles.line}><span>Cobrado</span><b>{money(row.net)}</b></div>
-            <div className={styles.line}><span>Comisiones{row.estimated > 0 && " (est.)"}</span><b>{row.incomplete ? "—" : money(row.fees)}</b></div>
-            {row.name === "Delivery" && <Amount label="Costo de reparto por pedido (USD)" value={shipping} change={setShipping} />}
+            <div className={styles.line}><span>Comisiones{row.estimated > 0 && " (est.)"}</span><b>{row.incomplete || row.feeUnknown ? "—" : money(row.fees)}</b></div>
+            <div className={styles.line}><span>Productos y envases</span><b>{money(row.materials ?? null)}</b></div>
+            {profile && row.deliveries > 0 && <div className={styles.line}><span>Reparto (est.)</span><b>{money(delivery === null ? null : delivery * row.deliveries)}</b></div>}
+            {!profile && row.name === "Delivery" && <Amount label="Costo de reparto por pedido (USD)" value={shipping} change={setShipping} />}
             <div className={styles.line}><span>Contribución</span><b>{money(row.contribution)} · {percent(row.contribution, row.net)}</b></div>
-            {row.contribution === null && <p>{row.incomplete ? "Revisa las líneas y comisiones de los pedidos." : "Completa los costos para calcularla."}</p>}
+            {row.contribution === null && <p>{row.incomplete || row.feeUnknown ? "Revisa las líneas y comisiones de los pedidos." : "Completa los costos para calcularla."}</p>}
           </> : <p>Sin pedidos en este período.</p>}
         </div>)}
         </div>
@@ -247,7 +293,7 @@ export function ProfitReport({ sources, orders, partial, onExpenses, onCosts, on
       <div className={styles.card}>
         <h3>Punto de equilibrio mensual</h3>
         <p>La contribución descuenta materiales, comisiones y reparto. Introduce solo los gastos fijos mensuales, como el alquiler. Evita repetir esos costos variables.</p>
-        <Amount label="Gastos fijos mensuales (USD)" value={fixed} change={setFixed} />
+        {profile ? <p>Gastos fijos mensuales · {money(monthly)}. Puedes cambiarlos en Editar costos y rendimientos.</p> : <Amount label="Gastos fijos mensuales (USD)" value={fixed} change={setFixed} />}
         <div className={styles.line} aria-live="polite"><b>Cobros necesarios al mes</b><b>{money(estimate.target)}</b></div>
         <p>{estimate.contribution === null ? "Se necesitan pedidos completos, con fecha y costos." :
           estimate.contribution <= 0 ? "Con esta mezcla, los cobros no cubren los costos variables." :
