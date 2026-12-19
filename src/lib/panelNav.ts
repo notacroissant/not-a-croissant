@@ -23,6 +23,9 @@ export type Section =
   | "whatsapp"
   | "clientes"
   | "pagos"
+  | "finanzas"
+  | "saldos"
+  | "rentabilidad"
   | "ventas"
   | "gastos"
   | "analitica"
@@ -36,40 +39,49 @@ export type Section =
   | "registro";
 
 /** Sections are grouped by the job being done, with stable keys for saved links. */
-export const NAV: { key: string; label: string; icon: IconName; sections: { key: Section; label: string }[] }[] = [
-  { key: "hoy", label: "Hoy", icon: "clock", sections: [{ key: "hoy", label: "Hoy" }] },
-  { key: "pedidos", label: "Pedidos", icon: "box", sections: [
+export type NavItem<S extends string = Section> = { key: S; label: string; links?: { label: string; hash: string }[] };
+export const NAV: { key: string; label: string; icon: IconName; sections: NavItem[] }[] = [
+  { key: "hoy", label: "Hoy", icon: "home", sections: [{ key: "hoy", label: "Hoy" }] },
+  { key: "operaciones", label: "Operaciones", icon: "box", sections: [
     { key: "pedidos", label: "Pedidos" }, { key: "pagos", label: "Cobros pendientes" },
+    { key: "produccion", label: "Obrador" }, { key: "entregas", label: "Entregas y retiros" },
+    { key: "disponibilidad", label: "Calendario y apertura" },
   ] },
-  { key: "produccion", label: "Producción y entregas", icon: "flame", sections: [
-    { key: "produccion", label: "Preparar" }, { key: "entregas", label: "Entregar" },
+  { key: "cuentas", label: "Finanzas", icon: "bank", sections: [
+    { key: "finanzas", label: "Resumen financiero" }, { key: "ventas", label: "Ventas" },
+    { key: "gastos", label: "Gastos y facturas" }, { key: "rentabilidad", label: "Rentabilidad" },
+    { key: "saldos", label: "Banco y efectivo" }, { key: "costos", label: "Recetas y costos" },
   ] },
-  { key: "clientes", label: "Clientes", icon: "chat", sections: [
-    { key: "clientes", label: "Clientes" }, { key: "whatsapp", label: "WhatsApp" }, { key: "solicitudes", label: "Consultas web" },
+  { key: "clientes", label: "Clientes", icon: "user", sections: [
+    { key: "clientes", label: "Directorio", links: [
+      { label: "Mayoristas", hash: "mayoristas" }, { label: "Recompra", hash: "recompra" },
+    ] },
+    { key: "whatsapp", label: "WhatsApp" }, { key: "solicitudes", label: "Consultas web" },
   ] },
-  { key: "tienda", label: "Tienda", icon: "store", sections: [
-    { key: "productos", label: "Productos" }, { key: "promos", label: "Promociones" },
-    { key: "pagina", label: "Contenido web" }, { key: "disponibilidad", label: "Calendario de la tienda" },
+  { key: "tienda", label: "Tienda online", icon: "store", sections: [
+    { key: "productos", label: "Productos y precios" }, { key: "pagina", label: "Contenido web" },
+    { key: "promos", label: "Promociones" }, { key: "analitica", label: "Analítica web" },
   ] },
-  { key: "cuentas", label: "Contabilidad", icon: "card", sections: [
-    { key: "ventas", label: "Ventas" }, { key: "gastos", label: "Gastos" }, { key: "costos", label: "Recetas y costos" },
+  { key: "email", label: "Comunicación", icon: "mail", sections: [
+    { key: "email", label: "Resumen de correo", links: [
+      { label: "Automáticos e historial", hash: "automaticos" },
+      { label: "Campañas", hash: "campanas" }, { label: "Suscriptores", hash: "suscriptores" },
+    ] },
   ] },
-  { key: "analitica", label: "Analítica web", icon: "globe", sections: [
-    { key: "analitica", label: "Analítica web" },
-  ] },
-  { key: "email", label: "Email", icon: "mail", sections: [{ key: "email", label: "Email" }] },
   { key: "ajustes", label: "Configuración", icon: "settings", sections: [
-    { key: "negocio", label: "Negocio" }, { key: "equipo", label: "Equipo" },
-    { key: "registro", label: "Actividad" },
+    { key: "negocio", label: "Negocio y pagos", links: [
+      { label: "Entrega y retiro", hash: "entrega" }, { label: "Capacidad y cierre", hash: "capacidad" },
+      { label: "Integraciones y copias", hash: "copias" },
+    ] },
+    { key: "equipo", label: "Equipo y permisos" }, { key: "registro", label: "Actividad" },
   ] },
 ];
 
-/** Daily actions stay one tap away on a phone; the full menu keeps every destination. */
 export const MOBILE_NAV: { key: Section; label: string; icon: IconName }[] = [
-  { key: "hoy", label: "Hoy", icon: "clock" },
+  { key: "hoy", label: "Hoy", icon: "home" },
   { key: "pedidos", label: "Pedidos", icon: "box" },
-  { key: "produccion", label: "Preparar", icon: "flame" },
-  { key: "pagos", label: "Cobros", icon: "card" },
+  { key: "produccion", label: "Obrador", icon: "flame" },
+  { key: "entregas", label: "Entregas", icon: "truck" },
 ];
 
 /** Which bar item owns a section. */
@@ -117,15 +129,30 @@ export function navFor(editor: boolean) {
 // Orientation shown at the top of each section: a one-line "what this is" plus a
 // "?" with a fuller explanation. Keeps the panel self-explanatory for the team.
 export const SECTION_INFO: Record<Section, { title: string; desc: string; help: string }> = {
+  finanzas: {
+    title: "Resumen financiero",
+    desc: "Ingresos, gastos y resultado del mes según el libro.",
+    help: "Los importes dependen de la última actualización del libro. Abre Rentabilidad para el desglose o Banco y efectivo para revisar los saldos.",
+  },
+  saldos: {
+    title: "Banco y efectivo",
+    desc: "Estimación de saldos y pedidos por cobrar.",
+    help: "Cada saldo parte de su propia referencia. Revisa la fecha de actualización antes de comparar con tu extracto o el efectivo contado.",
+  },
+  rentabilidad: {
+    title: "Rentabilidad",
+    desc: "Resultado mensual, margen por producto y punto de equilibrio.",
+    help: "Selecciona un mes para comparar el resultado con el anterior. Los cálculos por producto se basan en los costos disponibles.",
+  },
   produccion: {
-    title: "Producción",
+    title: "Obrador",
     desc: "Unidades por preparar, hornear y entregar en la fecha elegida.",
-    help: "Consulta lo previsto por día y abre el obrador para preparar y marcar los pedidos listos. Separa las unidades para horno de las congeladas. Usa Entregar para los pedidos listos y en reparto. El calendario de apertura y disponibilidad está en Tienda.",
+    help: "Consulta lo previsto por día y abre el obrador para preparar y marcar los pedidos listos. Separa las unidades para horno de las congeladas. Usa Entregas para los pedidos listos y en reparto. El calendario de apertura y disponibilidad está en Operaciones.",
   },
   entregas: {
     title: "Entregas y retiros",
     desc: "Pedidos listos para retirar, salir a reparto o confirmar su entrega.",
-    help: "Consulta los pedidos listos y en reparto, de todas las fechas. Filtra por fecha o forma de entrega y abre el pedido para ver dirección, contacto y el avance correspondiente. Preparar pedidos está en la otra vista de esta área; los días disponibles de la tienda se configuran en Tienda › Calendario de la tienda.",
+    help: "Consulta los pedidos listos y en reparto, de todas las fechas. Filtra por fecha o forma de entrega y abre el pedido para ver dirección, contacto y el avance correspondiente. Usa Obrador para preparar pedidos. Los días disponibles de la tienda se configuran en Operaciones › Calendario y apertura.",
   },
   costos: {
     title: "Recetas y costos",
@@ -135,7 +162,7 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
   hoy: {
     title: "Hoy",
     desc: "Prioridades pendientes y accesos al trabajo de cada día.",
-    help: "Empieza por los pedidos que necesitan coordinación, cobros, mensajes o entregas. Cada acceso abre su lista de trabajo. Preparar contiene las cantidades del obrador; Entregar reúne los pedidos listos y en reparto. El calendario de apertura está en Tienda.",
+    help: "Empieza por los pedidos que necesitan coordinación, cobros, mensajes o entregas. Cada acceso abre su lista de trabajo. Obrador muestra las cantidades por preparar. Entregas reúne los pedidos listos y en reparto. El calendario de apertura está en Operaciones.",
   },
   whatsapp: {
     title: "WhatsApp",
@@ -143,14 +170,14 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     help: "Un solo número para todo el equipo. Pulsa Atender antes de responder; los demás verán quién está atendiendo. Vincula la conversación a un pedido y márcala resuelta al terminar. Activa las notificaciones en cada dispositivo. En iPhone abre NOT desde la pantalla de inicio. WhatsApp debe registrarse primero en Twilio y Meta.",
   },
   solicitudes: {
-    title: "Consultas del formulario",
+    title: "Consultas web",
     desc: "Consultas que necesitan contacto antes de convertirse en un pedido.",
     help: "Aquí llegan los formularios de la portada. Contacta a la persona, acuerda el pedido y usa Cargar pedido acordado. Marca la solicitud como resuelta cuando esté atendida. Una solicitud no confirma un pago ni entra por sí sola en producción.",
   },
   disponibilidad: {
-    title: "Calendario de la tienda",
+    title: "Calendario y apertura",
     desc: "Abre o pausa la tienda, organiza los días y las franjas de entrega.",
-    help: "Aquí se controla la apertura de la tienda, los días sin producción, los días habituales de reparto y las excepciones. Los precios y el stock están en Productos. Los datos de cobro y los límites generales están en Configuración › Negocio.",
+    help: "Aquí se controla la apertura de la tienda, los días sin producción, los días habituales de reparto y las excepciones. Los precios y el stock están en Productos. Los datos de cobro y los límites generales están en Configuración › Negocio y pagos.",
   },
   pedidos: {
     title: "Pedidos",
@@ -173,7 +200,7 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     help: "Consulta los pedidos gestionados en la web y filtra entre compras online y pedidos manuales. Los importes reflejan el historial cargado; amplíalo desde esta pantalla antes de exportar. Las devoluciones se descuentan del pedido original. Las comisiones estimadas se identifican y el resultado no representa el beneficio del negocio ni los depósitos bancarios.",
   },
   gastos: {
-    title: "Gastos",
+    title: "Gastos y facturas",
     desc: "Compras, facturas y pagos pendientes del negocio, con sus comprobantes.",
     help: "Registra un gasto pagado o una factura por pagar. Las compras de ingredientes y envases ya registradas se comparten con Recetas y costos: no las dupliques. El resumen del período incluye ajustes y comisiones; el saldo por pagar reúne todas las facturas abiertas. Registrar un pago aquí no mueve dinero de tu banco.",
   },
@@ -188,7 +215,7 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     help: "Cambia el precio, la foto, el stock o la disponibilidad de cada producto: se aplica al instante en la tienda y en el cobro. Aquí también pones el precio mayorista y el mínimo que puede pedir un cliente. Los ajustes del negocio —Zelle, envío, tope de docenas— ya no están aquí: viven en Configuración › Negocio.",
   },
   email: {
-    title: "Email",
+    title: "Correo",
     desc: "Campañas, suscriptores, resultados y correos automáticos en un solo lugar.",
     help: "Prepara campañas en español e inglés, revisa a quién van dirigidas y confirma antes de enviarlas o programarlas. Consulta el progreso y los resultados confirmados, gestiona las bajas y revisa los correos automáticos. Comprar en la tienda no añade a una persona a la lista de novedades.",
   },
@@ -198,14 +225,14 @@ export const SECTION_INFO: Record<Section, { title: string; desc: string; help: 
     help: "Todo lo que ve alguien que entra a la web y todavía no compró: las palabras de la portada, las preguntas frecuentes, la tienda y el newsletter en los dos idiomas, y las fotos grandes (portada, historia, proceso y galería). Antes los textos y las fotos estaban en dos sitios distintos editando lo mismo. En gris ves el texto original: si dejas un campo igual que el original, o lo vacías, vuelve el de siempre. Los textos del checkout NO están aquí: van atados al cobro y se cambian por código a propósito.",
   },
   promos: {
-    title: "Promos",
+    title: "Promociones",
     desc: "Cupones, beneficios y resultados de tus promociones.",
-    help: "Gestiona cupones de porcentaje, monto fijo o envío gratis, con mínimo de compra, límite de usos y vencimiento. Consulta las métricas por código y campaña y descarga el detalle en CSV. Las campañas a suscriptores se preparan desde Email, con acceso de administración.",
+    help: "Gestiona cupones de porcentaje, monto fijo o envío gratis, con mínimo de compra, límite de usos y vencimiento. Consulta las métricas por código y campaña y descarga el detalle en CSV. Las campañas a suscriptores se preparan desde Comunicación, con acceso de administración.",
   },
   negocio: {
-    title: "Negocio",
+    title: "Negocio y pagos",
     desc: "Cobros, entrega, producción y el mensaje de tienda cerrada.",
-    help: "Configura a qué Zelle te pagan, los puntos de retiro, el costo de envío, el tope de docenas por día, el plazo para pagar facturas y el mensaje de tienda cerrada. La apertura de la tienda, los días y las franjas de reparto están en Tienda › Calendario de la tienda.",
+    help: "Configura a qué Zelle te pagan, los puntos de retiro, el costo de envío, el tope de docenas por día, el plazo para pagar facturas y el mensaje de tienda cerrada. La apertura de la tienda, los días y las franjas de reparto están en Operaciones › Calendario y apertura.",
   },
   equipo: {
     title: "Equipo",

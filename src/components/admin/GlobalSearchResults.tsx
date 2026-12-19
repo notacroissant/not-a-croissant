@@ -88,7 +88,7 @@ export function GlobalSearchResults({
         <>
           {destinations.map((d) => (
             <button
-              key={d.section}
+              key={d.section + ":" + d.label}
               onClick={() => onPickSection(d.section, d.hash)}
               style={rowStyle}
             >

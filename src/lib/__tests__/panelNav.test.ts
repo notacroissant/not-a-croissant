@@ -19,8 +19,12 @@ describe("la barra", () => {
   });
 
   it("los grupos mantienen un número acotado de secciones", () => {
-    // The subsection navigation now wraps; full labels no longer shrink into 64px.
-    for (const g of NAV) expect(g.sections.length, g.key).toBeLessThanOrEqual(4);
+    // Count all destinations, including shortcuts into an existing workspace.
+    for (const g of NAV) {
+      const paths = g.sections.flatMap(s => [s.key, ...(s.links ?? []).map(l => s.key + "#" + l.hash)]);
+      expect(paths.length, g.key).toBeLessThanOrEqual(6);
+      expect(new Set(paths).size).toBe(paths.length);
+    }
   });
 
   it("un grupo sólo puede llamarse como la sección en la que aterriza", () => {
@@ -39,12 +43,11 @@ describe("la barra", () => {
   });
 
   it("expone las áreas de trabajo con acceso directo a producción y costos", () => {
-    expect(NAV.map(group => group.label)).toEqual(expect.arrayContaining(["Hoy", "Pedidos", "Producción y entregas", "Clientes", "Tienda", "Contabilidad", "Analítica web", "Configuración"]));
-    expect(NAV.length).toBe(9);
-    expect(MOBILE_NAV.map(s => s.key)).toEqual(["hoy", "pedidos", "produccion", "pagos"]);
+    expect(NAV.map(group => group.label)).toEqual(["Hoy", "Operaciones", "Finanzas", "Clientes", "Tienda online", "Comunicación", "Configuración"]);
+    expect(MOBILE_NAV.map(s => s.key)).toEqual(["hoy", "pedidos", "produccion", "entregas"]);
     expect(GROUP_OF.promos).toBe(GROUP_OF.productos);
-    expect(GROUP_OF.disponibilidad).toBe("tienda");
-    expect(NAV.slice(0, 3).map(g => g.key)).toEqual(["hoy", "pedidos", "produccion"]);
+    expect(GROUP_OF.disponibilidad).toBe("operaciones");
+    expect(GROUP_OF.pagos).toBe("operaciones");
     expect(GROUP_OF.whatsapp).toBe("clientes");
     expect(GROUP_OF.costos).toBe(GROUP_OF.ventas);
     expect(GROUP_OF.gastos).toBe(GROUP_OF.ventas);
@@ -120,7 +123,7 @@ describe("lo que ve un editor", () => {
 import { panelSearch, resolvePanelSection } from "../panelSearch";
 describe("website-only administration", () => {
   it("opens analytics directly for administrators and keeps editor links and search restricted", () => {
-    expect(GROUP_OF.analitica).toBe("analitica");
+    expect(GROUP_OF.analitica).toBe("tienda");
     expect(GROUP_OF.analitica).not.toBe(GROUP_OF.ventas);
     for (const key of ["analitica", "analytics", "metricas"]) {
       expect(resolvePanelSection(key, false)).toBe("analitica");
@@ -137,6 +140,15 @@ describe("website-only administration", () => {
     expect(resolvePanelSection("gastos", true)).toBe("productos");
     expect(resolvePanelSection("socios", true)).toBe("promos");
     expect(resolvePanelSection("socios", false)).toBe("promos");
+  });
+  it("keeps finance and customer shortcuts private and searchable", () => {
+    for (const [word, section] of [["caja","saldos"],["ganancia","rentabilidad"],["finanzas","finanzas"]]) {
+      expect(panelSearch(word, false).some(hit => hit.section === section)).toBe(true);
+      expect(panelSearch(word, true)).toEqual([]);
+      expect(resolvePanelSection(section, true)).toBe("productos");
+    }
+    expect(panelSearch("recurrentes", false)[0]).toMatchObject({ section: "clientes", hash: "recompra" });
+    expect(panelSearch("carrito", false)[0]).toMatchObject({ section: "email", hash: "automaticos" });
   });
   it("does not expose retired benefit actions", () => {
     expect(panelSearch("carnet", false)).toEqual([]);

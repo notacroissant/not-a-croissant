@@ -23,11 +23,12 @@ it("keeps the current section on repeat taps and opens other tasks without losin
   await act(async () => button("Pedidos").click());
   expect(onPick).not.toHaveBeenCalled();
   expect(host.querySelectorAll('.admin-bar button')).toHaveLength(5);
-  await act(async () => button("Cobros").click());
-  expect(onPick).toHaveBeenCalledWith("pagos");
-  await act(async () => button("Más").click());
-  const product = Array.from(document.body.querySelectorAll('[role="dialog"] button')).find(b => b.textContent === "Productos→") as HTMLButtonElement;
-  await act(async () => product.click());
+  await act(async () => button("Entregas").click());
+  expect(onPick).toHaveBeenCalledWith("entregas");
+  await act(async () => button("Menú").click());
+  const menu = (label:string) => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(b => b.textContent === label)!;
+  await act(async () => menu("Tienda online").click());
+  await act(async () => menu("Productos y precios").click());
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(onPick).toHaveBeenCalledWith("productos");
 });
@@ -39,13 +40,24 @@ it("opens requests and calendar directly from the full menu and keeps editor bou
   await act(async () => button("Clientes").click());
   await act(async () => button("Consultas web").click());
   expect(onPick).toHaveBeenLastCalledWith("solicitudes");
-  await act(async () => button("Tienda").click());
-  await act(async () => button("Calendario de la tienda").click());
+  await act(async () => button("Operaciones").click());
+  await act(async () => button("Calendario y apertura").click());
   expect(onPick).toHaveBeenLastCalledWith("disponibilidad");
   await act(async () => render(true));
   expect(host.textContent).not.toContain("Cobros pendientes");
   expect(host.textContent).not.toContain("Consultas web");
-  expect(host.textContent).not.toContain("Calendario de la tienda");
+  expect(host.textContent).not.toContain("Calendario y apertura");
+});
+
+it("opens deep links and exposes a single current location", async () => {
+  const onPick = vi.fn();
+  await act(async () => root.render(createElement(AdminSidebar<Section>, { nav: NAV, section:"clientes", hash:"mayoristas", badgeOf:()=>0, onPick })));
+  expect(host.querySelector('[aria-current="page"]')?.textContent).toBe("Mayoristas");
+  await act(async () => button("Recompra").click());
+  expect(onPick).toHaveBeenLastCalledWith("clientes","recompra");
+  await act(async () => button("Comunicación").click());
+  await act(async () => button("Automáticos e historial").click());
+  expect(onPick).toHaveBeenLastCalledWith("email","automaticos");
 });
 
 it("does not treat an exact receipt as a confirmed payment and displays a failed confirmation", async () => {

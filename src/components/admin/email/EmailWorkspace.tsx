@@ -58,6 +58,7 @@ export default function EmailWorkspace({ correosActions }: { correosActions: Cor
     setView(next); setVisited(previous => new Set([...previous, next]));
     const url = new URL(window.location.href); url.hash = next === "resumen" ? "" : next;
     window.history.replaceState(null, "", url);
+    window.dispatchEvent(new Event(PANEL_NAVIGATION_EVENT));
   }
   function createCampaign() { selectView("campanas"); setNewDraftNonce(value => value + 1); }
   const stats = response?.overview.stats;
