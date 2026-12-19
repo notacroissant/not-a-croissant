@@ -25,6 +25,7 @@ export type CorreoId =
   | "estado-en-camino"
   | "estado-entregado"
   | "recordatorio-pago"
+  | "recordatorio-carrito"
   | "pedido-semanal"
   | "pedido-actualizado"
   | "pedido-cancelado"
@@ -124,6 +125,14 @@ export const CORREOS: DefCorreo[] = [
     apagable: true,
   },
   {
+    id: "recordatorio-carrito",
+    nombre: "Recordatorio de carrito",
+    quien: "cliente",
+    cuando: "Solo si lo pide una cuenta verificada. Un correo a las 24 h si no hubo pedido. Máximo un correo comercial cada 30 días, incluidas las campañas.",
+    consecuencia: "Desaparece la opción en la tienda y se cancelan los avisos de carrito pendientes.",
+    apagable: true,
+  },
+  {
     id: "recordatorio-pago",
     nombre: "Recordatorio de pago",
     quien: "cliente",
@@ -189,7 +198,7 @@ export const CORREOS: DefCorreo[] = [
     id: "resumen-semanal",
     nombre: "Resumen de la semana",
     quien: "equipo",
-    cuando: "Una vez por semana, automático.",
+    cuando: "Cada lunes a las 8 o 9 de la mañana en Nueva York, según la temporada. Incluye la semana anterior de lunes a domingo.",
     consecuencia: "Dejas de recibir el resumen. Los números siguen estando en Ventas.",
     apagable: true,
   },

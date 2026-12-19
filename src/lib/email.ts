@@ -754,6 +754,7 @@ export function weeklySummaryEmail(s: {
   periodEnd?: string;
   accountingComplete?: boolean;
   accountingNote?: string | null;
+  buyers?: { current: number; previous: number; returning: number };
   /** What Stripe kept on the week's card sales (already subtracted from netCents). */
   stripeFeeCents?: number;
 }) {
@@ -767,6 +768,9 @@ export function weeklySummaryEmail(s: {
       ${s.accountingComplete === false ? `<p style="padding:12px;background:#fff0d9;border-radius:8px">${escapeHtml(s.accountingNote || "La contabilidad de este periodo está incompleta. Las cifras son parciales y el resultado no está disponible.")}</p>` : ""}
       <table style="width:100%;font-size:14px;line-height:1.7">
         ${row("Pedidos cobrados", String(s.paidCount))}
+        ${s.buyers ? row("Compradores identificados con fecha de cobro", String(s.buyers.current)) +
+          row("Compradores de la semana anterior", String(s.buyers.previous)) +
+          row("De esta semana, con compras anteriores al lunes", String(s.buyers.returning)) : ""}
         ${row("Ingresos registrados", money(s.revenueCents))}
         ${s.stripeFeeCents ? row("Comisión de tarjeta", money(s.stripeFeeCents)) : ""}
         ${row("Gastos registrados", money(s.expenseCents))}
@@ -775,6 +779,19 @@ export function weeklySummaryEmail(s: {
         ${s.pendingCents > 0 ? row("Por cobrar de pedidos de esa semana", money(s.pendingCents)) : ""}
       </table>
       <p style="margin:16px 0 0">${cta(siteUrl() + "/app/admin", "Abrir el panel")}</p>`,
+  };
+}
+
+export function cartReminderEmail(locale: Locale) {
+  const en = locale === "en";
+  return {
+    correo: "recordatorio-carrito" as const, locale,
+    subject: en ? "A little reminder from NOT." : "Un recordatorio de NOT.",
+    preview: en ? "Here’s the cart reminder you requested." : "Este es el aviso que pediste sobre tu carrito.",
+    body: `<p>${en ? "You asked us to remind you about your medialunas. If you’d like to pick up where you left off, open this link in the same browser you used yesterday." : "Nos pediste que te recordáramos tus medialunas. Si quieres retomar tu compra, abre este enlace en el mismo navegador que usaste ayer."}</p>
+      <p style="margin:20px 0">${cta(siteUrl() + "/app/checkout", en ? "Return to my cart" : "Volver a mi carrito")}</p>
+      <p>${en ? "With love," : "Con cariño,"}<br>NOT A CROISSANT</p>`,
+    footerNote: en ? "You requested this one-time email at checkout. No items or dates were reserved." : "Pediste este único correo al comprar. No se reservaron productos ni fechas.",
   };
 }
 

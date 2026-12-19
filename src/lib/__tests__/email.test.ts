@@ -12,6 +12,7 @@ import {
   escapeHtml,
   newOrderAdminEmail,
   announcementEmail,
+  cartReminderEmail,
   fromHeader,
   htmlToText,
   shell,
@@ -261,6 +262,7 @@ describe("cada plantilla dice qué correo es", () => {
       netCents: 5000,
     }),
     newsletterWelcomeEmail: newsletterWelcomeEmail(),
+    cartReminderEmail: cartReminderEmail("es"),
   };
 
   for (const [nombre, mail] of Object.entries(llamadas)) {

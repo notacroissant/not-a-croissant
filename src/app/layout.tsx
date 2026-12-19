@@ -9,6 +9,7 @@ import OptionalGoogleAnalytics from "@/components/OptionalGoogleAnalytics";
 import { AuthProvider } from "@/context/AuthContext";
 import { I18nProvider } from "@/context/I18nContext";
 import { CartProvider } from "@/context/CartContext";
+import { CancelEmptyCartReminder } from "@/components/portal/CartReminder";
 import FunnelTracker from "@/components/FunnelTracker";
 import SeoJsonLd from "@/components/SeoJsonLd";
 import { getServerLocale } from "@/lib/i18n/server";
@@ -63,6 +64,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <AuthProvider>
           <I18nProvider initialLocale={locale}>
             <CartProvider initialCatalog={path === "/app" ? catalog?.products ?? [] : undefined} initialPreparations={catalog?.preparations}>
+              <CancelEmptyCartReminder />
               {children}<FunnelTracker /><OptionalAnalytics /><OptionalGoogleAnalytics /><CookieBanner />
             </CartProvider>
           </I18nProvider>

@@ -1,5 +1,7 @@
 import { dayStart, validLedgerDate, validLines, type LedgerAccount, type LedgerConfig, type LedgerEntry, type LedgerIssue } from "./accounting";
 import { newYorkDateTime, paymentDate } from "./paymentDate";
+import { adminCustomers } from "./adminCustomers";
+import { purchaseStats } from "./customerRetention";
 import type { Expense, Order } from "./types";
 
 export interface WeeklySummaryPeriod {
@@ -49,6 +51,7 @@ export interface WeeklySummary {
   revenueCents: number;
   pendingCents: number;
   topProduct: string | null;
+  buyers?: { current: number; previous: number; returning: number };
   /** Registered ledger expenses excluding the separately displayed Stripe fees. */
   expenseCents: number;
   stripeFeeCents: number;
@@ -170,9 +173,32 @@ export function calculateWeeklySummary(source: WeeklySummarySource, period: Week
     throw new Error("Weekly summary money exceeds safe integer bounds");
   }
   const accountingComplete = reasons.size === 0;
-  return { periodStart: period.start, periodEnd: period.end, paidCount: paid.length, revenueCents, pendingCents,
+  const buyers = source.readsComplete ? weeklyBuyers(source.orders, period) : undefined;
+  return { periodStart: period.start, periodEnd: period.end, paidCount: paid.length, revenueCents, pendingCents, buyers,
     expenseCents, stripeFeeCents, netCents: accountingComplete ? net : null, accountingComplete,
     accountingNote: accountingComplete ? null : [...reasons].join(" "), topProduct: top ? `${top.name} (${top.units} u)` : null };
+}
+
+// Keep the directory's grouping and net purchase rules. Unknown dates cannot
+// place a buyer in either week or establish an earlier purchase.
+function weeklyBuyers(orders: Order[], period: WeeklySummaryPeriod) {
+  const previousStart = weeklySummaryPeriod(period.startAt).startAt;
+  const counts = { current: 0, previous: 0, returning: 0 };
+  for (const customer of adminCustomers(orders, {})) {
+    const bought = (from: number, until: number) => {
+      const selected = customer.orders.filter(o => {
+        const at = paymentDate(o.prepaidPlan ?? o);
+        return at !== null && at >= from && at < until;
+      });
+      return selected.length > 0 && !!purchaseStats({ ...customer, orders: selected }, "all", period.end);
+    };
+    if (bought(previousStart, period.startAt)) counts.previous++;
+    if (bought(period.startAt, period.endAt)) {
+      counts.current++;
+      if (bought(0, period.startAt)) counts.returning++;
+    }
+  }
+  return counts;
 }
 
 /** A report is one event per recipient and calendar period, independent of a

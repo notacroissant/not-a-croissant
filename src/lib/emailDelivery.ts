@@ -1,4 +1,5 @@
 import "server-only";
+import { reserveCommercialDelivery, type CartConsent } from "./cartReminderServer";
 import { createHash, randomUUID } from "node:crypto";
 import { adminDb } from "./firebase/admin";
 import { isNewsletterEligible, isNewsletterConfirmationEligible, isNewsletterWelcomeEligible, suppressNewsletterRecipient } from "./newsletterServer";
@@ -9,7 +10,7 @@ export type EmailState = "queued" | "sending" | "sent" | "delivered" | "failed" 
 export interface EmailPayload { from: string; to: string; subject: string; html: string; text: string; reply_to?: string; headers?: Record<string, string> }
 export interface EmailMeta {
   orderId?: string; disabled?: boolean; dedupeKey?: string;
-  newsletter?: { kind: "confirmation" | "marketing"; confirmationId?: string };
+  newsletter?: { kind: "confirmation" | "marketing"; confirmationId?: string; cart?: CartConsent };
   campaignId?: string; recipientId?: string;
 }
 export interface EmailRow {
@@ -89,10 +90,17 @@ export async function dispatchEmail(id: string): Promise<boolean> {
   let status: EmailState = "failed", error: string | null = null, providerId: string | null = null, permanentFailure = false, retryAfter = 0;
   const key = process.env.RESEND_API_KEY;
   try {
-    if (!(await newsletterAllowed(record))) {
+    const cart = record.newsletter?.cart;
+    const commercial = record.newsletter?.kind === "marketing" || !!record.campaignId;
+    if (!cart && !(await newsletterAllowed(record))) {
       status = "suppressed"; permanentFailure = true; error = "No se envió: la suscripción ya no permite este correo.";
+    } else if (cart && (!commercial || !record.payload.headers?.["List-Unsubscribe"])) {
+      status = "suppressed"; permanentFailure = true; error = "El aviso no incluye una baja válida.";
     } else if (!key || !record.payload.from || !record.payload.to) {
       error = "Falta configurar el remitente o el servicio de correo.";
+    } else if (commercial && !await reserveCommercialDelivery(record.to, id, cart)) {
+      status = "suppressed"; permanentFailure = true;
+      error = "Aviso omitido por preferencias, pedido posterior o límite de un correo comercial en 30 días.";
     } else {
       const response = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": `nac-${id}` }, body: JSON.stringify(record.payload), signal: AbortSignal.timeout(15_000) });
       const result = await response.json().catch(() => ({}));
@@ -114,7 +122,7 @@ export async function dispatchEmail(id: string): Promise<boolean> {
     const current = (await tx.get(ref)).data() as StoredEmail | undefined;
     if (current?.attempt !== attempt) return;
     const finalStatus = current.bouncedAt || current.complainedAt || current.failedAt ? "failed" : current.deliveredAt ? "delivered" : status;
-    const automatic = !!record.automaticRetry && !permanentFailure && !["sent", "delivered", "suppressed"].includes(finalStatus) && record.attempts < 7;
+    const automatic = !record.newsletter?.cart && !!record.automaticRetry && !permanentFailure && !["sent", "delivered", "suppressed"].includes(finalStatus) && record.attempts < 7;
     tx.update(ref, {
       status: finalStatus, error: finalStatus === "delivered" ? null : error,
       providerId: providerId ?? current.providerId ?? null, permanentFailure,

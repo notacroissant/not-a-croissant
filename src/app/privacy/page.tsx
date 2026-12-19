@@ -12,9 +12,13 @@ export const metadata: Metadata = {
 export default async function PrivacyPage() {
   const locale = await getServerLocale();
   return (
-    <LegalPage locale={locale} title={t(locale, "privacy.title")} updated={locale === "en" ? "December 17, 2026" : "17 de diciembre de 2026"}>
+    <LegalPage locale={locale} title={t(locale, "privacy.title")} updated={locale === "en" ? "December 19, 2026" : "19 de diciembre de 2026"}>
       <LP>{t(locale, "privacy.intro")}</LP>
       <section id="communications">
+        <LH>{locale === "en" ? "Optional cart reminder" : "Aviso opcional de carrito"}</LH>
+        <LP>{locale === "en"
+          ? "Verified accounts can request one email after 24 hours if no order was placed. Uncheck the box at checkout to cancel. We record the request, account, email identifier, language and time to check for orders, honor opt-outs and limit marketing to one email every 30 days. Your cart stays in your browser. This does not subscribe you to the newsletter."
+          : "Las cuentas verificadas pueden solicitar un único correo a las 24 horas si no hicieron el pedido. Desmarca la casilla al comprar para cancelar. Registramos la solicitud, la cuenta, un identificador del correo, el idioma y la hora para comprobar si hubo pedido, respetar las bajas y limitar los correos comerciales a uno cada 30 días. El carrito queda en tu navegador. No te suscribimos al boletín."}</LP>
         <LH>{locale === "en" ? "Order communications" : "Comunicaciones del pedido"}</LH>
         <LP>{locale === "en"
           ? "We use your email address for communications about your account and orders, including private order links, payment instructions when payment is available, confirmations, and pickup or delivery updates. Placing an order does not subscribe you to marketing emails. Newsletter subscriptions are separate and optional."

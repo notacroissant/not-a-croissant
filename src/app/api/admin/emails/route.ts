@@ -59,6 +59,7 @@ export async function POST(req: Request) {
       );
     }
     update.apagados = correosApagados({ apagados: body.apagados });
+    if (body.apagados.includes("recordatorio-carrito")) update.cartPausedAt = Date.now();
   }
 
   if (Array.isArray(body.avisosInternos)) {

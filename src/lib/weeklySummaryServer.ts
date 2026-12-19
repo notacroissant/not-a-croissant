@@ -27,7 +27,8 @@ export async function loadWeeklySummary(now: number, db: Firestore = adminDb()):
     const entries = await readRows<LedgerEntry>(tx, db.collection("accountingEntries")
       .select("date", "kind", "origin", "sourceKey", "lines", "reversalOf", "reversedBy"));
     const orders = await readRows<Order>(tx, db.collection("orders")
-      .select("paidAt", "paymentStatus", "cancelledAt", "createdAt", "totalCents", "items"));
+      .select("paidAt", "paymentStatus", "cancelledAt", "createdAt", "totalCents", "items",
+        "userId", "customerEmail", "customerPhone", "adminNote", "refundedCents", "chargedCents", "tipCents", "prepaidPlan"));
     const legacy = await readRows<Expense>(tx, db.collection("expenses").select("date", "amountCents"));
     const issues = await tx.get(db.collection("accountingIssues").where("blocking", "==", true).limit(1));
     const drafts = await readRows<{ invoice?: { date?: string } }>(tx, db.collection("accountingInvoiceDrafts")
