@@ -3,7 +3,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { AggregateField, FieldPath, FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "./firebase/admin";
 import type { AuditActor } from "./audit";
-import { announcementEmail, newsletterWelcomeEmail, sendEmail } from "./email";
+import { announcementEmail, cartReminderEmail, newsletterWelcomeEmail, sendEmail } from "./email";
+import { processCartReminders } from "./cartReminderServer";
 import { dispatchEmail, namedEmailId, refreshEmailStatus, type StoredEmail } from "./emailDelivery";
 import { unsubscribeUrl } from "./unsubscribe";
 import { isActiveSubscriber, newsletterConfirmationEmail } from "./newsletter";
@@ -239,6 +240,15 @@ export async function runEmailWorker(options: { campaignId?: string; budgetMs?: 
       if (Date.now() >= deadline - 2000) break;
       await prepareCampaignAudience(id);
       await processRecipients(id, deadline - 1000); processed++;
+    }
+    // A manual campaign action must never initiate unrelated cart reminders.
+    if (!options.campaignId && Date.now() < deadline - 17_000) {
+      await processCartReminders(deadline, async (email, locale, cart) => {
+        const link = unsubscribeUrl(email, locale);
+        if (!link) return;
+        await sendEmail({ to: email, ...cartReminderEmail(locale), unsubscribeUrl: link,
+          dedupeKey: "cart:" + cart.id, newsletter: { kind: "marketing", cart } });
+      });
     }
     // Only new newsletter records opt into these retries; old transactional failures are not replayed.
     if (Date.now() < deadline - 3000) {

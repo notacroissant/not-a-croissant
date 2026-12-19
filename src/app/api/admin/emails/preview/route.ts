@@ -3,6 +3,7 @@ import { verifyStaff } from "@/lib/firebase/admin";
 import { esCorreoId, type CorreoId } from "@/lib/correos";
 import { LOCALES, type Locale } from "@/lib/i18n";
 import {
+  cartReminderEmail,
   dateConfirmedEmail,
   newsletterWelcomeEmail,
   newOrderAdminEmail,
@@ -55,6 +56,10 @@ function armar(id: CorreoId, locale: Locale): { subject: string; body: string; p
       return statusChangeEmail(NUM, 3, "delivery", locale);
     case "estado-entregado":
       return statusChangeEmail(NUM, 4, "delivery", locale);
+    case "recordatorio-carrito": {
+      const mail = cartReminderEmail(locale);
+      return { ...mail, body: mail.body + '<p style="font-size:12px">' + (locale === "en" ? "Unsubscribe from these updates" : "Dejar de recibir estas novedades") + "</p>" };
+    }
     case "recordatorio-pago":
       return paymentReminderEmail(NUM, TOTAL, "ejemplo", "delivery-ready", locale);
     case "pedido-semanal":
@@ -91,6 +96,7 @@ function armar(id: CorreoId, locale: Locale): { subject: string; body: string; p
     case "resumen-semanal":
       return weeklySummaryEmail({
         paidCount: 14,
+        buyers: { current: 12, previous: 10, returning: 4 },
         revenueCents: 62400,
         pendingCents: 4800,
         topProduct: "Medialuna de manteca",

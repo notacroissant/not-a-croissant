@@ -14,7 +14,7 @@ const privatePaths = [
   "subscribers/private", "subscribers/private/consents/proof", "newsletterConfirmations/private",
   "newsletterUnsubscribeEvents/private", "newsletterLifecycle/private", "emailCampaigns/private", "emailCampaigns/private/recipients/private",
   "emailDeliveries/private", "emailProviderEvents/private", "emailSystem/status", "emailSystem/worker",
-  "weeklySummaryDispatches/private",
+  "weeklySummaryDispatches/private", "cartReminders/private", "commercialLimits/private",
 ];
 
 function clientFor(role: string) {

@@ -18,6 +18,20 @@ const order = (id: string, patch: Partial<Order> = {}) => ({ id, createdAt: peri
   paymentStatus: "paid", items: [], totalCents: 90000, ...patch }) as Order;
 
 describe("complete business weeks in New York", () => {
+  it("compares identified buyers once per week and excludes undated and reversed sales", () => {
+    const orders = [
+      order("prior", { userId: "repeat", paidAt: period.startAt - 1 }),
+      order("older", { userId: "older", paidAt: period.startAt - 15 * 86400000 }),
+      order("current", { userId: "repeat" }), order("again", { userId: "repeat" }),
+      order("returning", { userId: "older" }), order("new", { userId: "new" }),
+      order("unknown"), order("undated", { userId: "new", paidAt: null }),
+      order("cancel", { userId: "excluded", cancelledAt: now }),
+      order("refund", { userId: "refund", paymentStatus: "refunded" }),
+      order("test", { userId: "test", adminNote: "pedido de prueba" }),
+    ];
+    expect(summary({ orders }).buyers).toEqual({ current: 3, previous: 1, returning: 2 });
+    expect(summary({ orders, readsComplete: false }).buyers).toBeUndefined();
+  });
   it("keeps the same previous Monday–Sunday throughout retries that week", () => {
     expect(period).toEqual({ start: "2026-10-19", end: "2026-10-25", endExclusive: "2026-10-26",
       startAt: Date.parse("2026-10-19T04:00:00Z"), endAt: Date.parse("2026-10-26T04:00:00Z") });

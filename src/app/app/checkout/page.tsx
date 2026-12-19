@@ -8,6 +8,7 @@ import { customerErrorMessage } from "@/lib/i18n/customerError";
 import "./quick-order.css";
 
 import SmsConsent from "@/components/portal/SmsConsent";
+import CartReminder from "@/components/portal/CartReminder";
 import WhatsappConsent from "@/components/portal/WhatsappConsent";
 import { WHATSAPP_CONSENT_VERSION } from "@/lib/whatsappConsent";
 import { normalizeWhatsappPhone } from "@/lib/whatsappWorkspace";
@@ -777,6 +778,8 @@ export default function CheckoutPage() {
             <WhatsappConsent checked={whatsappConsent} onChange={checked => { setWhatsappConsent(checked); if (checked) setSmsConsent(false); }} locale={locale} />
             <SmsConsent checked={smsConsent} onChange={checked => { setSmsConsent(checked); if (checked) setWhatsappConsent(false); }} locale={locale} />
             <p className="quick-email-note">{t("checkout.emailUpdates")}</p>
+            {user?.emailVerified && !isGuest && hasItems && !hasStoredAttempt && !thanksgivingSelected && store.preordersOpen &&
+              <CartReminder key={user.uid} user={user} locale={locale} />}
           </section>
 
 
