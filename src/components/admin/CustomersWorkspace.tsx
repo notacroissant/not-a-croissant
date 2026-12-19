@@ -14,6 +14,8 @@ import { TermsEditor } from "./PaymentTerms";
 import { orderDue, invoiceCredit, dueText, nyDay } from "@/lib/paymentTerms";
 import { websitePayment } from "@/lib/websiteSales";
 import { paymentDate, newYorkDateTime } from "@/lib/paymentDate";
+import CustomerRetention from './CustomerRetention';
+import retention from './CustomerRetention.module.css';
 import WorkTabs from './WorkTabs';
 import OrderSummaryRow from './OrderSummaryRow';
 import Icon, { IconLabel, type IconName } from '@/components/ui/Icon';
@@ -31,13 +33,14 @@ function BadgePill({badge,active=true,onClick}: {badge:Badge;active?:boolean;onC
  const content = <><Icon name={onClick ? (active?'check':'plus') : (BADGE_ICONS[badge.id]||'tag')} size={14}/>{badge.label}</>;
  return onClick ? <button type="button" className={styles.badge} data-tone={badge.id} data-active={active} style={style} aria-pressed={active} onClick={onClick}>{content}</button> : <span className={styles.badge} data-tone={badge.id} data-active={active} style={style}>{content}</span>;
 }
-export default function CustomersWorkspace({orders,onOpen,badgeActions,metaActions,accountActions,seed}: {orders:Order[];onOpen:(o:Order)=>void;badgeActions:BadgeActions;metaActions:MetaActions;accountActions:DeleteAccountActions;seed?:{q:string;n:number}|null}) {
+export default function CustomersWorkspace({orders,onOpen,badgeActions,metaActions,accountActions,seed,partial=false,loadHistory}: {loadHistory?:()=>void;partial?:boolean;orders:Order[];onOpen:(o:Order)=>void;badgeActions:BadgeActions;metaActions:MetaActions;accountActions:DeleteAccountActions;seed?:{q:string;n:number}|null}) {
+ const [repeats,setRepeats]=useState(false);
  const [q,setQ]=useState(''),[view,setView]=useState('all'),[tag,setTag]=useState(''),[sort,setSort]=useState('recent');
  const [selected,setSelected]=useState<string|null>(null),[metas,setMetas]=useState<Record<string,CustomerMeta>>({}),[custom,setCustom]=useState<Badge[]>([]);
  const [error,setError]=useState(''),[loaded,setLoaded]=useState(false),[attempt,setAttempt]=useState(0);
  const actions=useRef({badgeActions,metaActions}); actions.current={badgeActions,metaActions};
  const returnFocus=useRef<HTMLButtonElement|null>(null),heading=useRef<HTMLHeadingElement|null>(null);
- useEffect(()=>{ if(seed){setQ(seed.q);setView('all');setTag('');setSelected(null);} },[seed]);
+ useEffect(()=>{ if(seed){setRepeats(false);setQ(seed.q);setView('all');setTag('');setSelected(null);} },[seed]);
  useEffect(()=>{ if(selected) heading.current?.focus(); },[selected]);
  useEffect(()=>{let live=true;setError('');setLoaded(false); void Promise.all([actions.current.badgeActions.list(),actions.current.metaActions.list()]).then(([badges,list])=>{if(!live)return;setCustom(badges);setMetas(Object.fromEntries(list.map(m=>[m.key,m])));setLoaded(true);}).catch(()=>{if(live)setError('No pudimos cargar las notas y etiquetas. Reintenta antes de editarlas.');});return()=>{live=false;};},[attempt]);
  const allBadges=useMemo(()=>mergeBadges(custom),[custom]);
@@ -53,6 +56,11 @@ export default function CustomersWorkspace({orders,onOpen,badgeActions,metaActio
   {error&&<div role="alert" className={styles.notice}>{error} <button className="btn" onClick={()=>setAttempt(a=>a+1)}>Reintentar</button></div>}
   {!loaded&&!error&&<p role="status">Cargando notas y etiquetas…</p>}
   <div hidden={!!current}>
+   <div className={retention.switcher} role="group" aria-label="Secciones de clientes">
+    <button type="button" aria-pressed={!repeats} onClick={()=>setRepeats(false)}>Directorio</button>
+    <button type="button" aria-pressed={repeats} onClick={()=>{setRepeats(true);loadHistory?.();}}>Recompra</button>
+   </div>
+   {repeats ? <CustomerRetention customers={customers} partial={partial || !loaded} onOpen={(customer, focus)=>{returnFocus.current=focus;setSelected(customer.key);}} /> : <>
    <nav className={styles.filters} aria-label="Vistas de clientes">{[['all','Todos'],['active','Activos'],['pending','Por cobrar'],['wholesale','Mayoristas']].map(([key,label])=><button key={key} aria-pressed={view===key} onClick={()=>setView(key)}>{label} <strong>{customers.filter(c=>byView(c,key)).length}</strong></button>)}</nav>
    <div className={styles.toolbar}>
     <label className={styles.search}><span className="sr-only">Buscar clientes</span><input className="field" type="search" placeholder="Buscar cliente o contacto…" value={q} onChange={e=>setQ(e.target.value)}/></label>
@@ -67,6 +75,7 @@ export default function CustomersWorkspace({orders,onOpen,badgeActions,metaActio
    {!shown.length&&<p className={styles.empty}>No hay clientes en esta vista. Prueba otra búsqueda o filtro.</p>}
    <p className={styles.hint}>Datos de los pedidos cargados, sin pruebas. Cobrado neto incluye propinas y descuenta reembolsos. Los pedidos cancelados no se suman a «Por cobrar».</p>
    {(inherited?.note||(inherited?.badges||[]).length>0)&&<details className={styles.notice}><summary>Notas y etiquetas antiguas por asignar</summary><p>Estos datos pertenecían a la ficha compartida de pedidos manuales. Cópialos en el cliente correspondiente.</p><p>{inherited?.note}</p><p>{inherited?.badges?.map(id=>allBadges.find(b=>b.id===id)?.label||id).join(', ')}</p><button className="btn" onClick={()=>void save(MANUAL_USER_ID,{note:'',badges:[]}).catch(e=>setError(e.message))}>Ya lo copié, descartar</button></details>}
+   </>}
   </div>
   {current&&<div><button className="btn" onClick={back}>← Volver a clientes</button><h2 ref={heading} tabIndex={-1}>{current.name}</h2><CustomerDetails key={current.key} c={current} allBadges={allBadges} ready={loaded} onSave={save} onOpen={onOpen} accountActions={accountActions} onDeleted={()=>void reloadMetas()}/></div>}
  </section>;

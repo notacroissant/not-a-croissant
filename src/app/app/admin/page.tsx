@@ -591,6 +591,8 @@ export default function AdminPage() {
                       </div>
                     )}
                     <CustomersWorkspace
+                      loadHistory={orderFeed.hasMoreHistory ? () => void orderFeed.loadHistory() : undefined}
+                      partial={!ready || !!orderFeed.error || orderFeed.hasMoreHistory || orderFeed.incompleteWork}
                       onOpen={openOrder}
                       orders={orders}
                       badgeActions={badgeActions}
