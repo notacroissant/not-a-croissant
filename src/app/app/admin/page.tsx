@@ -18,7 +18,7 @@ import Icon from "@/components/ui/Icon";
 import { usePanelNavigation } from "@/components/admin/usePanelNavigation";
 import DeliveryScheduleSettings from "@/components/admin/DeliveryScheduleSettings";
 import { isTestOrder } from "@/lib/kitchen";
-import AdminBar, { AdminSidebar, AdminPills } from "@/components/admin/AdminBar";
+import AdminBar, { AdminSidebar } from "@/components/admin/AdminBar";
 import { GROUP_OF, MOBILE_NAV, navFor, SECTION_INFO, type Section } from "@/lib/panelNav";
 import PanelTour from "@/components/admin/PanelTour";
 import type { Order } from "@/lib/types";
@@ -47,6 +47,7 @@ const RegistroTab = dynamic(() => import("@/components/admin/RegistroTab"), { lo
 const ShoppingActivity = dynamic(() => import("@/components/admin/ShoppingActivity"), { loading: PanelLoading });
 const PreorderInbox = dynamic(() => import("@/components/admin/PreorderInbox"), { loading: PanelLoading });
 const WebsiteSales = dynamic(() => import("@/components/admin/WebsiteSales"), { loading: PanelLoading });
+const FinanceOverview = dynamic(() => import("@/components/admin/accounting/FinanceOverview"), { loading: PanelLoading });
 const Profitability = dynamic(() => import("@/components/admin/accounting/Profitability"), { loading: PanelLoading });
 const AnalyticsWorkspace = dynamic(() => import("@/components/admin/ConversionFunnel"), { loading: PanelLoading });
 const NuevoPedidoForm = dynamic(() => import("@/components/admin/ManualOrderForm").then(m => m.NuevoPedidoForm), { loading: PanelLoading });
@@ -92,15 +93,14 @@ export default function AdminPage() {
   const openOrder = (order: Order, tab: OrderWorkspaceTab = "pedido") =>
     openOrderId(order.id, tab);
   // Editors land on the only domain they have: the catalog.
-  const [section, setSection, navigationReady] = usePanelNavigation(
+  const [section, setSection, navigationReady, anchor] = usePanelNavigation(
     isEditor,
     profile ? user?.uid : undefined,
   );
   const contentRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (contentRef.current && !window.location.hash)
-      contentRef.current.scrollTop = 0;
-  }, [section]);
+    if (contentRef.current && anchor !== "reparto") contentRef.current.scrollTop = 0;
+  }, [section, anchor]);
   const invoiceSync = useInvoiceSync(
     ordersRaw,
     isAdmin &&
@@ -112,12 +112,12 @@ export default function AdminPage() {
   // the same result twice still re-triggers the effect.
   const [gq, setGq] = useState("");
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
-  const [showProfit, setShowProfit] = useState(false);
+  const showProfit = section === "rentabilidad";
   useEffect(() => {
-    if (section !== "ventas") setShowProfit(false);
+    if (section !== "clientes" || anchor) setCustomerSeed(null);
     setGlobalSearchOpen(false);
     setGq("");
-  }, [section]);
+  }, [section, anchor]);
   const [orderSeed, setOrderSeed] = useState<{
     q: string;
     n: number;
@@ -232,6 +232,7 @@ export default function AdminPage() {
       <div className="admin-workspace">
         <AdminSidebar
           nav={nav}
+          hash={anchor}
           section={section}
           badgeOf={sectionBadge}
           onPick={setSection}
@@ -239,7 +240,7 @@ export default function AdminPage() {
         <div className={`admin-main ${workspaceStyles.main}`}>
           <header className="admin-header">
             <div>
-              <span className="admin-eyebrow">NOT. / {groupMeta.label}</span>
+              <span className="admin-eyebrow">NOT. / {section === "hoy" || isEditor ? "Panel" : groupMeta.label}</span>
               <h1 className="admin-title">{SECTION_INFO[section].title}</h1>
             </div>
             <div className="admin-header-actions">
@@ -329,6 +330,7 @@ export default function AdminPage() {
                   editor={isEditor}
                   onPickSection={(s, hash) => {
                     setSection(s, hash);
+                    setGlobalSearchOpen(false);
                     setGq("");
                   }}
                   query={gq}
@@ -390,7 +392,6 @@ export default function AdminPage() {
           )}
 
           <div className="admin-scroll" ref={contentRef}>
-            <AdminPills sections={groupMeta.sections} section={section} badgeOf={sectionBadge} onPick={setSection} />
             {isAdmin && orderFeed.error && (
               <p className="card" role="alert" style={{ padding: 16 }}>
                 {orderFeed.error}
@@ -442,6 +443,7 @@ export default function AdminPage() {
                     orders={orders}
                     salesState={!isAdmin || orderFeed.error ? "unavailable" : orderFeed.hasMoreHistory || orderFeed.incompleteWork ? "partial" : "complete"}
                     go={setSection}
+                    onNewOrder={() => setManualOpenNonce(Date.now())}
                     preorderCount={preorderCount}
                     whatsappUnread={whatsappUnread}
                     onOrdersView={(filter) => { setOrderSeed({ q: "", filter, n: Date.now() }); setSection("pedidos"); }}
@@ -482,19 +484,21 @@ export default function AdminPage() {
                   <DeliveryQueue orders={orders} onOpen={openOrder} />
                 ) : section === "costos" ? (
                   <AccountingWorkspace costsOnly />
+                ) : section === "finanzas" || section === "saldos" ? (
+                  <FinanceOverview key={section} balances={section === "saldos"} go={setSection} />
                 ) : section === "gastos" ? (
-                  <ExpenseWorkspace onCosts={() => setSection("costos")} onSales={() => setSection("ventas")} />
+                  <ExpenseWorkspace addExpense={anchor === "nuevo-gasto"} onBalances={() => setSection("saldos")} onCosts={() => setSection("costos")} onSales={() => setSection("ventas")} />
                 ) : section === "analitica" ? (
                   <AnalyticsWorkspace
                     onOrders={() => { setOrderSeed({ q: "", filter: "all", n: Date.now() }); setSection("pedidos"); }}
                     onPayments={() => setSection("pagos")}
                     onSales={() => setSection("ventas")}
                   />
-                ) : section === "solicitudes" ? null : section === "ventas" ? (
+                ) : section === "solicitudes" ? null : section === "ventas" || showProfit ? (
                   <>
                     {isAdmin && <div role="group" aria-label="Informe de ventas" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                      <button className={showProfit ? "btn" : "btn btn-primary"} aria-pressed={!showProfit} onClick={() => setShowProfit(false)}>Ventas</button>
-                      <button className={showProfit ? "btn btn-primary" : "btn"} aria-pressed={showProfit} onClick={() => setShowProfit(true)}>Rentabilidad</button>
+                      <button className={showProfit ? "btn" : "btn btn-primary"} aria-pressed={!showProfit} onClick={() => setSection("ventas")}>Ventas</button>
+                      <button className={showProfit ? "btn btn-primary" : "btn"} aria-pressed={showProfit} onClick={() => setSection("rentabilidad")}>Rentabilidad</button>
                     </div>}
                     {(!showProfit || orderFeed.hasMoreHistory) && <div className="card" role="status" style={{ padding: 16 }}>
                       {showProfit ? <p>Amplía el historial para calcular el punto de equilibrio con todos los pedidos.</p> : <p>
@@ -557,7 +561,7 @@ export default function AdminPage() {
                     canPrice={isAdmin}
                   />
                 ) : section === "negocio" ? (
-                  <NegocioTab onSave={productActions.saveConfig} />
+                  <NegocioTab anchor={anchor} onTab={hash => setSection("negocio", hash)} onSave={productActions.saveConfig} />
                 ) : section === "equipo" ? (
                   <EquipoTab actions={teamActions} meUid={user?.uid ?? ""} />
                 ) : section === "whatsapp" ? (
@@ -591,6 +595,7 @@ export default function AdminPage() {
                       </div>
                     )}
                     <CustomersWorkspace
+                      anchor={anchor} onTab={hash => setSection("clientes", hash)}
                       loadHistory={orderFeed.hasMoreHistory ? () => void orderFeed.loadHistory() : undefined}
                       partial={!ready || !!orderFeed.error || orderFeed.hasMoreHistory || orderFeed.incompleteWork}
                       onOpen={openOrder}
@@ -637,6 +642,7 @@ export default function AdminPage() {
           )}
           <AdminBar
             nav={nav}
+            hash={anchor}
             section={section}
             shortcuts={isEditor ? nav.map(g => ({ key: g.sections[0].key, label: g.label, icon: g.icon })) : MOBILE_NAV}
             badgeOf={sectionBadge}

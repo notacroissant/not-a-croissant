@@ -2,6 +2,11 @@ import { ALIAS_DE_SECCION, EDITOR_SECTIONS, GROUP_OF, NAV, SECTION_INFO, type Se
 
 const words = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const TASKS: { section: Section; label: string; keywords: string; hash?: string }[] = [
+  { section: "finanzas", label: "Resumen financiero del mes", keywords: "finanzas contabilidad balance resultado ingresos gastos" },
+  { section: "saldos", label: "Consultar banco y efectivo", keywords: "saldos caja saldo dinero cuenta referencias seguimiento" },
+  { section: "rentabilidad", label: "Revisar rentabilidad y márgenes", keywords: "margen ganancia beneficio resultado costos producto equilibrio" },
+  { section: "clientes", label: "Consultar mayoristas", keywords: "clientes mayorista plazos empresas", hash: "mayoristas" },
+  { section: "clientes", label: "Revisar recompra y fidelización", keywords: "clientes recurrentes ticket frecuencia", hash: "recompra" },
   { section: "whatsapp", label: "Atender WhatsApp y activar avisos al móvil", keywords: "whatsapp mensajes conversacion bandeja movil telefono notificaciones push twilio" },
   { section: "ventas", label: "Consultar ventas de la tienda", keywords: "ventas ingresos contabilidad comisiones devoluciones descuentos informes csv" },
   { section: "gastos", label: "Registrar gastos y revisar facturas por pagar", keywords: "gastos gasto egreso compra compras proveedor proveedores recibo comprobante factura facturas pagar pendiente vencimiento alquiler servicios ingredientes contabilidad" },
@@ -18,8 +23,9 @@ const TASKS: { section: Section; label: string; keywords: string; hash?: string 
   { section: "pagina", label: "Editar textos y fotos de la web", keywords: "pagina portada texto foto imagen galeria idioma contenido web" },
   { section: "pagos", label: "Revisar Zelle y facturas pendientes", keywords: "pago pagar cobro cobrar zelle comprobante transferencia verificar factura stripe falso repetido" },
   { section: "pedidos", label: "Gestionar pedidos y facturas", keywords: "pedido nuevo manual factura facturar cancelar reembolso confirmar fecha franja manana mediodia" },
-  { section: "email", label: "Configurar correos automáticos", keywords: "correo email automatico avisos notificaciones destinatarios", hash: "automaticos" },
-  { section: "email", label: "Gestionar campañas y suscriptores", keywords: "correo email newsletter campana anuncio suscriptor suscriptores bajas idioma enviar programar entrega apertura clic" },
+  { section: "email", label: "Configurar correos automáticos", keywords: "correo email automatico automatizaciones carrito avisos notificaciones historial destinatarios resumen semanal", hash: "automaticos" },
+  { section: "email", label: "Gestionar campañas de correo", keywords: "marketing email newsletter campana anuncio idioma enviar programar entrega apertura clic", hash: "campanas" },
+  { section: "email", label: "Consultar suscriptores", keywords: "marketing email newsletter suscriptor bajas", hash: "suscriptores" },
   { section: "promos", label: "Crear cupones y promociones", keywords: "cupon descuento promocion promo" },
 ];
 

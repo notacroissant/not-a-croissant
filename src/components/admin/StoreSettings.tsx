@@ -14,7 +14,9 @@ import BackupStatus from "@/components/admin/BackupStatus";
 import { useConfigTienda } from "@/components/admin/useConfigTienda";
 import type { BizConfig } from "@/lib/bizConfig";
 
+type SettingsNav = { anchor?: string; onTab?: (anchor: string) => void };
 function BusinessConfig({
+  anchor, onTab,
   config,
   onSave,
   extras,
@@ -22,7 +24,7 @@ function BusinessConfig({
   config: BizConfig;
   extras: React.ReactNode;
   onSave: (patch: Record<string, unknown>) => Promise<boolean>;
-}) {
+} & SettingsNav) {
   const [recipient, setRecipient] = useState(config.zelleRecipient);
   const [name, setName] = useState(config.zelleName);
   const [pickups, setPickups] = useState(config.pickupPoints.join("\n"));
@@ -91,6 +93,8 @@ function BusinessConfig({
     <div className="card" style={{ padding: 16, display: "grid", gap: 16 }}>
       <WorkTabs
         label="Ajustes del negocio"
+        activeKey={onTab ? anchor === "copias" ? "soporte" : anchor === "entrega" || anchor === "capacidad" ? anchor : "cobros" : undefined}
+        onSelect={key => onTab?.(key === "soporte" ? "copias" : key === "cobros" ? "" : key)}
         initial={
           typeof window !== "undefined" && window.location.hash === "#copias"
             ? "soporte"
@@ -344,10 +348,10 @@ function CfgField({ label, children }: { label: React.ReactNode; children: React
 }
 
 export function NegocioTab({
-  onSave,
+  onSave, anchor, onTab,
 }: {
   onSave: (patch: Record<string, unknown>) => Promise<boolean>;
-}) {
+} & SettingsNav) {
   const { cfg } = useConfigTienda();
   const { getToken } = useAuth();
 
@@ -378,6 +382,7 @@ export function NegocioTab({
   return (
     <BusinessConfig
       config={cfg}
+      anchor={anchor} onTab={onTab}
       onSave={onSave}
       extras={
         <>

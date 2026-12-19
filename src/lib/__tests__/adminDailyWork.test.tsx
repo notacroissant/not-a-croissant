@@ -49,13 +49,23 @@ it("routes priorities to the corresponding work area instead of stacking another
   const go = vi.fn(), onOrdersView = vi.fn();
   const orders = [order("missing", { confirmedDate: null }), order("balance", { status: 4, balanceDueCents: 500 }), order("ready", { status: 2 })];
   await act(async () => root.render(<HoyTab orders={orders} go={go} onOrdersView={onOrdersView} preorderCount={2} whatsappUnread={3} />));
-  expect(button("Coordinar pedidos").textContent).toContain("1");
+  expect(button("Revisar pedidos").textContent).toContain("1");
   expect(button("Revisar cobros").textContent).toContain("1");
-  await act(async () => button("Coordinar pedidos").click()); expect(onOrdersView).toHaveBeenCalledWith("coordinate");
+  await act(async () => button("Revisar pedidos").click()); expect(onOrdersView).toHaveBeenCalledWith("coordinate");
   for (const [label, section] of [["Revisar cobros", "pagos"], ["WhatsApp", "whatsapp"], ["Consultas web", "solicitudes"], ["Preparar", "produccion"], ["Entregar", "entregas"]]) {
     await act(async () => button(label).click()); expect(go).toHaveBeenLastCalledWith(section);
   }
   expect(host.querySelector('[aria-label="Lista de pedidos"]')).toBeNull();
+});
+it("takes shortcuts to the expense form and calendar without writing changes", async () => {
+  const go = vi.fn(), onNewOrder = vi.fn();
+  await act(async () => root.render(<HoyTab orders={[]} go={go} onNewOrder={onNewOrder} onOrdersView={vi.fn()} preorderCount={0} whatsappUnread={0}/>));
+  await act(async () => button("Registrar gasto").click());
+  expect(go).toHaveBeenLastCalledWith("gastos", "nuevo-gasto");
+  await act(async () => button("Calendario").click());
+  expect(go).toHaveBeenLastCalledWith("disponibilidad");
+  await act(async () => button("Nuevo pedido").click());
+  expect(onNewOrder).toHaveBeenCalledOnce();
 });
 it("separates Zelle customers who have not uploaded a receipt from urgent payments", async () => {
   const go = vi.fn(), onOrdersView = vi.fn();

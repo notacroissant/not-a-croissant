@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GROUP_OF } from "../panelNav";
+import { GROUP_OF, NAV } from "../panelNav";
 import { TOUR, HELP, GLOSSARY, ROLE_TITLE, ROLE_TAGLINE, type GuideRole } from "../panelGuide";
 
 const ROLES: GuideRole[] = ["admin", "editor", "driver", "kitchen"];
@@ -37,7 +37,7 @@ describe("panelGuide", () => {
   it("los anclas del tour de admin coinciden con las pestañas de la barra", () => {
     // Son los g.key del NAV (ver AdminBar data-tour).
     const anclas = TOUR.admin.map((s) => s.anchor).filter(Boolean);
-    expect(anclas).toEqual(["hoy", "pedidos", "produccion", "clientes", "tienda", "cuentas", "email", "ajustes"]);
+    expect(anclas).toEqual(NAV.map(group => group.key));
   });
 
   // El editor tiene barra propia (navFor en app/admin/page.tsx): sus tres

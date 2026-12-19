@@ -33,14 +33,24 @@ function BadgePill({badge,active=true,onClick}: {badge:Badge;active?:boolean;onC
  const content = <><Icon name={onClick ? (active?'check':'plus') : (BADGE_ICONS[badge.id]||'tag')} size={14}/>{badge.label}</>;
  return onClick ? <button type="button" className={styles.badge} data-tone={badge.id} data-active={active} style={style} aria-pressed={active} onClick={onClick}>{content}</button> : <span className={styles.badge} data-tone={badge.id} data-active={active} style={style}>{content}</span>;
 }
-export default function CustomersWorkspace({orders,onOpen,badgeActions,metaActions,accountActions,seed,partial=false,loadHistory}: {loadHistory?:()=>void;partial?:boolean;orders:Order[];onOpen:(o:Order)=>void;badgeActions:BadgeActions;metaActions:MetaActions;accountActions:DeleteAccountActions;seed?:{q:string;n:number}|null}) {
- const [repeats,setRepeats]=useState(false);
+export default function CustomersWorkspace({anchor,onTab,orders,onOpen,badgeActions,metaActions,accountActions,seed,partial=false,loadHistory}: {anchor?:string;onTab?:(hash:string)=>void;loadHistory?:()=>void;partial?:boolean;orders:Order[];onOpen:(o:Order)=>void;badgeActions:BadgeActions;metaActions:MetaActions;accountActions:DeleteAccountActions;seed?:{q:string;n:number}|null}) {
+ const [repeats,setRepeats]=useState(anchor === "recompra");
+ const historyLoader=useRef(loadHistory);
+ historyLoader.current=loadHistory;
  const [q,setQ]=useState(''),[view,setView]=useState('all'),[tag,setTag]=useState(''),[sort,setSort]=useState('recent');
  const [selected,setSelected]=useState<string|null>(null),[metas,setMetas]=useState<Record<string,CustomerMeta>>({}),[custom,setCustom]=useState<Badge[]>([]);
  const [error,setError]=useState(''),[loaded,setLoaded]=useState(false),[attempt,setAttempt]=useState(0);
  const actions=useRef({badgeActions,metaActions}); actions.current={badgeActions,metaActions};
  const returnFocus=useRef<HTMLButtonElement|null>(null),heading=useRef<HTMLHeadingElement|null>(null);
- useEffect(()=>{ if(seed){setRepeats(false);setQ(seed.q);setView('all');setTag('');setSelected(null);} },[seed]);
+ useEffect(()=>{
+   if(anchor === undefined) return;
+   setSelected(null);
+   setRepeats(anchor === "recompra");
+   if(anchor === "recompra") historyLoader.current?.();
+   if(anchor === "mayoristas"){setView("wholesale"); setQ(""); setTag("");}
+   else if(anchor !== "recompra") setView(v=>v === "wholesale" ? "all" : v);
+ },[anchor]);
+ useEffect(()=>{ if(seed && !anchor){setRepeats(false);setQ(seed.q);setView('all');setTag('');setSelected(null);} },[seed,anchor]);
  useEffect(()=>{ if(selected) heading.current?.focus(); },[selected]);
  useEffect(()=>{let live=true;setError('');setLoaded(false); void Promise.all([actions.current.badgeActions.list(),actions.current.metaActions.list()]).then(([badges,list])=>{if(!live)return;setCustom(badges);setMetas(Object.fromEntries(list.map(m=>[m.key,m])));setLoaded(true);}).catch(()=>{if(live)setError('No pudimos cargar las notas y etiquetas. Reintenta antes de editarlas.');});return()=>{live=false;};},[attempt]);
  const allBadges=useMemo(()=>mergeBadges(custom),[custom]);
@@ -57,11 +67,11 @@ export default function CustomersWorkspace({orders,onOpen,badgeActions,metaActio
   {!loaded&&!error&&<p role="status">Cargando notas y etiquetas…</p>}
   <div hidden={!!current}>
    <div className={retention.switcher} role="group" aria-label="Secciones de clientes">
-    <button type="button" aria-pressed={!repeats} onClick={()=>setRepeats(false)}>Directorio</button>
-    <button type="button" aria-pressed={repeats} onClick={()=>{setRepeats(true);loadHistory?.();}}>Recompra</button>
+    <button type="button" aria-pressed={!repeats} onClick={()=>{setRepeats(false);onTab?.("");}}>Directorio</button>
+    <button type="button" aria-pressed={repeats} onClick={()=>{if(onTab)onTab("recompra");else{setRepeats(true);loadHistory?.();}}}>Recompra</button>
    </div>
    {repeats ? <CustomerRetention customers={customers} partial={partial || !loaded} onOpen={(customer, focus)=>{returnFocus.current=focus;setSelected(customer.key);}} /> : <>
-   <nav className={styles.filters} aria-label="Vistas de clientes">{[['all','Todos'],['active','Activos'],['pending','Por cobrar'],['wholesale','Mayoristas']].map(([key,label])=><button key={key} aria-pressed={view===key} onClick={()=>setView(key)}>{label} <strong>{customers.filter(c=>byView(c,key)).length}</strong></button>)}</nav>
+   <nav className={styles.filters} aria-label="Vistas de clientes">{[['all','Todos'],['active','Activos'],['pending','Por cobrar'],['wholesale','Mayoristas']].map(([key,label])=><button key={key} aria-pressed={view===key} onClick={()=>{setView(key);if(key==="wholesale"||anchor==="mayoristas")onTab?.(key==="wholesale"?"mayoristas":"");}}>{label} <strong>{customers.filter(c=>byView(c,key)).length}</strong></button>)}</nav>
    <div className={styles.toolbar}>
     <label className={styles.search}><span className="sr-only">Buscar clientes</span><input className="field" type="search" placeholder="Buscar cliente o contacto…" value={q} onChange={e=>setQ(e.target.value)}/></label>
     <details className={styles.more}><summary>Opciones{(tag||sort!=='recent')?' ·':''}</summary><div className={styles.options}>
@@ -70,7 +80,7 @@ export default function CustomersWorkspace({orders,onOpen,badgeActions,metaActio
      <div className={styles.manage}><BadgeManager custom={custom} actions={badgeActions} onReload={async()=>setCustom(await badgeActions.list())}/></div>
     </div></details>
    </div>
-   <div className={styles.results}><span role="status">{shown.length} {shown.length===1?'cliente':'clientes'}</span>{(q||tag||view!=='all'||sort!=='recent')&&<button className="btn" onClick={()=>{setQ('');setTag('');setView('all');setSort('recent');}}>Restablecer vista</button>}</div>
+   <div className={styles.results}><span role="status">{shown.length} {shown.length===1?'cliente':'clientes'}</span>{(q||tag||view!=='all'||sort!=='recent')&&<button className="btn" onClick={()=>{setQ('');setTag('');setView('all');setSort('recent');onTab?.('');}}>Restablecer vista</button>}</div>
    <div className={styles.list}><div className={styles.columns} aria-hidden="true"><span>Cliente / contacto</span><span>Pedidos</span><span>Cobrado neto</span><span>Por cobrar</span><span>Último pedido</span></div>{shown.map(c=><button key={c.key} className={styles.row} aria-label={`Abrir cliente ${c.name}`} onClick={e=>{returnFocus.current=e.currentTarget;setSelected(c.key);}}><span className={styles.identity}><strong>{c.name||'Sin nombre'}</strong><small>{c.email||c.phone||'Sin contacto'}</small><span className={styles.tags}>{c.badges.slice(0,3).map(id=>{const badge=allBadges.find(b=>b.id===id);return badge?<BadgePill key={id} badge={badge}/>:null;})}{c.deletedAt&&<small>Cuenta eliminada</small>}</span></span><span><small className={styles.mobileLabel}>Pedidos</small><strong>{c.count}</strong><small>{c.active} activos</small></span><span><small className={styles.mobileLabel}>Cobrado neto</small>{fmtCents(c.paidCents)}</span><span><small className={styles.mobileLabel}>Por cobrar</small><strong>{fmtCents(c.pendingCents)}</strong><small>{c.pending} pendientes</small></span><span><small className={styles.mobileLabel}>Último pedido</small>{date(c.lastAt)}<small className={styles.open}>Abrir ficha →</small></span></button>)}</div>
    {!shown.length&&<p className={styles.empty}>No hay clientes en esta vista. Prueba otra búsqueda o filtro.</p>}
    <p className={styles.hint}>Datos de los pedidos cargados, sin pruebas. Cobrado neto incluye propinas y descuenta reembolsos. Los pedidos cancelados no se suman a «Por cobrar».</p>

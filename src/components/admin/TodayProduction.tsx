@@ -6,12 +6,17 @@ import { productionFor, STAGE_LABEL } from "@/lib/kitchen";
 import { useKitchen } from "@/components/kitchen/useKitchen";
 import ProductionSummary from "@/components/kitchen/ProductionSummary";
 
-export default function TodayProduction({ date, title = "Producción de hoy", onOpenOrder }: { date: string; title?: string; onOpenOrder?: (id: string) => void }) {
+export default function TodayProduction({ date, compact, title = "Producción de hoy", onOpenOrder }: { date: string; compact?: boolean; title?: string; onOpenOrder?: (id: string) => void }) {
   const kitchen = useKitchen(date);
   const [view, setView] = useState<{ filter: string; slot?: "morning" | "midday" | "unassigned" } | null>(null);
   const data = kitchen.data?.date === date ? kitchen.data : null;
   const production = productionFor(data?.orders ?? [], date);
   const complete = !!data?.complete && production.quantitiesComplete;
+  if (compact) {
+    if (!data || kitchen.stale) return <small>{kitchen.error || kitchen.stale ? "Revisar cantidades en el obrador" : "Cargando cantidades…"}</small>;
+    if (!complete) return <small>Faltan datos para calcular cantidades</small>;
+    return <small>Por empezar hoy · {production.bakePending} para horno y {production.frozenPending} congeladas</small>;
+  }
   const destination = `/app/obrador?date=${encodeURIComponent(date)}`;
   const undated = data?.orders.filter(o => !o.date && o.status < 4 && o.stage !== "excluded").length ?? 0;
   const ready = production.firm.filter(o => o.stage === "ready").length;

@@ -59,7 +59,8 @@ function CancelPending({ bill, run, busy, onDone }: { bill: Bill; run: Mutation;
   </form>;
 }
 
-export default function ExpenseWorkspace({ demoData, onCosts, onSales }: {
+export default function ExpenseWorkspace({ demoData, onCosts, onSales, onBalances, addExpense }: {
+  onBalances?: () => void; addExpense?: boolean;
   demoData?: AccountingData; onCosts?: () => void; onSales?: () => void;
 }) {
   // Opening Gastos reads existing records. Importing legacy sources remains an explicit action.
@@ -73,7 +74,7 @@ export default function ExpenseWorkspace({ demoData, onCosts, onSales }: {
   const [paymentAccountId, setPaymentAccountId] = useState("");
   const [pendingFilter, setPendingFilter] = useState("all");
   const [page, setPage] = useState(1);
-  const [dialog, setDialog] = useState<ExpenseDialog | null>(null);
+  const [dialog, setDialog] = useState<ExpenseDialog | null>(addExpense ? { type: "expense" } : null);
   const dialogBusy = useRef(false);
   const [advanced, setAdvanced] = useState(false);
   const validPeriod = validLedgerDate(from) && validLedgerDate(to) && from <= to && to <= today;
@@ -127,7 +128,7 @@ export default function ExpenseWorkspace({ demoData, onCosts, onSales }: {
   return <section className={styles.workspace} aria-label="Gastos del negocio">
     {demoData && <p className={styles.demo}>DEMOSTRACIÓN · Datos ficticios. No se registran movimientos.</p>}
     <header className={styles.heading}>
-      <div><p className={styles.eyebrow}>CONTABILIDAD · USD</p><h2>Los gastos, bajo control</h2><p className={styles.muted}>Registra tus compras y ten a mano lo que falta por pagar.</p></div>
+      <div><p className={styles.eyebrow}>CONTABILIDAD · USD</p><h2>Compras y facturas</h2><p className={styles.muted}>Registra tus compras y ten a mano lo que falta por pagar.</p></div>
       <div className={styles.actions}>
         <button className="btn btn-primary" disabled={busy} onClick={() => open({ type: "expense" })}>+ Registrar gasto</button>
         <button className="btn" disabled={busy} onClick={() => open({ type: "invoice" })}>Subir factura</button>
@@ -135,7 +136,7 @@ export default function ExpenseWorkspace({ demoData, onCosts, onSales }: {
     </header>
     {error && <div role="alert" className={styles.warning}>{error}<button className="btn" disabled={busy} onClick={() => void load()}>Actualizar registros</button></div>}
     {notice && <p role="status" className={styles.notice}>{notice}</p>}
-    <BalanceTracking data={data} today={today} busy={busy} run={run} demo={!!demoData} refresh={() => void load()} />
+    {onBalances ? <button className="btn" onClick={onBalances}>Ver banco y efectivo →</button> : <BalanceTracking data={data} today={today} busy={busy} run={run} demo={!!demoData} refresh={() => void load()} />}
     {data.purchaseSourcesComplete === false && <p role="alert" className={styles.warning}>La lectura de gastos está incompleta. Puedes revisar los registros disponibles, pero los totales y el CSV estarán disponibles cuando se complete la lectura. Actualiza para volver a intentarlo.</p>}
     {!data.config.lastSyncAt && <div className={styles.importNotice}>
       <p>Puedes empezar a registrar gastos. Si utilizaste el registro anterior, importa sus movimientos para incluirlos aquí.</p>
