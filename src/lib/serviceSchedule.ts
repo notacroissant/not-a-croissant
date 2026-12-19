@@ -10,7 +10,7 @@ export interface DeliverySchedule {
   deliveryWindowStart: string;
   deliveryWindowEnd: string;
 }
-export const DEFAULT_DELIVERY_WINDOW = { deliveryWindowStart: "09:00", deliveryWindowEnd: "12:00" } as const;
+export const DEFAULT_DELIVERY_WINDOW = { deliveryWindowStart: "09:00", deliveryWindowEnd: "11:00" } as const;
 type DeliveryCalendar = Pick<DeliverySchedule, "deliveryDays" | "deliveryExceptions">;
 type ScheduleInput = Partial<Record<keyof DeliverySchedule, unknown>>;
 const SERVICE_LEAD_MS = MIN_LEAD_HOURS * 60 * 60 * 1000;

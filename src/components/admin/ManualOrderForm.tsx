@@ -345,7 +345,7 @@ export function NuevoPedidoForm({ onCreate, listCustomers, autoOpen, orders = []
         items: products.filter((p) => (qty[p.id] || 0) > 0).map((p) => ({ productId: p.id, qty: qty[p.id] })),
         fulfillment,
         date,
-        timeSlot,
+        timeSlot: fulfillment === "delivery" ? "morning" : timeSlot,
         address: fulfillment === "delivery" ? addr : null,
         deliveryAreaException: fulfillment === "delivery" && deliveryAreaException,
         paid,
@@ -517,7 +517,7 @@ export function NuevoPedidoForm({ onCreate, listCustomers, autoOpen, orders = []
         ))}
       </div>
 
-      <TimeSlotPicker value={timeSlot} onChange={setTimeSlot} confirmed />
+      <TimeSlotPicker value={timeSlot} onChange={setTimeSlot} confirmed deliverySchedule={fulfillment === "delivery" ? store : undefined} />
       {deliveryDateWarning(date, fulfillment, store) && <p role="status" style={{ fontSize: 12, color: "var(--terracotta)" }}>Fuera del calendario habitual. Al crear el pedido quedará acordado como una excepción de reparto para este cliente.</p>}
 
       {fulfillment === "delivery" && (

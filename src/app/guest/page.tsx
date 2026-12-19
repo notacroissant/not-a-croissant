@@ -1,4 +1,5 @@
 "use client";
+import DeliveryPhotoView from "@/components/DeliveryPhotoView";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -120,7 +121,7 @@ function GuestOrder({ token }: { token: string }) {
       <a href={`mailto:${ORDER_SUPPORT_EMAIL}`}>{en ? "Get help with this order" : "Pedir ayuda con este pedido"}</a>
     </section>}
     {view && (view.verified
-      ? <GuestOrderDetails order={view.order} locale={locale} />
+      ? <><GuestOrderDetails order={view.order} locale={locale} />{view.order.deliveryPhotoAt && <DeliveryPhotoView key={view.order.deliveryPhotoAt} access={{ token }} locale={locale} />}</>
       : <OrderLinkVerification locked={view} locale={locale} endpoint={ENDPOINT} credentials={{ token }} onVerified={() => setRefresh(value => value + 1)} />)}
     {view && <section className={styles.card}>
       <h2>{en ? "Manage this order" : "Gestionar este pedido"}</h2>

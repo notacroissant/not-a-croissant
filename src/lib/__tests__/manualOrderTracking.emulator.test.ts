@@ -13,6 +13,16 @@ beforeAll(async () => { if (!enabled) return; db = emulatorDb("manual-tracking")
 beforeEach(async () => { if (!enabled) return; for (const collection of ["orders", "manualOrderLinks", "rateLimits"]) await db.recursiveDelete(db.collection(collection)); await db.doc("orders/track").set(original); });
 describe.skipIf(!enabled)("manual order tracking access", () => {
   beforeEach(() => vi.stubEnv("ORDER_LINK_VERIFICATION_SECRET", testOrderLinkKey));
+  it("requires order verification for delivery photos, even with the email link", async () => {
+    const at = Date.now();
+    await db.doc("orders/track").update({ fulfillment:"delivery", status:4, statusEditedAt:at, deliveryPhotoAt:at });
+    await db.doc("deliveryPhotos/track").set({at, expiresAt:at + 100000, bytes:Buffer.from("sample")});
+    const issued = await lib.issueManualOrderLink("track", false, original.customerEmail), token = new URL(issued.url).hash.split(".")[1];
+    expect((await route.POST(request(token, "delivery-photo", false))).status).toBe(403);
+    expect((await route.POST(request(token, "delivery-photo"))).status).toBe(200);
+    await db.doc("orders/track").update({cancelledAt: at});
+    expect((await route.POST(request(token, "delivery-photo"))).status).toBe(404);
+  });
   it("shows a limited status and blocks writes when the original link is forwarded", async () => {
     const issued = await lib.issueManualOrderLink("track"), token = new URL(issued.url).hash.split(".")[1];
     const read = await route.POST(request(token, "read", false));

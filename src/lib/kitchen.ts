@@ -1,4 +1,4 @@
-import { effectiveTimeSlot, type TimeSlot } from './serviceSchedule';
+import { effectiveTimeSlot, orderDeliveryWindow, orderTimeWindowLabel, type TimeSlot } from './serviceSchedule';
 import type { Order, OrderItem, OrderStatus } from "./types";
 
 export const KITCHEN_ZONE = "America/New_York";
@@ -21,6 +21,7 @@ export type KitchenStage = "review" | "queued" | "working" | "ready" | "transit"
 export interface KitchenOrder {
   id: string; orderNum: string; customerName: string; createdAt: number;
   timeSlot?: TimeSlot | null;
+  fixedDeliveryHours?: string;
   date: string | null; confirmed: boolean; fulfillment: "pickup" | "delivery";
   status: OrderStatus; paid: boolean; paymentPending: boolean; approved: boolean;
   lines: KitchenLine[]; note: string; stage: KitchenStage; reasons: string[];
@@ -113,6 +114,7 @@ export function toKitchenOrder(o: Order, meta: KitchenMeta, config: KitchenConfi
   return {
     id: o.id, orderNum: o.orderNum, customerName: o.customerName || "Cliente", createdAt: o.createdAt || 0,
     timeSlot: effectiveTimeSlot(o),
+    ...(orderDeliveryWindow(o) ? { fixedDeliveryHours: orderTimeWindowLabel(o) } : {}),
     date: validKitchenDate(date) ? date : null, confirmed, fulfillment: o.fulfillment, status: o.status,
     paid, paymentPending: !paid, approved, lines, stage, reasons, version, canUndo, undoStatus: canUndo && last ? last.from : null,
     note: [o.notes, admin ? privateNote : null].filter(Boolean).join("\n").slice(0, 2000),

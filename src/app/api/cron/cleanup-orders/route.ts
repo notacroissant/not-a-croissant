@@ -105,6 +105,10 @@ export async function GET(req: Request) {
   }
 
   const emailRetries = await retryOrderEmails();
+  try {
+    const { expireDeliveryPhotos } = await import("@/lib/deliveryPhotoServer");
+    await expireDeliveryPhotos(now);
+  } catch { console.error("[cleanup] delivery photo cleanup unavailable"); }
   await Promise.all([dispatchPendingWhatsapp(), reconciliarEntregasDesde(kitchenDate(new Date(now)))]);
   return NextResponse.json({ ok: backup.state !== "error", reminded, cancelled, expiredUploads, expiredReceiptGrants, expiredFunnelSessions, emailRetries, backup: backup.state }, { status: backup.state === "error" ? 503 : 200 });
 }

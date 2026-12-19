@@ -818,7 +818,7 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
   });
   it("accepts weekend delivery and snapshots its actual time window", async () => {
     expect((await request("u1", { ...delivery, pickupDate: "2099-03-14" })).status).toBe(200);
-    expect((await db.collection("orders").get()).docs[0].data()).toMatchObject({ timeSlot: "morning", deliveryWindowStart: "09:00", deliveryWindowEnd: "12:00", confirmedDate: null, fulfillment: "delivery" });
+    expect((await db.collection("orders").get()).docs[0].data()).toMatchObject({ timeSlot: "morning", deliveryWindowStart: "09:00", deliveryWindowEnd: "11:00", confirmedDate: null, fulfillment: "delivery" });
   });
   it("rejects a crafted midday delivery while allowing an admin-opened weekday morning", async () => {
     const response = await request("u1", { ...delivery, pickupDate: "2099-03-14", timeSlot: "midday", isAdmin: true });
@@ -840,7 +840,7 @@ describe.skipIf(!emulator)("order reservation through the public order API", () 
     const replay = await request("window-customer", payload);
     expect(replay.status).toBe(200);
     expect(await replay.json()).toEqual(result);
-    expect((await db.doc(`orders/${result.orderId}`).get()).data()).toMatchObject({ pickupDate: "2026-12-12", timeSlot: "morning", deliveryWindowStart: "09:00", deliveryWindowEnd: "12:00" });
+    expect((await db.doc(`orders/${result.orderId}`).get()).data()).toMatchObject({ pickupDate: "2026-12-12", timeSlot: "morning", deliveryWindowStart: "09:00", deliveryWindowEnd: "11:00" });
     expect((await db.collection("orders").get()).size).toBe(1);
     expect((await db.doc("products/cf").get()).data()?.stock).toBe(9);
   });

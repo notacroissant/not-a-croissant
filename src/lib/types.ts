@@ -272,6 +272,7 @@ export interface Order {
   paymentDateCheckedAt?: number | null;
   /** Cuándo se fijó el estado del pedido a mano desde el panel (epoch ms). */
   statusEditedAt?: number | null;
+  deliveryPhotoAt?: number | null;
   /**
    * La factura de Stripe de este pedido, cuando se le mandó una.
    *

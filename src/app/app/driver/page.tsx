@@ -1,7 +1,8 @@
 "use client";
+import { DeliveryPhotoPicker, useDeliveryPhoto } from "@/components/DeliveryPhotoPicker";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { matchesSlot, slotRank, timeSlotLabel, type TimeSlot, type SlotFilter } from '@/lib/serviceSchedule';
+import { matchesSlot, orderTimeWindowLabel, slotRank, timeSlotLabel, type TimeSlot, type SlotFilter } from '@/lib/serviceSchedule';
 import { telHref } from "@/lib/phone";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -41,6 +42,8 @@ interface Entrega {
   confirmedDate: string | null;
   pickupDate: string | null;
   timeSlot?: TimeSlot | null;
+  deliveryWindowStart?: string;
+  deliveryWindowEnd?: string;
 }
 
 export default function DriverPage() {
@@ -160,14 +163,17 @@ export default function DriverPage() {
     return <div style={{ flex: 1, display: "grid", placeItems: "center" }}><div className="spinner" /></div>;
   }
 
-  async function advance(o: Entrega) {
+  async function advance(o: Entrega, deliveryPhoto?: string) {
     const token = await getToken();
-    if (!token) return;
-    await fetch("/api/orders/advance", {
+    if (!token) throw new Error();
+    const res = await fetch("/api/orders/advance", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ orderId: o.id }),
+      body: JSON.stringify({ orderId: o.id, expectedStatus: o.status, deliveryPhoto }),
     });
+    if (!res.ok) throw new Error();
+    setOrders(list => list.map(row => row.id === o.id ? { ...row, status: o.status === 3 ? 4 : 3 } : row));
+    void cargar();
   }
 
   return (
@@ -219,7 +225,7 @@ export default function DriverPage() {
               {t("driver.empty")}
             </div>
           ) : (
-            queue.map((o) => <DeliveryCard key={o.id} order={o} onAdvance={() => advance(o)} />)
+            queue.map((o) => <DeliveryCard key={o.id} order={o} onAdvance={photo => advance(o, photo)} />)
           )}
         </div>
 
@@ -241,15 +247,20 @@ export default function DriverPage() {
   );
 }
 
-function DeliveryCard({ order: o, onAdvance }: { order: Entrega; onAdvance: () => void }) {
+function DeliveryCard({ order: o, onAdvance }: { order: Entrega; onAdvance: (photo?: string) => Promise<void> }) {
   const { t, locale } = useI18n();
   const [busy, setBusy] = useState(false);
   const enRoute = o.status === 3;
+  const photo = useDeliveryPhoto();
+  const [failed, setFailed] = useState(false);
 
   async function go() {
     setBusy(true);
     try {
-      await onAdvance();
+      setFailed(false);
+      await onAdvance(enRoute ? photo.photo : undefined);
+    } catch {
+      setFailed(true);
     } finally {
       setBusy(false);
     }
@@ -265,7 +276,7 @@ function DeliveryCard({ order: o, onAdvance }: { order: Entrega; onAdvance: () =
       </div>
       <div style={{ fontSize: 12.5, color: "rgb(var(--ink-rgb) / .65)", margin: "6px 0 10px" }}>{describeItems(o.items, locale)}</div>
 
-      <p style={{ fontSize: 14, fontWeight: 700, margin: '10px 0' }}>{o.confirmedDate || o.pickupDate || (locale === 'en' ? 'No date' : 'Sin fecha')} · {timeSlotLabel(o.timeSlot, locale)}</p>
+      <p style={{ fontSize: 14, fontWeight: 700, margin: '10px 0' }}>{o.confirmedDate || o.pickupDate || (locale === 'en' ? 'No date' : 'Sin fecha')} · {orderTimeWindowLabel({ ...o, fulfillment: "delivery" }, locale)}</p>
       {o.address && (
         <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 2 }}><IconLabel name="pin" size={13}>{formatAddress(o.address)}</IconLabel></div>
       )}
@@ -288,9 +299,11 @@ function DeliveryCard({ order: o, onAdvance }: { order: Entrega; onAdvance: () =
 
       {/* Un pedido ENTREGADO no tiene siguiente paso, así que tampoco botón:
           pintaba una barra granate vacía, que además se podía tocar. */}
+      {enRoute && <DeliveryPhotoPicker value={photo} busy={busy} en={locale === "en"} />}
+      {failed && <p role="alert">{locale === "en" ? "Could not confirm. Check the order before trying again." : "No se pudo confirmar. Revisa el pedido antes de volver a intentar."}</p>}
       {ACTION_KEY[o.status] && (
-        <button data-tour="avanzar" onClick={go} className="btn btn-terracotta" disabled={busy} style={{ width: "100%", minHeight: 44, padding: 12, fontSize: 13.5 }}>
-          {busy ? "…" : t(ACTION_KEY[o.status]!)}
+        <button data-tour="avanzar" onClick={go} className="btn btn-terracotta" disabled={busy || photo.processing || photo.failed} style={{ width: "100%", minHeight: 44, padding: 12, fontSize: 13.5 }}>
+          {busy ? "…" : enRoute && photo.photo ? (locale === "en" ? "Mark delivered with photo" : "Marcar entregado con foto") : t(ACTION_KEY[o.status]!)}
         </button>
       )}
     </div>

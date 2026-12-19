@@ -22,6 +22,7 @@ import { pickupDetailsCopy, type PrivatePickupDetails } from "./pickupDetails";
  */
 
 export interface SendArgs {
+  manualPhotoLink?: boolean;
   newsletter?: EmailMeta["newsletter"];
   campaignId?: string;
   recipientId?: string;
@@ -167,6 +168,13 @@ export async function sendEmail(args: SendArgs): Promise<boolean> {
       if (pickup) content += pickupDetailsEmailSection(pickup, locale);
     }
     if (orderId && !disabled) {
+      if (args.manualPhotoLink && correo === "estado-entregado") {
+        try {
+          const { issueManualOrderLink } = await import("./manualOrderLink");
+          const { url } = await issueManualOrderLink(orderId, false, to);
+          content += cta(url, locale === "en" ? "View delivery photo" : "Ver foto de entrega");
+        } catch { console.error("[delivery] private tracking link unavailable"); }
+      }
       const link = await guestLinkForEmail(orderId, to);
       if (link) {
         const base = siteBaseUrl();
@@ -256,7 +264,7 @@ export function orderConfirmationEmail(orderNum: string, totalCents: number, isZ
   };
 }
 
-export function statusChangeEmail(orderNum: string, status: 2 | 3 | 4, fulfillment: "pickup" | "delivery", locale: Locale = "es") {
+export function statusChangeEmail(orderNum: string, status: 2 | 3 | 4, fulfillment: "pickup" | "delivery", locale: Locale = "es", withPhoto = false, manual = false) {
   const maps = {
     en: {
       2: {
@@ -277,6 +285,9 @@ export function statusChangeEmail(orderNum: string, status: 2 | 3 | 4, fulfillme
   } as const;
   const m = maps[locale][status];
   const orderWord = locale === "en" ? "Order" : "Pedido";
+  const showPhoto = withPhoto && status === 4 && fulfillment === "delivery";
+  const notice = locale === "en" ? "See where we left your order. Your photo is available in private tracking for 30 days." : "Puedes ver dónde dejamos tu pedido en el seguimiento privado. La foto estará disponible durante 30 días.";
+  const link = showPhoto && !manual ? cta(siteUrl() + "/app/orders", locale === "en" ? "View delivery photo" : "Ver foto de entrega") : "";
   // Tres correos distintos con la misma forma. Cada uno lleva su nombre porque
   // se apagan por separado: hay quien quiere avisar de que el pedido está listo
   // y no volver a escribir cuando ya lo tiene en la mano.
@@ -286,7 +297,8 @@ export function statusChangeEmail(orderNum: string, status: 2 | 3 | 4, fulfillme
     locale,
     subject: m.subject,
     preview: m.msg,
-    body: `<p style="margin:0 0 12px">${m.msg}</p><p style="margin:0">${orderWord} <b>${orderNum}</b>.</p>`,
+    ...(showPhoto && manual ? { manualPhotoLink: true } : {}),
+    body: `<p style="margin:0 0 12px">${m.msg}</p><p style="margin:0">${orderWord} <b>${orderNum}</b>.</p>${showPhoto ? `<p>${notice}</p>${link}` : ""}`,
   };
 }
 

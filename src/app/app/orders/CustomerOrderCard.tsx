@@ -1,4 +1,6 @@
 "use client";
+import { hasDeliveryPhoto } from "@/lib/deliveryPhoto";
+import DeliveryPhotoView from "@/components/DeliveryPhotoView";
 
 import Link from "next/link";
 import { useRef, useState } from "react";
@@ -12,7 +14,7 @@ import { canViewPickupDetails, pickupDetailsCopy } from "@/lib/pickupDetails";
 import DeliveryTracker from "./DeliveryTracker";
 import { customerOrderCardState } from "@/lib/customerOrderCardState";
 import { zelleOrderConfirmed } from "@/lib/zelleConfirmation";
-import { effectiveTimeSlot, orderTimeWindowLabel, serviceDateLabel } from "@/lib/serviceSchedule";
+import { effectiveTimeSlot, orderDeliveryWindow, orderTimeWindowLabel, serviceDateLabel } from "@/lib/serviceSchedule";
 import { describeItems, fmtCents, formatAddress } from "@/lib/format";
 import type { Order } from "@/lib/types";
 import styles from "./orders.module.css";
@@ -27,7 +29,7 @@ export default function CustomerOrderCard({ order, onRepeat }: { order: Order; o
   const slot = effectiveTimeSlot(order);
   const dateLabel = order.confirmedDate ? (en ? "Confirmed date" : "Fecha confirmada")
     : requested ? (en ? "Requested date" : "Fecha solicitada")
-    : (en ? "Date to be arranged" : "Fecha por coordinar");
+    : (en ? "Date pending confirmation" : "Fecha por confirmar");
   const dateText = requested ? serviceDateLabel(requested, locale) : (en ? "Not yet set" : "Por confirmar");
 
   return <article
@@ -44,6 +46,7 @@ export default function CustomerOrderCard({ order, onRepeat }: { order: Order; o
     </div>
     <h3 className={styles.cardTitle}>{state.title}</h3>
     <p className={styles.cardNote}>{state.description}</p>
+    {hasDeliveryPhoto(order) && <DeliveryPhotoView key={order.id + order.deliveryPhotoAt} access={{ orderId: order.id }} locale={locale} />}
     <p className={styles.summaryLine}>{describeItems(order.items ?? [], locale)}</p>
 
     <div className={styles.meta}>
@@ -54,7 +57,7 @@ export default function CustomerOrderCard({ order, onRepeat }: { order: Order; o
         </span>
       </div>
       {slot && <div className={styles.metaItem}>
-        <span>{orderTimeWindowLabel(order, locale)} · {order.confirmedTimeSlot ? (en ? "agreed" : "acordado") : (en ? "requested" : "solicitado")}</span>
+        <span>{orderTimeWindowLabel(order, locale)}{!orderDeliveryWindow(order) && (" · " + (order.confirmedTimeSlot ? (en ? "agreed" : "acordado") : (en ? "requested" : "solicitado")))}</span>
       </div>}
     </div>
 

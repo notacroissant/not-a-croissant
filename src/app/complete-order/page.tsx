@@ -1,4 +1,5 @@
 "use client";
+import DeliveryPhotoView from "@/components/DeliveryPhotoView";
 import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -213,6 +214,7 @@ export default function CompleteOrderPage() {
       <section className={`${styles.card} ${styles.status}`} aria-label={en ? "Order status" : "Estado del pedido"}>
         <span className={styles.eyebrow}>{en ? "YOUR ORDER" : "TU PEDIDO"} · {order.orderNum}</span>
         <h2 aria-live="polite">{customerHeadline}</h2>
+        {order.deliveryPhotoAt && access && <DeliveryPhotoView key={access.orderId + order.deliveryPhotoAt} access={access} locale={locale} />}
         {nextStep && !readError && <div className={styles.nextStep} aria-label={en ? "Next step" : "Siguiente paso"}>
           <strong className={styles.nextStepTitle}>{en ? "WHAT TO DO NEXT" : "QUÉ HACER AHORA"}</strong>
           <p>{nextStep.message}</p>
@@ -271,7 +273,7 @@ export default function CompleteOrderPage() {
       </section>
       <section className={styles.card} aria-label={en ? "Delivery or pickup" : "Entrega o retiro"}>
         <h2>{order.fulfillment === "delivery" ? (en ? "Delivery" : "Entrega") : (en ? "Pickup" : "Retiro")}</h2>
-        <strong>{order.date ? serviceDateLabel(order.date, locale) : (en ? "Date to be arranged" : "Fecha por coordinar")}</strong>
+        <strong>{order.date ? serviceDateLabel(order.date, locale) : (en ? "Date pending confirmation" : "Fecha por confirmar")}</strong>
         <p className={styles.muted}>{order.confirmedDate ? (en ? "Confirmed date" : "Fecha confirmada") : (en ? "Requested date · awaiting confirmation" : "Fecha solicitada · pendiente de confirmación")} · {orderTimeWindowLabel(order, locale)}</p>
         {order.fulfillment === "delivery" && <><p>{addressText(order.address) || (en ? "Delivery address not yet confirmed." : "Dirección de entrega aún sin confirmar.")}</p>{order.address?.instructions && <p className={styles.muted}>{order.address.instructions}</p>}</>}
         {order.fulfillment === "pickup" && !order.cancelled && order.paymentStatus !== "refunded" && (order.pickupDetails

@@ -1,3 +1,4 @@
+import { orderDeliveryWindow } from "@/lib/serviceSchedule";
 import { NextResponse } from "next/server";
 import { verifyAdmin, adminDb } from "@/lib/firebase/admin";
 import { sendEmail, escapeHtml } from "@/lib/email";
@@ -16,6 +17,7 @@ export async function POST(req: Request) {
   const snap = await adminDb().collection("orders").doc(payload.orderId).get();
   if (!snap.exists) return NextResponse.json({error:"Pedido no encontrado"}, {status:404});
   const order = {...snap.data(), id:snap.id} as Order;
+  if (orderDeliveryWindow(order)) return NextResponse.json({error:"El pedido tiene horario fijo de reparto."}, {status:409});
   const locale = coordinationMessage(order).locale;
   if (!locale || !order.customerEmail || order.cancelledAt || order.paymentStatus === "refunded" || order.status >= 4) return NextResponse.json({error:"Revisa el correo, el idioma y el estado del pedido."}, {status:409});
   const es = locale === "es";
