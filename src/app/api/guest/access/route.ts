@@ -16,7 +16,7 @@ export async function POST(req: Request) {
   try { body = JSON.parse(raw); } catch { return json({ code: "INVALID" }, 400); }
   // Legacy callers get the read-only response and cannot exchange an order link for a Firebase token.
   const action = body?.action ?? "read";
-  if (!body || typeof action !== "string" || !["read", "open", "send-code", "verify-code"].includes(action)) return json({ code: "INVALID" }, 400);
+  if (!body || typeof action !== "string" || !["read", "delivery-photo", "open", "send-code", "verify-code"].includes(action)) return json({ code: "INVALID" }, 400);
   const limit = await rateLimit(`guest-access:${clientIp(req)}`, 30, 60_000);
   if (!limit.ok) return json({ code: "RATE_LIMIT" }, 429);
   try {
@@ -28,6 +28,10 @@ export async function POST(req: Request) {
     if (action === "open") {
       const user = await verifyBearer(req.headers.get("authorization"));
       return json(await openGuestOrderInAccount(linked, user, unlocked));
+    }
+    if (action === "delivery-photo") {
+      if (!unlocked) return json({ code: "VERIFICATION_REQUIRED" }, 403);
+      return await (await import("@/lib/deliveryPhotoServer")).readDeliveryPhoto(order);
     }
     if (!unlocked) return json({ verified: false, canVerify: !!scope.email, tracking: orderLinkTracking(order) });
     return json({ verified: true, order: { ...guestOrderLinkSummary(order), pickupDetails: privatePickupDetails(order) } });

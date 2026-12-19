@@ -1,3 +1,4 @@
+import { prepareDeliveryPhoto, recordDeliveryPhoto, PhotoError } from "@/lib/deliveryPhotoServer";
 import { queueOrderWhatsapp } from "@/lib/orderWhatsapp";
 import { sendOrderNotification } from "@/lib/orderNotifications";
 import { NextResponse } from "next/server";
@@ -27,13 +28,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
   }
 
-  let orderId: string;
+  let orderId: string, deliveryPhoto: unknown, expectedStatus: unknown;
   try {
-    ({ orderId } = await req.json());
+    ({ orderId, deliveryPhoto, expectedStatus } = await req.json());
   } catch {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
   }
-  if (!orderId) return NextResponse.json({ error: "Falta orderId" }, { status: 400 });
+  if (typeof orderId !== "string" || !/^[\w-]{1,128}$/.test(orderId)) return NextResponse.json({ error: "Falta orderId" }, { status: 400 });
 
   const ref = db.doc(`orders/${orderId}`);
   const snap = await ref.get();
@@ -56,6 +57,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "El pedido ya está entregado" }, { status: 409 });
   }
 
+  if (expectedStatus != null && expectedStatus !== order.status) return NextResponse.json({ error: "Actualiza la lista de entregas." }, { status: 409 });
+  if (deliveryPhoto != null && (order.status !== 3 || next !== 4 || order.fulfillment !== "delivery" || order.paymentStatus === "refunded")) {
+    return NextResponse.json({ error: "Solo puedes adjuntar una foto al entregar." }, { status: 400 });
+  }
+  let photo;
+  try { photo = await prepareDeliveryPhoto(deliveryPhoto); }
+  catch (e) {
+    if (e instanceof PhotoError) return NextResponse.json({ error: e.message }, { status: 400 });
+    throw e;
+  }
   const changed = await db.runTransaction(async tx => {
     const current = await tx.get(ref);
     if (!current.exists || !current.updateTime?.isEqual(snap.updateTime!)) return false;
@@ -63,12 +74,13 @@ export async function POST(req: Request) {
     if (role === "driver" && !mayDriverAdvanceOrder(before, decoded.uid)) return false;
     const closeLinks = next === 4 ? await prepareManualLinkClosure(tx, before, Date.now()) : () => {};
     closeLinks();
-    tx.update(ref, { status: next, statusEditedAt: Date.now() });
+    const now = Date.now();
+    tx.update(ref, { status: next, statusEditedAt: now, ...recordDeliveryPhoto(tx, before, next, now, photo) });
     queueOrderWhatsapp(tx, before, { ...before, status: next as OrderStatus });
     return true;
   });
   if (!changed) return NextResponse.json({ error: "El pedido cambió. Actualiza antes de continuar." }, { status: 409 });
-  await notifyCustomer(order, next);
+  await notifyCustomer(order, next, !!photo);
 
   await auditLog({
     action: "order.advance",
@@ -82,9 +94,9 @@ export async function POST(req: Request) {
 }
 
 // ── Customer notification on status change (Resend email; no-op if unconfigured). ──
-async function notifyCustomer(order: Order, status: OrderStatus) {
+async function notifyCustomer(order: Order, status: OrderStatus, withPhoto: boolean) {
   if (status !== 2 && status !== 3 && status !== 4) return;
-  const mail = statusChangeEmail(order.orderNum, status, order.fulfillment as Fulfillment, order.locale);
+  const mail = statusChangeEmail(order.orderNum, status, order.fulfillment as Fulfillment, order.locale, withPhoto, order.userId === "manual");
   await Promise.all([
     sendOrderNotification(order.id, `status-${status}`),
     order.customerEmail ? sendEmail({ orderId: order.id, to: order.customerEmail, ...mail }) : Promise.resolve(false),

@@ -1,3 +1,4 @@
+import { PhotoError } from "@/lib/deliveryPhotoServer";
 import { sendOrderNotification } from "@/lib/orderNotifications";
 import { effectiveTimeSlot, isTimeSlot } from "@/lib/serviceSchedule";
 import { after, NextResponse } from "next/server";
@@ -15,7 +16,7 @@ async function staff(req: Request) { return verifyStaff(req.headers.get("authori
 function validOrderRef(o: { orderId?: unknown; version?: unknown } | null): boolean {
   return !!o && typeof o.orderId === "string" && /^[a-zA-Z0-9_-]{1,160}$/.test(o.orderId) && typeof o.version === "string" && o.version.length <= 300;
 }
-async function notifyChange(result: Awaited<ReturnType<typeof changeKitchenOrder>>) {
+async function notifyChange(result: Awaited<ReturnType<typeof changeKitchenOrder>>, withPhoto = false) {
   if (!result.changed) return;
   const o = result.order;
   try {
@@ -25,11 +26,12 @@ async function notifyChange(result: Awaited<ReturnType<typeof changeKitchenOrder
       await sendOrderNotification(o.id, "date-confirmed");
     } else if ((result.action === "advance" || result.action === "ready") && result.to >= 2) {
       await sendOrderNotification(o.id, `status-${result.to as 2 | 3 | 4}`);
-      if (o.customerEmail) await sendEmail({ orderId: o.id, to: o.customerEmail, ...statusChangeEmail(o.orderNum, result.to as 2 | 3 | 4, o.fulfillment, o.locale) });
+      if (o.customerEmail) await sendEmail({ orderId: o.id, to: o.customerEmail, ...statusChangeEmail(o.orderNum, result.to as 2 | 3 | 4, o.fulfillment, o.locale, withPhoto, o.userId === "manual") });
     }
   } catch (e) { console.error("[kitchen] customer notification failed", e); }
 }
 function failure(e: unknown) {
+  if (e instanceof PhotoError) return NextResponse.json({ error: e.message }, { status: 400, headers });
   if (e instanceof KitchenError) return NextResponse.json({ error: e.message }, { status: e.status, headers });
   console.error("[kitchen] request failed", e);
   return NextResponse.json({ error: "No se pudo actualizar el obrador. Comprueba la conexión." }, { status: 503, headers });
@@ -57,7 +59,7 @@ export async function POST(req: Request) {
       if (!validKitchenDate(body.date) || !(body.slot === "all" || body.slot === "unassigned" || isTimeSlot(body.slot)) || !Array.isArray(body.orders) || !body.orders.length || body.orders.length > MAX_READY_BATCH || !body.orders.every(validOrderRef)) return NextResponse.json({ error: "Selección inválida." }, { status: 400, headers });
       const results = await markKitchenOrdersReady(body, user.decoded.uid, user.role as "admin" | "kitchen");
       await auditLog({ action: "kitchen.change", actor: actorFrom(user.decoded), summary: `Marcó ${results.length} pedidos como listos`, meta: { orderIds: results.map(r => r.order.id), date: body.date, slot: body.slot, to: 2 }, flagged: false });
-      after(async () => { await Promise.all(results.map(notifyChange)); });
+      after(async () => { await Promise.all(results.map(r => notifyChange(r))); });
       return NextResponse.json({ ok: true, status: 2, count: results.length }, { headers });
     }
     if (!validOrderRef(body) || !["advance", "ready", "undo", "schedule", "approve", "confirm"].includes(body.action) || (body.allowUnpaid !== undefined && typeof body.allowUnpaid !== "boolean")) return NextResponse.json({ error: "Cambio inválido." }, { status: 400, headers });
@@ -65,7 +67,7 @@ export async function POST(req: Request) {
     await auditLog({ action: "kitchen.change", actor: actorFrom(user.decoded), summary: `Obrador: ${body.action} en ${result.order.orderNum}`, meta: { orderId: body.orderId, from: result.from, to: result.to, date: result.order.confirmedDate, timeSlot: effectiveTimeSlot(result.order), deliveryException: result.order.deliveryException === true, allowUnpaid: body.allowUnpaid === true }, flagged: body.action === "approve" || body.action === "undo" || body.allowUnpaid === true });
     // Existing customer notifications happen only after a successful transaction.
     // Retrying a stale action cannot advance twice or send another notification.
-    if (result.changed) after(() => notifyChange(result));
+    if (result.changed) after(() => notifyChange(result, !!body.deliveryPhoto));
     return NextResponse.json({ ok: true, status: result.to }, { headers });
   } catch (e) { return failure(e); }
 }

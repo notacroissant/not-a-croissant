@@ -734,7 +734,7 @@ export default function CheckoutPage() {
               {thanksgivingSelected ? <>
                 <div className="quick-info" style={{ padding: 14, border: "1px solid var(--line)", borderRadius: 12 }} role="status">
                   <strong style={{ fontSize: 17 }}>{locale === "en" ? "Thursday, November 26, 2026" : "Jueves 26 de noviembre de 2026"}</strong>
-                  <p style={{ margin: "4px 0 0" }}>{locale === "en" ? "Selected automatically with THANKSNOT35. We'll coordinate the delivery time with you." : "Seleccionada automáticamente con THANKSNOT35. Coordinaremos contigo el horario de entrega."}</p>
+                  <p style={{ margin: "4px 0 0" }}>{locale === "en" ? "Selected automatically with THANKSNOT35." : "Seleccionada automáticamente con THANKSNOT35."}</p>
                 </div>
                 {displayedDateWarning && <div id="checkout-date-error" className="quick-field-error" role="alert">{displayedDateWarning} {locale === "en" ? "Remove this promotion to choose a different date." : "Quita esta promoción para elegir otra fecha."}</div>}
               </> : <>
@@ -750,7 +750,7 @@ export default function CheckoutPage() {
                 {displayedDateWarning && <div id="checkout-date-error" className="quick-field-error" role="status">{displayedDateWarning}{otrosDias.length > 0 && <div className="quick-date-choices">{otrosDias.map(date => <button key={date} type="button" onClick={() => setPickupDate(date)}>{new Date(`${date}T12:00:00Z`).toLocaleDateString(locale === "en" ? "en-US" : "es-US", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })}</button>)}</div>}</div>}
               </>}
             </div>
-            {!thanksgivingSelected && <TimeSlotPicker value={timeSlot} onChange={setTimeSlot} locale={locale} deliverySchedule={fulfillment === "delivery" ? store : undefined} />}
+            {(!thanksgivingSelected || fulfillment === "delivery") && <TimeSlotPicker value={timeSlot} onChange={setTimeSlot} locale={locale} deliverySchedule={fulfillment === "delivery" ? store : undefined} />}
             <details className="quick-info"><summary>{locale === "en" ? "Pickup & delivery details" : "Detalles de retiro y delivery"}</summary><FulfillmentInfo store={store} locale={locale} zelleOnly={zelleOnly} /></details>
           </section>
 
@@ -766,7 +766,7 @@ export default function CheckoutPage() {
             </> : <p>{profile?.name}{user.email ? ` · ${user.email}` : ""}</p>}
             <label>{t("checkout.phoneLabel")}<input type="tel" data-checkout-field="phone" aria-label={t("checkout.phoneLabel")} autoComplete="tel" className="field" placeholder={fulfillment === "delivery" ? t("delivery.contactPhone") : t("common.phonePlaceholder")} value={phone} maxLength={40} aria-required="true" aria-invalid={fieldInvalid("phone")} aria-describedby={fieldInvalid("phone") ? "checkout-phone-error" : undefined} onChange={e => changePhone(e.target.value)} /></label>
             {fieldInvalid("phone") && <p id="checkout-phone-error" role="alert" className="quick-field-error">{t("checkout.phoneError")}</p>}
-            <small>{locale === "en" ? "Only to coordinate your order." : "Solo para coordinar tu pedido."}</small>
+            <small>{fulfillment === "delivery" ? (locale === "en" ? "Use a number we can reach during delivery." : "Indica un número donde podamos localizarte durante el reparto.") : t("checkout.phoneNote")}</small>
             {(!user || isGuest) && <a className="quick-login" href={zelleOnly ? "/login?next=%2Fapp%2Forder" : "/login?next=%2Fapp%2Fcheckout"}>{locale === "en" ? "Already have an account? Sign in" : "¿Ya tienes cuenta? Inicia sesión"}</a>}
           </section>
 

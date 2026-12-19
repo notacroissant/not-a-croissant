@@ -101,3 +101,16 @@ it("allows the already authenticated owner to open their order without exchangin
   expect((await POST(request({ action: "open" }))).status).toBe(403);
   expect(mocks.docs.get("orders/one")?.userId).toBe(order.userId);
 });
+
+it("limits guest delivery photos to a verified, delivered order", async () => {
+  const at = Date.now();
+  mocks.docs.set("orders/one", { ...order, status: 4, fulfillment: "delivery", statusEditedAt: at, deliveryPhotoAt: at });
+  mocks.docs.set("deliveryPhotos/one", { at, expiresAt: at + 100000, bytes: Buffer.from("sample") });
+  const action = "delivery-photo";
+  expect((await POST(request({ action }))).status).toBe(403);
+  await POST(request({action:"send-code", locale:"en"}));
+  const verified = await POST(request({action:"verify-code", code: mocks.send.mock.calls[0][1]}));
+  const cookie = verified.headers.get("set-cookie")!.split(";")[0];
+  expect((await POST(request({ action }, cookie))).status).toBe(200);
+  expect((await POST(request({ action, token: anotherToken }, cookie))).status).toBe(403);
+});

@@ -90,7 +90,7 @@ export default function Hub({ demo = false }: { demo?: boolean }) {
   }
   function requestAdvance(o: KitchenOrder) {
     real.clearActionError();
-    if (o.status >= 2 && o.paymentPending) setConfirm(handoffConfirmation(o));
+    if ((o.status >= 2 && o.paymentPending) || (o.status === 3 && o.fulfillment === "delivery")) setConfirm(handoffConfirmation(o));
     else void change(o, "advance");
   }
   function reviewOrder(o: KitchenOrder, action: "confirm" | "approve") { real.clearActionError(); setConfirm(reviewConfirmation(o, date, action)); }

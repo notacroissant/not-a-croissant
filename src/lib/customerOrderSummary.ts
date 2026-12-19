@@ -1,3 +1,4 @@
+import { hasDeliveryPhoto } from "./deliveryPhoto";
 import { manualPaymentBlocker } from "./manualOrderPaymentPolicy";
 import { validContactPhone } from "./contactPhone";
 import type { Order } from "./types";
@@ -24,6 +25,7 @@ export function customerOrderSummary(order: Order) {
   return {
     orderNum: order.orderNum,
     customerName: order.customerName ?? "", customerEmail: order.customerEmail ?? "", customerPhone: order.customerPhone ?? "",
+    ...(hasDeliveryPhoto(order) ? { deliveryPhotoAt: order.deliveryPhotoAt } : {}),
     status, cancelled, paymentStatus: order.paymentStatus,
     fulfillment: order.fulfillment,
     date: order.confirmedDate || order.pickupDate || null,
@@ -65,6 +67,7 @@ export function guestOrderLinkSummary(order: Order) {
   const summary = customerOrderSummary(order);
   return {
     ...orderLinkTracking(order),
+    ...(summary.deliveryPhotoAt ? { deliveryPhotoAt: summary.deliveryPhotoAt } : {}),
     paymentStatus: summary.paymentStatus,
     totalCents: summary.totalCents,
     date: summary.date,

@@ -7,7 +7,7 @@ export default function TimeSlotPicker({ value, onChange, locale = "es", confirm
 }) {
   if (deliverySchedule) return <div className="delivery-window" style={{ display: "grid", gap: 5, padding: "12px 14px", borderRadius: 12, background: "var(--cream-alt)" }}>
     <strong>{locale === "en" ? "Delivery window" : "Horario de entrega"}: {deliveryWindowLabel(deliverySchedule, locale)}</strong>
-    <small>{locale === "en" ? "We deliver during this window. We confirm your date before payment." : "La entrega se realiza dentro de esta franja. Confirmamos tu fecha antes del pago."}</small>
+    <small>{locale === "en" ? "We deliver only during this window. Please make sure someone is available to receive your order and keep your phone nearby." : "Solo entregamos dentro de este horario. Asegúrate de que alguien pueda recibir el pedido durante toda la franja y ten el teléfono a mano."}</small>
   </div>;
   const label = locale === "en" ? confirmed ? "Agreed time of day" : "Preferred time of day" : confirmed ? "Franja acordada" : "Franja preferida";
   return <label style={{ display: "grid", gap: 6, fontSize: 13, fontWeight: 650, flex: "none" }}>{label}

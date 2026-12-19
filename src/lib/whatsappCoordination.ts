@@ -1,3 +1,4 @@
+import { orderDeliveryWindow } from "./serviceSchedule";
 import type { Order } from "./types";
 import { hasCurrentWhatsappConsent } from "./whatsappConsent";
 import { normalizeWhatsappPhone } from "./whatsappWorkspace";
@@ -28,6 +29,7 @@ export function coordinationMessage(order: Order) {
 }
 
 export function coordinationOrderBlocker(order: Order): string {
+  if (orderDeliveryWindow(order)) return "El pedido tiene horario fijo de reparto.";
   if (order.cancelledAt || order.paymentStatus === "refunded" || order.status >= 4) return "Este pedido ya está cerrado. Puedes revisar su conversación.";
   const message = coordinationMessage(order);
   if (!message.phone) return "Falta un teléfono válido. Puedes contactar por correo.";

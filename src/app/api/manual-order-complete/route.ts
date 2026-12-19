@@ -21,7 +21,7 @@ export async function POST(req: Request) {
   if (Buffer.byteLength(raw, "utf8") > 4096) return json({ error: "Datos demasiado largos" }, 413);
   let body: Record<string, unknown> | null;
   try { body = JSON.parse(raw); } catch { return json({ error: "Solicitud inválida" }, 400); }
-  const readOnly = body?.action === "read";
+  const readOnly = body?.action === "read" || body?.action === "delivery-photo";
   const verify = body?.action === "send-code" || body?.action === "verify-code";
   if (!body || !readOnly && !verify && body.action !== "save") return json({ error: "Acción inválida." }, 400);
   // Separate read and write budgets. Minute-based tracking must not consume the
@@ -33,6 +33,10 @@ export async function POST(req: Request) {
     const scope = orderLinkScope("manual", verified.order, verified.link.hash);
     if (verify) return await handleOrderLinkVerification(req, scope, body);
     const unlocked = hasOrderLinkVerification(req, scope);
+    if (body.action === "delivery-photo") {
+      if (!unlocked) return json({ code: "VERIFICATION_REQUIRED" }, 403);
+      return await (await import("@/lib/deliveryPhotoServer")).readDeliveryPhoto(verified.order);
+    }
     if (readOnly) {
       if (!unlocked) return json({ verified: false, canVerify: !!scope.email, tracking: orderLinkTracking(verified.order) });
       return json({ ...manualOrderPublicSummary(verified.order), pickupDetails: privatePickupDetails(verified.order) });

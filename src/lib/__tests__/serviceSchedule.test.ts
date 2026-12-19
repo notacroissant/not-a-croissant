@@ -50,13 +50,13 @@ describe("delivery calendar", () => {
 });
 
 describe("public delivery window and real 24-hour lead time", () => {
-  it("has one 9 AM–noon window and rejects crafted midday deliveries", () => {
-    expect(deliverySchedule()).toMatchObject({ deliveryWindowStart: "09:00", deliveryWindowEnd: "12:00" });
+  it("has one 9–11 AM window and rejects crafted midday deliveries", () => {
+    expect(deliverySchedule()).toMatchObject({ deliveryWindowStart: "09:00", deliveryWindowEnd: "11:00" });
     expect(publicTimeSlotWarning("morning", "delivery")).toBeNull();
     expect(publicTimeSlotWarning(null, "delivery")).toBeNull();
     expect(publicTimeSlotWarning("midday", "delivery")).toContain("9:00");
     expect(publicTimeSlotWarning("midday", "pickup")).toBeNull();
-    expect(deliveryWindowLabel({}, "en")).toBe("9:00 AM – 12:00 PM (New York time)");
+    expect(deliveryWindowLabel({}, "en")).toBe("9:00 AM – 11:00 AM (New York time)");
   });
   it("displays a saved promise while preserving legacy and staff-agreed slots", () => {
     const saved = { fulfillment: "delivery", timeSlot: "morning", deliveryWindowStart: "10:00", deliveryWindowEnd: "13:00" };

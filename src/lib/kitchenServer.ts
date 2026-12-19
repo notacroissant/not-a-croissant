@@ -1,5 +1,6 @@
 import { queueOrderWhatsapp } from "./orderWhatsapp";
 import "server-only";
+import { prepareDeliveryPhoto, recordDeliveryPhoto } from "./deliveryPhotoServer";
 import { adminDb } from "./firebase/admin";
 import { buildCatalog, nextStatus } from "./catalog";
 import { canMarkKitchenReady, MAX_READY_BATCH, kitchenConfig, preparationFor, productionSignature, toKitchenOrder, validKitchenDate, type KitchenData, type KitchenMeta } from "./kitchen";
@@ -81,8 +82,10 @@ export async function markKitchenOrdersReady(input: KitchenReadyBatch, uid: stri
 }
 
 export type KitchenAction = "advance" | "ready" | "undo" | "approve" | "schedule" | "confirm";
-export interface KitchenChange { orderId: string; version: string; action: KitchenAction; date?: string; timeSlot?: TimeSlot | null; allowUnpaid?: boolean }
+export interface KitchenChange { orderId: string; version: string; action: KitchenAction; deliveryPhoto?: string; date?: string; timeSlot?: TimeSlot | null; allowUnpaid?: boolean }
 export async function changeKitchenOrder(input: KitchenChange, uid: string, role: "admin" | "kitchen") {
+  if (input.deliveryPhoto != null && input.action !== "advance") throw new KitchenError("La foto solo se adjunta al entregar.", 400);
+  const photo = await prepareDeliveryPhoto(input.deliveryPhoto);
   const db = adminDb();
   return db.runTransaction(async tx => {
     const ref = db.doc(`orders/${input.orderId}`), metaRef = db.doc(`kitchenOrders/${input.orderId}`);
@@ -141,7 +144,7 @@ export async function changeKitchenOrder(input: KitchenChange, uid: string, role
       tx.set(metaRef, { lastAction: { from: order.status, to, at: now, by: uid, signature: productionSignature(order) } }, { merge: true });
     }
     if (to === 4) closeLinks();
-    tx.update(ref, { status: to, statusEditedAt: now });
+    tx.update(ref, { status: to, statusEditedAt: now, ...recordDeliveryPhoto(tx, order, to, now, photo) });
     queueOrderWhatsapp(tx, order, { ...order, status: to });
     if (input.action === "undo" && order.status === 3) tx.set(db.doc(`driverLocations/${order.id}`), { active: false }, { merge: true });
     return { order, from: order.status, to, action: input.action, changed: true };

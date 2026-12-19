@@ -64,6 +64,7 @@ export async function GET(req: Request) {
       createdAt: o.createdAt,
       confirmedDate: o.confirmedDate ?? null,
       timeSlot: effectiveTimeSlot(o),
+      deliveryWindowStart: o.deliveryWindowStart, deliveryWindowEnd: o.deliveryWindowEnd,
       pickupDate: o.pickupDate ?? null,
       locale: o.locale ?? "es",
     }));

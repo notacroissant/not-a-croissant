@@ -92,7 +92,7 @@ export async function POST(req: Request) {
   if (body.deliveryAreaException !== undefined && typeof body.deliveryAreaException !== "boolean") {
     return NextResponse.json({ error: "La autorización de zona debe ser explícita." }, { status: 400 });
   }
-  const timeSlot = body.timeSlot ?? null;
+  const timeSlot = body.timeSlot ?? (body.fulfillment === "delivery" ? "morning" : null);
   const customerName = cleanStr(body.customerName);
   if (!customerName) return NextResponse.json({ error: "Falta el nombre del cliente" }, { status: 400 });
 
@@ -273,6 +273,10 @@ export async function POST(req: Request) {
     confirmedDate: date,
     timeSlot,
     confirmedTimeSlot: timeSlot,
+    ...(fulfillment === "delivery" && timeSlot === "morning" ? {
+      deliveryWindowStart: deliverySchedule(cfg).deliveryWindowStart,
+      deliveryWindowEnd: deliverySchedule(cfg).deliveryWindowEnd,
+    } : {}),
     deliveryException: fulfillment === 'delivery' && !isDeliveryDate(date, deliverySchedule(cfg)),
     deliveryAreaException,
     dateConfirmedAt: now,

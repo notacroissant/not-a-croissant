@@ -12,6 +12,7 @@ import { db } from "@/lib/firebase/client";
 import { fmtCents } from "@/lib/format";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
+import { orderDeliveryWindow, orderTimeWindowLabel } from "@/lib/serviceSchedule";
 import { useI18n } from "@/context/I18nContext";
 import { zelleOrderConfirmed } from "@/lib/zelleConfirmation";
 import { confirmationState } from "@/lib/orderState";
@@ -158,6 +159,7 @@ function ConfirmInner() {
           </>
         ) : null}
       </div>
+      {order && state !== "cancelled" && orderDeliveryWindow(order) && <p><strong>{orderTimeWindowLabel(order, locale)}</strong><br />{locale === "en" ? "Please have someone available to receive your order during this window." : "Asegúrate de que alguien pueda recibir el pedido durante todo el horario de reparto."}</p>}
       {order && canViewPickupDetails(order) && <AuthenticatedPickupDetails key={order.id} order={order} locale={locale} />}
       {canContinue && <Link href={`/app/pay?order=${order.id}`} className="btn btn-primary" style={{ minHeight: 48, padding: "14px 24px", maxWidth: "100%", whiteSpace: "normal" }}>
         {t(state === "zellePending" ? "confirm.continueZelle" : "confirm.continuePayment")}

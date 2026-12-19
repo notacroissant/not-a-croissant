@@ -1,4 +1,5 @@
 "use client";
+import { orderDeliveryWindow, orderTimeWindowLabel } from "@/lib/serviceSchedule";
 import { useRef, useState } from "react";
 import type { Order } from "@/lib/types";
 import { useAuth } from "@/context/AuthContext";
@@ -64,15 +65,17 @@ export default function OrderContactActions({ order, onReturnToConversation }: {
       setPreview({ ...preview, canSend: false });
     } finally { lock.current = false; setBusy(false); }
   }
+  const fixed = orderDeliveryWindow(order);
   return <section className={styles.section} aria-label="Contactar al cliente">
+    {fixed && <p>Horario de reparto · {orderTimeWindowLabel(order)}</p>}
     <div className={styles.buttons}>
-      <button type="button" className="btn btn-terracotta" disabled={busy} onClick={() => void prepare()}><IconLabel name="chat" size={16}>Coordinar por WhatsApp</IconLabel></button>
+      {!fixed && <button type="button" className="btn btn-terracotta" disabled={busy} onClick={() => void prepare()}><IconLabel name="chat" size={16}>Coordinar por WhatsApp</IconLabel></button>}
       {onReturnToConversation ? <button type="button" className="btn" onClick={onReturnToConversation}>Volver al chat</button> : order.customerPhone && <a className="btn" href={chatHref}>Ver conversación</a>}
       {telHref(order.customerPhone) && <a className="btn" href={telHref(order.customerPhone)!}><IconLabel name="phone" size={15}>Llamar</IconLabel></a>}
-      {order.customerEmail && <button type="button" className="btn" disabled={busy} onClick={() => void sendInvitation()}><IconLabel name="mail" size={15}>Enviar invitación por correo</IconLabel></button>}
+      {!fixed && order.customerEmail && <button type="button" className="btn" disabled={busy} onClick={() => void sendInvitation()}><IconLabel name="mail" size={15}>Enviar invitación por correo</IconLabel></button>}
     </div>
     {emailStatus && <p role="status">{emailStatus}</p>}
-    {open && <div className={styles.preview}>
+    {!fixed && open && <div className={styles.preview}>
       <div className={styles.heading}><strong>Mensaje para {order.customerName}</strong><button type="button" className="btn" disabled={busy} onClick={() => setOpen(false)}>Cerrar</button></div>
       {busy && <p role="status">{preview ? "Enviando…" : "Comprobando mensaje…"}</p>}
       {preview && <>

@@ -21,7 +21,7 @@ export function safeManualOrderLinkOrigin(req: Request) {
 }
 
 /** Issuing a view link does not reopen a cancelled/refunded order or permit writes. */
-export async function issueManualOrderLink(orderId: string, replaceExisting = false) {
+export async function issueManualOrderLink(orderId: string, replaceExisting = false, deliveryRecipient?: string) {
   if (!manualOrderId(orderId)) throw new ManualLinkError("Pedido inválido", 400);
   const db = adminDb(), now = Date.now();
   const secret = randomBytes(32).toString("base64url");
@@ -29,6 +29,8 @@ export async function issueManualOrderLink(orderId: string, replaceExisting = fa
     const order = (await tx.get(db.doc(`orders/${orderId}`))).data() as Order | undefined;
     const ref = db.doc(`manualOrderLinks/${orderId}`), old = (await tx.get(ref)).data();
     if (!order || order.userId !== "manual" || order.source !== "manual") throw new ManualLinkError("Este enlace requiere un pedido manual.", 409);
+    if (deliveryRecipient !== undefined && (order.status !== 4 || order.cancelledAt || !order.deliveryPhotoAt ||
+      !deliveryRecipient || order.customerEmail?.toLowerCase() !== deliveryRecipient.toLowerCase())) throw new ManualLinkError("Entrega no disponible.");
     const previousGrants: ManualLinkGrant[] = replaceExisting ? [] : manualLinkGrants(old)
       .map(g => ({ hash: g.hash, createdAt: g.createdAt ?? now, expiresAt: manualGrantDeadline(g, order), ...(g.lifecycle ? { lifecycle: true } : {}) }))
       .filter(g => g.expiresAt === null || g.expiresAt > now);

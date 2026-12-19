@@ -34,7 +34,7 @@ export function OrderWorkflowProvider({ children, orderId = "" }: { children: Re
   }
   function advance(order: KitchenOrder) {
     kitchen.clearActionError();
-    if (order.status >= 2 && order.paymentPending) setConfirmation(handoffConfirmation(order));
+    if ((order.status >= 2 && order.paymentPending) || (order.status === 3 && order.fulfillment === "delivery")) setConfirmation(handoffConfirmation(order));
     else void change(order, "advance");
   }
   return <Context.Provider value={{ kitchen, disabled, change, advance, review: (order, action) => { kitchen.clearActionError(); setConfirmation(reviewConfirmation(order, today, action)); } }}>

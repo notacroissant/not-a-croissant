@@ -12,6 +12,7 @@ vi.mock("@/lib/firebase/admin", () => ({
     const app = getApps().find(a => a.name === "kitchen-test") ?? initializeApp({ projectId: "demo-nac-kitchen" }, "kitchen-test");
     return getFirestore(app);
   },
+  verifyBearer: async (header: string | null) => header ? { uid: header.replace("Bearer ", "") } : null,
   verifyAdmin: async (header: string | null) => header === "Bearer admin" ? { uid: "admin" } : null,
   verifyStaff: async (header: string | null, roles: string[]) => {
     const role = header?.replace("Bearer ", "") || "customer";
@@ -44,13 +45,64 @@ beforeAll(async () => {
 beforeEach(async () => {
   if (!emulator) return;
   vi.clearAllMocks();
-  for (const collection of ["orders", "orderNotes", "kitchenOrders", "kitchenConfig", "config", "counters", "products", "driverLocations"]) {
+  for (const collection of ["deliveryPhotos", "orders", "orderNotes", "kitchenOrders", "kitchenConfig", "config", "counters", "products", "driverLocations"]) {
     const snap = await db.collection(collection).get();
     await Promise.all(snap.docs.map(d => d.ref.delete()));
   }
   await db.doc("orders/one").set(fixture());
 });
 describe.skipIf(!emulator)("kitchen workflow against Firestore", () => {
+  it("only accepts a photo from the assigned driver at handoff and emails once", async () => {
+    const sharp = (await import("sharp")).default;
+    const bytes = await sharp({ create: { width: 30, height: 50, channels: 3, background: "green" } }).jpeg().toBuffer();
+    const deliveryPhoto = "data:image/jpeg;base64," + bytes.toString("base64");
+    const { POST } = await import("@/app/api/orders/advance/route");
+    const deliver = (uid: string) => POST(new Request("https://example.org", { method: "POST", headers: { authorization: "Bearer " + uid }, body: JSON.stringify({orderId:"one", expectedStatus:3, deliveryPhoto}) }));
+    await db.doc("users/rider").set({role:"driver"});
+    await db.doc("users/other").set({role:"driver"});
+    await db.doc("orders/one").update({ assignedDriverUid:"rider", status:2, fulfillment:"delivery", userId:"owner" });
+    expect((await deliver("rider")).status).toBe(409);
+    await db.doc("orders/one").update({status:3});
+    expect((await deliver("other")).status).toBe(403);
+    expect((await db.doc("deliveryPhotos/one").get()).exists).toBe(false);
+    expect((await deliver("rider")).status).toBe(200);
+    expect((await db.doc("deliveryPhotos/one").get()).exists).toBe(true);
+    expect((await deliver("rider")).ok).toBe(false);
+    expect(statusChangeEmail).toHaveBeenCalledWith("TEST-KITCHEN", 4, "delivery", undefined, true, false);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    const { expireDeliveryPhotos } = await import("../deliveryPhotoServer");
+    await expireDeliveryPhotos(Date.now() + 31 * 86400000);
+    expect((await db.doc("deliveryPhotos/one").get()).exists).toBe(false);
+  });
+  it("stores only the processed delivery image, restricts access and revokes it on undo", async () => {
+    const sharp = (await import("sharp")).default;
+    const bytes = await sharp({ create: { width: 1300, height: 660, channels: 3, background: "#fbf0da" } }).jpeg().withMetadata().toBuffer();
+    const deliveryPhoto = "data:image/jpeg;base64," + bytes.toString("base64");
+    const ref = db.doc("orders/one");
+    await ref.update({ status: 3, fulfillment: "delivery", userId: "owner" });
+    const input = { action: "advance" as const, orderId: "one", version: await version(), deliveryPhoto };
+    await expect(changeKitchenOrder({ ...input, deliveryPhoto: "data:image/jpeg;base64,aaaa" }, "admin", "admin")).rejects.toThrow();
+    expect((await ref.get()).data()?.status).toBe(3);
+    await changeKitchenOrder(input, "admin", "admin");
+    expect((await ref.get()).data()?.status).toBe(4);
+    expect((await ref.get()).data()?.deliveryPhoto).toBeUndefined();
+    await expect(changeKitchenOrder(input, "admin", "admin")).rejects.toThrow();
+    const { POST } = await import("@/app/api/orders/delivery-photo/route");
+    const read = (user: string) => POST(new Request("https://example.org", { method:"POST", headers:{ Authorization:"Bearer " + user }, body:JSON.stringify({orderId:"one"}) }));
+    expect((await read("other")).status).toBe(404);
+    const found = await read("owner");
+    expect(found.status).toBe(200);
+    expect(found.headers.get("Cache-Control")).toContain("no-store");
+    const meta = await sharp(Buffer.from(await found.arrayBuffer())).metadata();
+    expect(meta.width).toBe(1080);
+    expect(meta.exif).toBeUndefined();
+    await changeKitchenOrder({ action:"undo", orderId:"one", version: await version() }, "admin", "admin");
+    expect((await read("owner")).status).toBe(404);
+    expect((await db.doc("deliveryPhotos/one").get()).exists).toBe(false);
+    await changeKitchenOrder({ action:"advance", orderId:"one", version: await version() }, "admin", "admin");
+    expect((await ref.get()).data()?.status).toBe(4);
+    expect((await read("owner")).status).toBe(404);
+  });
   const batch = async (ids = ["one", "two"], date = DAY) => ({ action: "ready-many" as const, date, slot: "all" as const, orders: await Promise.all(ids.map(async orderId => ({ orderId, version: await version(orderId) }))) });
   it("marks a selected batch ready and preserves each order's previous state for undo", async () => {
     await db.doc("orders/two").set(fixture({ orderNum: "TEST-TWO", status: 1, items: [{ productId: "cz", name: "Congeladas", unit: "dozen", qty: 2 }] }));
@@ -207,7 +259,7 @@ describe.skipIf(!emulator)("kitchen workflow against Firestore", () => {
     for (const [callback] of vi.mocked(after).mock.calls) if (typeof callback === "function") await callback();
     expect(dateConfirmedEmail).toHaveBeenCalledTimes(1);
     expect(statusChangeEmail).toHaveBeenCalledTimes(1);
-    expect(statusChangeEmail).toHaveBeenCalledWith("TEST-KITCHEN", 2, "pickup", undefined);
+    expect(statusChangeEmail).toHaveBeenCalledWith("TEST-KITCHEN", 2, "pickup", undefined, false, false);
     expect(sendEmail).toHaveBeenCalledTimes(2);
   });
   it("serializes two simultaneous taps and advances exactly once", async () => {
