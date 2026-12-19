@@ -110,7 +110,7 @@ export function AccountingPending({
                       </a>
                     </td>
                     <td>{r.customer}</td>
-                    <td>{r.status}</td>
+                    <td>{r.status}{r.dueDate && <div>Vence el {r.dueDate.split("-").reverse().join("/")}</div>}</td>
                     <td className={styles.number}>{fmtCents(r.amountCents)}</td>
                   </tr>
                 ))}

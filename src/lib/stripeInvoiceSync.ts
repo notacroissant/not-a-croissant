@@ -10,6 +10,7 @@ import { auditLog, type AuditActor } from "./audit";
 import { cobroCubreElPedido, faltaPorCobrar, webhookMayApply } from "./payments";
 import { prepareFirstPayment } from "./referralServer";
 import type { Order } from "./types";
+import { invoiceSnapshot } from "./paymentTerms";
 
 const REQUEST = { timeout: 10_000, maxNetworkRetries: 0 };
 const SYSTEM = { uid: "stripe", email: "" };
@@ -62,6 +63,7 @@ export async function syncStripeInvoice(invoiceId: string, options: SyncOptions 
       applyFirstPayment();
     }
     const patch: Record<string, unknown> = {
+      ...invoiceSnapshot(invoice, order.totalCents),
       stripeInvoiceId: invoice.id,
       stripeInvoiceStatus: invoice.status,
       stripeInvoiceUrl: invoice.hosted_invoice_url ?? order.stripeInvoiceUrl ?? null,

@@ -1,4 +1,5 @@
 import type { Order } from "./types";
+import { invoiceCredit, orderDue } from "./paymentTerms";
 
 export type OrderAttentionKind = "closed" | "refund" | "invoice" | "address" | "date" | "proof" | "payment" | "fulfillment" | "customer";
 export type OrderAttentionTab = "pedido" | "pago" | "editar";
@@ -46,11 +47,12 @@ export function adminOrderAttention(o: Order): OrderAttention {
 }
 
 export function adminPaymentSummary(o: Order) {
-  const closed = !!o.cancelledAt || o.paymentStatus === "refunded";
   const balance = Math.max(0, o.balanceDueCents ?? 0);
-  const dueCents = closed ? 0 : o.paymentStatus === "paid" ? balance : Math.max(0, o.totalCents);
+  // Failed attempts stay in the review queue without counting as expected receipts.
+  const dueCents = o.paymentStatus === "failed" && !o.cancelledAt ? Math.max(0, o.totalCents) : orderDue(o);
   const label = o.paymentStatus === "refunded" ? "Reembolsado"
     : o.cancelledAt ? "Pedido cancelado"
+    : invoiceCredit(o) ? "Abono en factura"
     : balance > 0 && o.paymentStatus === "paid" ? "Saldo pendiente"
     : o.paymentStatus === "paid" ? "Pago confirmado"
     : o.paymentStatus === "failed" ? "Pago fallido"

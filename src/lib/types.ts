@@ -178,6 +178,10 @@ export interface Order {
    * calcular con la lista correcta.
    */
   wholesale?: boolean;
+  paymentTerms?: import("./paymentTerms").PaymentTerms | null;
+  paymentDueDate?: string | null;
+  stripeInvoiceDueDate?: string | null;
+  invoicePaidCents?: number | null;
   /** Customer's language at order time — used to send emails in their language. */
   locale?: "es" | "en";
   /** Flat delivery fee applied to this order in cents (0 for pickup). Included in totalCents. */

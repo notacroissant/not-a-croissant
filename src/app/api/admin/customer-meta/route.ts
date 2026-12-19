@@ -2,12 +2,14 @@ import { normalizeWhatsappPhone } from "@/lib/whatsappWorkspace";
 import { NextResponse } from "next/server";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { auditLog, actorFrom } from "@/lib/audit";
+import { validTerms, type PaymentTerms } from "@/lib/paymentTerms";
 
 export const runtime = "nodejs";
 
 /** Plain-Spanish name for each field of the customer card, for the audit line. */
 const META_LABELS: Record<string, string> = {
   note: "nota",
+  paymentTerms: "plazo de pago",
   badges: "etiquetas",
   nameOverride: "nombre",
   phoneOverride: "teléfono",
@@ -16,6 +18,7 @@ const META_LABELS: Record<string, string> = {
 
 export interface CustomerMeta {
   key: string;
+  paymentTerms?: PaymentTerms | null;
   note?: string | null;
   badges?: string[];
   nameOverride?: string | null;
@@ -58,6 +61,13 @@ export async function POST(req: Request) {
   if (!key || key === "—") return NextResponse.json({ error: "Falta la clave del cliente" }, { status: 400 });
 
   const patch: Record<string, unknown> = { updatedAt: Date.now() };
+  if (body.paymentTerms !== undefined) {
+    const t = body.paymentTerms;
+    if (key === "manual" || encodeURIComponent(key).length > 300 || (t !== null && !validTerms(t))) {
+      return NextResponse.json({ error: "Revisa la ficha y el plazo de pago." }, { status: 400 });
+    }
+    patch.paymentTerms = t === null ? null : { from: t.from, days: t.days };
+  }
   if (body.note !== undefined) patch.note = String(body.note ?? "").trim().slice(0, 500) || null;
   if (Array.isArray(body.badges)) {
     patch.badges = (body.badges as unknown[]).map((b) => String(b)).filter(Boolean).slice(0, 20);

@@ -6,6 +6,8 @@ import { effectiveTimeSlot, serviceDateLabel, timeSlotLabel, type TimeSlot } fro
 import OrderStatusBadge from "./OrderStatusBadge";
 import { describeItems, fmtCents, formatOrderDate, formatAddress, mapsUrl } from "@/lib/format";
 import { invoiceBlocker } from "@/lib/invoice";
+import { OrderDeadline } from "./PaymentTerms";
+import { showDate } from "@/lib/paymentTerms";
 import { zelleOrderConfirmed } from "@/lib/zelleConfirmation";
 import Icon, { IconLabel } from "@/components/ui/Icon";
 import HelpTip from "@/components/ui/HelpTip";
@@ -158,7 +160,8 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
       setInvoiceMsg(bloqueo);
       return;
     }
-    if (!confirm(`¿Mandarle a ${o.customerEmail} la factura del pedido ${o.orderNum} por ${fmtCents(o.totalCents)}? La manda Stripe.`)) return;
+    const deadline = o.paymentDueDate ? " Vence el " + showDate(o.paymentDueDate) + "." : " Se usará el plazo general de facturación.";
+    if (!confirm(`¿Mandarle a ${o.customerEmail} la factura del pedido ${o.orderNum} por ${fmtCents(o.totalCents)}? La manda Stripe.${deadline}`)) return;
     actionLock.current = true;
     setError("");
     setActionBusy("invoice");
@@ -262,13 +265,14 @@ export default function OrderWorkspaceBody({ order: o, actions, onVerify, initia
 
 
         {o.notes && <p><strong>Nota del cliente:</strong> {o.notes}</p>}
-        {!cancelled && (o.status > 0 || !!o.confirmedDate && (o.paymentStatus === "paid" || zelleOrderConfirmed(o)))
+        {!cancelled && (o.status > 0 || !!o.confirmedDate && (o.wholesale || o.paymentStatus === "paid" || zelleOrderConfirmed(o)))
           ? <div id="order-production-action"><PanelOrderWorkflow order={o} /></div>
           : !cancelled && <p className={styles.bankNote}>El obrador todavía no debe preparar este pedido. Antes confirma la fecha y comprueba el pago.</p>}
 
         {!cancelled && <details><summary>Corregir estado manualmente</summary><EstadoYPago mode="status" order={o} onPayment={actions.payment} onStatus={status => actions.setStatus(o, status)} /></details>}
       </> },
       { key: "pago", label: "Pago", content: <>
+      <OrderDeadline key={o.id + (o.paymentDueDate ?? "")} order={o} save={o.paymentStatus === "paid" ? undefined : actions.deadline} />
       {/* Una factura mandada y sin pagar es dinero esperando: tiene que verse
           desde la lista, con el enlace a la de Stripe para poder reenviarla o
           enseñársela al cliente por teléfono sin entrar a Stripe. */}

@@ -9,8 +9,9 @@ import { zelleNeedsReview } from "@/lib/zelleReview";
 import type { Order } from "@/lib/types";
 import HelpTip from "@/components/ui/HelpTip";
 import ComprobanteZelle from "./ComprobanteZelle";
+import WholesaleBalances from "./WholesaleBalances";
 
-export default function PendingPayments({ orders, onOpen }: { orders: Order[]; onVerify: (o: Order) => Promise<void>; onOpen: (o: Order) => void }) {
+export default function PendingPayments({ orders, onOpen, partial, loadMore, loading }: { orders: Order[]; onVerify: (o: Order) => Promise<void>; onOpen: (o: Order) => void; partial?: boolean; loadMore?: () => void; loading?: boolean }) {
   const [queue, setQueue] = useState("all");
   const [search, setSearch] = useState("");
   const pending = orders.filter(needsPaymentReview);
@@ -31,6 +32,7 @@ export default function PendingPayments({ orders, onOpen }: { orders: Order[]; o
   const query = search.trim().toLocaleLowerCase();
   const rows = (queues.find(q => q.key === queue)?.rows ?? []).filter(o => `${o.orderNum} ${o.customerName} ${o.customerEmail}`.toLocaleLowerCase().includes(query));
   return <section className={styles.queue} aria-label="Cobros por revisar">
+    <WholesaleBalances orders={orders} onOpen={onOpen} search={query} partial={partial} loadMore={loadMore} loading={loading} />
     <div className={styles.tools}>
       <label>Buscar pago<input type="search" className="field" placeholder="Pedido o cliente…" value={search} onChange={e => setSearch(e.target.value)} /></label>
       <label>Qué revisar<select className="field" value={queue} onChange={e => setQueue(e.target.value)}>{queues.map(q => <option key={q.key} value={q.key}>{q.label} · {q.rows.length}</option>)}</select></label>

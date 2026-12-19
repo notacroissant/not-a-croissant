@@ -1,4 +1,5 @@
 import type { Order } from "./types";
+import { orderDue } from "./paymentTerms";
 
 /**
  * El dinero que te deben, separado por dónde está parado.
@@ -40,7 +41,7 @@ function vivo(o: Order): boolean {
 }
 
 function cents(o: Order): number {
-  return Math.max(0, Math.floor(Number(o.totalCents) || 0));
+  return orderDue(o);
 }
 
 /**
@@ -94,7 +95,7 @@ export function restoSinCobrar(orders: Order[]): Order[] {
  * debiendo la diferencia.
  */
 export function diferenciasPorCobrar(orders: Order[]): Order[] {
-  return orders.filter((o) => vivo(o) && Math.floor(Number(o.balanceDueCents) || 0) > 0);
+  return orders.filter((o) => vivo(o) && o.paymentStatus === "paid" && orderDue(o) > 0);
 }
 
 function suma(orders: Order[], deCada: (o: Order) => number = cents): number {

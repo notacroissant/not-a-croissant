@@ -17,6 +17,7 @@ import { comprobarDireccion, textoDeDireccion } from "@/lib/direccionServer";
 import { adminDeliveryAreaIssue, deliveryAreaIssue, deliveryAreaResponse, deliveryAreaStatus } from "@/lib/deliveryArea";
 import { prepareFirstPayment } from "@/lib/referralServer";
 import { prepaidAttempt, prepaidReplay, createPrepaidPlan, PrepaidPlanError } from "@/lib/prepaidPlanServer";
+import { agreement, nyDay } from "@/lib/paymentTerms";
 import type { Coupon, DeliveryAddress, OrderItem, PaymentMethod } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -43,6 +44,7 @@ interface Body {
   paid?: boolean;
   paymentMethod?: string;
   wholesale?: boolean;
+  paymentAgreement?: unknown;
   expectedItemsCents?: number;
   /** Sólo se mira en un pedido mayorista a domicilio. Ver más abajo. */
   deliveryFeeCents?: unknown;
@@ -239,8 +241,12 @@ export async function POST(req: Request) {
     : "cash";
   const paid = body.paid === true;
 
-  const orderNum = await nextOrderNum();
   const now = Date.now();
+  const terms = agreement(body.paymentAgreement, date, nyDay(now));
+  if (body.paymentAgreement != null && (!terms || !wholesale || paid || attempt)) {
+    return NextResponse.json({ error: "Revisa el vencimiento del pedido mayorista pendiente." }, { status: 400 });
+  }
+  const orderNum = await nextOrderNum();
   const orderRef = adminDb().collection("orders").doc();
 
   // El documento, en una variable: el calendario necesita el pedido entero
@@ -251,6 +257,7 @@ export async function POST(req: Request) {
     userId: "manual",
     source: "manual",
     wholesale,
+    ...(terms ?? {}),
     customerName,
     customerEmail: cleanStr(body.customerEmail).toLowerCase().slice(0, 200),
     customerPhone: cleanStr(body.customerPhone) || null,

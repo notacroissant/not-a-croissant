@@ -50,3 +50,4 @@ button.badge { min-height:44px; cursor:pointer; }
 }
 @media(max-width:500px) { .stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .filters button { font-size:11px; } .options { grid-template-columns:1fr; } }
 @media(max-width:350px) { .filters button { flex-direction:column; gap:2px; font-size:10px; } }
+.paymentRow {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:8px;border:1px solid var(--line);background:var(--white);border-radius:12px;color:inherit;text-align:left;cursor:pointer;padding:14px;min-width:0;overflow-wrap:anywhere;font:inherit;font-size:13px}
