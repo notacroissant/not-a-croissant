@@ -201,6 +201,7 @@ export default function AccountingWorkspace({
         </Sheet>
       </div>
     );
+  const pendingIssues = data.issues.filter(issue => !issue.reviewedAt).length;
   const pendingBills = data.bills.filter(
       (b) => !b.cancelledAt && b.paidCents < b.amountCents,
     ),
@@ -272,9 +273,9 @@ export default function AccountingWorkspace({
               : "El libro todavía no ha importado los cobros de la tienda.")}
         </div>
       )}
-      {data.issues.length > 0 && (
+      {pendingIssues > 0 && (
         <div className={styles.warning}>
-          Hay {data.issues.length} movimientos por revisar. Los saldos necesitan
+          {pendingIssues === 1 ? "Hay un movimiento por revisar." : `Hay ${pendingIssues} movimientos por revisar.`} Los saldos necesitan
           comprobación.{" "}
           <button className={styles.link} onClick={() => go("summary")}>
             Ver avisos →

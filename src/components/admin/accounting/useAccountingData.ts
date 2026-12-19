@@ -85,7 +85,9 @@ export function useAccountingData(
       const saved = await api({ ...body, requestId: attempt.current.id });
       attempt.current = null;
       setNotice(
-        body.action === "balance-reference"
+        body.action === "review-issues"
+          ? (body.reviewed ? "Revisión guardada. Los movimientos del libro siguen igual." : "El aviso volvió a pendientes.")
+          : body.action === "balance-reference"
           ? "Referencia guardada. Los movimientos del libro siguen igual."
           : body.action === "correct-invoice"
           ? "Borrador de corrección preparado. Revisa los datos antes de guardarlo."
@@ -99,6 +101,7 @@ export function useAccountingData(
         onSaved?.(next, saved.id);
       } catch {
         setError(
+          body.action === "review-issues" ? "Revisión guardada. Actualiza el libro para verla." :
           body.action === "balance-reference" ? "Referencia guardada. Actualiza los registros para verla." :
           "El movimiento se guardó. Pulsa Actualizar para leer el saldo más reciente.",
         );

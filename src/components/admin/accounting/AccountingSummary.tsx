@@ -7,6 +7,7 @@ import { fmtCents } from "@/lib/format";
 import { dateLabel } from "./workspaceFormat";
 import styles from "./accounting.module.css";
 import { ACCOUNT_TYPES } from "@/lib/accounting";
+import { LedgerIssues } from "./LedgerIssues";
 import { Metric } from "./WorkspaceFields";
 
 export function AccountingSummary({
@@ -211,42 +212,7 @@ export function AccountingSummary({
           </div>
         </details>
       </section>
-      {!!data.issues.length && (
-        <section className={styles.card}>
-          <h3>Necesita revisión · {data.issues.length}</h3>
-          <p className={styles.caption}>
-            Estos avisos impiden cerrar períodos para no dar por completos
-            saldos que faltan comprobar.
-          </p>
-          {data.issues.slice(0, 12).map((i) => (
-            <div className={styles.issue} key={i.id}>
-              <span>{i.message}</span>
-              {i.orderId ? (
-                <a
-                  href={`/app/admin?s=pedidos&q=${encodeURIComponent(i.orderId)}`}
-                >
-                  Ver pedidos →
-                </a>
-              ) : (
-                <button
-                  className={styles.link}
-                  onClick={() => {
-                    onReviewUnassigned();
-                  }}
-                >
-                  Revisar movimientos →
-                </button>
-              )}
-            </div>
-          ))}
-          {data.issues.length > 12 && (
-            <p>
-              {data.issues.length - 12} avisos más. Los movimientos por
-              clasificar están en el libro.
-            </p>
-          )}
-        </section>
-      )}
+      <LedgerIssues issues={data.issues} busy={busy} run={run} onReviewUnassigned={onReviewUnassigned} />
     </>
   );
 }

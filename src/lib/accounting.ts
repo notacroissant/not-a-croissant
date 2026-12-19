@@ -8,7 +8,7 @@ export interface LedgerAccount { id: string; code: string; name: string; type: A
 export interface LedgerLine { accountId: string; debit: number; credit: number }
 export type EntryKind = "income" | "expense" | "transfer" | "contribution" | "withdrawal" | "loan" | "repayment" | "asset" | "journal" | "opening" | "refund" | "reversal";
 export interface LedgerEntry extends InvoiceRecordHistory { invoice?: PurchaseInvoice; id: string; date: string; description: string; kind: EntryKind; lines: LedgerLine[]; origin: "manual" | "order" | "expense" | "stripe" | "bill" | "system"; sourceKey?: string; reference?: string; contact?: string; receiptUrl?: string | null; createdAt: number; createdBy: string; reversalOf?: string; reversedBy?: string; fingerprint?: string }
-export interface LedgerIssue { id: string; message: string; sourceKey?: string; orderId?: string; blocking: boolean }
+export interface LedgerIssue { reviewedAt?: number; reviewVersion?: string; id: string; message: string; sourceKey?: string; orderId?: string; blocking: boolean }
 export type TrackedBalance = "bank" | "cash";
 export interface BalanceReference {
   accountId: string;
