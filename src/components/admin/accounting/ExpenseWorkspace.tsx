@@ -10,6 +10,7 @@ import { useAccountingData } from "./useAccountingData";
 import { dateLabel, originLabel } from "./workspaceFormat";
 import { downloadLedgerCsv } from "./downloadLedgerCsv";
 import type { CorrectInvoice, Dialog, Mutation } from "./workspaceTypes";
+import BalanceTracking from "./BalanceTracking";
 import ReceiptLink from "./ReceiptLink";
 import styles from "./ExpenseWorkspace.module.css";
 
@@ -134,6 +135,7 @@ export default function ExpenseWorkspace({ demoData, onCosts, onSales }: {
     </header>
     {error && <div role="alert" className={styles.warning}>{error}<button className="btn" disabled={busy} onClick={() => void load()}>Actualizar registros</button></div>}
     {notice && <p role="status" className={styles.notice}>{notice}</p>}
+    <BalanceTracking data={data} today={today} busy={busy} run={run} demo={!!demoData} refresh={() => void load()} />
     {data.purchaseSourcesComplete === false && <p role="alert" className={styles.warning}>La lectura de gastos está incompleta. Puedes revisar los registros disponibles, pero los totales y el CSV estarán disponibles cuando se complete la lectura. Actualiza para volver a intentarlo.</p>}
     {!data.config.lastSyncAt && <div className={styles.importNotice}>
       <p>Puedes empezar a registrar gastos. Si utilizaste el registro anterior, importa sus movimientos para incluirlos aquí.</p>

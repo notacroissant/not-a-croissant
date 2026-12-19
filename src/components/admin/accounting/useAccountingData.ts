@@ -85,7 +85,9 @@ export function useAccountingData(
       const saved = await api({ ...body, requestId: attempt.current.id });
       attempt.current = null;
       setNotice(
-        body.action === "correct-invoice"
+        body.action === "balance-reference"
+          ? "Referencia guardada. Los movimientos del libro siguen igual."
+          : body.action === "correct-invoice"
           ? "Borrador de corrección preparado. Revisa los datos antes de guardarlo."
           : saved.preservedCostLinks !== undefined
             ? `Factura corregida. Se conservaron ${saved.preservedCostLinks} vínculos de costos.${saved.costLinksToReview ? ` Revisa ${saved.costLinksToReview} vínculos de ingredientes o envases que cambiaron.` : ""}`
@@ -97,6 +99,7 @@ export function useAccountingData(
         onSaved?.(next, saved.id);
       } catch {
         setError(
+          body.action === "balance-reference" ? "Referencia guardada. Actualiza los registros para verla." :
           "El movimiento se guardó. Pulsa Actualizar para leer el saldo más reciente.",
         );
       }

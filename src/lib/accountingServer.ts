@@ -65,7 +65,7 @@ export async function accountingData(db = adminDb()): Promise<AccountingData> {
     configRef(db).get(), rows<LedgerAccount>(db, "accountingAccounts"), rows<LedgerEntry>(db, "accountingEntries"), rows<Bill>(db, "accountingBills"), rows<StatementRow>(db, "accountingStatements"), rows<LedgerIssue>(db, "accountingIssues"), rows<Order>(db, "orders"), db.collection("accountingInvoiceDrafts").where("status", "in", ["reading", "review", "failed"]).limit(100).get(),
   ]);
   const config = c.data() as Config;
-  return { invoiceDrafts: drafts.docs.map(d => ({ ...d.data(), id: d.id }) as InvoiceDraft).sort((a, b) => b.createdAt - a.createdAt), config: { startDate: config.startDate, closedThrough: config.closedThrough, revision: config.revision, lastSyncAt: config.lastSyncAt || 0, lastSyncError: config.lastSyncError || null, bankAccount: config.bankAccount, cashAccount: config.cashAccount, stripeAccount: config.stripeAccount }, accounts: accounts.data.sort((a, b) => a.code.localeCompare(b.code)), entries: entries.data.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt), bills: bills.data, statements: statements.data.sort((a, b) => b.date.localeCompare(a.date)), issues: issues.data, receivables: orders.data.map(orderReceivable).filter((r): r is NonNullable<typeof r> => r !== null), complete: config.complete === true && [accounts, entries, bills, statements, issues, orders].every(r => r.complete), purchaseSourcesComplete: accounts.complete && entries.complete && bills.complete };
+  return { invoiceDrafts: drafts.docs.map(d => ({ ...d.data(), id: d.id }) as InvoiceDraft).sort((a, b) => b.createdAt - a.createdAt), config: { balanceReferences: config.balanceReferences, startDate: config.startDate, closedThrough: config.closedThrough, revision: config.revision, lastSyncAt: config.lastSyncAt || 0, lastSyncError: config.lastSyncError || null, bankAccount: config.bankAccount, cashAccount: config.cashAccount, stripeAccount: config.stripeAccount }, accounts: accounts.data.sort((a, b) => a.code.localeCompare(b.code)), entries: entries.data.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt), bills: bills.data, statements: statements.data.sort((a, b) => b.date.localeCompare(a.date)), issues: issues.data, receivables: orders.data.map(orderReceivable).filter((r): r is NonNullable<typeof r> => r !== null), complete: config.complete === true && [accounts, entries, bills, statements, issues, orders].every(r => r.complete), receivablesComplete: orders.complete, purchaseSourcesComplete: accounts.complete && entries.complete && bills.complete };
 }
 
 /** Monetary rows are immutable. A correction appends a reversing row, preserving
@@ -354,7 +354,23 @@ export async function mutateLedger(body: Body, actor: Actor, db = adminDb()) {
       const complete: LedgerEntry = clean({ ...entry, id, createdAt: Date.now(), createdBy: actor.email || actor.uid });
       writes.push(() => tx.create(db.doc(`accountingEntries/${id}`), complete)); out = { id }; return complete;
     };
-    if (action === "correct-invoice") {
+    if (action === "balance-reference") {
+      // These private observations are not journal entries and never change the import window.
+      const { key, date, point, cents, previousVersion } = body;
+      if (key !== "bank" && key !== "cash") fail("Selecciona banco o caja.");
+      const accountId = key === "bank" ? c.bankAccount : c.cashAccount;
+      if (!accounts.some(a => a.id === accountId && a.type === "asset" && a.money && !a.archived)
+        || c.bankAccount === c.cashAccount || accountId === c.stripeAccount) fail("Revisa la cuenta de seguimiento.");
+      if (!validLedgerDate(date) || date < c.startDate || date > ledgerToday()) fail("Indica una fecha válida del libro hasta hoy.");
+      if (point !== "start" && point !== "end") fail("Elige el inicio o el cierre del día.");
+      if (typeof cents !== "number" || !Number.isSafeInteger(cents) || Math.abs(cents) > 1_000_000_000
+        || (key === "cash" && cents < 0)) fail("Revisa el importe de referencia.");
+      const prior = c.balanceReferences?.[key];
+      if (previousVersion !== (prior?.version ?? 0) || body.accountId !== accountId)
+        fail("La referencia cambió. Actualiza los registros antes de guardar.", 409);
+      const reference = { accountId, date, point, cents, version: (prior?.version ?? 0) + 1 };
+      writes.push(() => tx.update(configRef(db), { ["balanceReferences." + key]: reference }));
+    } else if (action === "correct-invoice") {
       const source: InvoiceRecordRef = { sourceType: body.sourceType as InvoiceRecordRef["sourceType"], sourceId: idOf(body.id) };
       const { ref, record } = await invoiceToCorrect(tx, db, source);
       const pending = record.correctionDraftId ? (await tx.get(db.doc(`accountingInvoiceDrafts/${idOf(record.correctionDraftId)}`))).data() as InvoiceDraft | undefined : undefined;

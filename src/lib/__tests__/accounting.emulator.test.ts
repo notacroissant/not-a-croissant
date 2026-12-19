@@ -27,6 +27,39 @@ beforeEach(async () => {
 });
 afterAll(() => vi.unstubAllEnvs());
 
+describe.skipIf(!enabled)("balance references", () => {
+  const bank = { action: "balance-reference", key: "bank", accountId: "bank", previousVersion: 0, date, point: "start", cents: 12500 };
+  it("only updates private settings and protects retries and concurrent changes", async () => {
+    await mutate(entry());
+    const order = db.doc("orders/pending");
+    const original = { paymentStatus: "pending", totalCents: 4000 };
+    await order.set(original);
+    const before = await server.accountingData(db);
+    const body = { ...bank, requestId: randomUUID() };
+    expect((await api.POST(req("visitor", body))).status).toBe(403);
+    expect((await api.POST(req("admin", body))).ok).toBe(true);
+    await mutate(body);
+    const saved = await server.accountingData(db);
+    expect(saved.config.balanceReferences).toEqual({ bank: { accountId: "bank", date, point: "start", cents: 12500, version: 1 } });
+    expect(saved.config.revision).toBe(before.config.revision + 1);
+    await expect(mutate({ ...bank, requestId: randomUUID() })).rejects.toThrow("cambió");
+    await mutate({ ...bank, key: "cash", accountId: "cash", cents: 0, point: "end", requestId: randomUUID() });
+    const after = await server.accountingData(db);
+    expect(after.config.balanceReferences?.cash?.cents).toBe(0);
+    expect(after.config.balanceReferences?.bank).toEqual(saved.config.balanceReferences?.bank);
+    expect(after.config.startDate).toBe(before.config.startDate);
+    expect(after.entries).toEqual(before.entries);
+    expect((await order.get()).data()).toEqual(original);
+  });
+  it("rejects invalid references without saving", async () => {
+    for (const patch of [{ cents: 1.5 }, { key: "cash", accountId: "cash", cents: -2 }, { date: "2025-01-01" },
+      { date: "2999-01-01" }, { key: "stripe" }, { accountId: "cash" }, { point: "noon" }]) {
+      await expect(mutate({ ...bank, ...patch, requestId: randomUUID() })).rejects.toThrow();
+    }
+    expect((await server.accountingData(db)).config.balanceReferences).toBeUndefined();
+  });
+});
+
 describe.skipIf(!enabled)("wholesale terms", () => {
   it("keeps profile changes separate and locks concurrent or already invoiced edits", async () => {
     const profile = await import("@/app/api/admin/customer-meta/route");

@@ -1,0 +1,23 @@
+.panel {display:grid;gap:12px;min-width:0;grid-template-columns:minmax(0,1fr);font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.head,.actions,.row {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.head h3 {font-size:20px;letter-spacing:-.02em}
+.panel p {font-size:13px;color:var(--muted)}
+.cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));align-items:start;gap:12px}
+.card {display:grid;gap:7px;grid-template-columns:minmax(0,1fr);padding:16px;border-radius:16px;background:#fffaf4;border:1px solid var(--line);min-width:0}
+.card:first-child {background:#490000;color:#fffaf4}
+.card:first-child p {color:#f7e4cf}
+.card:first-child .form {color:#490000}
+.card:first-child .form p {color:#65514a}
+.card h4 {font-size:13px;margin:0;font-weight:650}
+.amount,.missing {font-size:clamp(23px,3vw,29px);font-variant-numeric:tabular-nums;line-height:1.22;letter-spacing:-.025em}
+.missing {font-size:20px}
+.edit,.card summary {font:inherit;font-weight:650;font-size:13px;cursor:pointer;color:inherit;align-content:center;min-height:44px}
+.edit {justify-self:start;border:none;background:none;text-decoration:underline;text-underline-offset:4px;padding:0;text-align:left}
+.row {padding-block:7px;border-top:1px solid currentColor;font-size:13px}
+.row span {flex:1 1 120px}
+.form {display:grid;min-width:0;grid-template-columns:minmax(0,1fr);gap:12px;padding:12px;background:white;border-radius:10px;border:1px solid var(--line)}
+.form label {display:grid;min-width:0;gap:6px;font-weight:650;font-size:13px}
+.form input,.form select {box-sizing:border-box;min-width:0;min-height:44px;width:100%;font-size:16px}
+.actions button {flex:auto;min-height:44px;white-space:normal}
+.panel .warning {background:#fff0d8;padding:10px 14px;border-radius:10px;color:#794615}
+@media(max-width:600px){.card{padding:14px}.cards{gap:8px}.form{padding:10px}.amount{font-size:26px}}
