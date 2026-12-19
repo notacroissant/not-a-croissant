@@ -32,3 +32,26 @@ it('blocks metadata editing when loading fails and supports retry',async()=>{
  await act(async()=>host.querySelector<HTMLButtonElement>('[aria-label="Abrir cliente Ana"]')!.click());await act(async()=>button('Notas y etiquetas').click());expect(host.querySelector('fieldset')?.disabled).toBe(true);
  await act(async()=>button('Reintentar').click());expect(host.querySelector('fieldset')?.disabled).toBe(false);expect(host.querySelector('textarea')?.value).toBe('Nota cargada');
 });
+it('withholds incomplete history, then opens the right profile and preserves the repurchase filters',async()=>{
+ const meta={list:async()=>[],save:vi.fn(async()=>true)};
+ const paid={...order,paymentStatus:'paid' as const,paidAt:Date.now()-5000};
+ const orders=[paid,{...paid,id:'two'},{...paid,id:'three',customerEmail:'b@example.com',customerName:'Bea'}];
+ const loadHistory=vi.fn();
+ const show=(partial:boolean)=>act(async()=>root.render(<CustomersWorkspace loadHistory={loadHistory} partial={partial} orders={orders} onOpen={()=>{}} badgeActions={badgeActions} metaActions={meta} accountActions={accountActions}/>));
+ await show(true);
+ await act(async()=>button('Recompra').click());
+ expect(loadHistory).toHaveBeenCalledTimes(1);
+ expect(host.textContent).toContain('Recompra pendiente');
+ expect(host.textContent).not.toContain('Ticket promedio');
+ await show(false);
+ expect(host.textContent).toContain('1 de 2 compradores');
+ const filter=host.querySelectorAll('select')[0];
+ await act(async()=>{filter.value='repeat';filter.dispatchEvent(new Event('change',{bubbles:true}));});
+ expect(host.textContent).not.toContain('Bea');
+ expect(host.querySelector('button button')).toBeNull();
+ await act(async()=>[...host.querySelectorAll('button')].find(b=>b.textContent?.includes('Ver ficha'))!.click());
+ expect(host.querySelector('h2')?.textContent).toBe('Ana');
+ await act(async()=>button('← Volver a clientes').click());
+ expect(filter.value).toBe('repeat');
+ expect(meta.save).not.toHaveBeenCalled();
+});
