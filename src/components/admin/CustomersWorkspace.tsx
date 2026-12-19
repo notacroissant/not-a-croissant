@@ -10,6 +10,10 @@ import { fmtCents } from '@/lib/format';
 import { formatPhoneInput, telHref } from '@/lib/phone';
 import { waLink } from '@/lib/whatsapp';
 import DeleteAccountBlock, { type DeleteAccountActions } from './DeleteAccountBlock';
+import { TermsEditor } from "./PaymentTerms";
+import { orderDue, invoiceCredit, dueText, nyDay } from "@/lib/paymentTerms";
+import { websitePayment } from "@/lib/websiteSales";
+import { paymentDate, newYorkDateTime } from "@/lib/paymentDate";
 import WorkTabs from './WorkTabs';
 import OrderSummaryRow from './OrderSummaryRow';
 import Icon, { IconLabel, type IconName } from '@/components/ui/Icon';
@@ -42,7 +46,7 @@ export default function CustomersWorkspace({orders,onOpen,badgeActions,metaActio
  const byView=(c:AdminCustomer,key:string)=>key==='active'?c.active>0:key==='pending'?c.pending>0:key==='wholesale'?c.wholesale:true;
  const shown=customers.filter(c=>byView(c,view)&&(!tag||c.badges.includes(tag))&&customerMatches(c,q)).sort((a,b)=>sort==='name'?a.name.localeCompare(b.name):sort==='value'?b.paidCents-a.paidCents:b.lastAt-a.lastAt);
  async function reloadMetas(){try{const list=await metaActions.list();setMetas(Object.fromEntries(list.map(m=>[m.key,m])));}catch{setLoaded(false);setError('No se pudo actualizar la ficha. Reintenta para ver el estado actual.');}}
- async function save(key:string,patch:Patch){if(!loaded)throw Error('Espera a que se cargue la ficha.');if(!await metaActions.save({key,...patch}))throw Error('No se guardaron los cambios. Inténtalo de nuevo.');setMetas(previous=>{const next={...(previous[key]||{key}),key};if(patch.note!==undefined)next.note=patch.note?.trim()||null;if(patch.badges!==undefined)next.badges=patch.badges;if(patch.name!==undefined)next.nameOverride=patch.name.trim()||null;if(patch.phone!==undefined)next.phoneOverride=patch.phone.trim()||null;if(patch.email!==undefined)next.emailOverride=patch.email.trim().toLowerCase()||null;return {...previous,[key]:next};});}
+ async function save(key:string,patch:Patch){if(!loaded)throw Error('Espera a que se cargue la ficha.');if(!await metaActions.save({key,...patch}))throw Error('No se guardaron los cambios. Inténtalo de nuevo.');setMetas(previous=>{const next={...(previous[key]||{key}),key};if(patch.paymentTerms!==undefined)next.paymentTerms=patch.paymentTerms;if(patch.note!==undefined)next.note=patch.note?.trim()||null;if(patch.badges!==undefined)next.badges=patch.badges;if(patch.name!==undefined)next.nameOverride=patch.name.trim()||null;if(patch.phone!==undefined)next.phoneOverride=patch.phone.trim()||null;if(patch.email!==undefined)next.emailOverride=patch.email.trim().toLowerCase()||null;return {...previous,[key]:next};});}
  function back(){setSelected(null);setTimeout(()=>returnFocus.current?.focus(),0);}
  const inherited=metas[MANUAL_USER_ID];
  return <section className={styles.workspace} aria-label="Clientes">
@@ -73,13 +77,28 @@ function CustomerDetails({c,allBadges,ready,onSave,onOpen,accountActions,onDelet
  useEffect(()=>setForm({name:c.name,phone:c.phone,email:c.email}),[c.name,c.phone,c.email]);
  const wa=waLink(c.phone,`Hola ${c.name}, te escribo de Not a Croissant`);
  async function save(patch:Patch,message:string){setBusy(true);setError('');setSaved('');try{await onSave(c.key,patch);setSaved(message);}catch(e){setError(e instanceof Error?e.message:'No se pudo guardar.');}finally{setBusy(false);}}
- const orders=c.orders.filter(o=>history==='all'||(history==='pending'?o.paymentStatus==='pending'&&!o.cancelledAt:o.status<4&&!o.cancelledAt&&o.paymentStatus!=='refunded'));
+ const today = nyDay();
+ const orders=c.orders.filter(o=>history==='all'||(history==='pending'?orderDue(o)>0:o.status<4&&!o.cancelledAt&&o.paymentStatus!=='refunded'));
  return <div className={styles.workspace}>
   <p>{c.email||'Sin email'} · {c.phone||'Sin teléfono'}{c.deletedAt?' · Cuenta eliminada':isUnregisteredCustomerKey(c.key)?' · Contacto sin cuenta':''}</p>
   <div className={styles.contact}>{wa&&<a className="btn" href={wa} target="_blank" rel="noreferrer">WhatsApp</a>}{telHref(c.phone)&&<a className="btn" href={telHref(c.phone)!}>Llamar</a>}{c.email&&<a className="btn" href={`mailto:${encodeURIComponent(c.email)}`}>Email</a>}</div>
   <div className={styles.stats}><span><small>Pedidos</small><strong>{c.count}</strong></span><span><small>Activos</small><strong>{c.active}</strong></span><span><small>Cobrado neto</small><strong>{fmtCents(c.paidCents)}</strong></span><span><small>Por cobrar</small><strong>{fmtCents(c.pendingCents)}</strong></span></div>
   {error&&<p role="alert">{error}</p>}{saved&&<p role="status">{saved}</p>}
-  <WorkTabs label="Ficha del cliente" disabled={busy} items={[
+  {ready && !c.deletedAt && c.key !== '—' && <TermsEditor value={c.paymentTerms ?? null} busy={busy} save={paymentTerms=>void save({paymentTerms},'Plazo guardado para nuevos pedidos mayoristas.')} />}
+  <WorkTabs label="Ficha del cliente" initial="orders" disabled={busy} items={[
+   {key:'payments',label:'Cobros',content:<section className={styles.workspace}>
+    <p className={styles.hint}>Historial de los pedidos cargados. Los abonos corresponden al último estado verificado de la factura.</p>
+    {c.orders.map(o=>{
+      const paid = websitePayment(o), credit = invoiceCredit(o), due = orderDue(o), at = paymentDate(o);
+      return <button key={o.id} type="button" className={styles.paymentRow} onClick={()=>onOpen(o)}>
+        <strong>{o.orderNum} · {fmtCents(o.totalCents)}</strong>
+        <span>{o.cancelledAt?'Cancelado':o.paymentStatus==='refunded'?'Reembolsado':o.status===4?'Entregado':'Sin entregar'}</span>
+        <span>{credit?'Abono en factura':'Cobrado neto'} · {fmtCents(credit || paid.net)}{at ? ' · '+newYorkDateTime(at).slice(0,10) : ''}</span>
+        {paid.refunds>0 && <span>Devuelto · {fmtCents(paid.refunds)}</span>}
+        {due>0 && <b>Saldo {fmtCents(due)} · {dueText(o,today)}</b>}
+      </button>;
+    })}
+   </section>},
    {key:'orders',label:'Pedidos',content:<><div className={styles.filters}>{[['all','Todos'],['active','Activos'],['pending','Por cobrar']].map(([key,label])=><button key={key} aria-pressed={history===key} onClick={()=>setHistory(key)}>{label}</button>)}</div><div className={styles.history}>{orders.map(o=><OrderSummaryRow key={o.id} order={o} onOpen={onOpen}/>)}</div>{!orders.length&&<p>No hay pedidos en esta vista.</p>}</>},
    {key:'data',label:'Datos de contacto',content:<form onSubmit={e=>{e.preventDefault();void save(form,'Datos guardados.');}}><fieldset className={styles.form} disabled={!ready||busy}><label>Nombre<input className="field" required maxLength={120} value={form.name} onChange={e=>{setSaved('');setForm({...form,name:e.target.value});}}/></label><label>Teléfono<input className="field" type="tel" maxLength={40} value={form.phone} onChange={e=>{setSaved('');setForm({...form,phone:formatPhoneInput(e.target.value)});}}/></label><label>Email<input className="field" type="email" maxLength={200} value={form.email} onChange={e=>{setSaved('');setForm({...form,email:e.target.value});}}/></label><p className={styles.hint}>Estos datos se usan en la ficha. No cambian el email de acceso ni los datos de pedidos anteriores.</p><button className="btn btn-primary" type="submit">{busy?'Guardando…':'Guardar datos'}</button></fieldset></form>},
    {key:'notes',label:'Notas y etiquetas',content:<><fieldset className={styles.form} disabled={!ready||busy}><label>Nota interna<textarea className="field" rows={4} maxLength={500} value={note} onChange={e=>{setSaved('');setNote(e.target.value);}} placeholder="Preferencias y detalles para el equipo"/></label><button className="btn btn-primary" onClick={()=>void save({note},'Nota guardada.')}>{busy?'Guardando…':'Guardar nota'}</button><strong>Etiquetas</strong><div className={styles.tags}>{allBadges.map(b=>AUTO_BADGE_IDS.has(b.id)?(c.autoBadges.includes(b.id)?<span key={b.id}><BadgePill badge={b}/> <small>automática</small></span>:null):<BadgePill key={b.id} badge={b} active={c.manualBadges.includes(b.id)} onClick={()=>void save({badges:c.manualBadges.includes(b.id)?c.manualBadges.filter(id=>id!==b.id):[...c.manualBadges,b.id]},'Etiquetas guardadas.')}/>)}</div><p className={styles.hint}>«Nuevo» y «Frecuente» se calculan según los pedidos cargados.</p></fieldset>

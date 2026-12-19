@@ -6,10 +6,12 @@ import { adminOrderAttention, adminPaymentSummary, zelleAwaitingCustomer } from 
 
 import { effectiveTimeSlot, serviceDateLabel, timeSlotLabel } from "@/lib/serviceSchedule";
 import styles from "./ordersList.module.css";
+import { dueText, invoiceCredit } from "@/lib/paymentTerms";
 
 export default function OrderSummaryRow({ order, onOpen, isNew = false, layout = "card", showReceived = false }: { layout?: "card" | "list"; isNew?: boolean; showReceived?: boolean; order: Order; onOpen: (order: Order) => void }) {
   const attention = adminOrderAttention(order);
   const payment = adminPaymentSummary(order);
+  const credit = invoiceCredit(order);
   const closed = !!order.cancelledAt || order.paymentStatus === "refunded" || order.status >= 4;
   const slot = effectiveTimeSlot(order);
   const date = order.confirmedDate || order.pickupDate;
@@ -26,6 +28,9 @@ export default function OrderSummaryRow({ order, onOpen, isNew = false, layout =
       {!closed && !order.confirmedDate && <span className={styles.attention}>Fecha por confirmar</span>}
     </span>
     <span className={`${styles.cell} ${styles.payment}`}><span className={styles.label}>Pago / total</span><strong>{fmtCents(order.totalCents)}</strong><span>{payment.label}</span>{payment.dueCents > 0 && <span className={styles.attention}>Por cobrar {fmtCents(payment.dueCents)}</span>}<span className={`${styles.small} ${styles.method}`}>{order.paymentMethod === "zelle" ? "Zelle" : order.paymentMethod === "cash" ? "Efectivo" : order.paymentMethod === "card" ? "Tarjeta" : order.paymentMethod === "apple" ? "Apple Pay" : order.paymentMethod === "google" ? "Google Pay" : "Otro"}</span></span>
-    <span className={`${styles.cell} ${styles.next}`}><span className={styles.label}>Siguiente paso</span><strong className={attention.kind === "closed" ? undefined : styles.attention}>{attention.title}</strong><span className={styles.open}>Abrir pedido →</span></span>
+    <span className={`${styles.cell} ${styles.next}`}><span className={styles.label}>Siguiente paso</span><strong className={attention.kind === "closed" ? undefined : styles.attention}>{attention.title}</strong>
+      {order.wholesale && payment.dueCents > 0 && <span>{dueText(order)}</span>}
+      {credit > 0 && <span>Abonado · {fmtCents(credit)}</span>}
+      <span className={styles.open}>Abrir pedido →</span></span>
   </button>;
 }

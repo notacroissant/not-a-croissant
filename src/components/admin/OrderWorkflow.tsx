@@ -51,5 +51,9 @@ export default function PanelOrderWorkflow({ order }: { order: Order }) {
   const view = context.kitchen.data?.orders.find(o => o.id === order.id);
   if (!view) return order.status >= 4 ? <p>Pedido entregado.</p> : <div className="order-workflow"><button disabled>Comprobando estado…</button></div>;
   if (view.stage === "excluded") return <p>Pedido excluido de producción.</p>;
-  return <OrderActions order={view} admin={context.kitchen.data?.role === "admin"} disabled={context.disabled} onReady={() => void context.change(view, "ready")} onAdvance={() => context.advance(view)} onUndo={() => void context.change(view, "undo")} onReview={action => context.review(view, action)} />;
+  return <>
+    {order.wholesale && view.paymentPending && order.status === 0 &&
+      <p>{view.approved ? "Preparación autorizada · pago pendiente" : "Preparación pendiente de autorización"}</p>}
+    <OrderActions order={view} admin={context.kitchen.data?.role === "admin"} disabled={context.disabled} onReady={() => void context.change(view, "ready")} onAdvance={() => context.advance(view)} onUndo={() => void context.change(view, "undo")} onReview={action => context.review(view, action)} />
+  </>;
 }

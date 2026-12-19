@@ -75,12 +75,12 @@ async function sembrar(over: Partial<Order> = {}) {
   });
 }
 
-const facturar = () =>
+const facturar = (expectedDueDate?: string) =>
   POST(
     new Request("http://x/api/admin/orders/invoice", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer t" },
-      body: JSON.stringify({ orderId: ORDER_ID }),
+      body: JSON.stringify({ orderId: ORDER_ID, expectedDueDate }),
     })
   );
 
@@ -102,6 +102,18 @@ beforeEach(async () => {
 });
 
 describe.skipIf(!HAY_EMULADOR)("facturar un pedido por Stripe", () => {
+  it("uses the agreed date only after a matching confirmation and rejects expired dates", async () => {
+    await sembrar({ paymentDueDate: "2020-10-15" });
+    expect((await facturar("2020-10-15")).status).toBe(409);
+    await sembrar({ paymentDueDate: "2040-01-03" });
+    expect((await facturar()).status).toBe(409);
+    expect(S.invoicesCreate).not.toHaveBeenCalled();
+    expect((await facturar("2040-01-03")).status).toBe(200);
+    const params = S.invoicesCreate.mock.calls[0][0];
+    expect(params.due_date).toBe(Date.parse("2040-01-04T04:59:59Z") / 1000);
+    expect(params.days_until_due).toBeUndefined();
+    expect((await pedido()).stripeInvoiceDueDate).toBe("2040-01-03");
+  });
   it("keeps a payment webhook that arrives while the send response is in flight", async () => {
     await sembrar();
     S.send.mockImplementationOnce(async (id: string) => {

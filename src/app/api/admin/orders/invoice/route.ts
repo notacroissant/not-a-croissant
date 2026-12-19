@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { invoiceDeadline, showDate, stripeDueDate } from "@/lib/paymentTerms";
 import type Stripe from "stripe";
 import { adminDb, verifyAdmin } from "@/lib/firebase/admin";
 import { stripe } from "@/lib/stripe";
@@ -40,8 +41,9 @@ export async function POST(req: Request) {
   if (!decoded) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
 
   let orderId = "";
+  let expectedDueDate: unknown;
   try {
-    ({ orderId } = await req.json());
+    ({ orderId, expectedDueDate } = await req.json());
   } catch {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
   }
@@ -52,6 +54,9 @@ export async function POST(req: Request) {
   const snap = await ref.get();
   if (!snap.exists) return NextResponse.json({ error: "Pedido no encontrado" }, { status: 404 });
   const order = { id: snap.id, ...(snap.data() as Omit<Order, "id">) };
+  if ((order.paymentDueDate ?? null) !== (expectedDueDate ?? null)) {
+    return NextResponse.json({ error: "Cambió el vencimiento. Revisa el pedido antes de facturar." }, { status: 409 });
+  }
 
   // Un segundo toque no manda una segunda factura: devuelve la que ya está.
   if (order.stripeInvoiceStatus === "open" && order.stripeInvoiceUrl) {
@@ -75,6 +80,12 @@ export async function POST(req: Request) {
   const email = (order.customerEmail ?? "").trim().toLowerCase();
   const cfg = ((await adminDb().doc("config/store").get()).data() ?? {}) as Record<string, unknown>;
   const daysUntilDue = invoiceDaysFrom(cfg.invoiceDaysUntilDue);
+  const deadline = order.paymentDueDate ? invoiceDeadline(order.paymentDueDate) : null;
+  if (order.paymentDueDate && (!deadline || deadline * 1000 <= Date.now())) {
+    return NextResponse.json({ error: "El vencimiento ya pasó o no es válido. Revisa la fecha acordada antes de emitir la factura." }, { status: 409 });
+  }
+  const deadlineLabel = order.paymentDueDate ? "vence el " + showDate(order.paymentDueDate)
+    : "vence en " + daysUntilDue + (daysUntilDue === 1 ? " día" : " días");
 
   let preparedDraftId: string | null = null;
   let claimed = false;
@@ -87,7 +98,7 @@ export async function POST(req: Request) {
     const invoice = await stripe.invoices.create({
       customer: customerId,
       collection_method: "send_invoice",
-      days_until_due: daysUntilDue,
+      ...(deadline ? { due_date: deadline } : { days_until_due: daysUntilDue }),
       // An unclaimed draft must never finalize or email itself while the order
       // can still be cancelled. Automation starts only after the atomic claim.
       auto_advance: false,
@@ -121,10 +132,10 @@ export async function POST(req: Request) {
       const current = { ...currentSnap.data(), id: orderId } as Order;
       if (invoiceBlocker(current) || current.stripePaymentIntentId ||
         current.stripeInvoiceId !== order.stripeInvoiceId || current.totalCents !== order.totalCents ||
-        current.customerEmail !== order.customerEmail ||
+        current.customerEmail !== order.customerEmail || current.paymentDueDate !== order.paymentDueDate ||
         JSON.stringify(invoiceLines(current)) !== JSON.stringify(lines) ||
         invoiceFooter(current) !== invoiceFooter(order)) return false;
-      tx.update(ref, { stripeCustomerId: customerId, stripeInvoiceId: invoice.id, stripeInvoiceStatus: "draft", stripeInvoicePaymentSource: null, stripeInvoicePaymentIntentId: null, stripeInvoiceSyncReview: null });
+      tx.update(ref, { stripeCustomerId: customerId, stripeInvoiceId: invoice.id, stripeInvoiceStatus: "draft", stripeInvoicePaymentSource: null, stripeInvoicePaymentIntentId: null, stripeInvoiceSyncReview: null, stripeInvoiceDueDate: null, invoicePaidCents: null });
       return true;
     });
     if (!claimed) {
@@ -141,6 +152,7 @@ export async function POST(req: Request) {
       stripeInvoiceUrl: sent.hosted_invoice_url ?? null,
       stripeInvoiceStatus: sent.status ?? "open",
       stripeInvoiceSentAt: Date.now(),
+      stripeInvoiceDueDate: stripeDueDate(sent.due_date) ?? order.paymentDueDate ?? null,
     };
     await adminDb().runTransaction(async tx => {
       const current = await tx.get(ref);
@@ -152,13 +164,13 @@ export async function POST(req: Request) {
     await auditLog({
       action: "order.invoice",
       actor: actorFrom(decoded),
-      summary: `Mandó por Stripe la factura del pedido ${order.orderNum} a ${email} por ${fmtCents(order.totalCents)} (vence en ${daysUntilDue} ${daysUntilDue === 1 ? "día" : "días"})`,
+      summary: `Mandó por Stripe la factura del pedido ${order.orderNum} a ${email} por ${fmtCents(order.totalCents)} (${deadlineLabel})`,
       meta: {
         orderId,
         orderNum: order.orderNum,
         email,
         totalCents: order.totalCents,
-        daysUntilDue,
+        daysUntilDue: deadline ? null : daysUntilDue, dueDate: patch.stripeInvoiceDueDate,
         stripeCustomerId: customerId,
         stripeInvoiceId: sent.id,
         invoiceNumber: sent.number,
@@ -172,7 +184,7 @@ export async function POST(req: Request) {
       ok: true,
       url: sent.hosted_invoice_url ?? null,
       number: sent.number ?? null,
-      daysUntilDue,
+      daysUntilDue: deadline ? null : daysUntilDue, dueDate: patch.stripeInvoiceDueDate,
     });
   } catch (e) {
     if (preparedDraftId && !claimed) {

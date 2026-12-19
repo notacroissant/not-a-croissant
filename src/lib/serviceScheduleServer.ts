@@ -3,6 +3,7 @@ import "server-only";
 import { bloqueoDeFecha, normalizarBloqueadas, type PedidoDelDia } from "./agenda";
 import { deliverySchedule, effectiveTimeSlot, isDeliveryDate, isTimeSlot, validServiceDate, type TimeSlot } from "./serviceSchedule";
 import type { Order } from "./types";
+import { movedDueDate } from "./paymentTerms";
 
 export class ServiceScheduleError extends Error {
   constructor(message: string, readonly status = 409) { super(message); }
@@ -26,7 +27,7 @@ export async function scheduleOrder(tx: FirebaseFirestore.Transaction, db: Fireb
     const reason = bloqueoDeFecha(date, order.dozens || 0, { blockedDates: normalizarBloqueadas(cfg.blockedDates), maxDozensPerDay: Number(cfg.maxDozensPerDay) || 0 }, [...others.values()]);
     if (reason) throw new ServiceScheduleError(reason);
   }
-  const update = { confirmedDate: date, dateConfirmedAt: now, timeSlot, confirmedTimeSlot: timeSlot,
+  const update = { ...movedDueDate(order, date), confirmedDate: date, dateConfirmedAt: now, timeSlot, confirmedTimeSlot: timeSlot,
     deliveryException: order.fulfillment === "delivery" && !isDeliveryDate(date, deliverySchedule(cfg)) };
   tx.set(dayLock, { updatedAt: now });
   tx.update(db.doc(`orders/${order.id}`), update);

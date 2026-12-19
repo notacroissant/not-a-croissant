@@ -102,6 +102,23 @@ beforeEach(async () => {
 afterEach(() => vi.restoreAllMocks());
 
 describe.skipIf(!HAY_EMULADOR)("tarifa mayorista del pedido manual", () => {
+  it("separa precio, autorización para preparar, entrega y cobro a plazo", async () => {
+    const { kitchenConfig, productionSignature, toKitchenOrder } = await import("../kitchen");
+    const { orderDue } = await import("../paymentTerms");
+    const { porCobrar } = await import("../porCobrar");
+    const paymentAgreement = { from: "delivery", days: 15 };
+    const { res, json } = await crear({ wholesale: true, fulfillment: "pickup", paymentAgreement });
+    expect(res.status).toBe(200);
+    const order = await pedidoCreado(json.orderId!);
+    expect(order).toMatchObject({ paymentDueDate: "2026-09-06", paymentStatus: "pending", totalCents: 22000 });
+    const kitchen = (meta: { approvedSignature?: string }) => toKitchenOrder(order, meta, kitchenConfig(), "", "v1", "staff", false);
+    expect(kitchen({}).approved).toBe(false);
+    expect(kitchen({ approvedSignature: productionSignature(order) }).approved).toBe(true);
+    const delivered: Order = { ...order, status: 4 };
+    expect(porCobrar([delivered]).totalCents).toBe(22000);
+    expect(orderDue({ ...delivered, paymentStatus: "paid" })).toBe(0);
+    expect((await crear({ wholesale: false, fulfillment: "pickup", paymentAgreement })).res.status).toBe(400);
+  });
   const items = [{ productId: "cz", qty: 1 }, { productId: "dl", qty: 14 }];
   it("guarda congeladas por docena y rellenas por docena y unidad al subtotal mostrado", async () => {
     await db.doc("products/cz").set({ priceCents: 3000, wholesalePriceCents: 2500 });

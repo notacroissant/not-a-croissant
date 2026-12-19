@@ -129,6 +129,9 @@ export function createOrderActions(getToken: GetAdminToken) {
       }),
     confirmDate: (o: Order, date: string, timeSlot: TimeSlot | null) =>
       orderAction("/api/orders/confirm-date", o.id, { date, timeSlot }),
+    deadline: (o: Order, date: string | null) => postAdmin("/api/admin/orders/due-date", {
+      orderId: o.id, previous: o.paymentDueDate ?? null, delivery: o.confirmedDate ?? null, date,
+    }),
     invoice: async (o: Order) => {
       const token = await getToken();
       if (!token) return "No pudimos verificar tu sesión. Recarga la página.";
@@ -138,7 +141,7 @@ export function createOrderActions(getToken: GetAdminToken) {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ orderId: o.id }),
+        body: JSON.stringify({ orderId: o.id, expectedDueDate: o.paymentDueDate ?? null }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok)

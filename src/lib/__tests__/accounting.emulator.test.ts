@@ -27,6 +27,30 @@ beforeEach(async () => {
 });
 afterAll(() => vi.unstubAllEnvs());
 
+describe.skipIf(!enabled)("wholesale terms", () => {
+  it("keeps profile changes separate and locks concurrent or already invoiced edits", async () => {
+    const profile = await import("@/app/api/admin/customer-meta/route");
+    const dates = await import("@/app/api/admin/orders/due-date/route");
+    const key = "wholesaleA", paymentTerms = { from: "delivery", days: 15 };
+    const ref = db.doc("orders/alpha");
+    const original = { userId: key, wholesale: true, confirmedDate: date, paymentStatus: "pending", totalCents: 5000 };
+    await ref.set(original);
+    expect((await profile.POST(req("admin", { key, paymentTerms: { ...paymentTerms, days: -1 } }))).status).toBe(400);
+    expect((await profile.POST(req("admin", { key, paymentTerms }))).ok).toBe(true);
+    expect((await db.doc("customerMeta/" + key).get()).data()?.paymentTerms).toEqual(paymentTerms);
+    expect((await ref.get()).data()).toEqual(original);
+    const body = { orderId: "alpha", previous: null, delivery: date, date: "2026-02-01" };
+    expect((await dates.POST(req("visitor", body))).status).toBe(403);
+    expect((await dates.POST(req("admin", { ...body, date: "2026-02-30" }))).status).toBe(400);
+    expect((await dates.POST(req("admin", body))).ok).toBe(true);
+    expect((await dates.POST(req("admin", body))).status).toBe(409);
+    await ref.update({ stripeInvoiceId: "in_123", stripeInvoiceStatus: "open" });
+    expect((await dates.POST(req("admin", { ...body, previous: body.date, date: null }))).status).toBe(409);
+    expect((await ref.get()).data()).toMatchObject({ ...original, paymentDueDate: body.date, stripeInvoiceId: "in_123" });
+    expect((await server.accountingData(db)).entries).toHaveLength(0);
+  });
+});
+
 describe.skipIf(!enabled)("captured supplier invoices", () => {
   const invoice = (): PurchaseInvoice => ({ ...blankInvoice(), supplier: "Bakery Supply", number: "F-123", date, dueDate: "2026-01-20", subtotalCents: 9000, shippingCents: 1000, totalCents: 10000, items: [{ description: "Flour", quantity: 3, unit: "bag", unitPriceCents: 3000, amountCents: 9000 }] });
   async function draft(patch: Record<string, unknown> = {}) {

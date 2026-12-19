@@ -1,5 +1,9 @@
 "use client";
 import type { WhatsappOrderDraft } from "@/lib/whatsappOrderDraft";
+import type { CustomerMeta } from "@/app/api/admin/customer-meta/route";
+import { termsForContact } from "@/lib/adminCustomers";
+import { agreement, nyDay, type PaymentTerms } from "@/lib/paymentTerms";
+import { DueChoice, initialChoice, resolveChoice } from "./PaymentTerms";
 import { validLedgerDate } from "@/lib/accounting";
 import { newYorkDateTime, parseNewYorkDateTime, validPaymentDate } from "@/lib/paymentDate";
 import { fourWeeklyDates, prepaidAmountError } from "@/lib/prepaidPlan";
@@ -116,7 +120,7 @@ function ListaDePrecios({
   );
 }
 
-export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger = true, onCreated, aiDraft }: { aiDraft?: WhatsappOrderDraft; showTrigger?: boolean; onCreated?: (id: string) => void; onCreate: (payload: Record<string, unknown>) => Promise<string | null>; autoOpen?: number; orders?: Order[] }) {
+export function NuevoPedidoForm({ onCreate, listCustomers, autoOpen, orders = [], showTrigger = true, onCreated, aiDraft }: { listCustomers?: () => Promise<CustomerMeta[]>; aiDraft?: WhatsappOrderDraft; showTrigger?: boolean; onCreated?: (id: string) => void; onCreate: (payload: Record<string, unknown>) => Promise<string | null>; autoOpen?: number; orders?: Order[] }) {
   const [open, setOpen] = useState(false);
   const { getToken } = useAuth();
   const store = useStoreConfig();
@@ -162,7 +166,23 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
    * así, si acaba siendo delivery, ya está puesta. Y se puede corregir a mano,
    * porque la gente se muda.
    */
+  const [choice, setChoice] = useState(initialChoice);
+  const [lookup, setLookup] = useState<{ loading?: boolean; error?: boolean; terms?: PaymentTerms | null }>({});
+  const lookupId = useRef(0);
+  function clearTerms() {
+    lookupId.current++;
+    setChoice(initialChoice);
+    setLookup({});
+  }
   function pickCustomer(c: FichaRapida) {
+    clearTerms();
+    if (listCustomers) {
+      const id = lookupId.current;
+      setLookup({ loading: true });
+      void listCustomers().then(metas => {
+        if (id === lookupId.current) setLookup({ terms: termsForContact(c, orders, metas) });
+      }).catch(() => { if (id === lookupId.current) setLookup({ error: true }); });
+    }
     setName(c.name);
     setPhone(c.phone);
     setEmail(c.email);
@@ -279,6 +299,7 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
 
 
   function reset() {
+    clearTerms();
     setDeliveryAreaException(false);
     setWeeklyPlan(false); setWeeks(4); setReceived(""); setPlanPaidAt(newYorkDateTime(Date.now())); planAttempt.current = null;
     setName(""); setPhone(""); setEmail(""); setQty({}); setFulfillment("pickup");
@@ -286,8 +307,15 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
     setDate(today); setTimeSlot(null); setPaid(false); setMethod("cash"); setNotes(""); setCouponInput(""); setCouponQuote(null); setCouponError(""); setWholesale(false); setAutorrellenado(""); setEnvio(""); setComprobante(null);
   }
 
+  const atCredit = wholesale && !paid && !weeklyPlan;
+  const paymentAgreement = atCredit ? resolveChoice(choice, lookup.terms) : null;
+
   async function submit() {
     if (submitLock.current || notice) return;
+    if (atCredit && lookup.loading) { setMsg("Espera a que se cargue el plazo del cliente."); return; }
+    if (paymentAgreement !== null && !agreement(paymentAgreement, date, nyDay())) {
+      setMsg("Completa el vencimiento o selecciona «Sin fecha acordada»."); return;
+    }
     setMsg("");
     if (aiDraft && (!aiReviewed || !validLedgerDate(date) || !fulfillment || paid || weeklyPlan)) { setMsg("Revisa fecha y modalidad, y confirma la revisión. Este borrador se crea pendiente de pago."); return; }
     if (!name.trim()) { setMsg("Falta el nombre."); return; }
@@ -323,6 +351,7 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
         paid,
         paymentMethod: method,
         wholesale,
+        ...(paymentAgreement !== null ? { paymentAgreement } : {}),
         ...(wholesale ? { expectedItemsCents: itemsCents } : {}),
         ...(appliedCoupon ? { couponCode: appliedCoupon.code } : {}),
         ...(envioAMano ? { deliveryFeeCents: envioCents } : {}),
@@ -409,7 +438,7 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
     </div>}
     <fieldset disabled={busy} style={{ display: "flex", flexDirection: "column", gap: 11, border: 0, padding: 0, margin: 0, minWidth: 0 }}>
 
-      <input className="field" value={name} onChange={(e) => { setName(e.target.value); setCustQ(e.target.value); setAutorrellenado(""); }} placeholder="Nombre del cliente *" />
+      <input className="field" value={name} onChange={(e) => { setName(e.target.value); clearTerms(); setCustQ(e.target.value); setAutorrellenado(""); }} placeholder="Nombre del cliente *" />
       {/* type="tel" saca el teclado numérico en el móvil, y formatPhoneInput
           pone los paréntesis solo — pero deja en paz un @usuario de Instagram,
           que en este campo es un contacto tan válido como un número. */}
@@ -419,10 +448,10 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
         inputMode="tel"
         autoComplete="tel"
         value={phone}
-        onChange={(e) => { const v = formatPhoneInput(e.target.value); setPhone(v); setCustQ(v); setAutorrellenado(""); }}
+        onChange={(e) => { const v = formatPhoneInput(e.target.value); setPhone(v); clearTerms(); setCustQ(v); setAutorrellenado(""); }}
         placeholder="Teléfono / @IG (opcional)"
       />
-      <input className="field" type="email" value={email} onChange={(e) => { setEmail(e.target.value); setCustQ(e.target.value); setAutorrellenado(""); }} placeholder="Email (opcional — recibe avisos)" />
+      <input className="field" type="email" value={email} onChange={(e) => { setEmail(e.target.value); clearTerms(); setCustQ(e.target.value); setAutorrellenado(""); }} placeholder="Email (opcional — recibe avisos)" />
       {custMatches.length > 0 && (
         <div className="card" style={{ padding: "6px 0", border: "1px solid rgb(var(--accent-rgb) / .3)" }}>
           <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--terracotta)", padding: "3px 12px 5px" }}>
@@ -572,6 +601,7 @@ export function NuevoPedidoForm({ onCreate, autoOpen, orders = [], showTrigger =
       {/* El comprobante del Zelle, aquí y no después: quien carga un pedido de
           Instagram tiene la captura delante en ese momento. Si se deja para
           luego, la prueba de que te pagaron se queda en un chat. */}
+      {atCredit && <DueChoice terms={lookup.terms} choice={choice} change={setChoice} delivery={date} loading={!!lookup.loading} error={!!lookup.error} />}
       {method === "zelle" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <p style={{ fontSize: 12.5, margin: 0 }}>Adjuntar una captura no confirma el pago. Marca el ingreso sólo después de verlo en tu banco.</p>

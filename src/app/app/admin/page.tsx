@@ -530,6 +530,9 @@ export default function AdminPage() {
                 ) : section === "pagos" ? (
                   <PendingPayments
                     orders={realOrders}
+                    partial={!ready || !!orderFeed.error || orderFeed.hasMoreHistory || orderFeed.incompleteWork}
+                    loadMore={orderFeed.hasMoreHistory ? () => void orderFeed.loadHistory() : undefined}
+                    loading={orderFeed.historyBusy}
                     onVerify={verifyPayment}
                     onOpen={(order) => openOrder(order, "pago")}
                   />
@@ -607,6 +610,7 @@ export default function AdminPage() {
           {isAdmin && (
             <NuevoPedidoForm
               showTrigger={false}
+              listCustomers={customerMetaActions.list}
               onCreate={createManualOrder}
               autoOpen={manualOpenNonce}
               orders={orders}
