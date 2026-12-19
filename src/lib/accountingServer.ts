@@ -59,21 +59,73 @@ export async function initializeLedger(db = adminDb()) {
     tx.create(ref, { ...defaultLedgerConfig(), complete: false });
   });
 }
+type StoredIssue = LedgerIssue & {
+  review?: { at: number; by: string; signature: string };
+  projectionVersion?: string;
+};
+
+// Acknowledging a warning never changes its blocking status. An order may
+// change financially without changing the text of its warning.
+function issueSignature(issue: LedgerIssue, order?: Order) {
+  return ledgerHash(JSON.stringify([issue.id, issue.sourceKey, issue.message, issue.orderId, issue.blocking,
+    order && [order.paymentStatus, order.paymentMethod, order.totalCents, order.chargedCents,
+      order.tipCents, order.refundedCents, order.paidAt, order.cancelledAt, order.stripePaymentIntentId,
+      order.stripeInvoiceId, order.stripeInvoiceStatus, order.stripeInvoicePaymentSource, order.stripeInvoicePaymentIntentId]]));
+}
+
+function issueView(doc: FirebaseFirestore.DocumentSnapshot, orders: Map<string, Order>): LedgerIssue {
+  const item = doc.data() as StoredIssue;
+  const issue = { id: doc.id, message: item.message, sourceKey: item.sourceKey, orderId: item.orderId, blocking: item.blocking };
+  const signature = issueSignature(issue, item.orderId ? orders.get(item.orderId) : undefined);
+  return { ...issue, reviewVersion: ledgerHash(JSON.stringify([signature, doc.updateTime!.seconds, doc.updateTime!.nanoseconds])),
+    ...(item.review?.signature === signature ? { reviewedAt: item.review.at } : {}) };
+}
+
+async function changeIssueReview(tx: Transaction, db: Firestore, body: Body, actor: Actor) {
+  const items = body.items;
+  if (!Array.isArray(items) || !items.length || items.length > 100 || typeof body.reviewed !== "boolean")
+    fail("Selecciona entre 1 y 100 avisos.");
+  const ids = items.map(item => idOf(item?.id));
+  if (new Set(ids).size !== ids.length) fail("Hay avisos repetidos.");
+  const docs = await tx.getAll(...ids.map(id => db.collection("accountingIssues").doc(id)));
+  const orderIds = new Set(docs.map(doc => doc.data()?.orderId).filter(Boolean));
+  const orders = new Map<string, Order>();
+  if (orderIds.size) {
+    const linked = await tx.getAll(...Array.from(orderIds, id => db.collection("orders").doc(idOf(id))));
+    for (const order of linked) if (order.exists) orders.set(order.id, order.data() as Order);
+  }
+  const at = Date.now();
+  const changes = docs.map((doc, index) => {
+    if (!doc.exists) fail("Los avisos cambiaron. Actualiza el libro.", 409);
+    const issue = issueView(doc, orders);
+    if (issue.reviewVersion !== items[index].reviewVersion || !!issue.reviewedAt === body.reviewed)
+      fail("Los avisos cambiaron. Actualiza el libro.", 409);
+    const signature = issueSignature(issue, issue.orderId ? orders.get(issue.orderId) : undefined);
+    return { ref: doc.ref, signature };
+  });
+  return { ids, write: () => {
+    for (const { ref, signature } of changes)
+      tx.update(ref, { review: body.reviewed ? { at, by: actor.uid, signature } : null });
+  } };
+}
+
 export async function accountingData(db = adminDb()): Promise<AccountingData> {
   await initializeLedger(db);
   const [c, accounts, entries, bills, statements, issues, orders, drafts] = await Promise.all([
-    configRef(db).get(), rows<LedgerAccount>(db, "accountingAccounts"), rows<LedgerEntry>(db, "accountingEntries"), rows<Bill>(db, "accountingBills"), rows<StatementRow>(db, "accountingStatements"), rows<LedgerIssue>(db, "accountingIssues"), rows<Order>(db, "orders"), db.collection("accountingInvoiceDrafts").where("status", "in", ["reading", "review", "failed"]).limit(100).get(),
+    configRef(db).get(), rows<LedgerAccount>(db, "accountingAccounts"), rows<LedgerEntry>(db, "accountingEntries"), rows<Bill>(db, "accountingBills"), rows<StatementRow>(db, "accountingStatements"), db.collection("accountingIssues").limit(LIMIT + 1).get(), rows<Order>(db, "orders"), db.collection("accountingInvoiceDrafts").where("status", "in", ["reading", "review", "failed"]).limit(100).get(),
   ]);
   const config = c.data() as Config;
-  return { invoiceDrafts: drafts.docs.map(d => ({ ...d.data(), id: d.id }) as InvoiceDraft).sort((a, b) => b.createdAt - a.createdAt), config: { balanceReferences: config.balanceReferences, startDate: config.startDate, closedThrough: config.closedThrough, revision: config.revision, lastSyncAt: config.lastSyncAt || 0, lastSyncError: config.lastSyncError || null, bankAccount: config.bankAccount, cashAccount: config.cashAccount, stripeAccount: config.stripeAccount }, accounts: accounts.data.sort((a, b) => a.code.localeCompare(b.code)), entries: entries.data.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt), bills: bills.data, statements: statements.data.sort((a, b) => b.date.localeCompare(a.date)), issues: issues.data, receivables: orders.data.map(orderReceivable).filter((r): r is NonNullable<typeof r> => r !== null), complete: config.complete === true && [accounts, entries, bills, statements, issues, orders].every(r => r.complete), receivablesComplete: orders.complete, purchaseSourcesComplete: accounts.complete && entries.complete && bills.complete };
+  const orderMap = new Map(orders.data.map(order => [order.id, order]));
+  const issueRows = issues.docs.slice(0, LIMIT).map(doc => issueView(doc, orderMap));
+  return { invoiceDrafts: drafts.docs.map(d => ({ ...d.data(), id: d.id }) as InvoiceDraft).sort((a, b) => b.createdAt - a.createdAt), config: { balanceReferences: config.balanceReferences, startDate: config.startDate, closedThrough: config.closedThrough, revision: config.revision, lastSyncAt: config.lastSyncAt || 0, lastSyncError: config.lastSyncError || null, bankAccount: config.bankAccount, cashAccount: config.cashAccount, stripeAccount: config.stripeAccount }, accounts: accounts.data.sort((a, b) => a.code.localeCompare(b.code)), entries: entries.data.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt), bills: bills.data, statements: statements.data.sort((a, b) => b.date.localeCompare(a.date)), issues: issueRows, receivables: orders.data.map(orderReceivable).filter((r): r is NonNullable<typeof r> => r !== null), complete: config.complete === true && issues.size <= LIMIT && [accounts, entries, bills, statements, orders].every(r => r.complete), receivablesComplete: orders.complete, purchaseSourcesComplete: accounts.complete && entries.complete && bills.complete };
 }
 
 /** Monetary rows are immutable. A correction appends a reversing row, preserving
  * both the original evidence and the author, rather than rewriting history. */
-async function applySource(db: Firestore, projection: Projection, accounts: LedgerAccount[], token: string) {
+async function applySource(db: Firestore, projection: Projection, accounts: LedgerAccount[], token: string, order?: Order) {
   const headRef = db.doc(`accountingSources/${ledgerHash(projection.key)}`), issueRef = db.doc(`accountingIssues/${ledgerHash(projection.key)}`);
   await db.runTransaction(async tx => {
-    const [cfg, hs] = await Promise.all([tx.get(configRef(db)), tx.get(headRef)]), c = cfg.data() as Config, head = hs.data();
+    const [cfg, hs, existing] = await tx.getAll(configRef(db), headRef, issueRef), c = cfg.data() as Config, head = hs.data();
     if (c.syncToken !== token) fail("La sincronización cambió; vuelve a actualizar.", 409);
     const oldRef = head?.entryId ? db.doc(`accountingEntries/${head.entryId}`) : null;
     const old = oldRef ? (await tx.get(oldRef)).data() as LedgerEntry | undefined : undefined;
@@ -81,7 +133,15 @@ async function applySource(db: Firestore, projection: Projection, accounts: Ledg
     const classification = head?.classification as string | undefined;
     if (entry && classification) entry = { ...entry, lines: entry.lines.map(l => l.accountId === "unassigned" ? { ...l, accountId: classification } : l) };
     const issues = classification && entry ? projection.issues.filter(i => !i.message.includes("cuenta") && !i.message.includes("contrapartida")) : projection.issues;
-    const setIssue = (message: string) => tx.set(issueRef, clean({ id: issueRef.id, message, sourceKey: projection.key, orderId: projection.issues[0]?.orderId, blocking: true }));
+    const setIssue = (message: string) => {
+      const prior = existing.data() as StoredIssue | undefined;
+      const next = { id: issueRef.id, message, sourceKey: projection.key, orderId: projection.issues[0]?.orderId, blocking: true };
+      const projectionVersion = sourceFingerprint(entry);
+      const unchanged = prior?.projectionVersion ? prior.projectionVersion === projectionVersion
+        : projection.preserve || !entry && !head?.entryId || head?.fingerprint === projectionVersion;
+      const keep = unchanged && prior?.review?.signature === issueSignature(next, next.orderId ? order : undefined);
+      tx.set(issueRef, clean({ ...next, projectionVersion, ...(keep ? { review: prior.review } : {}) }));
+    };
     if (projection.preserve) { setIssue(issues.map(i => i.message).join(" ")); return; }
     if (entry && !validLines(entry.lines, accounts)) { setIssue(`Revisa ${projection.key}: el movimiento no cuadra o usa una cuenta inexistente.`); return; }
     const fingerprint = sourceFingerprint(entry);
@@ -241,19 +301,19 @@ export async function syncLedger(actor: Actor, db = adminDb()) {
       }
       refunded.set(order.id, (refunded.get(order.id) || 0) + (record.meta?.amountCents || 0));
       const refund = simulations.has(order.id) ? skipped(`refund:${doc.id}`) : projectRefund(doc.id, record, order, c);
-      await applySource(db, refund, accounts.data, token);
+      await applySource(db, refund, accounts.data, token, order);
     }
     for (const o of orders.data) {
       const key = `card-receipt:${o.id}`, missing = missingReceipt(o);
-      await applySource(db, { key, entry: null, issues: missing ? [{ id: key, sourceKey: key, orderId: o.id, blocking: true, message: `Pedido ${o.orderNum}: todavía no se ha encontrado su cobro en los movimientos de Stripe. Actualiza y comprueba el pago antes de cerrar las cuentas.` }] : [] }, accounts.data, token);
+      await applySource(db, { key, entry: null, issues: missing ? [{ id: key, sourceKey: key, orderId: o.id, blocking: true, message: `Pedido ${o.orderNum}: todavía no se ha encontrado su cobro en los movimientos de Stripe. Actualiza y comprueba el pago antes de cerrar las cuentas.` }] : [] }, accounts.data, token, o);
       if (missing) continue;
       const simulated = simulations.has(o.id);
-      await applySource(db, simulated ? skipped(`order:${o.id}`) : projectOrder(o, c), accounts.data, token);
+      await applySource(db, simulated ? skipped(`order:${o.id}`) : projectOrder(o, c), accounts.data, token, o);
       const refundKey = `refund-total:${o.id}`;
       if (onlineOrder(o) && !o.stripeInvoiceId) continue;
       const cancellation = simulated ? skipped(refundKey) : projectCancellation(o,
         cancellations.get(o.id) ?? [], refunded.get(o.id) ?? 0, c, operations.get(o.id));
-      await applySource(db, cancellation, accounts.data, token);
+      await applySource(db, cancellation, accounts.data, token, o);
     }
   } catch (e) { syncError = e instanceof AccountingError ? e.message : "No se pudo completar la sincronización. Los movimientos ya guardados se conservan."; }
   finally {
@@ -354,7 +414,12 @@ export async function mutateLedger(body: Body, actor: Actor, db = adminDb()) {
       const complete: LedgerEntry = clean({ ...entry, id, createdAt: Date.now(), createdBy: actor.email || actor.uid });
       writes.push(() => tx.create(db.doc(`accountingEntries/${id}`), complete)); out = { id }; return complete;
     };
-    if (action === "balance-reference") {
+    let issueAudit = {};
+    if (action === "review-issues") {
+      const change = await changeIssueReview(tx, db, body, actor);
+      issueAudit = { issueIds: change.ids, reviewed: body.reviewed };
+      writes.push(change.write);
+    } else if (action === "balance-reference") {
       // These private observations are not journal entries and never change the import window.
       const { key, date, point, cents, previousVersion } = body;
       if (key !== "bank" && key !== "cash") fail("Selecciona banco o caja.");
@@ -564,7 +629,7 @@ export async function mutateLedger(body: Body, actor: Actor, db = adminDb()) {
     // All reads above; Firestore requires every read before the first write.
     for (const write of writes) write();
     tx.update(configRef(db), { revision: c.revision + 1 });
-    tx.create(reqRef, { fingerprint, result: out, action, actorUid: actor.uid, actorEmail: actor.email || "", createdAt: Date.now(), reason: short(body.reason) });
+    tx.create(reqRef, { ...issueAudit, fingerprint, result: out, action, actorUid: actor.uid, actorEmail: actor.email || "", createdAt: Date.now(), reason: short(body.reason) });
     return out;
   });
   await auditLog({ action: "accounting.change", actor: { uid: actor.uid, email: actor.email || actor.uid }, summary: `Contabilidad · ${action}`, meta: { requestId, ...result }, flagged: ["reverse", "reopen", "opening", "close"].includes(action) });

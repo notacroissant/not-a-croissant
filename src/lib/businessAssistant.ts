@@ -35,7 +35,7 @@ export function accountingFacts(data: AccountingData, from: string, to: string) 
   add('expenses', 'Gastos registrados', money(report.expenses));
   add('result', 'Resultado registrado', money(report.result));
   for (const a of report.balances.filter(a => a.type === 'expense' || a.type === 'income')) add(`category-${a.id}`, a.name, money(a.type === 'income' ? -a.movement : a.movement));
-  add('issues', 'Incidencias contables pendientes', String(data.issues.length), 'contabilidad');
+  add('issues', 'Incidencias contables pendientes', String(data.issues.filter(issue => !issue.reviewedAt).length), 'contabilidad');
   add('reconcile', 'Filas de extractos pendientes de conciliación, todas las fechas', String(data.statements.filter(s => s.status === 'pending').length), 'gastos');
   const bills = data.bills.filter(b => b.direction === 'payable' && !b.cancelledAt);
   add('payables', 'Saldo actual por pagar, todas las fechas', money(bills.reduce((s, b) => s + Math.max(0, b.amountCents - b.paidCents), 0)), 'pagos');

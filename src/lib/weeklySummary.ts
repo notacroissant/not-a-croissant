@@ -80,7 +80,7 @@ export function calculateWeeklySummary(source: WeeklySummarySource, period: Week
     || !Number.isSafeInteger(config.stripeReadAt) || (config.stripeReadAt || 0) < period.endAt) {
     reasons.add("Falta una sincronización completa posterior al cierre de la semana.");
   }
-  if (source.issues.some(issue => issue.blocking)) reasons.add("Hay movimientos contables pendientes de revisar.");
+  if (source.issues.some(issue => issue.blocking)) reasons.add("El libro aún tiene diferencias que impiden el cierre.");
   if (source.pendingInvoiceDates.some(date => !validLedgerDate(date) || date <= period.end)) {
     reasons.add("Hay facturas del periodo pendientes de revisar.");
   }

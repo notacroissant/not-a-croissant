@@ -88,6 +88,7 @@ export function ProfitReport({ sources, orders, partial, onExpenses, onCosts, on
   const [minimum, setMinimum] = useState("");
   const range = useMemo(() => monthRange(month, today), [month, today]);
   const { current, previous } = useMemo(() => monthlyResult(ledger, range), [ledger, range]);
+  const pendingIssues = current.blocking.filter(issue => !issue.reviewedAt);
   const mix = useMemo(() => salesMix(orders, range.from, range.to), [orders, range]);
   const pending = useMemo(() => outstandingOrders(orders), [orders]);
   const available = ingredients?.complete && packaging?.complete && purchaseCostsComplete(ledger);
@@ -196,15 +197,16 @@ export function ProfitReport({ sources, orders, partial, onExpenses, onCosts, on
       </section>}
       <ProductCostPanel profile={profile} change={setProfile} bases={bases} model={model} save={save} deliveries={period.deliveries} month={month} />
     </>}
-    {current.partial && <div className={styles.warning}>
+    {current.partial && !current.reasons.length && !pendingIssues.length && <p className={styles.costNote}>Resultado provisional hasta conciliar el libro.</p>}
+    {current.partial && (current.reasons.length > 0 || pendingIssues.length > 0) && <div className={styles.warning}>
       <div role="status">
         <strong>Resultado pendiente de verificar</strong>
         {current.reasons.map(reason => <p key={reason}>{reason}</p>)}
-        {current.blocking.length > 0 && <p>Los avisos son del historial contable. No indican pagos pendientes de clientes.</p>}
+        {pendingIssues.length > 0 && <p>Los avisos son del historial contable. No indican pagos pendientes de clientes.</p>}
       </div>
-      {current.blocking.length > 0 && <details>
-        <summary>Revisar avisos del libro ({current.blocking.length})</summary>
-        <ul>{current.blocking.map(issue => <li key={issue.id}>{issue.message}
+      {pendingIssues.length > 0 && <details>
+        <summary>Revisar avisos del libro ({pendingIssues.length})</summary>
+        <ul>{pendingIssues.map(issue => <li key={issue.id}>{issue.message}
           {issue.orderId && onOpenPayment && orders.some(order => order.id === issue.orderId) &&
             <button className="btn" onClick={() => onOpenPayment(issue.orderId!)}>{issue.sourceKey?.startsWith("refund") || orders.find(o => o.id === issue.orderId)?.cancelledAt ? "Ver pedido" : "Revisar cobro"}</button>}
         </li>)}</ul>
