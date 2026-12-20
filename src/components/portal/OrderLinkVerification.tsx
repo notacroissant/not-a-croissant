@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { LockedOrderLink } from "@/lib/customerOrderSummary";
 import { customerOrderStatus } from "@/lib/customerOrderSummary";
-import { ORDER_SUPPORT_EMAIL } from "@/lib/orderSupport";
+import { OrderSupport } from "./OrderWhatsAppButton";
 import styles from "@/app/complete-order/tracking.module.css";
 
 type Props = {
@@ -66,7 +66,7 @@ export default function OrderLinkVerification({ locked, locale, endpoint, creden
         {message && <p role="status">{message}</p>}
         {error && <p role="alert">{error}</p>}
       </> : <p>{en ? "Contact us to verify your access to this order." : "Contáctanos para verificar tu acceso a este pedido."}</p>}
-      <a href={`mailto:${ORDER_SUPPORT_EMAIL}`}>{en ? "Get help with this order" : "Pedir ayuda con este pedido"}</a>
+      <OrderSupport orderNum={locked.tracking.orderNum} locale={locale} compact />
     </section>
   </>;
 }

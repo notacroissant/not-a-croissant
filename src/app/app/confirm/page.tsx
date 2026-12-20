@@ -171,7 +171,6 @@ function ConfirmInner() {
       <Link href="/app" style={{ fontSize: 13, fontWeight: 700, color: "var(--terracotta)" }}>
         {t("confirm.keepShopping")}
       </Link>
-      <a href="mailto:orders@notacroissant.com" style={{ fontSize: 12, color: "var(--text-faint)" }}>orders@notacroissant.com</a>
     </div>
   );
 }

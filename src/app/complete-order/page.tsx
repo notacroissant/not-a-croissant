@@ -13,7 +13,7 @@ import { customerOrderStatus, type CustomerOrderSummary, type LockedOrderLink } 
 import { serviceDateLabel, orderTimeWindowLabel } from "@/lib/serviceSchedule";
 import styles from "./tracking.module.css";
 import { customerOrderNextStep } from "@/lib/customerOrderNextStep";
-import { ORDER_SUPPORT_EMAIL } from "@/lib/orderSupport";
+import { OrderSupport } from "@/components/portal/OrderWhatsAppButton";
 import OrderLinkVerification from "@/components/portal/OrderLinkVerification";
 import PickupDetails from "@/components/portal/PickupDetails";
 import { pickupDetailsCopy } from "@/lib/pickupDetails";
@@ -190,7 +190,6 @@ export default function CompleteOrderPage() {
       : order.paymentStatus === "paid" && order.status === 0 ? (en ? "Payment confirmed" : "Pago confirmado")
       : customerOrderStatus(order, locale)
   ) : "";
-  const supportHref = `mailto:${ORDER_SUPPORT_EMAIL}?subject=${encodeURIComponent(en ? "Help with my order" : "Ayuda con mi pedido")}`;
   async function copyPrivateLink() {
     if (!access || !order || invalidLink) return;
     try {
@@ -208,8 +207,9 @@ export default function CompleteOrderPage() {
       <h2>{en ? "Let's help you access your order" : "Vamos a ayudarte a ver tu pedido"}</h2>
       <p role="alert">{invalidLink ? (en ? "We cannot open your order with this access. It may be incomplete, replaced or expired." : "No podemos abrir tu pedido con este acceso. Puede estar incompleto, reemplazado o caducado.") : (en ? "We could not load your order. Please try again." : "No pudimos cargar tu pedido. Inténtalo de nuevo.")}</p>
       <p>{en ? "This message does not mean your order was cancelled. Do not place another order or pay again to regain access." : "Este mensaje no significa que tu pedido se haya cancelado. No hagas otro pedido ni vuelvas a pagar para recuperar el acceso."}</p>
-      {invalidLink && <><p>{en ? "First, reopen the original link from your message or email. If it still does not work, contact us so we can verify your details and help you regain access." : "Primero, abre el enlace original del mensaje o correo. Si sigue sin funcionar, escríbenos para verificar tus datos y ayudarte a recuperar el acceso."}</p><a className="btn btn-terracotta" href={supportHref}>{en ? "Get help with access" : "Pedir ayuda con el acceso"}</a></>}
+      {invalidLink && <p>{en ? "First, reopen the original link from your message or email. If it still does not work, contact us so we can verify your details and help you regain access." : "Primero, abre el enlace original del mensaje o correo. Si sigue sin funcionar, escríbenos para verificar tus datos y ayudarte a recuperar el acceso."}</p>}
       {!invalidLink && <button className="btn" disabled={refreshing} onClick={() => void refresh.current()}>{en ? "Retry" : "Reintentar"}</button>}
+      <OrderSupport locale={locale} compact />
     </section> : <>
       <section className={`${styles.card} ${styles.status}`} aria-label={en ? "Order status" : "Estado del pedido"}>
         <span className={styles.eyebrow}>{en ? "YOUR ORDER" : "TU PEDIDO"} · {order.orderNum}</span>
@@ -298,7 +298,7 @@ export default function CompleteOrderPage() {
         <p className={styles.muted}>{en ? "Keep the original link or copy it to check the status later." : "Conserva el enlace original o cópialo para consultar el estado más adelante."}</p>
         <button className="btn" onClick={() => void copyPrivateLink()}>{en ? "Copy my private link" : "Copiar mi enlace privado"}</button>
         {copyStatus && <p role="status">{copyStatus}</p>}
-        <a className="btn" href={supportHref}>{en ? "Help with my order" : "Necesito ayuda con mi pedido"}</a>
+        <OrderSupport orderNum={order.orderNum} locale={locale} compact />
       </section>
     </>}
   </main>;

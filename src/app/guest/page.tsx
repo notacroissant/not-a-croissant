@@ -9,7 +9,7 @@ import { useI18n } from "@/context/I18nContext";
 import { localeHref } from "@/lib/seo";
 import { loginUrl } from "@/lib/nav";
 import { customerOrderStatus, type GuestOrderLinkSummary, type LockedOrderLink } from "@/lib/customerOrderSummary";
-import { ORDER_SUPPORT_EMAIL } from "@/lib/orderSupport";
+import { OrderSupport } from "@/components/portal/OrderWhatsAppButton";
 import { orderTimeWindowLabel, serviceDateLabel } from "@/lib/serviceSchedule";
 import { fmtCents } from "@/lib/format";
 import OrderLinkVerification from "@/components/portal/OrderLinkVerification";
@@ -118,7 +118,7 @@ function GuestOrder({ token }: { token: string }) {
     {error && <section className={styles.card}>
       <p role="alert">{error === "INVALID_LINK" ? (en ? "This link is invalid or has expired." : "El enlace no es válido o ha caducado.") : (en ? "We couldn't load your order." : "No pudimos cargar tu pedido.")}</p>
       {error !== "INVALID_LINK" && <button className="btn" onClick={() => setRefresh(value => value + 1)}>{en ? "Try again" : "Reintentar"}</button>}
-      <a href={`mailto:${ORDER_SUPPORT_EMAIL}`}>{en ? "Get help with this order" : "Pedir ayuda con este pedido"}</a>
+      <OrderSupport locale={locale} compact />
     </section>}
     {view && (view.verified
       ? <><GuestOrderDetails order={view.order} locale={locale} />{view.order.deliveryPhotoAt && <DeliveryPhotoView key={view.order.deliveryPhotoAt} access={{ token }} locale={locale} />}</>
@@ -129,7 +129,7 @@ function GuestOrder({ token }: { token: string }) {
       {user ? <button type="button" className="btn" disabled={opening || loading} onClick={() => void openInAccount()}>{en ? "Open with my session" : "Abrir con mi sesión"}</button>
         : <Link href={localeHref(loginUrl("/guest", `?lang=${locale}`), locale)}>{en ? "Sign in" : "Iniciar sesión"}</Link>}
       {accountError && <p role="alert">{accountError}</p>}
-      {view.verified && <a href={`mailto:${ORDER_SUPPORT_EMAIL}`}>{en ? "Get help with this order" : "Pedir ayuda con este pedido"}</a>}
+      {view.verified && <OrderSupport orderNum={orderNum} locale={locale} compact />}
     </section>}
   </>;
 }
