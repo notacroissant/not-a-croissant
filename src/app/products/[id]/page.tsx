@@ -47,7 +47,7 @@ export default async function ProductPage({ params }: Props) {
         {product.stock === 0 ? <p><strong>{es ? "Temporalmente agotado." : "Currently sold out."}</strong></p> : <Link href={productOrderHref(product.id, locale)} className="btn btn-primary" aria-label={es ? `Pedir ${name}` : `Order ${name}`}>{es ? "PEDIR" : "ORDER"}</Link>}
         <h2>{es ? "Cómo pedir" : "How to order"}</h2>
         <p>{serviceSummary(locale, schedule)} {es ? `Pide con al menos ${MIN_LEAD_HOURS} horas de anticipación. Comprueba la disponibilidad en la tienda. Te enviaremos el enlace de pago al confirmar el reparto.` : `Preorder at least ${MIN_LEAD_HOURS} hours ahead. Check availability in the shop. We send a payment link once delivery is confirmed.`}</p>
-        <p>{es ? "¿Compras para una cafetería? " : "Buying for a café? "}<Link href={localeHref("/catering", locale)}>{es ? "Solicita una cotización mayorista" : "Request a wholesale quote"} →</Link></p>
+        <Link className="seo-inquiry-link" href={localeHref("/catering", locale)}>{es ? "Pedir cotización mayorista" : "Request a wholesale quote"} →</Link>
       </section>
     </div>
     <SeoJsonLd value={{ ...productJsonLd(product, locale), name }} />

@@ -24,8 +24,8 @@ export default async function MedialunasPage() {
     <span className="brand-eyebrow">NOT A CROISSANT · NYC</span>
     <h1>{es ? "Medialunas hechas en Nueva York." : "Medialunas, made in New York."}</h1>
     <p>{es ? "Medialunas argentinas por encargo. Los precios de la carta son al público." : "Argentine medialunas made to order. The menu shows retail prices."} {serviceSummary(locale, schedule)}</p>
-    <p><Link href={localeHref("/catering", locale)}>{es ? "Cotizaciones mayoristas para cafeterías" : "Wholesale quotes for cafés"} →</Link></p>
     <Link href={localeHref("/app", locale)} className="btn btn-primary">{es ? "Hacer un pedido" : "Order online"}</Link>
+    <Link className="seo-inquiry-link" href={localeHref("/catering", locale)}>{es ? "Cotización para cafeterías" : "Wholesale quotes for cafés"} →</Link>
     <div className="seo-public-grid">{catalog.products.map(p => <article key={p.id} className="seo-public-card">
       <Link href={localeHref(productPath(p), locale)}><SeoProductPhoto frozen={p.id === "cz"} src={p.imageUrl} alt={productName(p, locale)} /><h2>{productName(p, locale)}</h2></Link>
       <p>{priceLabel(p, locale)}</p>
