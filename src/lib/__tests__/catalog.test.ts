@@ -10,6 +10,8 @@ import {
   lineTotalCents,
   halfDozenRuleOk,
   halfNeedsMix,
+  storefrontHalfOk,
+  halfHintKey,
   priceLabel,
   minQtyOf,
   smallestStep,
@@ -195,7 +197,16 @@ describe("completionOptions", () => {
 describe("priceLabel", () => {
   it("warns only for selectable halves that require a mixed order", () => {
     const classic = CATALOG_BY_ID.cf;
-    expect(halfNeedsMix({ ...classic, minQty: undefined })).toBe(true);
+    expect(halfNeedsMix({ ...classic, minQty: undefined })).toBe(false);
+    expect(halfNeedsMix({ ...classic, id: "other", minQty: undefined })).toBe(true);
+    for (const p of [CATALOG_BY_ID.cf, CATALOG_BY_ID.cz]) {
+      expect(storefrontHalfOk(p)).toBe(true);
+      expect(halfHintKey(p)).toBe("shop.pickupHalfHint");
+      expect(storefrontHalfOk({ ...p, minQty: 1 })).toBe(false);
+      expect(storefrontHalfOk({ ...p, halfDozenPriceCents: null })).toBe(false);
+    }
+    expect(priceLabel(CATALOG_BY_ID.cp)).toBe("3 por $14.25 · $50 / docena");
+    expect(priceLabel({ ...CATALOG_BY_ID.cp, minQty: 4 }, "en")).toBe("4 for $19 · $50 / dozen");
     expect(halfNeedsMix({ ...classic, minQty: 0.5 })).toBe(false);
     expect(halfNeedsMix({ ...classic, minQty: 1 })).toBe(false);
     expect(halfNeedsMix(CATALOG_BY_ID.dl)).toBe(false);

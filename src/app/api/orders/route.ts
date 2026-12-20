@@ -21,7 +21,7 @@ import { normalizeCode, validCouponCode, couponFromData, checkCoupon, promotionD
 import { checkPromotionUsage, preparePromotionRelease } from "@/lib/promotionUsage";
 import { getCatalogById } from "@/lib/firebase/catalogServer";
 import { describeItems, fmtQtyUnit } from "@/lib/format";
-import { belowMinimum, halfDozenRuleOk, lineTotalCents, MAX_QTY, minQtyOf, snapQty, soloHalfOk } from "@/lib/catalog";
+import { belowMinimum, halfDozenRuleOk, lineTotalCents, MAX_QTY, minQtyOf, snapQty, storefrontHalfOk } from "@/lib/catalog";
 import { normalizeLocale } from "@/lib/i18n";
 import { notifyError } from "@/lib/notifyError";
 import { sendEmail, newOrderAdminEmail } from "@/lib/email";
@@ -336,11 +336,10 @@ async function createOrder(body: PostBody, decoded: NonNullable<Awaited<ReturnTy
     return NextResponse.json({ error: "No hay productos válidos en el carrito" }, { status: 400 });
   }
 
-  // A half dozen never travels alone: the order has to add up to a full dozen.
-  // (The obrador can still load a lone half from the panel — manual-order skips this.)
+  // A half of either classic can stand alone for pickup. Delivery still needs 12 pieces.
   const ruleLines = orderItems.map((it) => {
     const p = catalogById[it.productId];
-    return { qty: it.qty, dozenFactor: p?.dozenFactor ?? 0, soloOk: p ? soloHalfOk(p) : false };
+    return { qty: it.qty, dozenFactor: p?.dozenFactor ?? 0, soloOk: p ? storefrontHalfOk(p) : false };
   });
   // All customer entry points share this check, including the private Zelle link.
   // Count only normalized lines from the server catalog, before any charge/reservation.

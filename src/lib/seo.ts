@@ -46,8 +46,8 @@ const PRODUCT_COPY: Record<string, { en: string; es: string }> = {
     es: "La original de NOT. Nuestra medialuna clásica, hecha a mano en Nueva York. Sin relleno y sin distracciones. Empieza por la que lo empezó todo.",
   },
   "clasicas-frozen": {
-    en: "Your oven. Our medialunas. Our classics, frozen for you to bake at home. Choose your pack and plan your next freshly baked batch.",
-    es: "Tu horno. Nuestras medialunas. Las clásicas de NOT, congeladas para hornear en casa. Elige tu formato y prepara tu próxima tanda recién horneada.",
+    en: "Our classics, frozen for you to bake at home. Allow about 5–6 hours for proofing before baking.",
+    es: "Las clásicas de NOT, congeladas para hornear en casa. Calcula unas 5–6 horas de levado antes de hornear.",
   },
   "rellenas-dulce-de-leche": {
     en: "For the dulce de leche crowd. A handmade NOT medialuna with dulce de leche filling. Sweet, unapologetic, and definitely not a croissant.",

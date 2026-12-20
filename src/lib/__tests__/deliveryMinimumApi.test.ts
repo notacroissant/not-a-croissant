@@ -31,6 +31,16 @@ it.each([undefined, 'zelle-link'])('rejects 11 pieces before reservation for che
   expect(mocks.reserve).not.toHaveBeenCalled();
   expect(mocks.notify).not.toHaveBeenCalled();
 });
+it.each(['cf', 'cz'])('accepts six %s for pickup and requires six more for delivery', async productId => {
+  const items = [{ productId, qty: .5 }];
+  const pickup = await submit(items, { fulfillment: 'pickup' });
+  expect(await pickup.json()).toMatchObject({ closed: true });
+  const delivery = await submit(items);
+  expect(await delivery.json()).toMatchObject({ code: 'DELIVERY_MINIMUM', missingUnits: 6 });
+  const mixed = await submit([...items, { productId: 'dl', qty: 5 }]);
+  expect(await mixed.json()).toMatchObject({ code: 'DELIVERY_MINIMUM', missingUnits: 1 });
+  expect(mocks.reserve).not.toHaveBeenCalled();
+});
 it('counts mixed half-dozens and individual varieties from the server catalog', async () => {
   const response = await submit([{ productId: 'cf', qty: .5 }, { productId: 'dl', qty: 3 }, { productId: 'jq', qty: 3 }]);
   expect(response.status).toBe(409);

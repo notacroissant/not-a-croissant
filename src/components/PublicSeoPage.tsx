@@ -7,16 +7,16 @@ import LangToggle from "@/components/LangToggle";
 import { PrivacyButton } from "@/components/FunnelPrivacy";
 import "./PublicSeoPage.css";
 
-export default function PublicSeoPage({ locale, children }: { locale: Locale; children: ReactNode }) {
+export default function PublicSeoPage({ locale, children, orderHref }: { orderHref?: string; locale: Locale; children: ReactNode }) {
   const es = locale === "es";
   return <div className="seo-public">
     <header className="seo-public-header">
       <Link href={localeHref("/", locale)} aria-label="Not a Croissant"><Image src="/logo-wordmark-cream.svg" unoptimized alt="Not a Croissant" width={150} height={50} /></Link>
       <nav aria-label={es ? "Navegación" : "Navigation"}>
-        <Link href={localeHref("/medialunas", locale)}>{es ? "Medialunas" : "Our medialunas"}</Link>
-        <Link href={localeHref("/catering", locale)}>{es ? "Eventos" : "Events"}</Link>
+        <Link href={localeHref("/medialunas", locale)}>Medialunas</Link>
+        <Link href={localeHref("/catering", locale)}>{es ? "Cafés y eventos" : "Cafés & events"}</Link>
         <LangToggle locale={locale} />
-        <Link href={localeHref("/app", locale)} className="btn btn-cream">{es ? "PEDIR" : "ORDER"}</Link>
+        <Link href={orderHref ?? localeHref("/app", locale)} className="btn btn-cream">{es ? "PEDIR" : "ORDER"}</Link>
       </nav>
     </header>
     <main className="seo-public-main">{children}</main>

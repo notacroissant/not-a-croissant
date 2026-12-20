@@ -104,7 +104,10 @@ export function priceLabel(p: Product, locale: Locale = "es"): string {
     return parts.join(" · ");
   }
   const unit = en ? "each" : "unidad";
-  const parts = [`${fmtCentsShort(p.priceCents)} / ${unit}`];
+  const min = minQtyOf(p);
+  const parts = [min > 1
+    ? `${min} ${en ? "for" : "por"} ${fmtCentsShort(lineTotalCents(p, min))}`
+    : `${fmtCentsShort(p.priceCents)} / ${unit}`];
   if (typeof p.dozenPriceCents === "number" && p.dozenPriceCents > 0) {
     parts.push(`${fmtCentsShort(p.dozenPriceCents)} / ${dozen}`);
   }
@@ -113,7 +116,11 @@ export function priceLabel(p: Product, locale: Locale = "es"): string {
 
 /** The product's name in the reader's language (falls back to Spanish). */
 export function productName(p: Product, locale: Locale = "es"): string {
-  return locale === "en" ? p.nameEn || p.nameEs : p.nameEs;
+  const name = locale === "en" ? p.nameEn || p.nameEs : p.nameEs;
+  if (p.id === "cz" && /^(clásicas|classic) frozen$/i.test(name)) {
+    return locale === "es" ? "Clásicas congeladas" : "Frozen classics";
+  }
+  return name;
 }
 
 /** Translate standard order lines while retaining names of custom products. */
@@ -180,6 +187,7 @@ export function reglaDeVenta(p: Product): string {
       : "Sólo docenas enteras. Para vender media, ponle precio a la ½ docena.";
   }
   if (min && min >= 1) return `Mínimo ${fmtQtyCorta(min)}: la tienda no ofrece la ½.`;
+  if (classicHalf(p)) return "La media docena se vende sola para retiro. El reparto requiere 12 medialunas en total.";
   if (min && min <= 0.5) return "La media docena se vende sola.";
   return "Se puede elegir ½, pero el pedido tiene que sumar una docena entre productos. Escribe ½ en Mínimo para que la media se venda sola.";
 }
@@ -202,10 +210,25 @@ export function soloHalfOk(p: Product): boolean {
   return allowsHalfDozen(p) && typeof p.minQty === "number" && p.minQty > 0 && p.minQty <= 0.5;
 }
 
+function classicHalf(p: Product): boolean {
+  return (p.id === "cf" || p.id === "cz") && minQtyOf(p) === 0.5;
+}
+
+// One-time retail orders can start with six classics. Checkout and the API
+// independently enforce the combined delivery minimum for every variety.
+export function storefrontHalfOk(p: Product): boolean {
+  return classicHalf(p) || soloHalfOk(p);
+}
+
+export function halfHintKey(p: Product) {
+  if (classicHalf(p)) return "shop.pickupHalfHint";
+  return halfNeedsMix(p) ? "shop.halfHint" : null;
+}
+
 /** Show a mix-and-match note only when six can actually be selected and
  * the half-dozen rule requires more items in the basket. */
 export function halfNeedsMix(p: Product): boolean {
-  return minQtyOf(p) === 0.5 && !soloHalfOk(p);
+  return minQtyOf(p) === 0.5 && !storefrontHalfOk(p);
 }
 
 /**

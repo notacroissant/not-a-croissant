@@ -42,7 +42,10 @@ export async function generateMetadata(): Promise<Metadata> {
   const title = path === "/app"
     ? es ? "Pide medialunas en Nueva York | Not a Croissant" : "Order Medialunas in NYC | Not a Croissant"
     : es ? "Medialunas argentinas en Nueva York | Not a Croissant" : "Argentine Medialunas in NYC | Not a Croissant";
-  const description = es
+  const description = path === "/app"
+    ? es ? "Elige tus sabores y cantidades, consulta precios y reserva tu fecha. Retiro en East Harlem o reparto de fin de semana en zonas de Nueva York."
+      : "Choose flavors and pack sizes, check prices and reserve a date. Pick up in East Harlem or request weekend delivery in select NYC neighborhoods."
+    : es
     ? "Medialunas argentinas artesanales en Nueva York. Pide clásicas y rellenas para retirar en East Harlem, Manhattan, o para entrega local."
     : "Handmade Argentine medialunas in NYC. Preorder classic and filled medialunas for pickup in East Harlem, Manhattan, or local delivery.";
   return { ...common, ...seoMetadata(path, locale, title, description, media.heroUrl) };

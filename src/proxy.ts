@@ -7,7 +7,7 @@ export function proxy(request: NextRequest) {
   const headers = new Headers(request.headers);
   headers.delete("x-nac-public-locale");
   headers.set("x-nac-seo-path", request.nextUrl.pathname);
-  if (isSeoPage(request.nextUrl.pathname)) {
+  if (isSeoPage(request.nextUrl.pathname) || request.nextUrl.pathname === "/bake-at-home") {
     const explicit = request.nextUrl.searchParams.get("lang");
     const saved = request.cookies.get("nac_locale")?.value;
     const locale = explicit === "es" || explicit === "en" ? explicit : saved === "es" ? "es" : "en";
