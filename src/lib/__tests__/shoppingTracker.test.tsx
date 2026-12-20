@@ -20,6 +20,17 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 const render = async () => { await act(async () => root.render(createElement(FunnelTracker))); };
+it.each(["/", "/medialunas", "/catering", "/products/cz"])("counts %s as a visit only, even with a restored cart", async path => {
+  state.path = path;
+  state.allowed = false;
+  await render();
+  expect(state.track).not.toHaveBeenCalled();
+  state.allowed = true;
+  await render();
+  expect(state.track).toHaveBeenCalledTimes(1);
+  expect(state.track).toHaveBeenCalledWith("visit", "customer", "visit");
+});
+
 it("tracks real interactions, never keeps an unattended tab alive with a timer", async () => {
   await render(); expect(state.track).toHaveBeenLastCalledWith("cart", "customer", "cart");
   await act(async () => { vi.advanceTimersByTime(60_000); }); expect(state.track).toHaveBeenCalledTimes(1);

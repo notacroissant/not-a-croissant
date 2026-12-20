@@ -5,6 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { clearFunnelSession, pauseFunnel, trackFunnel } from "@/lib/funnelClient";
 
+import { isSeoPage } from "@/lib/seo";
 import { useShoppingStep } from "@/lib/shoppingStep";
 import { usePrivacy } from "@/lib/privacyClient";
 
@@ -17,7 +18,8 @@ export default function FunnelTracker() {
     const internal = !!role && role !== "customer";
     if (internal) pauseFunnel(true);
     if (!allowed) { clearFunnelSession(); return; }
-    if (loading || (user && !role) || internal || !["/", "/app", "/app/checkout", "/app/order"].includes(path)) {
+    const checkout = path === "/app/checkout" || path === "/app/order";
+    if (loading || (user && !role) || internal || (!checkout && !isSeoPage(path))) {
       pauseFunnel(internal); return;
     }
     let cancelled = false;
@@ -25,7 +27,9 @@ export default function FunnelTracker() {
       try {
         const token = user ? await user.getIdToken() : null;
         if (cancelled || document.visibilityState === "hidden" || (user && !token)) return;
-        const stage = hasItems || ((path === "/app/checkout" || path === "/app/order") && checkoutStep === "payment") ? (path === "/app/checkout" || path === "/app/order" ? "checkout" : "cart") : "visit";
+        // Reading a product or the menu with a restored basket is just a visit.
+        const stage = checkout && (hasItems || checkoutStep === "payment") ? "checkout"
+          : path === "/app" && hasItems ? "cart" : "visit";
         await trackFunnel(stage, token, stage === "checkout" ? checkoutStep : stage);
       } catch { /* No impact on storefront auth or checkout. */ }
     }

@@ -1,16 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import FrozenArtwork from "@/components/FrozenArtwork";
 import { FulfillmentInfo } from "@/components/OrderInformation";
 import DeliveryPlan from "@/components/DeliveryPlan";
 import SharedQtyStepper from "@/components/ui/QtyStepper";
+import { HalfHint, BakingGuide } from "@/components/ProductNotes";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { fmtCents, fmtQty, fmtQtyUnit } from "@/lib/format";
-import { allowsHalfDozen, belowMinimum, completionOptions, halfDozenRuleOk, halfNeedsMix, MAX_QTY, minQtyOf, priceLabel, snapQty, soloHalfOk, stepDown } from "@/lib/catalog";
+import { allowsHalfDozen, belowMinimum, completionOptions, halfDozenRuleOk, MAX_QTY, minQtyOf, priceLabel, productName, snapQty, storefrontHalfOk, stepDown } from "@/lib/catalog";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
@@ -61,12 +63,12 @@ export default function Shop({ heroUrl }: { heroUrl: string }) {
   }, [category, availableGroups]);
 
 
-  // A half dozen can't be sold on its own — the cart has to reach a full dozen.
+  // The checkout separately checks the minimum for delivery.
   const ruleOk = halfDozenRuleOk(
-    products.map((p) => ({ qty: qty[p.id] || 0, dozenFactor: p.dozenFactor, soloOk: soloHalfOk(p) }))
+    products.map((p) => ({ qty: qty[p.id] || 0, dozenFactor: p.dozenFactor, soloOk: storefrontHalfOk(p) }))
   );
   // What the customer could add to get there — empty when the cart is already fine.
-  const completions = completionOptions(products, qty);
+  const completions = ruleOk ? [] : completionOptions(products, qty);
   // Products in the cart below their own minimum (the pastry cream goes in threes).
   const short = belowMinimum(products, qty);
   const canCheckout = ruleOk && short.length === 0;
@@ -306,7 +308,7 @@ export default function Shop({ heroUrl }: { heroUrl: string }) {
 
 /** Localized product name + price sub-label (sub has no en column, so light-swap the unit word). */
 function productText(p: Product, locale: Locale): { name: string; sub: string } {
-  return { name: locale === "en" ? p.nameEn || p.nameEs : p.nameEs, sub: priceLabel(p, locale) };
+  return { name: productName(p, locale), sub: priceLabel(p, locale) };
 }
 
 /**
@@ -406,7 +408,8 @@ function ProductCard({
         "--i": Math.min(index, 5),
       } as React.CSSProperties}
     >
-      {!hasPhoto && <div className="shop-product-placeholder">
+      {!hasPhoto && p.id === "cz" && <div className="shop-product-photo"><FrozenArtwork locale={locale} /></div>}
+      {!hasPhoto && p.id !== "cz" && <div className="shop-product-placeholder">
         <span className="shop-product-placeholder-mark" aria-hidden="true" />
         <span>{t("shop.photoUnavailable")}</span>
       </div>}
@@ -460,7 +463,8 @@ function ProductCard({
             {t("store.minLabel", { n: fmtQtyUnit(p.unit, min, locale) })}
           </div>
         )}
-        {!soldOut && halfNeedsMix(p) && <p className="shop-half-hint">{t("shop.halfHint")}</p>}
+        {!soldOut && <HalfHint product={p} locale={locale} className="shop-half-hint" />}
+        {p.id === "cz" && <BakingGuide locale={locale} />}
         {!soldOut && (
           // Pushed to the bottom so the steppers line up across a row whose
           // names wrap to a different number of lines.

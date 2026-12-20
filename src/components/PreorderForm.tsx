@@ -27,12 +27,12 @@ const inputStyle: React.CSSProperties = {
   borderRadius: 10,
   padding: "13px 14px",
   color: "var(--cream)",
-  fontSize: 14,
+  fontSize: 16,
   fontFamily: "inherit",
 };
 
 /** `menu` holds the choices, built from the live catalog by the landing. */
-export default function PreorderForm({ text, menu, specialInquiry = false }: { text: SiteTextData; menu: string[]; specialInquiry?: boolean }) {
+export default function PreorderForm({ text, menu, specialInquiry = false, inquiry }: { inquiry?: "cafe" | "event"; text: SiteTextData; menu: string[]; specialInquiry?: boolean }) {
   // Viene ya resuelto desde el servidor, con los textos que el obrador cambió
   // en el panel. El porqué de que sea dato y no traductor: lib/i18n/siteText.ts.
   const { t } = bindText(text);
@@ -40,6 +40,15 @@ export default function PreorderForm({ text, menu, specialInquiry = false }: { t
   const { preordersOpen, loading: storeLoading, error: storeError } = useStoreConfig();
   const { minDate, now: dateNow, refresh: refreshDateLimit } = usePickupDateLimit();
   const PRODUCTS = menu;
+  const es = text.locale === "es";
+  const title = inquiry === "cafe" ? (es ? "Consulta para cafeterías" : "Café inquiry")
+    : inquiry === "event" ? (es ? "Consulta para eventos" : "Event inquiry")
+    : t(specialInquiry ? "ordering.specialTitle" : "preorder.formTitle");
+  const notesHint = inquiry === "cafe"
+    ? (es ? "Nombre del café, zona, formato y docenas por semana" : "Café name, neighborhood, format and dozens per week")
+    : inquiry === "event"
+    ? (es ? "Tipo de evento, zona y número de personas" : "Occasion, neighborhood and guest count")
+    : t("ordering.specialNotesHint");
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
   const [state, setState] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [form, setForm] = useState({
@@ -80,13 +89,14 @@ export default function PreorderForm({ text, menu, specialInquiry = false }: { t
       setState("error");
       return;
     }
+    const notes = inquiry ? [title, form.notes.trim()].filter(Boolean).join(" · ") : form.notes;
     sending.current = true;
     setState("loading");
     try {
       const res = await fetch("/api/preorder", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, fulfillment, products: chosen, product: chosen.join(" · ") }),
+        body: JSON.stringify({ ...form, notes, fulfillment, products: chosen, product: chosen.join(" · ") }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) setErrorMessage(customerErrorMessage(data.error, text.locale, t("common.genericError")));
@@ -150,16 +160,18 @@ export default function PreorderForm({ text, menu, specialInquiry = false }: { t
   return (
     <form
       onSubmit={submit}
-      style={{ background: "var(--ink)", color: "var(--cream)", borderRadius: 24, padding: 44 }}
+      style={{ background: "var(--ink)", color: "var(--cream)", borderRadius: 24, padding: "clamp(16px, 5vw, 44px)" }}
     >
       <h3 className="display" style={{ margin: 0, fontSize: 24 }}>
-        {t(specialInquiry ? "ordering.specialTitle" : "preorder.formTitle")}
+        {title}
       </h3>
       <p style={{ margin: "10px 0 28px", fontSize: 14, lineHeight: 1.5, color: "rgb(var(--cream-rgb) / .75)" }}>
-        {t(specialInquiry ? "ordering.specialBody" : "preorder.formIntro")}
+        {inquiry === "cafe" ? (es ? "Cotizamos el suministro mayorista por separado. Indica una fecha de inicio aproximada." : "We quote wholesale orders separately. Choose an approximate start date.")
+          : inquiry === "event" ? (es ? "Cuéntanos qué planeas y para cuántas personas. Te confirmaremos la disponibilidad." : "Tell us your plans and guest count. We’ll check availability.")
+          : t(specialInquiry ? "ordering.specialBody" : "preorder.formIntro")}
       </p>
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 16 }}>
           <div>
             <div style={labelStyle}>{t("preorder.name")}</div>
             <input required aria-label={t("preorder.name")} autoComplete="name" maxLength={120} style={inputStyle} value={form.name} onChange={upd("name")} />
@@ -181,7 +193,7 @@ export default function PreorderForm({ text, menu, specialInquiry = false }: { t
                 <select
                   required
                   aria-label={t("preorder.products")}
-                  style={{ ...inputStyle, flex: 1 }}
+                  style={{ ...inputStyle, flex: 1, minWidth: 0 }}
                   value={p}
                   onChange={(e) => setProduct(i, e.target.value)}
                 >
@@ -235,7 +247,7 @@ export default function PreorderForm({ text, menu, specialInquiry = false }: { t
         {/* minWidth 0 on both columns: a grid item won't shrink past its own
             content, and "🚗 Delivery" was wide enough to push the whole page
             into horizontal scroll on a 360px phone. */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 16 }}>
           <div style={{ minWidth: 0 }}>
             <div style={labelStyle}>{t(specialInquiry ? "ordering.specialDate" : "preorder.date")}</div>
             <input required type="date" aria-label={t(specialInquiry ? "ordering.specialDate" : "preorder.date")} min={minDate} aria-invalid={!dateOk} style={{ ...inputStyle, maxWidth: "100%" }} value={form.date} onChange={upd("date")} />
@@ -274,8 +286,8 @@ export default function PreorderForm({ text, menu, specialInquiry = false }: { t
         </div>
         {!dateOk && <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--gold)" }}>{t("ordering.dateLeadError", { date: minDate })}</p>}
         <div>
-          <div style={labelStyle}>{t(specialInquiry ? "ordering.specialNotes" : "preorder.notes")}</div>
-          <textarea aria-label={t(specialInquiry ? "ordering.specialNotes" : "preorder.notes")} maxLength={1000} placeholder={specialInquiry ? t("ordering.specialNotesHint") : undefined} rows={3} style={{ ...inputStyle, resize: "vertical" }} value={form.notes} onChange={upd("notes")} />
+          <div style={labelStyle}>{inquiry ? notesHint : t(specialInquiry ? "ordering.specialNotes" : "preorder.notes")}</div>
+          <textarea aria-label={inquiry ? notesHint : t(specialInquiry ? "ordering.specialNotes" : "preorder.notes")} maxLength={specialInquiry ? 960 : 1000} placeholder={specialInquiry ? notesHint : undefined} rows={3} style={{ ...inputStyle, resize: "vertical" }} value={form.notes} onChange={upd("notes")} />
         </div>
         <div style={{ fontSize: 12.5, color: "var(--gold)" }}>
           <IconLabel name="alert" size={12}>{t("ordering.availableDatesNotice", { hours: MIN_LEAD_HOURS })}</IconLabel>

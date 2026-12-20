@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import CateringInquiry from "@/components/CateringInquiry";
 import PreorderForm from "@/components/PreorderForm";
 import type { Locale } from "../i18n";
 
@@ -39,6 +40,25 @@ async function ready(locale: Locale = "es") {
 async function submit() {
   await act(async () => { host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
 }
+
+it("keeps contact details when switching between event and wholesale inquiries", async () => {
+  await act(async () => root.render(createElement(CateringInquiry, { text: { locale: "es", overrides: {} }, menu: ["Clásicas"] })));
+  const [cafe, event] = host.querySelectorAll<HTMLAnchorElement>('a[href="#inquiry"]');
+  await act(async () => event.click());
+  expect(host.querySelector("#inquiry form h3")?.textContent).toContain("eventos");
+  await fill('input[autocomplete="name"]', "Cliente de prueba");
+  await fill('input[type="email"]', "preview@example.com");
+  await fill("select", "Clásicas");
+  await fill('input[type="date"]', "2026-10-06");
+  await act(async () => cafe.click());
+  expect(host.querySelector("#inquiry form h3")?.textContent).toContain("cafeterías");
+  expect(host.querySelector("textarea")?.placeholder).toContain("docenas por semana");
+  expect(fetch).not.toHaveBeenCalled();
+  await submit();
+  const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+  expect(body).toMatchObject({ name: "Cliente de prueba", product: "Clásicas", email: "preview@example.com" });
+  expect(body.notes).toContain("cafeterías");
+});
 
 it.each<Locale>(["es", "en"])("rechecks %s inquiry submission after a missed cutoff, and accepts an explicitly corrected date", async locale => {
   await ready(locale);

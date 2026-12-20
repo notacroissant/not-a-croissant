@@ -1,3 +1,4 @@
+import { HalfHint } from "@/components/ProductNotes";
 import Link from "next/link";
 import Image from "next/image";
 import { PrivacyButton } from "@/components/FunnelPrivacy";
@@ -9,6 +10,7 @@ import DeliveryPlan, { DeliveryServiceNotice } from "@/components/DeliveryPlan";
 import PreorderBadge from "@/components/PreorderBadge";
 import LandingNav from "@/components/LandingNav";
 import ThanksgivingBanner from "@/components/ThanksgivingBanner";
+import FrozenArtwork from "@/components/FrozenArtwork";
 import Mascot from "@/components/Mascot";
 import Reveal, { Stagger } from "@/components/ui/Reveal";
 import { siteTextData } from "@/lib/i18n/textsServer";
@@ -16,7 +18,7 @@ import { bindText } from "@/lib/i18n/siteText";
 import { getServerLocale } from "@/lib/i18n/server";
 import { getSiteMedia } from "@/lib/firebase/siteMediaServer";
 import { getActiveCatalog } from "@/lib/firebase/catalogServer";
-import { halfNeedsMix, MIN_LEAD_HOURS, menuLine, priceLabel, productName } from "@/lib/catalog";
+import { MIN_LEAD_HOURS, priceLabel, productName } from "@/lib/catalog";
 import { MIN_DELIVERY_MEDIALUNAS } from "@/lib/deliveryMinimum";
 import { canOptimize } from "@/lib/imageHost";
 import Icon from "@/components/ui/Icon";
@@ -83,7 +85,7 @@ export default async function HomePage() {
   const copy = es ? {
     handmade: "Hechas a mano en Nueva York",
     identity: "Tiene nombre propio. Medialuna.",
-    explore: "Encuentra tu favorita",
+    explore: "Ver sabores y precios",
     choose: "Elegir esta variedad",
     noPhoto: "Fotografía próximamente",
     storyMore: "Conoce nuestra historia",
@@ -94,7 +96,7 @@ export default async function HomePage() {
   } : {
     handmade: "Handmade in New York",
     identity: "A name of its own. Medialuna.",
-    explore: "Find your favorite",
+    explore: "See flavors & prices",
     choose: "Choose this variety",
     noPhoto: "Photograph coming soon",
     storyMore: "More of our story",
@@ -119,7 +121,7 @@ export default async function HomePage() {
             <p>{t("landing.hero.subtitle")}</p>
             <div className="landing-hero-actions">
               <Link href={shopHref} className="btn btn-cream landing-order-cta">{es ? "PEDIR" : "ORDER"}<Icon name="arrowRight" size={23} /></Link>
-              <a href="#order">{copy.explore}<Icon name="chevronDown" size={16} /></a>
+              <a href="#variedades">{copy.explore}<Icon name="chevronDown" size={16} /></a>
             </div>
             <p className="landing-guest-note">{copy.shopNote}</p>
             <DeliveryServiceNotice locale={locale} link />
@@ -157,19 +159,20 @@ export default async function HomePage() {
           <Link href={shopHref} className="landing-text-link">{t("ordering.cta")}<Icon name="arrowRight" size={21} /></Link>
         </div>
         <DeliveryPlan locale={locale} />
-        <div className="landing-product-grid">
+        <div id="variedades" className="landing-product-grid" tabIndex={-1}>
           {featuredProducts.map((product, i) => (
             <Link className="landing-product" href={productOrderHref(product.id, locale)} key={product.id}>
               <div className={`landing-product-image${product.imageUrl ? "" : " is-placeholder"}`}>
                 {product.imageUrl
                   ? <Photo src={product.imageUrl} alt={productName(product, locale)} sizes="(max-width: 600px) 46vw, (max-width: 960px) 44vw, 30vw" />
+                  : product.id === "cz" ? <FrozenArtwork locale={locale} />
                   : <div className="landing-product-placeholder"><Mascot size={104} title="" /><span>{copy.noPhoto}</span></div>}
                 <span className="landing-product-index" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
               </div>
               <div className="landing-product-copy">
                 <h3>{productName(product, locale)}</h3>
                 <p className="landing-product-price">{priceLabel(product, locale)}</p>
-                {halfNeedsMix(product) && <p className="landing-half-hint">{t("shop.halfHint")}</p>}
+                <HalfHint product={product} locale={locale} className="landing-half-hint" />
                 <p className="landing-product-description">{productDescription(product, locale)}</p>
                 <span className="landing-product-action">{copy.choose}<Icon name="arrowRight" size={18} /></span>
               </div>
@@ -190,7 +193,7 @@ export default async function HomePage() {
           </div>
           <div className="landing-order-information">
             <OrderEntry locale={locale} />
-            <SpecialOrderDetails label={t("ordering.specialTitle")} text={text} menu={products.map((p) => menuLine(p, locale))} />
+            <SpecialOrderDetails label={t("ordering.specialTitle")} text={text} menu={products.map((p) => productName(p, locale))} />
           </div>
         </div>
       </section>

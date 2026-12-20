@@ -17,6 +17,7 @@ export default function LandingNav({ text }: { text: SiteTextData }) {
   const links = [
     { href: "#order", label: t("landing.nav.order") },
     { href: localeHref("/medialunas", text.locale), label: "Medialunas" },
+    { href: localeHref("/catering", text.locale), label: es ? "Cafés y eventos" : "Cafés & events" },
     { href: "#how", label: t("landing.hero.howItWorks") },
     { href: "#story", label: t("landing.nav.story") },
     { href: "#process", label: t("landing.nav.process") },
@@ -26,7 +27,7 @@ export default function LandingNav({ text }: { text: SiteTextData }) {
     <a className="landing-skip" href="#hero">{es ? "Saltar al contenido" : "Skip to content"}</a>
     <nav className="landing-nav" aria-label={es ? "Navegación principal" : "Main navigation"}>
       <a href="#hero" className="nav-logo"><Image src="/logo-wordmark-cream.svg" unoptimized alt="Not a Croissant™" width={125} height={42} priority style={{ display: "block", height: "100%", width: "auto" }} /></a>
-      <div className="landing-desktop-links">{links.filter(l => l.href !== "#how").map(l => <a className="nav-link" key={l.href} href={l.href}>{l.label}</a>)}</div>
+      <div className="landing-desktop-links">{links.filter(l => l.href !== "#how" && l.href !== "#process").map(l => <a className="nav-link" key={l.href} href={l.href}>{l.label}</a>)}</div>
       <div className="landing-actions">
         <div className="landing-desktop-language"><LangToggle locale={text.locale} /></div>
         <Link href={localeHref("/app", text.locale)} className="btn btn-cream landing-nav-order">{es ? "PEDIR" : "ORDER"}</Link>

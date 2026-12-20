@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { SiteTextData } from "@/lib/i18n/siteText";
 
@@ -19,8 +19,34 @@ export default function SpecialOrderDetails({
 }) {
   const [hasOpened, setHasOpened] = useState(false);
 
+  const details = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const element = details.current;
+    if (!element) return;
+    function reveal() {
+      if (!element || window.location.hash !== "#special-orders") return;
+      element.open = true;
+      element.querySelector("summary")?.focus({ preventScroll: true });
+      element.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+    function followLink(event: MouseEvent) {
+      if (event.target instanceof Element && event.target.closest('a[href="#special-orders"]') &&
+          !event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        if (element) element.open = true;
+      }
+    }
+    reveal();
+    window.addEventListener("hashchange", reveal);
+    document.addEventListener("click", followLink);
+    return () => {
+      window.removeEventListener("hashchange", reveal);
+      document.removeEventListener("click", followLink);
+    };
+  }, []);
+
   return (
     <details
+      ref={details}
       className="special-order"
       id="special-orders"
       onToggle={(event) => {

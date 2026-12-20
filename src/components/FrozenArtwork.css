@@ -1,0 +1,22 @@
+.frozen-art {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  background: radial-gradient(ellipse at center, #731c18, #490000 80%);
+  color: #f6ddbe;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+.frozen-art::before {
+  content: "";
+  position: absolute;
+  inset: 5cqmin;
+  border: 1px solid #f6ddbe70;
+  border-radius: 48% / 45%;
+}
+.frozen-art span { font: 700 clamp(9px, 4cqmin, 17px)/1.2 var(--font-body, sans-serif); letter-spacing: .15em; }
+.frozen-art i { width: 40cqmin; height: 30cqmin; margin: 5cqmin 0; background: #f6ddbe; mask: url('/brand-medialuna.svg') center / contain no-repeat; }
+.frozen-art strong { max-width: 74%; font: 500 clamp(13px, 7cqmin, 36px)/1.08 var(--font-display, Georgia), serif; text-wrap: balance; }

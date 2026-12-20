@@ -34,7 +34,7 @@ import { useI18n } from "@/context/I18nContext";
 import { fmtCents, fmtQtyUnit } from "@/lib/format";
 import { useAgenda, avisoDeFecha, primerosLibres } from "@/components/useAgenda";
 import { deliveryMinimumMissing, deliveryMinimumMessage, MIN_DELIVERY_MEDIALUNAS } from "@/lib/deliveryMinimum";
-import { halfDozenRuleOk, soloHalfOk } from "@/lib/catalog";
+import { halfDozenRuleOk, storefrontHalfOk } from "@/lib/catalog";
 import { useStoreConfig } from "@/components/useStoreConfig";
 import { usePickupDateLimit } from "@/components/usePickupDateLimit";
 import type { CouponType, DeliveryAddress, Order } from "@/lib/types";
@@ -303,14 +303,13 @@ export default function CheckoutPage() {
   const coverageReady = fulfillment === "pickup" || coverage?.key === addressKey && coverage.result.coverage === "eligible";
   const addressOk = fulfillment === "pickup" || fieldsOk && coverageReady;
   const storeClosed = !store.loading && !store.error && !store.preordersOpen;
-  // The shop blocks a lone half dozen, but "Repetir pedido" and a bookmarked URL
-  // both land here directly — re-check so the customer sees why instead of a 400.
+  // Recheck product-specific rules for bookmarks and repeat orders.
   const ruleOk = useMemo(
     () =>
       halfDozenRuleOk(
         lines.map((l) => {
           const p = catalog.find((x) => x.id === l.productId);
-          return { qty: l.qty, dozenFactor: p?.dozenFactor ?? 0, soloOk: p ? soloHalfOk(p) : false };
+          return { qty: l.qty, dozenFactor: p?.dozenFactor ?? 0, soloOk: p ? storefrontHalfOk(p) : false };
         })
       ),
     [lines, catalog]
@@ -773,11 +772,11 @@ export default function CheckoutPage() {
 
           <section className="quick-section" aria-labelledby="checkout-updates-title">
             <h2 id="checkout-updates-title">{locale === "en" ? "Order updates (optional)" : "Avisos de tu pedido (opcional)"}</h2>
-            <p>{locale === "en" ? "Choose WhatsApp or SMS. You can continue without selecting either." : "Elige WhatsApp o SMS. Puedes continuar sin marcar ninguno."}</p>
+            <p>{locale === "en" ? "You can continue without checking any boxes." : "Puedes continuar sin marcar nada."}</p>
+            <p className="quick-email-note">{t("checkout.emailUpdates")}</p>
             {/* Keep both options and their full disclosures visible; never infer consent. */}
             <WhatsappConsent checked={whatsappConsent} onChange={checked => { setWhatsappConsent(checked); if (checked) setSmsConsent(false); }} locale={locale} />
             <SmsConsent checked={smsConsent} onChange={checked => { setSmsConsent(checked); if (checked) setWhatsappConsent(false); }} locale={locale} />
-            <p className="quick-email-note">{t("checkout.emailUpdates")}</p>
             {user?.emailVerified && !isGuest && hasItems && !hasStoredAttempt && !thanksgivingSelected && store.preordersOpen &&
               <CartReminder key={user.uid} user={user} locale={locale} />}
           </section>

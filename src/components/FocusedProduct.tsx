@@ -3,8 +3,8 @@ import { useRouter } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 import { useI18n } from "@/context/I18nContext";
 import { useStoreConfig } from "@/components/useStoreConfig";
-import { halfNeedsMix, MAX_QTY, minQtyOf, priceLabel, productName } from "@/lib/catalog";
-import { t } from "@/lib/i18n";
+import { MAX_QTY, minQtyOf, priceLabel, productName } from "@/lib/catalog";
+import { HalfHint, BakingGuide } from "@/components/ProductNotes";
 import { fmtQtyUnit } from "@/lib/format";
 import { selectedProductId } from "@/lib/productSelection";
 import "./FocusedProduct.css";
@@ -41,7 +41,8 @@ export default function FocusedProduct({ productId }: { productId: string | null
       <p className="focused-product-eyebrow">{es ? "LA QUE TE GUSTÓ" : "THE ONE YOU CAME FOR"}</p>
       <h2 id="focused-product-title">{name}</h2>
       <p>{priceLabel(product, locale)}</p>
-      {!unavailable && halfNeedsMix(product) && <p>{t(locale, "shop.halfHint")}</p>}
+      {!unavailable && <HalfHint product={product} locale={locale} />}
+      {product.id === "cz" && <BakingGuide locale={locale} />}
       {inCart && <p role="status">{es ? "Ya está en tu pedido. Ajusta la cantidad en la tienda." : "Already in your order. Adjust the quantity in the store."}</p>}
       {unavailable && <p role="status">{es ? "Este formato no está disponible ahora. Puedes elegir otra variedad." : "This pack is unavailable right now. You can choose another variety."}</p>}
     </div>
