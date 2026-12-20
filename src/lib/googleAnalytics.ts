@@ -4,6 +4,7 @@ export const GOOGLE_ANALYTICS_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_ANALYTICS
 export const GOOGLE_ANALYTICS_ORIGIN = "https://www.notacroissant.com";
 const pages: Record<string, string> = {
   "/": "Home", "/app": "Shop", "/medialunas": "Medialunas", "/catering": "Catering",
+  "/bake-at-home": "Frozen medialunas baking guide",
   "/products/cf": "Classic medialunas", "/products/cz": "Frozen medialunas",
   "/products/dl": "Dulce de leche medialunas",
   "/products/jq": "Ham and cheese medialunas",

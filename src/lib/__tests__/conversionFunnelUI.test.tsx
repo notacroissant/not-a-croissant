@@ -53,6 +53,17 @@ it("changes chart metric without refetching and blocks exports when a report is 
   expect(host.textContent).not.toContain("20%");
 });
 
+it("separates identifiable assistant sessions without counting ordinary Google visits", async () => {
+  const reportWithAi = buildFunnelReport(30, Date.parse("2026-10-12T15:00:00Z"), [{ date: "2026-10-12",
+    counts: { visit: 7 }, sources: { google: { visit: 4 }, chatgpt: { visit: 2 }, gemini: { visit: 1 } } }], "2026-10-12", []);
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(reportWithAi)));
+  await act(async () => root.render(createElement(ConversionFunnel)));
+  await act(async () => button("Canales").click());
+  expect(host.textContent).toContain("3 sesiones identificadas");
+  expect(host.textContent).toContain("ChatGPT");
+  expect(host.textContent).toContain("Gemini");
+});
+
 it("keeps campaign drafts when changing views and the selected reporting period", async () => {
   await act(async () => root.render(createElement(ConversionFunnel)));
   expect([...host.querySelectorAll('nav[aria-label="Vistas de analítica"] button')].map(item => item.textContent)).toEqual(["Resumen", "Canales", "Campañas", "Actividad reciente"]);

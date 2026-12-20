@@ -4,7 +4,8 @@ import type { Locale } from "@/lib/i18n";
 
 // SEO URLs must never inherit localhost, preview hosts or payment parameters.
 export const SEO_ORIGIN = "https://www.notacroissant.com";
-export const SEO_PATHS = ["/", "/app", "/medialunas", "/catering"] as const;
+export const SEO_PATHS = ["/", "/app", "/medialunas", "/catering", "/bake-at-home"] as const;
+export const STORE_ID = SEO_ORIGIN + "/#organization";
 export function isSeoPage(path: string): boolean {
   return (SEO_PATHS as readonly string[]).includes(path) || /^\/products\/[^/]+$/.test(path);
 }
@@ -93,7 +94,7 @@ export function productJsonLd(product: Product, locale: Locale) {
       "@type": "Offer", name: pack.name, price: (pack.cents / 100).toFixed(2), priceCurrency: "USD", url,
       availability: product.stock === 0 ? "https://schema.org/OutOfStock" : "https://schema.org/PreOrder",
       eligibleQuantity: { "@type": "QuantitativeValue", value: pack.quantity, unitCode: "C62" },
-      seller: { "@type": "Organization", name: "Not a Croissant", url: SEO_ORIGIN },
+      seller: { "@type": "OnlineStore", "@id": STORE_ID, name: "Not a Croissant", url: SEO_ORIGIN },
     })),
   };
 }

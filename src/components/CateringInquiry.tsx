@@ -11,7 +11,7 @@ export default function CateringInquiry({ text, menu }: { text: SiteTextData; me
     <div className="inquiry-options">
       <section>
         <h2>{es ? "Para tu cafetería" : "For your café"}</h2>
-        <p>{es ? "¿Buscas suministro semanal? Indica tu zona, las variedades y cuántas docenas necesitas por semana. Te prepararemos una cotización mayorista." : "Looking for weekly supply? Share your neighborhood, preferred varieties and dozens per week for a wholesale quote."}</p>
+        <p>{es ? "Ofrecemos medialunas horneadas y clásicas congeladas para hornear en tu cafetería. Los precios de la tienda son al público. Cotizamos el suministro mayorista por separado según la variedad, las docenas por semana y la zona." : "Choose baked medialunas or frozen classics to bake at your café. The shop lists retail prices. We quote wholesale supply separately based on varieties, dozens per week and neighborhood."}</p>
         <a className="btn btn-primary" href="#inquiry" onClick={() => setInquiry("cafe")}>{es ? "Consultar para mi café" : "Ask about wholesale"}</a>
       </section>
       <section>

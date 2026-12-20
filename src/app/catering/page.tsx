@@ -10,8 +10,8 @@ import { localeHref, seoMetadata } from "@/lib/seo";
 export async function generateMetadata() {
   const [locale, media] = await Promise.all([getServerLocale(), getSiteMedia()]);
   return seoMetadata("/catering", locale,
-    locale === "es" ? "Medialunas para cafeterías y eventos en Nueva York | NOT" : "Wholesale Medialunas for Cafés & Events in NYC | NOT",
-    locale === "es" ? "Consulta precios mayoristas de medialunas para tu cafetería en Nueva York o pide una propuesta para tu desayuno de equipo o evento." : "Request a quote for weekly wholesale medialunas for your NYC café, a team breakfast or a special occasion.", media.heroUrl);
+    locale === "es" ? "Medialunas para cafeterías y eventos en Nueva York | Not a Croissant" : "Wholesale Medialunas for Cafés & Events in NYC | Not a Croissant",
+    locale === "es" ? "Solicita una cotización mayorista de medialunas argentinas congeladas u horneadas para tu cafetería en Nueva York o consulta por eventos." : "Request a wholesale quote for frozen or baked Argentine medialunas for your New York café, or ask about a special event.", media.heroUrl);
 }
 export default async function CateringPage() {
   const locale = await getServerLocale();

@@ -1,7 +1,14 @@
 /** Shared, fixed vocabulary: never send a full URL, referrer, or campaign text. */
 export const FUNNEL_STAGES = ["visit", "cart", "checkout", "order", "paid"] as const;
 export type FunnelStage = typeof FUNNEL_STAGES[number];
-export const FUNNEL_SOURCES = ["direct", "instagram", "google", "facebook", "tiktok", "email", "qr", "partner", "other"] as const;
+export const AI_SOURCES = ["chatgpt", "perplexity", "gemini", "claude", "copilot"] as const;
+export const FUNNEL_SOURCES = ["direct", "instagram", "google", "facebook", "tiktok", "email", "qr", "partner", ...AI_SOURCES, "other"] as const;
+// Match only dedicated assistant sites. Generic Google and Bing search links
+// cannot tell us whether a visitor clicked an AI answer.
+const assistantHosts = new Map<string, typeof AI_SOURCES[number]>([
+  ["chatgpt.com", "chatgpt"], ["chat.openai.com", "chatgpt"], ["perplexity.ai", "perplexity"],
+  ["gemini.google.com", "gemini"], ["claude.ai", "claude"], ["copilot.microsoft.com", "copilot"],
+]);
 export type FunnelSource = typeof FUNNEL_SOURCES[number];
 export type FunnelDevice = "mobile" | "desktop";
 export type FunnelWindow = 1 | 7 | 30 | 90;
@@ -13,10 +20,17 @@ export function funnelSource(url: string, referrer: string): FunnelSource {
     const page = new URL(url), source = page.searchParams.get("utm_source")?.toLowerCase();
     if (source) {
       if (FUNNEL_SOURCES.includes(source as FunnelSource)) return source as FunnelSource;
-      return ({ ig: "instagram", fb: "facebook", newsletter: "email", socio: "partner" } as Record<string, FunnelSource>)[source] || "other";
+      const assistant = assistantHosts.get(source.replace(/^www\./, ""));
+      if (assistant) return assistant;
+      const aliases: Record<string, FunnelSource> = { ig: "instagram", fb: "facebook", newsletter: "email", socio: "partner" };
+      return Object.hasOwn(aliases, source) ? aliases[source] : "other";
     }
     if (!referrer) return "direct";
-    const host = new URL(referrer).hostname;
+    const ref = new URL(referrer);
+    if (!["https:", "http:"].includes(ref.protocol)) return "other";
+    const host = ref.hostname;
+    const assistant = assistantHosts.get(host.replace(/^www\./, ""));
+    if (assistant) return assistant;
     if (host === page.hostname || host.replace(/^www\./, "") === page.hostname.replace(/^www\./, "")) return "direct";
     for (const source of ["instagram", "google", "facebook", "tiktok"] as const) {
       if (host === `${source}.com` || host.endsWith(`.${source}.com`)) return source;
@@ -24,7 +38,11 @@ export function funnelSource(url: string, referrer: string): FunnelSource {
   } catch { /* malformed referrers never become stored text */ }
   return "other";
 }
-export const FUNNEL_SOURCE_LABELS: Record<FunnelSource, string> = { direct: "Directo / sin referencia", instagram: "Instagram", google: "Google", facebook: "Facebook", tiktok: "TikTok", email: "Email", qr: "QR", partner: "Socios", other: "Otros" };
+export const FUNNEL_SOURCE_LABELS: Record<FunnelSource, string> = {
+  direct: "Directo / sin referencia", instagram: "Instagram", google: "Google", facebook: "Facebook", tiktok: "TikTok",
+  email: "Email", qr: "QR", partner: "Socios", other: "Otros",
+  chatgpt: "ChatGPT", perplexity: "Perplexity", gemini: "Gemini", claude: "Claude", copilot: "Copilot",
+};
 export const CAMPAIGN_SOURCES = ["instagram", "google", "facebook", "tiktok", "email", "qr", "partner", "other"] as const;
 export type CampaignSource = typeof CAMPAIGN_SOURCES[number];
 export type FunnelCampaign = { id: string; name: string; source: CampaignSource; landing: "/" | "/app"; createdAt: number };

@@ -17,7 +17,8 @@ import Reveal, { Stagger } from "@/components/ui/Reveal";
 import { siteTextData } from "@/lib/i18n/textsServer";
 import { bindText } from "@/lib/i18n/siteText";
 import { getServerLocale } from "@/lib/i18n/server";
-import { getSiteMedia } from "@/lib/firebase/siteMediaServer";
+import { serviceSummary } from "@/lib/storefrontIdentity";
+import { getPublicDelivery, getSiteMedia } from "@/lib/firebase/siteMediaServer";
 import { getActiveCatalog } from "@/lib/firebase/catalogServer";
 import { MIN_LEAD_HOURS, priceLabel, productName } from "@/lib/catalog";
 import { MIN_DELIVERY_MEDIALUNAS } from "@/lib/deliveryMinimum";
@@ -77,7 +78,7 @@ export const revalidate = 600;
 
 export default async function HomePage() {
   const locale = await getServerLocale();
-  const [text, media, products] = await Promise.all([siteTextData(locale), getSiteMedia(), getActiveCatalog()]);
+  const [text, media, products, schedule] = await Promise.all([siteTextData(locale), getSiteMedia(), getActiveCatalog(), getPublicDelivery()]);
   const { t } = bindText(text);
   const es = locale === "es";
   const shopHref = localeHref("/app", locale);
@@ -250,7 +251,7 @@ export default async function HomePage() {
       <section id="faq" className="landing-section landing-faq-section" aria-labelledby="landing-faq-title">
         <div className="landing-faq-layout">
           <div className="landing-faq-heading"><div className="brand-eyebrow">{t("landing.faq.eyebrow")}</div><h2 id="landing-faq-title" className="display landing-faq-title">{t("landing.faq.title")}</h2></div>
-          <div className="landing-faq-list"><Faq text={text} /></div>
+          <div className="landing-faq-list"><Faq text={text} service={serviceSummary(locale, schedule)} /></div>
         </div>
       </section>
 
