@@ -3,6 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { PrivacyButton } from "@/components/FunnelPrivacy";
 import Faq from "@/components/Faq";
+import { NOT_WHATSAPP_DISPLAY, orderWhatsappLink } from "@/lib/whatsapp";
 import NewsletterForm from "@/components/NewsletterForm";
 import SpecialOrderDetails from "@/components/SpecialOrderDetails";
 import { OrderEntry } from "@/components/OrderInformation";
@@ -268,7 +269,12 @@ export default async function HomePage() {
         <div className="landing-footer-main">
           <div><Image src="/logo-wordmark-cream.svg" unoptimized alt="Not a Croissant™" width={180} height={60} /><p>{t("landing.footer.tagline1")}<br />{t("landing.footer.tagline2")}</p></div>
           <div className="landing-footer-links"><span className="brand-eyebrow">{t("landing.footer.navigate")}</span><a href="#story">{t("landing.nav.story")}</a><a href="#process">{t("landing.nav.process")}</a><Link href={shopHref}>{t("landing.nav.order")}</Link><a href="#faq">{t("landing.nav.faq")}</a></div>
-          <div className="landing-footer-links"><span className="brand-eyebrow">{t("landing.footer.follow")}</span><a href="https://instagram.com/notacroissantnyc">@notacroissantnyc</a><Link href={shopHref}>{t("ordering.cta")}</Link></div>
+          <div className="landing-footer-links">
+            <span className="brand-eyebrow">{t("landing.footer.follow")}</span>
+            <a href="https://instagram.com/notacroissantnyc">@notacroissantnyc</a>
+            <a href={orderWhatsappLink("", locale)} rel="noopener noreferrer" style={{ minHeight: 44 }}>WhatsApp · {NOT_WHATSAPP_DISPLAY}</a>
+            <Link href={shopHref}>{t("ordering.cta")}</Link>
+          </div>
         </div>
         <div className="landing-footer-legal"><span>{t("landing.footer.rights")}</span><div><Link href="/terms">{t("landing.footer.terms")}</Link><Link href="/privacy">{t("landing.footer.privacy")}</Link><PrivacyButton en={locale === "en"} footer /><Link href="/refunds">{t("landing.footer.refunds")}</Link></div></div>
       </footer>

@@ -66,6 +66,66 @@ it("opens the existing order conversation, identifies the agent and preserves th
   const post = mocks.fetch.mock.calls.find(([, init]) => init.method === "POST");
   expect(JSON.parse(post![1].body as string)).toMatchObject({ action: "reply", threadId: id });
 });
+it("keeps chat available while the list stalls and recovers the list on reconnect", async () => {
+  vi.useFakeTimers();
+  try {
+    const original = mocks.fetch.getMockImplementation()!;
+    let stall = true;
+    mocks.fetch.mockImplementation((url, options) => url === "/api/admin/whatsapp" && stall
+      ? new Promise(() => {}) : original(url, options));
+    await act(async () => root.render(createElement(WhatsAppInbox, { orders: [order], onOpenOrder: vi.fn() })));
+    expect(host.textContent).toContain("Welcome");
+    await act(async () => vi.advanceTimersByTimeAsync(12001));
+    expect(host.textContent).toContain("La conexión tardó demasiado");
+    expect(host.textContent).not.toContain("Cargando conversaciones");
+    stall = false;
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    expect(host.querySelector("aside")?.textContent).toContain("Customer");
+    expect(host.textContent).not.toContain("La conexión tardó demasiado");
+    expect(mocks.fetch.mock.calls.every(([, init]) => init.method !== "POST")).toBe(true);
+  } finally { vi.useRealTimers(); }
+});
+it("recovers an interrupted reply without automatic resend, losing the draft or changing its request ID", async () => {
+  vi.useFakeTimers();
+  try {
+    const original = mocks.fetch.getMockImplementation()!;
+    const ids: string[] = [];
+    mocks.fetch.mockImplementation((url, init) => {
+      if (init.method === "POST") {
+        ids.push(JSON.parse(init.body).requestId);
+        if (ids.length === 1) return new Promise(() => {});
+      }
+      return original(url, init);
+    });
+    await act(async () => root.render(createElement(WhatsAppInbox, { orders: [order], onOpenOrder: vi.fn() })));
+    await click("Respuestas rápidas");
+    await click("Saludo");
+    const draft = host.querySelector("textarea")!.value;
+    await click("Enviar respuesta");
+    await act(async () => vi.advanceTimersByTimeAsync(25001));
+    expect(host.textContent).toContain("Revisa el historial");
+    expect(host.querySelector("textarea")?.value).toBe(draft);
+    expect(host.querySelector("textarea")?.readOnly).toBe(false);
+    await click("Actualizar");
+    expect(ids).toHaveLength(1);
+    await click("Enviar respuesta");
+    expect(ids).toEqual([ids[0], ids[0]]);
+    expect(host.querySelector("textarea")?.value).toBe("");
+  } finally { vi.useRealTimers(); }
+});
+it("does not submit a late write when getting the session outlasts the timeout", async () => {
+  vi.useFakeTimers();
+  try {
+    await act(async () => root.render(createElement(WhatsAppInbox, { orders: [order], onOpenOrder: vi.fn() })));
+    let finish!: (token: string) => void;
+    mocks.getToken.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await click("Marcar resuelta");
+    await act(async () => vi.advanceTimersByTimeAsync(25001));
+    await act(async () => { finish("test-token"); });
+    expect(mocks.fetch.mock.calls.some(([, init]) => init.method === "POST")).toBe(false);
+    expect(host.querySelector<HTMLButtonElement>('[aria-label="Volver a conversaciones"]')?.disabled).toBe(false);
+  } finally { vi.useRealTimers(); }
+});
 it("does not blank an already selected conversation when it is clicked again", async () => {
   await act(async () => root.render(createElement(WhatsAppInbox, { orders: [order], onOpenOrder: vi.fn() })));
   const row = [...host.querySelectorAll("aside button")].find(b => b.textContent?.includes("Customer"));

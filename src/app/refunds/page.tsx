@@ -1,3 +1,4 @@
+import { NOT_WHATSAPP_DISPLAY, orderWhatsappLink } from "@/lib/whatsapp";
 import type { Metadata } from "next";
 import LegalPage, { LH, LP } from "@/components/LegalPage";
 import { t } from "@/lib/i18n";
@@ -59,6 +60,9 @@ export default async function RefundsPage() {
         </a>{" "}
         {t(locale, "refunds.contact.tail")}
       </LP>
+      <LP><a href={orderWhatsappLink("", locale)} rel="noopener noreferrer" style={{ color: "var(--terracotta)", fontWeight: 700 }}>
+        WhatsApp · {NOT_WHATSAPP_DISPLAY}
+      </a></LP>
     </LegalPage>
   );
 }

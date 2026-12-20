@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { whatsappApi } from "./whatsappRequest";
 import { useAuth } from "@/context/AuthContext";
 
 export function useWhatsappUnread(enabled: boolean) {
@@ -12,11 +13,7 @@ export function useWhatsappUnread(enabled: boolean) {
       if (pending || document.visibilityState !== "visible") return;
       pending = true;
       try {
-        const token = await getToken();
-        if (!token) return;
-        const res = await fetch("/api/admin/whatsapp?summary=1", { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
-        if (!res.ok) return;
-        const data = await res.json();
+        const data = await whatsappApi(getToken, "/api/admin/whatsapp?summary=1");
         if (live) setCount(Number(data.unread) || 0);
       } catch { /* Keep the last known count on transient network failures. */ }
       finally { pending = false; }

@@ -2,7 +2,8 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
-import OrderWhatsAppButton from "@/components/portal/OrderWhatsAppButton";
+import OrderWhatsAppButton, { OrderSupport } from "@/components/portal/OrderWhatsAppButton";
+import Faq from "@/components/Faq";
 import { orderWhatsappLink } from "../whatsapp";
 const state = vi.hoisted(() => ({ locale: "en" }));
 vi.mock("@/context/I18nContext", () => ({ useI18n: () => state }));
@@ -20,6 +21,33 @@ it("opens the business number with only the public order reference and an editab
   expect(anchor.rel).toContain("noreferrer");
   expect(anchor.getAttribute("aria-label")).toContain("NAC-42");
   expect(host.textContent).toContain("Review it and tap send");
+  expect(host.textContent).toContain("+1 (914) 454-7959");
+  expect(host.querySelector<HTMLAnchorElement>('a[href^="mailto:"]')?.href).toContain("NAC-42");
+});
+it.each(["es", "en"] as const)("offers help with an order directly in the %s FAQ without sharing the page URL", async locale => {
+  window.history.replaceState({}, "", "/?lang=" + locale + "#private-link");
+  await act(async () => root.render(createElement(Faq, { text: { locale, overrides: {} } })));
+  const item = [...host.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find(b => /cancel/i.test(b.textContent || ""));
+  expect(item).toBeTruthy();
+  await act(async () => item!.click());
+  const answer = document.getElementById(item!.getAttribute("aria-controls")!)!;
+  const anchor = answer.querySelector<HTMLAnchorElement>('a[href^="https://wa.me/"]')!;
+  expect(anchor.href).toContain("wa.me/19144547959");
+  expect(anchor.href).not.toContain("private-link");
+  expect(anchor.rel).toContain("noreferrer");
+  expect(new URL(anchor.href).searchParams.get("text")).toContain(locale === "es" ? "ayuda" : "help");
+  expect(answer.querySelector('a[href^="mailto:orders@notacroissant.com"]')).toBeTruthy();
+  expect(answer.querySelector('a[href^="/refunds"]')).toBeTruthy();
+});
+it("copies just the business number and offers manual selection when denied", async () => {
+  const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("Denied"));
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  await act(async () => root.render(createElement(OrderSupport, { locale: "es", orderNum: "NAC-123" })));
+  await act(async () => host.querySelector("button")!.click());
+  expect(writeText).toHaveBeenCalledWith("+19144547959");
+  expect(host.textContent).toContain("Número copiado");
+  await act(async () => host.querySelector("button")!.click());
+  expect(host.querySelector('[role="status"]')?.textContent).toContain("+1 (914) 454-7959");
 });
 it("uses Spanish and encodes special reference characters without adding URL parameters", async () => {
   state.locale = "es";

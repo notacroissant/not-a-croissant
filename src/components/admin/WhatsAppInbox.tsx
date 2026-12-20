@@ -2,6 +2,7 @@
 import Image from "next/image";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, Fragment, type CSSProperties } from "react";
+import { whatsappApi, whatsappRequest } from "./whatsappRequest";
 import { useAuth } from "@/context/AuthContext";
 import Icon, { IconLabel } from "@/components/ui/Icon";
 import WhatsAppPanel from "./WhatsAppPanel";
@@ -61,53 +62,104 @@ export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen 
     return () => { visual?.removeEventListener("resize", update); visual?.removeEventListener("scroll", update); window.removeEventListener("resize", update); };
   }, [selected]);
   const selectedRef = useRef(selected); selectedRef.current = selected;
-  const requestRef = useRef<{ thread: string; body: string; id: string } | null>(null);
-  const refreshRef = useRef(false), alive = useRef(true);
-  const api = useCallback(async (suffix = "", body?: unknown) => {
-    const token = await getToken();
-    if (!token) throw new Error("Vuelve a iniciar sesión.");
-    const response = await fetch(`/api/admin/whatsapp${suffix}`, { method: body ? "POST" : "GET", headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), cache: "no-store" });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "No se pudo cargar WhatsApp.");
-    return data;
-  }, [getToken]);
-  const refresh = useCallback(async () => {
-    if (refreshRef.current) return;
-    refreshRef.current = true;
-    const current = selectedRef.current;
+  const requests = useRef(new Map<string, { body: string; id: string }>());
+  const listRequest = useRef<AbortController | null>(null);
+  const chatRequest = useRef<AbortController | null>(null);
+  const alive = useRef(true);
+  const [listError, setListError] = useState(""), [chatError, setChatError] = useState("");
+  const api = useCallback((suffix = "", body?: unknown, signal?: AbortSignal) =>
+    whatsappApi(getToken, "/api/admin/whatsapp" + suffix, body, signal), [getToken]);
+
+  // Separate reads so a slow list cannot block a conversation (or vice versa).
+  const loadList = useCallback(async (force = false) => {
+    if (listRequest.current && !force) return;
+    listRequest.current?.abort();
+    const request = new AbortController();
+    listRequest.current = request;
     try {
-      const [list, detail] = await Promise.all([api(), current ? api(`?thread=${current}`) : Promise.resolve(null)]);
-      if (!alive.current) return;
-      setConfig(list.config); setThreads(previous => [...list.threads, ...previous.filter(t => !list.threads.some((n: WhatsappThread) => n.id === t.id))].sort((a, b) => b.updatedAt - a.updatedAt || b.id.localeCompare(a.id))); setMoreThreads(list.hasMore); setLoaded(true);
-      if (detail && selectedRef.current === current) { setThread(detail.thread); setMessages(previous => { const merged = new Map(previous.map(m => [m.id, m])); for (const m of detail.messages) merged.set(m.id, m); return [...merged.values()].sort((a, b) => a.createdAt - b.createdAt); }); }
-    } catch (e) { if (alive.current) { setError((e as Error).message); setLoaded(true); } }
-    finally { refreshRef.current = false; }
+      const list = await api("", undefined, request.signal);
+      if (request.signal.aborted) return;
+      setConfig(list.config);
+      setThreads(previous => [...list.threads, ...previous.filter(t => !list.threads.some((n: WhatsappThread) => n.id === t.id))]
+        .sort((a, b) => b.updatedAt - a.updatedAt || b.id.localeCompare(a.id)));
+      setMoreThreads(list.hasMore);
+      setListError("");
+    } catch (e) {
+      if (!request.signal.aborted) setListError((e as Error).message);
+    } finally {
+      if (listRequest.current === request) { listRequest.current = null; setLoaded(true); }
+    }
   }, [api]);
+  const initialized = useRef("");
+  const loadChat = useCallback(async (id: string, force = false) => {
+    if (!id || (chatRequest.current && !force)) return;
+    chatRequest.current?.abort();
+    const request = new AbortController();
+    chatRequest.current = request;
+    try {
+      const detail = await api(`?thread=${id}`, undefined, request.signal);
+      if (request.signal.aborted || selectedRef.current !== id) return;
+      setChatError("");
+      setThread(detail.thread);
+      if (initialized.current !== id) {
+        initialized.current = id;
+        setMessages(detail.messages);
+        setMoreMessages(detail.hasMore);
+        const params = new URL(window.location.href).searchParams;
+        setOrderId(detail.thread.orderId || (normalizeWhatsappPhone(params.get("phone")) === detail.thread.phone ? params.get("order") || "" : ""));
+      } else {
+        setMessages(previous => {
+          const merged = new Map(previous.map(m => [m.id, m]));
+          for (const m of detail.messages) merged.set(m.id, m);
+          return [...merged.values()].sort((a, b) => a.createdAt - b.createdAt);
+        });
+      }
+    } catch (e) {
+      if (!request.signal.aborted && selectedRef.current === id) setChatError((e as Error).message);
+    } finally {
+      if (chatRequest.current === request) chatRequest.current = null;
+    }
+  }, [api]);
+  const refresh = useCallback((force = false) => {
+    if (!alive.current) return;
+    void loadList(force);
+    void loadChat(selectedRef.current, force);
+  }, [loadList, loadChat]);
   useEffect(() => {
     alive.current = true;
+    const entry = new AbortController();
     const id = new URL(window.location.href).searchParams.get("thread");
     if (id && /^[a-f0-9]{64}$/.test(id)) { selectedRef.current = id; setSelected(id); }
     const entryOrder = new URL(window.location.href).searchParams.get("order") || "";
     if (/^[\w-]{1,128}$/.test(entryOrder)) setEntryOrderId(entryOrder);
     const phone = new URL(window.location.href).searchParams.get("phone");
-    if (!id && phone) void api(`?phone=${encodeURIComponent(phone)}`).then(data => {
-      if (!alive.current) return;
+    if (!id && phone) void api(`?phone=${encodeURIComponent(phone)}`, undefined, entry.signal).then(data => {
+      if (entry.signal.aborted || selectedRef.current) return;
       if (data.threadId) { selectedRef.current = data.threadId; setSelected(data.threadId); }
       else setEntryMessage("Este teléfono todavía no tiene una conversación en NOT. Abre su pedido y pulsa «Coordinar por WhatsApp» para iniciar el contacto en su idioma, si aceptó este canal.");
-    }).catch(e => { if (alive.current) setError(e.message); });
+    }).catch(e => { if (!entry.signal.aborted && !selectedRef.current) setError(e.message); });
     else if (!id && new URL(window.location.href).searchParams.has("order")) setEntryMessage("El pedido no tiene un teléfono válido. Corrígelo en el pedido para encontrar su conversación.");
-    void refresh();
-    const timer = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 10000);
-    const visible = () => { if (document.visibilityState === "visible") void refresh(); };
-    document.addEventListener("visibilitychange", visible);
-    return () => { alive.current = false; clearInterval(timer); document.removeEventListener("visibilitychange", visible); };
-  }, [refresh, api]);
+    void loadList(true);
+    const timer = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 10000);
+    const resume = () => { if (document.visibilityState === "visible") refresh(true); };
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("online", resume);
+    return () => {
+      alive.current = false;
+      entry.abort();
+      listRequest.current?.abort();
+      listRequest.current = null;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("online", resume);
+    };
+  }, [refresh, api, loadList]);
   useEffect(() => {
-    if (!selected) return;
-    let cancelled = false;
-    void api(`?thread=${selected}`).then(data => { if (!cancelled) { setThread(data.thread); setMessages(data.messages); setMoreMessages(data.hasMore); setOrderId(data.thread.orderId || (normalizeWhatsappPhone(new URL(window.location.href).searchParams.get("phone")) === data.thread.phone ? new URL(window.location.href).searchParams.get("order") || "" : "")); } }).catch(e => { if (!cancelled) setError(e.message); });
-    return () => { cancelled = true; };
-  }, [selected, api]);
+    initialized.current = "";
+    setChatError("");
+    if (selected) void loadChat(selected, true);
+    return () => { chatRequest.current?.abort(); chatRequest.current = null; };
+  }, [selected, loadChat]);
   const lastMessageId = messages.at(-1)?.id;
   useLayoutEffect(() => {
     // Scroll only the message log: scrollIntoView also moved the admin page.
@@ -117,31 +169,34 @@ export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen 
   const refreshCustomer = customer.refresh;
   const wasManagingOrder = useRef(false);
   useEffect(() => {
-    if (wasManagingOrder.current && !orderWorkspaceOpen) { void refreshCustomer(); void refresh(); }
+    if (wasManagingOrder.current && !orderWorkspaceOpen) { void refreshCustomer(); refresh(true); }
     wasManagingOrder.current = orderWorkspaceOpen;
   }, [orderWorkspaceOpen, refreshCustomer, refresh]);
   async function action(value: string, extra: Record<string, unknown> = {}) {
-    if (!thread || busy) return false;
+    if (!thread || thread.id !== selectedRef.current || busy) return false;
     setBusy(true); setError("");
-    try { await api("", { threadId: thread.id, action: value, lastInboundSid: thread.lastInboundSid, ...extra }); await refresh(); window.dispatchEvent(new Event("not-whatsapp-updated")); return true; }
+    try { await api("", { threadId: thread.id, action: value, lastInboundSid: thread.lastInboundSid, ...extra }); refresh(true); window.dispatchEvent(new Event("not-whatsapp-updated")); return true; }
     catch (e) { setError((e as Error).message); return false; }
     finally { setBusy(false); }
   }
   async function send() {
-    if (!thread || busy) return;
+    if (!thread || thread.id !== selectedRef.current || busy) return;
     const body = (drafts[thread.id] || "").trim();
     if (!body) return;
     const id = thread.id;
-    if (requestRef.current?.thread !== id || requestRef.current.body !== body) requestRef.current = { thread: id, body, id: crypto.randomUUID() };
+    // An uncertain send keeps its idempotency key even if another chat is used.
+    const previous = requests.current.get(id);
+    const request = previous?.body === body ? previous : { body, id: crypto.randomUUID() };
+    requests.current.set(id, request);
     setBusy(true); setError("");
     try {
-      const result = await api("", { action: "reply", threadId: id, body, requestId: requestRef.current.id, lastInboundSid: thread.lastInboundSid });
+      const result = await api("", { action: "reply", threadId: id, body, requestId: request.id, lastInboundSid: thread.lastInboundSid });
       if (["unknown", "sending", "failed", "undelivered"].includes(result.status)) {
-        if (["failed", "undelivered"].includes(result.status)) requestRef.current = null;
+        if (["failed", "undelivered"].includes(result.status)) requests.current.delete(id);
         throw new Error("El mensaje aún no tiene un envío confirmado. Revisa su estado antes de reenviar.");
       }
-      requestRef.current = null; followLatest.current = true; setDrafts(previous => ({ ...previous, [id]: "" })); await refresh(); window.dispatchEvent(new Event("not-whatsapp-updated"));
-    } catch (e) { setError((e as Error).message); await refresh(); }
+      requests.current.delete(id); followLatest.current = true; setDrafts(previous => ({ ...previous, [id]: "" })); refresh(true); window.dispatchEvent(new Event("not-whatsapp-updated"));
+    } catch (e) { setError((e as Error).message); refresh(true); }
     finally { setBusy(false); }
   }
   async function older(kind: "threads" | "messages") {
@@ -165,7 +220,7 @@ export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen 
   }, [draft, selected, mobile]);
   const canCompose = !!thread && mine && !!config?.ready && openWindow && !thread.sendingId && thread.status === "open";
   const composeReason = !config?.ready ? "WhatsApp pendiente de conexión" : thread?.status === "resolved" ? "Reabre la conversación para responder" : !mine ? (thread?.assignedName ? `Está atendiendo ${thread.assignedName}` : "Pulsa Atender para responder") : !openWindow ? (thread?.lastInboundAt ? "La ventana de respuesta ha terminado" : "Espera la respuesta del cliente para escribir libremente") : thread?.sendingId ? "Envío pendiente de confirmar" : "";
-  function closeConversation() { selectedRef.current = ""; setSelected(""); setThread(null); setMessages([]); setPanel(null); }
+  function closeConversation() { setError(""); selectedRef.current = ""; setSelected(""); setThread(null); setMessages([]); setPanel(null); }
   function jumpToLatest() { followLatest.current = true; setAwayFromLatest(false); messageList.current?.scrollTo({ top: messageList.current.scrollHeight, behavior: "auto" }); }
   function openPanel(value: "order" | "replies" | "details" | "customer") { editor.current?.blur(); if (value === "order") { setChoosingOrder(!thread?.orderId); setOrderSearch(""); } setPanel(value); }
 
@@ -187,14 +242,16 @@ export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen 
     if (await action(value, extra)) setPanel(null);
   }
   const viewportStyle = viewport ? { "--wa-viewport-height": `${viewport.height}px`, "--wa-viewport-top": `${viewport.top}px` } as CSSProperties : undefined;
+  const issue = error || chatError || listError;
+  const retry = issue && <div className={styles.error} role="alert">{issue}<button type="button" onClick={() => { setError(""); refresh(true); }}>Actualizar</button></div>;
   const conversations = <aside className={styles.list} aria-label="Conversaciones de WhatsApp">
         <div className={styles.listHead}><strong>WhatsApp de NOT</strong><span>{config?.phone || "Número pendiente"}</span><input aria-label="Buscar conversaciones" placeholder="Cliente, teléfono, pedido o mensaje" value={search} onChange={e => setSearch(e.target.value)} /><div className={styles.filters}>{[["open", "Pendientes"], ["unread", "No leídas"], ["mine", "Mías"], ["unassigned", "Sin asignar"], ["resolved", "Resueltas"], ["all", "Todas"]].map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</div></div>
-        {!loaded ? <p className={styles.empty}>Cargando conversaciones…</p> : filtered.length === 0 ? <div className={styles.empty}><Image src="/mascot.svg" alt="" width={72} height={72} /><p>{config?.ready ? "No hay conversaciones en esta vista." : "El primer mensaje aparecerá aquí cuando conectemos WhatsApp."}</p></div> : filtered.map(t => <button className={`${styles.row} ${selected === t.id ? styles.current : ""}`} key={t.id} disabled={busy} onClick={() => { if (selectedRef.current === t.id) return; followLatest.current = true; setThread(null); setMessages([]); setSelected(t.id); selectedRef.current = t.id; setError(""); setEntryMessage(""); setOrderSearch(""); }}><strong>{t.name}{t.unread > 0 && <span className={styles.badge}>{t.unread}</span>}</strong><span>{t.preview}</span>{t.orderNum && <span className={styles.orderTag}>{t.orderNum}</span>}<small>{clock(t.updatedAt)} · {t.assignedName ? `Atiende ${t.assignedName}` : "Sin asignar"}</small></button>)}
+        {!loaded ? <p className={styles.empty}>Cargando conversaciones…</p> : listError && !threads.length ? null : filtered.length === 0 ? <div className={styles.empty}><Image src="/mascot.svg" alt="" width={72} height={72} /><p>{config?.ready ? "No hay conversaciones en esta vista." : "El primer mensaje aparecerá aquí cuando conectemos WhatsApp."}</p></div> : filtered.map(t => <button className={`${styles.row} ${selected === t.id ? styles.current : ""}`} key={t.id} disabled={busy} onClick={() => { if (selectedRef.current === t.id) return; followLatest.current = true; setThread(null); setMessages([]); setSelected(t.id); selectedRef.current = t.id; setError(""); setEntryMessage(""); setOrderSearch(""); }}><strong>{t.name}{t.unread > 0 && <span className={styles.badge}>{t.unread}</span>}</strong><span>{t.preview}</span>{t.orderNum && <span className={styles.orderTag}>{t.orderNum}</span>}<small>{clock(t.updatedAt)} · {t.assignedName ? `Atiende ${t.assignedName}` : "Sin asignar"}</small></button>)}
         {moreThreads && <button className="btn" disabled={busy} onClick={() => void older("threads")}>Cargar más conversaciones</button>}
       </aside>;
   const conversation = <section className={styles.chat} aria-label="Conversación seleccionada">
-    {selected && error && <div className={styles.error} role="alert">{error}<button onClick={() => { setError(""); void refresh(); }}>Actualizar</button></div>}
-        {!selected ? <div className={styles.empty}><Image src="/mascot.svg" alt="" width={100} height={100} /><h3>Un número. Todo el equipo.</h3><p>Elige una conversación y pulsa «Atender». Los demás verán quién está respondiendo.</p></div> : !thread ? <><header className={styles.chatHead}><button className={styles.iconButton} aria-label="Volver a conversaciones" onClick={closeConversation}><Icon name="arrowLeft" /></button><strong>Cargando conversación…</strong></header><p className={styles.empty}>Preparando el historial</p></> : <>
+    {selected && retry}
+        {!selected ? <div className={styles.empty}><Image src="/mascot.svg" alt="" width={100} height={100} /><h3>Un número. Todo el equipo.</h3><p>Elige una conversación y pulsa «Atender». Los demás verán quién está respondiendo.</p></div> : !thread ? <><header className={styles.chatHead}><button className={styles.iconButton} aria-label="Volver a conversaciones" onClick={closeConversation}><Icon name="arrowLeft" /></button><strong>{chatError ? "Conversación sin actualizar" : "Cargando conversación…"}</strong></header>{!chatError && <p className={styles.empty}>Preparando el historial</p>}</> : <>
           <header className={styles.chatHead}>
             <button className={`${styles.iconButton} ${styles.back}`} aria-label="Volver a conversaciones" title="Conversaciones" disabled={busy} onClick={closeConversation}><Icon name="arrowLeft" /></button>
             <button type="button" className={`${styles.identity} ${styles.customerNameButton}`} aria-label="Ver ficha del cliente" onClick={() => openPanel("customer")}><strong title={customer.data?.profile?.name || thread.name}>{customer.data?.profile?.name || thread.name}</strong><span>{thread.assignedName ? `${thread.assignedName}${mine ? " (tú)" : ""} · ${thread.status === "resolved" ? "Resuelta" : "Atendiendo"}` : "Sin asignar"}</span></button>
@@ -292,7 +349,7 @@ export default function WhatsAppInbox({ orders, onOpenOrder, orderWorkspaceOpen 
       <details><summary>Datos para conectar la bandeja</summary><p>En el remitente de WhatsApp de Twilio, configura estas direcciones con método POST:</p><label>Mensajes entrantes<input readOnly value={config.incomingUrl} onFocus={e => e.currentTarget.select()} /></label><label>Estado de los mensajes<input readOnly value={config.statusUrl} onFocus={e => e.currentTarget.select()} /></label></details></div>
     </div>}
 
-    {!selected && error && <div className={styles.error} role="alert">{error}<button onClick={() => { setError(""); void refresh(); }}>Actualizar</button></div>}
+    {!selected && retry}
     <div className={styles.workspace} style={viewportStyle}>{conversations}{!mobile && conversation}</div>
   </div>
   {mobileConversation}
@@ -313,20 +370,21 @@ function ChatAttachment({ thread, message, index }: { thread: string; message: s
     let url = "";
     setMedia(null);
     setFailed(false);
-    async function load() {
+    async function load(signal: AbortSignal) {
       const token = await getToken();
+      signal.throwIfAborted();
       if (!token) throw new Error();
       const params = new URLSearchParams({ thread, message, index: String(index) });
       const response = await fetch("/api/admin/whatsapp/media?" + params, {
-        headers: { Authorization: "Bearer " + token }, signal: controller.signal, cache: "no-store"
+        headers: { Authorization: "Bearer " + token }, signal, cache: "no-store"
       });
       if (!response.ok) throw new Error();
       const blob = await response.blob();
-      if (controller.signal.aborted) return;
+      if (signal.aborted) return;
       url = URL.createObjectURL(blob);
       setMedia({ url, image: /^image\/(jpeg|png|gif|webp|avif)$/i.test(blob.type) });
     }
-    void load().catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    void whatsappRequest(load, { parent: controller.signal, timeout: 30000 }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
   }, [open, thread, message, index, attempt, getToken]);
   if (!open) return <button type="button" onClick={() => setOpen(true)}>Ver adjunto {index + 1}</button>;

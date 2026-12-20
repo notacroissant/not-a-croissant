@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import FrozenArtwork from "@/components/FrozenArtwork";
 import { FulfillmentInfo } from "@/components/OrderInformation";
 import DeliveryPlan from "@/components/DeliveryPlan";
+import { OrderSupport } from "@/components/portal/OrderWhatsAppButton";
 import SharedQtyStepper from "@/components/ui/QtyStepper";
 import { HalfHint, BakingGuide } from "@/components/ProductNotes";
 import Link from "next/link";
@@ -298,6 +299,10 @@ export default function Shop({ heroUrl }: { heroUrl: string }) {
           <details className="order-info"><summary>{locale === "en" ? "Pickup & delivery details" : "Detalles de retiro y delivery"}</summary><FulfillmentInfo store={store} locale={locale} /></details>
         </details>
         </div>
+        <details className="order-info">
+          <summary>{locale === "en" ? "Need help with an order?" : "¿Necesitas ayuda con un pedido?"}</summary>
+          <OrderSupport locale={locale} compact />
+        </details>
         <footer className="shop-footer"><strong>NOT A CROISSANT™</strong><span>{t("shop.footerLine")}</span><Link href="/">{t("nav.site")} <Icon name="arrowRight" size={14} /></Link></footer>
         </div>
       </main>
