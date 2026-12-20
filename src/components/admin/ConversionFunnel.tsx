@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { FUNNEL_STAGES, FUNNEL_SOURCE_LABELS, emptyFunnel, type FunnelReport, type FunnelWindow } from "@/lib/funnel";
+import { AI_SOURCES, FUNNEL_STAGES, FUNNEL_SOURCE_LABELS, emptyFunnel, type FunnelReport, type FunnelWindow } from "@/lib/funnel";
 import { funnelChange, funnelCsv, funnelInsights, funnelPercent, funnelRate, openCarts } from "@/lib/funnelReport";
 import FunnelTrend from "./FunnelTrend";
 import FunnelCampaigns from "./FunnelCampaigns";
@@ -82,7 +82,11 @@ function Channels({ report }: { report: FunnelReport }) {
         <tbody>{sources.map(row => <tr key={row.source}><th scope="row">{FUNNEL_SOURCE_LABELS[row.source]}</th><td data-label="Sesiones / cuota">{number(row.counts.visit)}<span className={styles.share}>{funnelPercent(row.counts.visit, report.totals.visit)}</span></td><td data-label="Checkout">{number(row.counts.checkout)}</td><td data-label="Con pedido">{number(row.counts.order)}</td><td data-label="Con pago">{number(row.counts.paid)}</td><td data-label="Conversión a pago">{funnelPercent(row.counts.paid, row.counts.visit)}</td></tr>)}</tbody>
       </table></div>
     </>}
-    <p className={styles.notice}>Un enlace de campaña permite reconocer una publicación concreta. Sin él, Facebook e Instagram solo aparecen si el navegador comunica el origen; algunas visitas quedan como “Directo / sin referencia”.</p>
+    <div className={styles.notice}>
+      <strong>Visitas desde asistentes de IA</strong>
+      <p>{number(sources.reduce((total, row) => total + (AI_SOURCES.some(source => source === row.source) ? row.counts.visit : 0), 0))} sesiones identificadas en este período. Cada asistente aparece en la tabla cuando registra visitas. Google puede incluir tanto búsquedas como respuestas de IA.</p>
+      <p>Solo contamos sesiones con permiso. Si el enlace o el navegador no indican el origen, la visita puede quedar como «Directo / sin referencia».</p>
+    </div>
     <section className={styles.section}><h3>Dispositivos</h3><p className={styles.muted}>Clasificación aproximada entre dispositivos táctiles y ordenador.</p>
       {!report.devices.length ? <p className={styles.empty}>Todavía no hay dispositivos medidos en este período.</p> : <div className={styles.devices}>{report.devices.map(row => <div className={styles.device} key={row.device}><div className={styles.sectionHead}><strong>{row.device === "mobile" ? "Móvil / táctil" : "Ordenador"}</strong><span className={styles.badge}>{funnelPercent(row.counts.visit, report.totals.visit)} del total</span></div><dl className={styles.deviceMetrics}><div><dt>Sesiones</dt><dd>{number(row.counts.visit)}</dd></div><div><dt>Con pago</dt><dd>{number(row.counts.paid)}</dd></div><div><dt>Conversión</dt><dd>{funnelPercent(row.counts.paid, row.counts.visit)}</dd></div></dl></div>)}</div>}
     </section>

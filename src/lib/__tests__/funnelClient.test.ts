@@ -39,10 +39,33 @@ it("honors opt-out, browser privacy and staff exclusion even after logout", asyn
   pauseFunnel(true); await trackFunnel("visit", null); expect(fetch).not.toHaveBeenCalled();
 });
 it("reduces referrers and campaign values to a safe vocabulary", () => {
+  const site = "https://www.notacroissant.com/";
+  expect(funnelSource(site + "?utm_source=chatgpt.com", "")).toBe("chatgpt");
+  expect(funnelSource(site + "?utm_source=instagram", "https://chatgpt.com/")).toBe("instagram");
+  expect(funnelSource(site + "?utm_source=constructor", "")).toBe("other");
+  expect(funnelSource(site, "https://www.perplexity.ai/search/a")).toBe("perplexity");
+  expect(funnelSource(site, "https://gemini.google.com/app/")).toBe("gemini");
+  expect(funnelSource(site, "https://claude.ai/chat/a")).toBe("claude");
+  expect(funnelSource(site, "https://copilot.microsoft.com/")).toBe("copilot");
+  expect(funnelSource(site, "https://chat.openai.com/")).toBe("chatgpt");
+  expect(funnelSource(site, "https://chatgpt.com.example.org/")).toBe("other");
+  expect(funnelSource(site, "https://www.google.com/search?udm=50")).toBe("google");
   expect(funnelSource("https://www.notacroissant.com?utm_source=ig&email=private", "")).toBe("instagram");
   expect(funnelSource("https://www.notacroissant.com?utm_source=someone@example.com", "")).toBe("other");
   expect(funnelSource("https://www.notacroissant.com", "https://l.instagram.com/private?token=secret")).toBe("instagram");
   expect(funnelSource("https://www.notacroissant.com", "https://notacroissant.com/app")).toBe("direct");
+});
+
+it("stores only the assistant channel and keeps it on the way to checkout", async () => {
+  history.replaceState({}, "", "/bake-at-home?utm_source=chatgpt.com&text=private");
+  await trackFunnel("visit", null);
+  history.replaceState({}, "", "/app");
+  await trackFunnel("cart", null);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  for (const [, init] of vi.mocked(fetch).mock.calls) {
+    expect(JSON.parse(String(init?.body)).source).toBe("chatgpt");
+    expect(String(init?.body)).not.toMatch(/private|chatgpt\.com|utm_source/);
+  }
 });
 
 it("retains the first opaque campaign across navigation but never sends campaign names", async () => {

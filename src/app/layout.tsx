@@ -13,7 +13,8 @@ import { CancelEmptyCartReminder } from "@/components/portal/CartReminder";
 import FunnelTracker from "@/components/FunnelTracker";
 import SeoJsonLd from "@/components/SeoJsonLd";
 import { getServerLocale } from "@/lib/i18n/server";
-import { getSiteMedia } from "@/lib/firebase/siteMediaServer";
+import { storefrontGraph, serviceSummary } from "@/lib/storefrontIdentity";
+import { getPublicDelivery, getSiteMedia } from "@/lib/firebase/siteMediaServer";
 import { getPublicCatalog } from "@/lib/publicCatalogServer";
 import { isSeoPage, seoMetadata, SEO_ORIGIN } from "@/lib/seo";
 
@@ -38,16 +39,13 @@ export async function generateMetadata(): Promise<Metadata> {
     title: "Not a Croissant", robots: { index: false, follow: false },
   };
   if (!isSeoPage(path)) return common;
-  const media = await getSiteMedia();
+  const [media, schedule] = await Promise.all([getSiteMedia(), getPublicDelivery()]);
   const title = path === "/app"
     ? es ? "Pide medialunas en Nueva York | Not a Croissant" : "Order Medialunas in NYC | Not a Croissant"
     : es ? "Medialunas argentinas en Nueva York | Not a Croissant" : "Argentine Medialunas in NYC | Not a Croissant";
-  const description = path === "/app"
-    ? es ? "Elige tus sabores y cantidades, consulta precios y reserva tu fecha. Retiro en East Harlem o reparto de fin de semana en zonas de Nueva York."
-      : "Choose flavors and pack sizes, check prices and reserve a date. Pick up in East Harlem or request weekend delivery in select NYC neighborhoods."
-    : es
-    ? "Medialunas argentinas artesanales en Nueva York. Pide clásicas y rellenas para retirar en East Harlem, Manhattan, o para entrega local."
-    : "Handmade Argentine medialunas in NYC. Preorder classic and filled medialunas for pickup in East Harlem, Manhattan, or local delivery.";
+  const description = (path === "/app"
+    ? es ? "Pide medialunas argentinas en Nueva York. " : "Order Argentine medialunas in NYC. "
+    : es ? "Medialunas argentinas artesanales en Nueva York. " : "Handmade Argentine medialunas in NYC. ") + serviceSummary(locale, schedule);
   return { ...common, ...seoMetadata(path, locale, title, description, media.heroUrl) };
 }
 export const viewport: Viewport = { themeColor: "#490000" };
@@ -55,15 +53,15 @@ export const viewport: Viewport = { themeColor: "#490000" };
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const [locale, requestHeaders] = await Promise.all([getServerLocale(), headers()]);
   const path = requestHeaders.get("x-nac-seo-path") || "";
-  const catalog = path === "/app" ? await getPublicCatalog() : null;
+  const [catalog, schedule] = await Promise.all([
+    path === "/app" ? getPublicCatalog() : null,
+    isSeoPage(path) ? getPublicDelivery() : null,
+  ]);
   return (
     <html lang={locale} className={`${archivo.variable} ${archivoBlack.variable} ${instrumentSerif.variable}`}>
       <body>
         <script dangerouslySetInnerHTML={{ __html: "window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__nacInstall=e;});" }} />
-        {isSeoPage(path) && <SeoJsonLd value={{ "@context": "https://schema.org", "@graph": [
-          { "@type": "Organization", "@id": `${SEO_ORIGIN}/#organization`, name: "Not a Croissant", url: SEO_ORIGIN, logo: `${SEO_ORIGIN}/icon-512.png`, sameAs: ["https://www.instagram.com/notacroissantnyc/"] },
-          { "@type": "WebSite", "@id": `${SEO_ORIGIN}/#website`, name: "Not a Croissant", url: SEO_ORIGIN, inLanguage: ["en", "es"], publisher: { "@id": `${SEO_ORIGIN}/#organization` } },
-        ] }} />}
+        {isSeoPage(path) && <SeoJsonLd value={storefrontGraph(locale, schedule)} />}
         <AuthProvider>
           <I18nProvider initialLocale={locale}>
             <CartProvider initialCatalog={path === "/app" ? catalog?.products ?? [] : undefined} initialPreparations={catalog?.preparations}>

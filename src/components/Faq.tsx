@@ -21,7 +21,7 @@ const FAQ_KEYS: { q: MessageKey; a: MessageKey; href?: string; link?: MessageKey
   { q: "ordering.faqChangesQuestion", a: "ordering.faqChanges", href: "/refunds", link: "ordering.faqChangesLink" },
 ];
 
-export default function Faq({ text }: { text: SiteTextData }) {
+export default function Faq({ text, service }: { text: SiteTextData; service?: string }) {
   const { t } = bindText(text);
   const [open, setOpen] = useState(-1);
   const vars = { hours: MIN_LEAD_HOURS, minimum: MIN_DELIVERY_MEDIALUNAS };
@@ -47,7 +47,7 @@ export default function Faq({ text }: { text: SiteTextData }) {
             <Collapse open={isOpen}>
               <div id={`faq-a-${i}`} style={{ padding: "0 4px 24px" }}>
                 <p style={{ margin: 0, fontSize: 15, lineHeight: 1.65, color: "rgb(var(--ink-rgb) / .8)" }}>
-                  {t(f.a, vars)}
+                  {f.a === "ordering.faqDelivery" && service ? service + " " : ""}{t(f.a, vars)}
                 </p>
                 {f.q === "ordering.faqChangesQuestion" && <OrderSupport locale={text.locale} compact />}
                 {f.href && f.link && <Link href={f.href} style={{ display: "inline-block", marginTop: 12, fontSize: 15, fontWeight: 600, textDecoration: "underline" }}>{t(f.link)}</Link>}

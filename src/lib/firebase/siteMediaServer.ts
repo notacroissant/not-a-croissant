@@ -1,5 +1,21 @@
 import "server-only";
+import { cache } from "react";
 import { adminDb } from "./admin";
+import { deliverySchedule } from "../serviceSchedule";
+import { coverageConfig } from "../deliveryArea";
+
+// Share the store read within a render. Never forward the raw document to a page.
+const readStore = cache(async () => (await adminDb().doc("config/store").get()).data() ?? {});
+
+export const getPublicDelivery = cache(async () => {
+  try {
+    const config = await readStore();
+    const { deliveryDays, deliveryWindowStart, deliveryWindowEnd } = deliverySchedule(config);
+    return { ...coverageConfig(config), deliveryDays, deliveryWindowStart, deliveryWindowEnd };
+  } catch {
+    return null;
+  }
+});
 
 /** Landing-page media, editable from the admin ("🖼️ Fotos de la página"). */
 export interface SiteMedia {
@@ -23,7 +39,7 @@ const DEFAULTS: SiteMedia = {
  */
 export async function getSiteMedia(): Promise<SiteMedia> {
   try {
-    const d = (await adminDb().doc("config/store").get()).data() ?? {};
+    const d = await readStore();
     const str = (v: unknown, fb: string) => (typeof v === "string" && v.trim() ? v.trim() : fb);
     return {
       heroUrl: str(d.heroUrl, DEFAULTS.heroUrl),

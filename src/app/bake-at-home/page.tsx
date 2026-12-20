@@ -2,21 +2,18 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { getServerLocale } from "@/lib/i18n/server";
+import { localeHref, seoMetadata } from "@/lib/seo";
 import "./bake-at-home.css";
 
-export const metadata: Metadata = {
-  title: "Bake at Home | Not a Croissant",
-  description: "How to unpack vacuum-sealed frozen classic medialunas, proof them, and bake them at home.",
-  robots: { index: false, follow: true },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getServerLocale();
+  return seoMetadata("/bake-at-home", locale,
+    locale === "es" ? "Cómo hornear medialunas congeladas | Not a Croissant" : "How to Bake Frozen Argentine Medialunas | Not a Croissant",
+    locale === "es" ? "Aprende a descongelar, leudar y hornear las medialunas clásicas de NOT en casa, paso a paso." : "Learn how to unpack, proof and bake NOT's frozen classic medialunas at home, step by step.");
+}
 
-type GuideProps = {
-  searchParams: Promise<{ lang?: string }>;
-};
-
-export default async function BakeAtHomePage({ searchParams }: GuideProps) {
-  const params = await searchParams;
-  const language = params.lang === "es" || params.lang === "en" ? params.lang : await getServerLocale();
+export default async function BakeAtHomePage() {
+  const language = await getServerLocale();
   const es = language === "es";
 
   const c = es ? {
@@ -83,7 +80,7 @@ export default async function BakeAtHomePage({ searchParams }: GuideProps) {
     <main className="bake-guide" lang={es ? "es" : "en"}>
       <header className="bake-header">
         <div className="bake-wrap bake-header-inner">
-          <Link href="/" className="bake-logo" aria-label="Not a Croissant home">
+          <Link href={localeHref("/", language)} className="bake-logo" aria-label="Not a Croissant home">
             <Image src="/brand-medialuna.svg" width={42} height={32} alt="" unoptimized />
             <span>NOT A<br />CROISSANT</span>
           </Link>
@@ -92,7 +89,7 @@ export default async function BakeAtHomePage({ searchParams }: GuideProps) {
               <Link href="/bake-at-home?lang=en" className={!es ? "active" : ""} aria-current={!es ? "page" : undefined}>EN</Link>
               <Link href="/bake-at-home?lang=es" className={es ? "active" : ""} aria-current={es ? "page" : undefined}>ES</Link>
             </div>
-            <Link href="/app" className="bake-shop">{c.shop} <span aria-hidden="true">↗</span></Link>
+            <Link href={localeHref("/app", language)} className="bake-shop">{c.shop} <span aria-hidden="true">↗</span></Link>
           </nav>
         </div>
       </header>
@@ -105,7 +102,7 @@ export default async function BakeAtHomePage({ searchParams }: GuideProps) {
             <p className="bake-hero-subtitle">{c.subtitle}</p>
             <p className="bake-only">{c.only}</p>
           </div>
-          <div className="bake-metrics" aria-label="Quick reference">
+          <div className="bake-metrics" aria-label={es ? "Guía rápida" : "Quick reference"}>
             <div><span>{c.reference}</span><strong>24 °C / 75 °F</strong><small>{c.tempNote}</small></div>
             <div><span>{c.time}</span><strong>~5–6 h</strong><small>{c.timeNote}</small></div>
             <div><span>{c.oven}</span><strong>175 °C / 350 °F</strong><small>15–20 min · {c.ovenNote}</small></div>
@@ -151,7 +148,7 @@ export default async function BakeAtHomePage({ searchParams }: GuideProps) {
           <div><p className="bake-footer-eyebrow">NOT A CROISSANT · NYC</p><h2>{c.footerTitle}</h2><p>{c.footerSub}</p></div>
           <div className="bake-footer-actions">
             <a href="https://www.instagram.com/notacroissantnyc/" target="_blank" rel="noopener noreferrer">@notacroissantnyc ↗</a>
-            <Link href="/app">{c.shop} ↗</Link>
+            <Link href={localeHref("/products/cz", language)}>{es ? "Ver las congeladas" : "Shop frozen classics"} ↗</Link>
           </div>
         </div>
       </footer>

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { getPublicDelivery } from "@/lib/firebase/siteMediaServer";
+import { serviceSummary } from "@/lib/storefrontIdentity";
 import { notFound } from "next/navigation";
 import { getServerLocale } from "@/lib/i18n/server";
 import { getPublicCatalog } from "@/lib/publicCatalogServer";
@@ -27,6 +29,7 @@ export default async function ProductPage({ params }: Props) {
   const product = catalog.products.find(p => p.id === id);
   if (!product) notFound();
   const es = locale === "es";
+  const schedule = await getPublicDelivery();
   const name = productName(product, locale);
   const money = new Intl.NumberFormat(es ? "es-US" : "en-US", { style: "currency", currency: "USD" });
   return <PublicSeoPage locale={locale} orderHref={product.stock === 0 ? undefined : productOrderHref(product.id, locale)}>
@@ -36,14 +39,15 @@ export default async function ProductPage({ params }: Props) {
       <SeoProductPhoto frozen={product.id === "cz"} src={product.imageUrl} alt={`${name} · Not a Croissant NYC`} priority />
       <section aria-label={es ? "Información del producto" : "Product details"}>
         <p>{productDescription(product, locale)}</p>
-        <h2>{es ? "Formatos y precios" : "Pack sizes and prices"}</h2>
+        <h2>{es ? "Precios al público" : "Retail prices"}</h2>
         <ul className="seo-public-packs">{packOffers(product, locale).map(pack => <li key={`${pack.quantity}-${pack.cents}`}><span>{pack.name}</span><strong>{money.format(pack.cents / 100)}</strong></li>)}</ul>
         <HalfHint product={product} locale={locale} />
         {product.id === "cz" && <BakingGuide locale={locale} showTime={false} />}
         <p className="seo-public-note">{es ? "Los mínimos del pedido, las combinaciones permitidas, impuestos y gastos de entrega se muestran en la tienda antes de confirmar." : "Order minimums, permitted combinations, taxes and delivery charges are shown in the store before confirmation."}</p>
         {product.stock === 0 ? <p><strong>{es ? "Temporalmente agotado." : "Currently sold out."}</strong></p> : <Link href={productOrderHref(product.id, locale)} className="btn btn-primary" aria-label={es ? `Pedir ${name}` : `Order ${name}`}>{es ? "PEDIR" : "ORDER"}</Link>}
         <h2>{es ? "Cómo pedir" : "How to order"}</h2>
-        <p>{es ? `Haz tu pedido con al menos ${MIN_LEAD_HOURS} horas de anticipación. Retira en East Harlem o pide reparto los sábados y domingos de 9 a 11 a. m., según zona y disponibilidad. Te enviaremos el enlace de pago al confirmar el día de reparto.` : `Pre-order at least ${MIN_LEAD_HOURS} hours ahead. Pick up in East Harlem or request delivery on Saturdays and Sundays from 9 to 11 a.m., subject to coverage and availability. We’ll send a payment link when we confirm your delivery date.`}</p>
+        <p>{serviceSummary(locale, schedule)} {es ? `Pide con al menos ${MIN_LEAD_HOURS} horas de anticipación. Comprueba la disponibilidad en la tienda. Te enviaremos el enlace de pago al confirmar el reparto.` : `Preorder at least ${MIN_LEAD_HOURS} hours ahead. Check availability in the shop. We send a payment link once delivery is confirmed.`}</p>
+        <p>{es ? "¿Compras para una cafetería? " : "Buying for a café? "}<Link href={localeHref("/catering", locale)}>{es ? "Solicita una cotización mayorista" : "Request a wholesale quote"} →</Link></p>
       </section>
     </div>
     <SeoJsonLd value={{ ...productJsonLd(product, locale), name }} />
